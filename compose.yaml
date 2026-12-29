@@ -79,8 +79,79 @@ services:
       - control-socket:/run/kestrel/control:ro
       - warehouse-socket:/run/kestrel/warehouse:ro
 
+  bi-db:
+    <<: *pg
+    profiles: [bi]
+    environment:
+      KESTREL_DB: bi
+    volumes:
+      - bi-data:/var/lib/postgresql/data
+      - bi-socket:/run/kestrel
+  bi-init:
+    <<: *app
+    profiles: [bi]
+    user: "11003:11003"
+    command: ["apps.migrate","bi"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      bi-db: {condition: service_healthy}
+    volumes:
+      - bi-socket:/run/kestrel/bi:ro
+      - warehouse-socket:/run/kestrel/warehouse:ro
+  superset:
+    <<: *limited
+    profiles: [bi]
+    image: kestrel-local/superset:0.3.0
+    build:
+      context: .
+      dockerfile: deploy/docker/superset/Dockerfile
+    user: "1000:1000"
+    network_mode: none
+    cpus: 2
+    mem_limit: 1536m
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=192m,mode=1777
+    depends_on:
+      bi-init: {condition: service_completed_successfully}
+    volumes:
+      - bi-socket:/run/kestrel/bi:ro
+      - warehouse-socket:/run/kestrel/warehouse:ro
+      - bi-private:/run/kestrel/bi-private
+      - bi-client:/run/kestrel/bi-client
+    healthcheck:
+      test: ["CMD","/app/.venv/bin/python","-IB","/opt/kestrel/entry.py","health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+  bi-grants:
+    <<: *app
+    profiles: [bi]
+    user: "11003:11003"
+    command: ["apps.migrate","bi-review"]
+    depends_on:
+      superset: {condition: service_healthy}
+    volumes:
+      - bi-socket:/run/kestrel/bi:ro
+  bi-check:
+    <<: *app
+    profiles: [bi]
+    user: "11001:11001"
+    group_add: ["1000"]
+    command: ["apps.bi_probe"]
+    depends_on:
+      bi-grants: {condition: service_completed_successfully}
+    volumes:
+      - control-socket:/run/kestrel/control:ro
+      - bi-socket:/run/kestrel/bi:ro
+      - bi-client:/run/kestrel/bi-client:ro
+
 volumes:
   control-data:
   warehouse-data:
   control-socket:
   warehouse-socket:
+  bi-data:
+  bi-socket:
+  bi-private:
+  bi-client:

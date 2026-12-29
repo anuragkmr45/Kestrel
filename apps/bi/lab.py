@@ -1,4 +1,4 @@
-"""One private Superset 6.1.0 instance. Launched only by checks.bi_lab in a clean process."""
+"""Operator setup and HTTP boundary shared by the two synthetic Superset checks."""
 
 import json
 import logging
@@ -25,6 +25,24 @@ def prepare(app, passwords):
         db.session.commit()
         if sm.builtin_roles or sm.find_role("Public").permissions:
             raise RuntimeError("Unexpected base roles")
+        if sm.find_user(username="kestrel_india") or sm.find_user(username="kestrel_viewer"):
+            # Never reset an existing identity, grant or password, even on a partial first start.
+            database = db.session.query(Database).filter_by(database_name="KestrelSynthetic").one()
+            dataset = (
+                db.session.query(SqlaTable)
+                .filter_by(table_name="sales", schema="bi_fixture", database_id=database.id)
+                .one()
+            )
+            chart = (
+                db.session.query(Slice)
+                .filter_by(
+                    slice_name="Private synthetic chart",
+                    datasource_id=dataset.id,
+                    datasource_type="table",
+                )
+                .one()
+            )
+            return database.id, dataset.id, chart.id
         # Stock Gamma includes chart, dashboard and sharing actions. Leave it intact and unused.
         reader = sm.add_role("KestrelRead")
         for resource in ("Chart", "Dataset", "CurrentUserRestApi"):
@@ -100,7 +118,7 @@ def prepare(app, passwords):
         return database.id, dataset.id, chart.id
 
 
-def limited(app, dataset, chart):
+def limited(app, dataset, chart, *, local="127.0.0.1"):
     paths = {
         "/api/v1/security/login": "POST",
         "/api/v1/me/": "GET",
@@ -113,7 +131,7 @@ def limited(app, dataset, chart):
 
     def serve(environ, respond):
         if (
-            environ.get("REMOTE_ADDR") != "127.0.0.1"
+            environ.get("REMOTE_ADDR") != local
             or environ.get("wsgi.url_scheme") != "https"
             or environ.get("QUERY_STRING")
             or paths.get(environ.get("PATH_INFO")) != environ["REQUEST_METHOD"]

@@ -24,6 +24,7 @@
 !apps/bi/
 !apps/bi/*.py
 !apps/bi/fixture.sql
+!apps/bi/operator.sql
 !apps/web/
 !apps/web/.npmrc
 !apps/web/package.json
@@ -43,6 +44,7 @@
 !deploy/
 !deploy/docker/
 !deploy/docker/**/*.py
+!deploy/docker/web/server.mjs
 !deploy/docker/**/*.sh
 !deploy/docker/**/*.sql
 !deploy/docker/**/*.conf
@@ -55,6 +57,7 @@
 !checks/catalogue.py
 !checks/isolated_pg.py
 !checks/bi_visibility.py
+!checks/lab_tls.py
 !checks/bi_grants.py
 !scripts/
 !scripts/database/

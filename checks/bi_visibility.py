@@ -275,3 +275,36 @@ def check(fixture, resolve, revisions, tokens, *, operator_review, transport=Non
     except (httpx.HTTPError, ValueError, KeyError, TypeError, RecursionError):
         raise Unverified("unusable_response") from None
     return tuple(denials)
+
+
+def login(fixture, ctx, who, password, *, transport=None):
+    with httpx.Client(
+        base_url=fixture.origin,
+        verify=ctx,
+        transport=transport,
+        trust_env=False,
+        timeout=5,
+        headers={"Accept-Encoding": "identity"},
+    ) as client:
+        with client.stream(
+            "POST",
+            "/api/v1/security/login",
+            json={
+                "username": BINDINGS[who][2],
+                "password": password,
+                "provider": "db",
+                "refresh": False,
+            },
+        ) as response:
+            require(
+                response.status_code == 200
+                and response.headers.get("content-encoding", "identity") == "identity",
+                "session",
+            )
+            body = bytearray()
+            for chunk in response.iter_bytes(4096):
+                require(len(body) + len(chunk) <= 8192, "token_limit")
+                body.extend(chunk)
+            token = json.loads(body, object_pairs_hook=distinct)["access_token"]
+            require(type(token) is str and token.isascii() and 32 <= len(token) <= 4096, "token")
+            return token

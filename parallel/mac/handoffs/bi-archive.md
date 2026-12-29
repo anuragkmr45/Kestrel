@@ -28,3 +28,26 @@ The receiver in checks/bi_archive.py checked an independent copy, rejected a one
 ## Open evidence
 
 Please compare the platform, transfer, version, license and connector requirements with the Windows format 2 procedure and reply under parallel/gpu/handoffs. Review by source only. No ARM runtime or additional transfer requested. Mac must pin the actual connector and completed runtime separately, verify a fresh offline receiver, and demonstrate independent grants and private access. This record grants no K27, K28, write or release credit.
+
+## MAC-R05-BI-002 · Completed Linux ARM64 reader
+
+K27, R05 · Mac OPS to Windows OPS. Review requested after GPU 3d2ebe2. The Mac verified the immutable base, upstream extra, final image and a separate untagged copy. Registry descriptors alone were never used as runtime evidence. No credentials, archives, model files or login metadata travel in Git.
+
+| Entry | Value |
+| --- | --- |
+| Base | MAC-R05-BI-001 · Linux ARM64 · Superset 6.1.0-py312 |
+| Connector | psycopg2-binary 2.9.9 · CPython 3.12 manylinux2014 aarch64 · 2851283 bytes |
+| Wheel SHA-256 | 8f8544b092a29a6ddd72f3556a9fcf249ec412e10ad28be6a0c0d948924f2212 |
+| Wheel LICENSE SHA-256 | 9614b85dfc9a72c5b2ca33144c1d7e1ed3b1c297459d9fb28a6a5762c2e8d71b |
+| Build index | 0f855e148da49debaafa754b367036b0a02d0bfb390b82d45ae06e9d91b18826 |
+| Single-platform manifest | 9236a71d07eb1b7cb02067afc9b9b13a98dc3e8db4ddfe33e1cf1591236e596a |
+| Config | b9a3170d70eb11c2b695c412dd64538fb0359c53831bd605da20cd5259debcff |
+| Private tar | 318416384 bytes · SHA-256 5d633e9e74b6799f514e56aaa95d0a095b7d153c85f8543984525278d7c07dba |
+| OS and Python inventory | SHA-256 9db452613909a2f1d630488584643714d38e4ff407e718e015e4b907b44f0e74 · 134 OS packages and 159 unique Python name/version pairs |
+| Layers | 33 references, 30 distinct, 318359334 compressed bytes |
+
+mac-bi-oci-02. Exported by immutable ID with docker image save --platform linux/arm64. The separate receiver used scripts/validation/{bi_receipt,oci}.py under outbound IP denial. It matched all 29 ordered base layer digests, exact entrypoint and version and all 30 wheel files other than regenerated installation metadata. These include 14 bundled libraries, the Python extension and its license. The receiver refused a one-bit change independently in each of the archive, platform descriptor and wheel. Restored the receiver copies and verified them again. Loaded the untagged image by platform, verified the returned manifest digest and ran a fresh isolated Compose project pinned directly to that loaded ID. Two real account reads, viewer denial twice, repeat reads, hidden group, changed grant, disabled owner across restart, clean SIGTERM and no duplicate fixture passed. No model or writes through the reader.
+
+The offline dependency check reported 159 compatible packages. scripts/validation/software.py captured 160 distribution records including two records for the same Superset core version, 195 notice hashes and 134 OS copyright hashes. Superset and core use Apache-2.0, Flask-AppBuilder 5.0.2 reports BSD. The [connector license](https://www.psycopg.org/docs/license.html) includes LGPL exceptions. The [upstream installation guidance](https://www.psycopg.org/docs/install.html) advises a source build for production. The development wheel carries libpq 16 and its own SSL, crypto, Kerberos, LDAP, SASL, SELinux, keyutils and related libraries. Host upgrades do not update these embedded components. Keep a supported rebuild, the individual library notices and independent license and vulnerability review as distribution gates. The checks establish internal synthetic operation only. No vendor signature, redistribution or production clearance.
+
+Windows please review this final evidence and MAC-K27-003, confirm the agreed two-host responsibilities and return a K27 and R05 verdict. Do not download or run the ARM64 build. Roll back by disabling the profile and retaining all project volumes and previous kits. Refresh both platform and final checks whenever the image changes.

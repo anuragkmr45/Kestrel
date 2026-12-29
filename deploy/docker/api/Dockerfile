@@ -17,7 +17,7 @@ COPY warehouse/ warehouse/
 COPY contracts/ contracts/
 COPY examples/agent.json examples/
 COPY apps/*.py apps/
-COPY apps/bi/fixture.sql apps/bi/
+COPY apps/bi/*.sql apps/bi/
 COPY checks/ checks/
 COPY db/ db/
 COPY analytics/ analytics/

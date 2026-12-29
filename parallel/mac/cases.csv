@@ -51,3 +51,4 @@ K24,mac-graph-tls-04,,MAC-K24-004,synthetic,,,,,,,,synthetic,PG17 graph and loop
 K12,mac-oci-01,,MAC-K12-DOCKER-001,synthetic,,,,,,,,synthetic,scripts/validation/images.py,deploy/docker/images.lock.json,development-log.md#k12-docker-inventory,,,,0,,,,,,,PASS Mac ARM64 base images only,,
 K27,mac-bi-native-01,,MAC-K27-002,synthetic,,,,,,,,synthetic,checks/bi_lab.py,parallel/mac/handoffs/K27.md,development-log.md#k27-live-native-visibility,,,,0,,,,,,,PASS native. Docker parity and review pending,,
 K06,mac-pg-compose-01,,MAC-K06-DOCKER-001,synthetic,,,,,,,,synthetic,scripts/validation/compose_data.py,docs/deployment/database.md,development-log.md#k06-container-data-plane,,,,0,,,,,,,PASS ARM64 isolated stores and native regression,,
+K27,mac-bi-oci-02,,MAC-K27-003,synthetic,,,,,,,,synthetic,scripts/validation/compose_bi.py,parallel/mac/handoffs/K27.md,parallel/mac/handoffs/bi-archive.md,,,,0,,,,,,,PASS Mac native and ARM64. Joint final review pending,,

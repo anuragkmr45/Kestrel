@@ -11,7 +11,7 @@ MOUNTS = {
     "k_worker": (11002, "control"),
     "k_results": (11001, "warehouse"),
     "k_executor": (11002, "warehouse"),
-    "k_bi_review": (11004, "bi"),
+    "k_bi_review": (11001, "bi"),
 }
 
 

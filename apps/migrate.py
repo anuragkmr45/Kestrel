@@ -170,6 +170,25 @@ def main(scope):
             prepare(service)
     elif scope == "bi":
         prepare("bi")
+        with admin("warehouse", WAREHOUSE) as db:
+            db.execute("SELECT pg_advisory_lock(196023,27)")
+            source = (ROOT / "apps/bi/fixture.sql").read_text()
+            key = "bi-visibility-" + sha256(source.encode()).hexdigest()
+            exists = db.execute("SELECT to_regclass('bi_fixture.sales') IS NOT NULL").fetchone()[0]
+            if not exists:
+                # Couple the marker to the initial, expiring projection in the same transaction.
+                before, commit = source.rsplit("COMMIT;", 1)
+                expect(not commit.strip(), "Unexpected fixture transaction")
+                db.execute(before)
+                db.execute("INSERT INTO installation.seeds VALUES(%s)", (key,))
+                db.execute("COMMIT")
+            expect(
+                db.execute("SELECT FROM installation.seeds WHERE id=%s", (key,)).fetchone() is not None,
+                "Unrecognized BI fixture",
+            )
+    elif scope == "bi-review":
+        with admin("bi", META) as db:
+            db.execute((ROOT / "apps/bi/operator.sql").read_text())
     else:
         raise ValueError("Unknown migration scope")
 
