@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "d74d0e8c557a7dfdad5b230217f2fe65f98147d9",
+  "peer": "1b23ef60d465b4995573be8e98f8817994fc9f37",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -60,7 +60,8 @@
       "mac_starter": "mac-kit-01"
     },
     "K11": {
-      "mac": "mac-chat-01"
+      "mac": "mac-compose-core-01",
+      "original": "mac-chat-01"
     },
     "K15": {
       "mac": "mac-cohort-01"
@@ -131,10 +132,10 @@
     "K19": {
       "owner": "gpu",
       "severity": "P1",
-      "problem": "Second boot reported by owner",
-      "cause": "Paired CUDA result pending Windows verification",
-      "action": "Resume existing pair per MAC-K19-REPEAT-001 and return runtime evidence",
-      "intervention": false
+      "problem": "Existing CUDA pair still on original boot",
+      "cause": "CIM, kernel events and uptime matched the first measurement after owner report",
+      "action": "Save work, restart the Windows GPU host and verify a later boot before resuming the existing pair",
+      "intervention": true
     },
     "R11": {
       "owner": "mac/gpu",
@@ -170,8 +171,8 @@
     }
   },
   "environment": {
-    "gpu": "Native vLLM and BF16 controls passed on the original boot. Owner confirmed restart. Await paired verdict and runtime repeat.",
+    "gpu": "Native vLLM and BF16 controls passed. Windows checked the owner report and found the same boot. Existing pair remains open.",
     "mac": "K27 private reads verified on Mac CPU. Disposable drafts only. Preserve 20 GiB free and two warehouse sessions."
   },
-  "mac": "be05f8b99f5c6fddd5bcfa63f609ddfe5f519a6a"
+  "mac": "599701c536365f2c4a7bf6ab1c0b7f4466d214de"
 }
