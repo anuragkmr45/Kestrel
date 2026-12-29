@@ -81,7 +81,7 @@ class ServiceIdentity:
 
     def authenticate(self, authorization, sans):
         self.check(self.epoch)
-        if (("DNS", self.worker) not in sans or not authorization.isascii()
+        if (sans != (("DNS", self.worker),) or not authorization.isascii()
                 or not secrets.compare_digest(authorization, "Bearer " + self._token)):
             raise fixture.Rejected("unauthenticated", 401)
         return self.epoch
@@ -181,8 +181,17 @@ class Gateway:
         self.responses = 0
         self.completed_ms = deque(maxlen=4096)
 
-    async def execute(self, request, reader, deadline):
+    def current(self, request):
         self.identity.check(request.epoch)
+
+    def decode(self, raw):
+        return fixture.decode(raw)
+
+    def prepare(self, request, payload):
+        return self.backend.prepare(payload)
+
+    async def execute(self, request, reader, deadline):
+        self.current(request)
         if not self.gate.ready:
             raise fixture.Rejected("unavailable", 503)
         if request.route.startswith("GET"):
@@ -191,12 +200,12 @@ class Gateway:
                 raise fixture.Rejected("unavailable", 503)
             return health
         raw = await reader.readexactly(request.length)
-        self.identity.check(request.epoch)
-        payload = fixture.decode(raw)
-        operation = self.backend.prepare(payload)
+        self.current(request)
+        payload = self.decode(raw)
+        operation = self.prepare(request, payload)
 
         async def dispatch():
-            self.identity.check(request.epoch)
+            self.current(request)
             result = await operation()
             try:
                 self.backend.validate(payload, result)
@@ -252,7 +261,7 @@ class Gateway:
                     key = request.key
                     stage = "health" if request.route.startswith("GET") else "execute"
                     result = await self.execute(request, reader, deadline)
-                    self.identity.check(request.epoch)
+                    self.current(request)
                     if loop.time() >= deadline:
                         raise TimeoutError
                     started_reply = True

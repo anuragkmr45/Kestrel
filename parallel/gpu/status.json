@@ -21,7 +21,7 @@
   },
   "K21": {
     "state": "blocked",
-    "note": "Blocked on K19 and both R08 reports. R05 GPU kit verified. 443c653 supervised Compose lifecycle passed with a CPU control. 400 and 6144 rendered. 6145 rejected. No live model or challenger."
+    "note": "K19 and both R08 observations required. win-model-window-01 exercised the same-worker lifecycle with a simulated model on loopback TLS. Pinned 474-byte body. Zero model identity files. No real worker or endpoint started."
   },
   "R08": {
     "state": "blocked",

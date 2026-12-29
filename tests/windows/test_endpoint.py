@@ -60,6 +60,12 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
             tls = endpoint.context(folder, "127.0.0.1", openssl)
             self.assertEqual(tls.verify_mode, ssl.CERT_REQUIRED)
             with self.assertRaises(subprocess.CalledProcessError):
+                endpoint.context(folder, "127.0.0.1", openssl, model=True)
+            for leaf in ("root.crt", "server.crt", "server.key"):
+                shutil.copyfile(folder / leaf, folder / ("model-" + leaf))
+            model = endpoint.context(folder, "127.0.0.1", openssl, model=True)
+            self.assertEqual(model.verify_mode, ssl.CERT_REQUIRED)
+            with self.assertRaises(subprocess.CalledProcessError):
                 endpoint.context(folder, private(4), openssl)
             for name in ("endpoint.json", "identity.json"):
                 (folder / name).write_bytes(b"{}")

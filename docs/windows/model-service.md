@@ -69,3 +69,24 @@ After K21 and K22 have been accepted for R11, `python -B -m deploy.windows.model
 ## Compose controller
 
 See [supervised lifecycle](containerization.md#supervised-lifecycle). The Windows supervisor starts the Compose GPU job in the foreground and checks the created container again before a load. A second, exclusive private file records the actual ID for that run. Both name and label lookups must agree during admission and recovery. The initial starter, device evidence, model bindings and external operation reservations have independent lifetimes. Never remove them to clear a hold. Only an authenticated operator can reconcile the corresponding Mac request. No option for detached GPU launch.
+
+## One paired K21 request
+
+The production route stays disabled. This synthetic development command enters the existing foreground Compose supervisor only after K19, both R08 reports and R05. Keep the CPU fixture and model identities separate. The [R08 procedure](inference.md#pair-with-the-mac-worker-after-k19) applies to the private adapter, certificate roles, allowed peer, local store, one-hour maximum credential lifetime, stop marker and rotation. Require exactly one worker DNS SAN.
+
+Use the existing restricted service directory. Provision `model-endpoint.json` from [this disabled template](../../deploy/windows/model-endpoint.example.json), `model-identity.json`, `model-root.crt`, `model-server.crt` and `model-server.key`. Use a dedicated model worker and fresh bearer distributed through the approved secret path. Keep the worker private key on Mac. The Windows protocol selector is local, with no header or Mac contract change. Enable it only for the agreed window. Disable it afterward.
+
+These commands were exercised with an empty model identity store. Inventory reads only counts. The check stopped before credentials or loading because dependencies were missing.
+
+```powershell
+python -B -m deploy.windows.live_endpoint --inventory
+python -B -m deploy.windows.pilot_gates K21
+if ($LASTEXITCODE) { throw 'Review K19, R08 and R05' }
+python -B -m deploy.windows.live_endpoint --check
+```
+
+Only when those checks pass, the approved operators are paired and the host is idle, use `python -B -m deploy.windows.live_endpoint --serve-seconds 300`. The live invocation remains untested. This command repeats the local smoke controls in the same monitored worker. Do not start a concurrent smoke job. A temporary local listener closes and the full-window job finishes before the private route opens. An identity change, expired credential, missed engine check, memory pressure, partial result or failed retirement holds the exercise.
+
+The confirmed private source must first send a deliberately invalid bearer with its valid worker certificate, then probe authenticated health and send the exact 474-byte MAC-K21-002 object without a trailing newline. Preserve the Mac cutoff and current grants. The service polls the idle worker every five seconds. There is one dispatch, no waiting slot and no automated retry. The service closes after the call or the selected window, at most 900 seconds. Use the `stop` marker for withdrawal. Follow [retirement and reconciliation](#stop-and-reconcile) on any uncertainty.
+
+The protected local runtime file contains the current run, revision, engine, tokenizer and template pins and a bounded UTC expiry. Independently verify actual deployment identity, freshness and authority. Never use this unsigned observation to issue trust. Only a successful matched generation can result in a separate four-field R03 span there. The two operators compare that UUID privately with Mac admission and echo. Neither file is a K24 receipt. Preserve any incomplete observations. Share only redacted counts, verified matches and aggregate metrics. No request body, correlation ID, key, local address or generated text in Git or counters.

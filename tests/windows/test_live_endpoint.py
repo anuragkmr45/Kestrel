@@ -1,0 +1,278 @@
+"""Real loopback TLS and a synthetic worker pipe. No deployment identity or live authority."""
+import asyncio
+from contextlib import asynccontextmanager
+from dataclasses import replace
+from datetime import datetime, timezone, timedelta
+from hashlib import sha256
+from pathlib import Path
+import secrets
+import tempfile
+from time import monotonic
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+from deploy.windows import (context_limit, development_cases, fixture, gateway, identity_store,
+                            live_endpoint as live, loopback_client, metrics, private_endpoint as endpoint,
+                            proposal, r08_probe)
+from tests.windows.test_model_service import Simulated
+
+
+class LiveControls(unittest.IsolatedAsyncioTestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server, cls.client = r08_probe.credentials()
+
+    async def asyncSetUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.assertFalse(self.folder.is_relative_to(fixture.ROOT))
+        self.token = secrets.token_hex(32)
+        self.control = proposal.request(development_cases.exclusion())
+        self.enterContext(patch.object(context_limit, "REQUEST_SHA256",
+                                       sha256(fixture.encode(self.control) + b"\n").hexdigest()))
+        for item in identity_store.MODEL_FILES:
+            (self.folder / item).write_bytes(b"temporary stamp only")
+        self.now = datetime.now(timezone.utc)
+        self.identity = gateway.ServiceIdentity(self.token)
+        settings = endpoint.Settings("127.0.0.1", "127.0.0.1", 0, self.identity,
+                                     self.now + timedelta(minutes=5), self.server)
+        self.initial = settings, self.folder, endpoint.stamp(self.folder, model=True)
+        self.window = live.Window(*self.initial, monotonic() + 30)
+        self.engine = Simulated()
+        self.backend = self.engine.backend
+        self.backend.run_id = uuid4().hex
+        await self.backend.start()
+        self.peaks = metrics.ResourcePeaks()
+        self.service = live.Qualification(self.window, self.backend, self.peaks, self.control)
+
+    async def send(self, addr, payload=None, *, denied=False):
+        bearer = secrets.token_hex(32) if denied else self.token
+        return await loopback_client.exchange(addr, self.client, bearer, payload)
+
+    def test_default_disabled_and_service_material_cannot_enable_model(self):
+        path = fixture.ROOT / "deploy/windows/model-endpoint.example.json"
+        template = fixture.decode(path.read_bytes())
+        self.assertIs(template["enabled"], False)
+        self.assertTrue(all(template[k] is None for k in ("source", "address", "port")))
+        def private(i):
+            return ".".join(map(str, (10, 1, 2, i)))
+
+        config = dict(template, enabled=True, address=private(10), source=private(11), port=44300)
+        secret = dict(token=self.token, expires_at=self.window.settings.expires_at.isoformat())
+        identity, _ = endpoint.parse(config, secret, self.now, model=True)
+        self.assertEqual(identity.worker, template["worker"])
+        with self.assertRaises(ValueError):
+            endpoint.parse(config, secret, self.now)
+        with self.assertRaises(ValueError):
+            endpoint.parse(dict(config, protocol="MAC-R08-001"), secret, self.now, model=True)
+        self.assertTrue(set(identity_store.MODEL_FILES).isdisjoint(identity_store.FILES))
+        with self.assertRaises(OSError):
+            endpoint.stamp(self.folder)
+        with self.assertRaisesRegex(ValueError, "model_worker_required"):
+            live.Qualification(self.window, gateway.Synthetic(), self.peaks, self.control)
+
+    async def test_preconditions_before_credentials_worker_and_listener(self):
+        with (patch.object(live.pilot_gates, "check", side_effect=ValueError("K19")) as check,
+              patch.object(endpoint, "configured") as configured,
+              patch.object(live.resident, "resident") as start,
+              patch.object(asyncio, "start_server") as listen):
+            for seconds in (True, 1.25, 0, 901):
+                with self.assertRaisesRegex(ValueError, "bounded_window"):
+                    await live.serve(seconds)
+            with self.assertRaisesRegex(ValueError, "K19"):
+                await live.serve(60)
+            check.assert_called_once_with("K21")
+            configured.assert_not_called()
+            start.assert_not_called()
+            listen.assert_not_called()
+
+    async def test_wrong_identity_foreign_body_and_replay_never_dispatch(self):
+        with self.assertRaisesRegex(fixture.Rejected, "invalid_fields"):
+            self.service.decode(fixture.encode(self.control) + b"\n")
+        async with self.service.loopback(self.server) as addr:
+            denied = await self.send(addr, self.control, denied=True)
+            ready = await self.send(addr)
+            different = await self.send(addr, dict(self.control, max_tokens=64))
+            self.assertEqual([denied.status, ready.status, different.status], [401, 200, 422])
+            self.assertEqual(self.service.gate.dispatched, 0)
+            first = await self.send(addr, self.control)
+            again = await self.send(addr, self.control)
+            self.assertTrue(first.echoed)
+            self.assertEqual((first.status, again.status), (200, 503))
+        report = self.service.report()
+        self.assertEqual([report[k] for k in ("denied", "health", "dispatches", "replies")], [1] * 4)
+        self.assertEqual(report["engine"]["validated"], 1)
+        self.assertEqual(self.engine.calls, ["start", "generate"])
+        for field in (self.token, "correlation_id", "prompt", "messages", "choice", "worker.test"):
+            self.assertNotIn(field, str(report))
+
+    async def test_unsafe_state_never_delivers_a_generation(self):
+        async with self.service.loopback(self.server) as addr:
+            original = self.backend.exchange
+
+            async def interrupted(packet):
+                result = await original(packet)
+                (self.folder / "stop").touch()
+                return result
+
+            self.backend.exchange = interrupted
+            reply = await self.send(addr, self.control)
+            self.assertEqual(reply.status, 503)
+            self.assertEqual(self.service.responses, 0)
+            self.assertFalse(self.service.gate.ready)
+            self.assertEqual((await self.send(addr)).status, 503)
+        self.assertEqual(self.service.report()["replies"], 0)
+
+    async def test_oversubscription_and_invalid_result_cannot_generate_again(self):
+        started, go = asyncio.Event(), asyncio.Event()
+        original = self.backend.exchange
+
+        async def slow(packet):
+            started.set()
+            await go.wait()
+            return await original(packet)
+
+        self.backend.exchange = slow
+        self.engine.bad_count = True
+        async with self.service.loopback(self.server) as addr, asyncio.timeout(5):
+            first = asyncio.create_task(self.send(addr, self.control))
+            try:
+                await started.wait()
+                self.assertEqual((await self.send(addr, self.control)).status, 429)
+            finally:
+                go.set()
+            self.assertEqual((await first).status, 503)
+            self.assertEqual((await self.send(addr, self.control)).status, 503)
+        self.assertFalse(self.service.validated)
+        self.assertEqual(self.engine.calls, ["start", "generate"])
+
+    async def test_expiry_pressure_and_replacement_hold_while_idle(self):
+        self.window.verify()
+        expired = replace(self.window.settings, expires_at=self.now)
+        for change in (dict(end=monotonic()), dict(settings=expired)):
+            with self.assertRaisesRegex(ValueError, "expired"):
+                replace(self.window, **change).verify()
+        self.peaks.pressure = True
+        with self.assertRaisesRegex(ValueError, "resource_or_engine"):
+            await live.monitor(self.service)
+        self.peaks.pressure = False
+        (self.folder / identity_store.MODEL_FILES[1]).write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "withdrawn"):
+            await live.monitor(self.service)
+        with (patch.object(live, "configuration", return_value=(*self.initial[:2], [])),
+              patch.object(asyncio, "start_server") as start):
+            with self.assertRaisesRegex(ValueError, "configuration_changed"):
+                await live.pair(self.backend, self.peaks, self.control, self.initial, 60)
+            start.assert_not_called()
+
+    def test_private_observations_bind_current_run_and_do_not_overwrite(self):
+        run = uuid4().hex
+        path = live.private_record.runtime(self.window, run)
+        before = path.read_bytes()
+        rec = fixture.decode(before)
+        self.assertEqual(rec["run_id"].replace("-", ""), run)
+        self.assertLessEqual(datetime.fromisoformat(rec["expires_at"]), self.window.settings.expires_at)
+        with self.assertRaises(FileExistsError):
+            live.private_record.runtime(self.window, run)
+        self.assertEqual(path.read_bytes(), before)
+        for invalid in ("A" * 32, run + "/x", "0" * 32, str(uuid4()), None):
+            with self.assertRaises(ValueError):
+                live.private_record.runtime(self.window, invalid)
+        key = str(uuid4())
+        span = dict(correlation_id=key, stage="execute", outcome="ok", duration_ms=1)
+        for rows in ([], [span, span], [dict(span, stage="health")], [dict(span, outcome="denied")],
+                     [dict(span, correlation_id=str(uuid4()))], [dict(span, duration_ms=True)],
+                     [dict(span, payload=None)]):
+            with self.assertRaises((ValueError, TypeError)):
+                live.private_record.span(self.folder, run, rows, key)
+        self.assertFalse(list(self.folder.glob("span-*.json")))
+
+    async def test_failed_local_projection_prevents_pairing_and_retires(self):
+        self.engine.bad_count = True
+
+        @asynccontextmanager
+        async def simulated():
+            try:
+                yield self.backend
+            finally:
+                self.backend.withdraw()
+
+        @asynccontextmanager
+        async def observer(**kwargs):
+            yield self.peaks
+
+        with (patch.object(live, "configuration", return_value=self.initial),
+              patch.object(live.resident, "resident", simulated),
+              patch.object(live.qualification_case, "read", return_value=self.control),
+              patch.object(live.metrics, "monitor", observer),
+              patch.object(live.r08_probe, "credentials", return_value=(self.server, self.client)),
+              patch.object(live, "pair") as opened):
+            with self.assertRaisesRegex(ValueError, "token_or_schema"):
+                await live.serve(60)
+            opened.assert_not_called()
+        self.assertTrue(self.backend.retired)
+        self.assertFalse(list(self.folder.glob("runtime-*.json")))
+
+    async def test_one_worker_full_local_checks_then_restricted_loopback_then_retire(self):
+        self.backend.startup_ns = 10000000
+        self.peaks.samples = 3
+        retired = []
+
+        @asynccontextmanager
+        async def simulated():
+            try:
+                yield self.backend
+            finally:
+                self.backend.withdraw()
+                retired.append(True)
+
+        @asynccontextmanager
+        async def observe(**kwargs):
+            self.assertIs(kwargs["required"], True)
+            yield self.peaks
+
+        original = live.Qualification._listen
+        addresses = asyncio.Queue()
+
+        @asynccontextmanager
+        async def local_only(service, tls, addr, port, peer):
+            self.assertEqual((addr, port, peer), ("127.0.0.1", 0, "127.0.0.1"))
+            self.assertEqual([s["input_tokens"] for s in self.backend.stats], [400, 6144])
+            async with original(service, tls, addr, port, peer) as target:
+                addresses.put_nowait(target)
+                yield target
+
+        with (patch.object(live, "configuration", return_value=self.initial) as config,
+              patch.object(live.resident, "resident", simulated),
+              patch.object(live.qualification_case, "read", return_value=self.control),
+              patch.object(live.metrics, "monitor", observe),
+              patch.object(live.r08_probe, "credentials", return_value=(self.server, self.client)),
+              patch.object(live.Qualification, "_listen", local_only), patch("builtins.print")):
+            async with asyncio.timeout(6):
+                task = asyncio.create_task(live.serve(4))
+                try:
+                    addr = await addresses.get()
+                    self.assertEqual((await self.send(addr, denied=True)).status, 401)
+                    self.assertEqual((await self.send(addr)).status, 200)
+                    self.assertEqual((await self.send(addr, self.control)).status, 200)
+                    report = await task
+                finally:
+                    if not task.done():
+                        task.cancel()
+                        await asyncio.gather(task, return_exceptions=True)
+            self.assertEqual(config.call_count, 2)
+        self.assertTrue(report["retired"])
+        self.assertEqual(report["paired"]["engine"]["observed"], 1)
+        self.assertEqual(report["paired"]["engine"]["validated"], 1)
+        self.assertEqual(report["local"]["window"]["input_tokens"]["max"], 6144)
+        self.assertTrue(self.backend.retired)
+        self.assertEqual(retired, [True])
+        span, = self.folder.glob("span-*.json")
+        runtime, = self.folder.glob("runtime-*.json")
+        self.assertEqual(set(fixture.decode(span.read_bytes())),
+                         {"correlation_id", "stage", "outcome", "duration_ms"})
+        self.assertEqual(set(fixture.decode(runtime.read_bytes())),
+                         {"model_revision", "tokenizer_sha256", "template_blob", "engine", "expires_at", "run_id"})
+        self.assertNotIn(self.token, str(report))
+        self.assertNotIn(self.backend.run_id, str(report))
+        self.assertNotIn(fixture.decode(span.read_bytes())["correlation_id"], str(report))

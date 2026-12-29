@@ -27,10 +27,15 @@ class Settings:
     tls: ssl.SSLContext
 
 
-def parse(config, secret, now):
-    require(set(config) == CONFIG and config["enabled"] is True
-            and config["protocol"] == "MAC-R08-001", "disabled")
+def check_config(config, model):
+    protocol = "MAC-K21-002" if model else "MAC-R08-001"
+    require(type(model) is bool and set(config) == CONFIG and config["enabled"] is True
+            and config["protocol"] == protocol, "disabled")
     gateway.private_pair(config["address"], config["source"], config["port"])
+
+
+def parse(config, secret, now, *, model=False):
+    check_config(config, model)
     require(set(secret) == {"token", "expires_at"} and type(secret["expires_at"]) is str,
             "credential")
     expires = datetime.fromisoformat(secret["expires_at"])
@@ -40,9 +45,9 @@ def parse(config, secret, now):
     return gateway.ServiceIdentity(secret["token"], config["worker"], lifetime=int(lifetime)), expires
 
 
-def stamp(folder):
+def stamp(folder, *, model=False):
     result = []
-    for name in FILES:
+    for name in identity_store.MODEL_FILES if model else FILES:
         item = folder / name
         info = item.stat()
         require(item.is_file() and item.resolve() == item and info.st_nlink == 1
@@ -52,32 +57,32 @@ def stamp(folder):
     return result
 
 
-def context(folder, address, openssl):
+def context(folder, address, openssl, *, model=False):
     """Require certificates rooted at the isolated issuer and an exact server IP SAN."""
-    subprocess.run([str(openssl), "verify", "-trusted", "root.crt", "-purpose", "sslserver",
-                    "-verify_ip", address, "server.crt"], cwd=folder, capture_output=True,
+    _, _, root, cert, key = identity_store.MODEL_FILES if model else FILES
+    subprocess.run([str(openssl), "verify", "-trusted", root, "-purpose", "sslserver",
+                    "-verify_ip", address, cert], cwd=folder, capture_output=True,
                    timeout=5, check=True)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.minimum_version = ssl.TLSVersion.TLSv1_2
     tls.verify_mode = ssl.CERT_REQUIRED
-    tls.load_verify_locations(cafile=str(folder / "root.crt"))
-    tls.load_cert_chain(folder / "server.crt", folder / "server.key", password=lambda: "")
+    tls.load_verify_locations(cafile=str(folder / root))
+    tls.load_cert_chain(folder / cert, folder / key, password=lambda: "")
     return tls
 
 
-def configured():
-    folder = identity_store.verify()
-    before = stamp(folder)
-    config = fixture.decode((folder / FILES[0]).read_bytes(), 2048)
-    require(set(config) == CONFIG and config["enabled"] is True and config["protocol"] == "MAC-R08-001",
-            "disabled")
-    gateway.private_pair(config["address"], config["source"], config["port"])
+def configured(*, model=False):
+    folder = identity_store.verify(model=model)
+    before = stamp(folder, model=model)
+    names = identity_store.MODEL_FILES if model else FILES
+    config = fixture.decode((folder / names[0]).read_bytes(), 2048)
+    check_config(config, model)
     identity_store.network(config["address"])
-    secret = fixture.decode((folder / FILES[1]).read_bytes(), 2048)
-    identity, expires = parse(config, secret, datetime.now(timezone.utc))
+    secret = fixture.decode((folder / names[1]).read_bytes(), 2048)
+    identity, expires = parse(config, secret, datetime.now(timezone.utc), model=model)
     openssl = Path(os.environ["ProgramFiles"]) / "Git/usr/bin/openssl.exe"
-    tls = context(folder, config["address"], openssl)
-    require(stamp(folder) == before, "store_changed")
+    tls = context(folder, config["address"], openssl, model=model)
+    require(stamp(folder, model=model) == before, "store_changed")
     return Settings(config["address"], config["source"], config["port"], identity, expires, tls), folder, before
 
 

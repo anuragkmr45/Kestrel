@@ -56,7 +56,8 @@ class ServiceBoundary(unittest.IsolatedAsyncioTestCase):
         good = packet(self.key, self.token)
         sans = (("DNS", "worker.test"),)
         self.assertEqual(gateway.headers(good, self.identity, sans).key, self.key)
-        for names in ((), (("DNS", "other.test"),), (("CN", "worker.test"),)):
+        for names in ((), (("DNS", "other.test"),), (("CN", "worker.test"),),
+                      sans * 2, sans + (("DNS", "other.test"),)):
             with self.assertRaisesRegex(fixture.Rejected, "unauthenticated"):
                 gateway.headers(good, self.identity, names)
         for bad in (good.replace(b"/health", b"/health?secret"), good.replace(b"GET", b"DELETE"),

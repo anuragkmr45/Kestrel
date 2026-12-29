@@ -1,0 +1,204 @@
+"""One paired K21 development request. No fallback, autonomous retry or public service."""
+import argparse
+import asyncio
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+from time import monotonic, monotonic_ns
+
+from . import (fixture, gateway, identity_store, metrics, model_service, pilot_gates, private_endpoint, private_record,
+               qualification_case, r08_probe, resident, runtime_log, worker_pipe)
+from .gpu_kit import require
+
+
+@dataclass(frozen=True, repr=False)
+class Window:
+    settings: private_endpoint.Settings
+    folder: Path
+    expected: list
+    end: float
+
+    def verify(self):
+        """Check before admission, after waiting, before reply and while idle."""
+        require(monotonic() < self.end and datetime.now(timezone.utc) < self.settings.expires_at,
+                "expired_window")
+        self.settings.identity.check(self.settings.identity.epoch)
+        require(not (self.folder / "stop").exists()
+                and private_endpoint.stamp(self.folder, model=True) == self.expected, "withdrawn_window")
+
+
+class Qualification(gateway.Gateway):
+    def __init__(self, window, backend, peaks, control):
+        require(type(backend) is worker_pipe.Backend, "model_worker_required")
+        super().__init__(window.settings.identity, backend, waiting=0, timeout_ms=model_service.TIMEOUT * 1000)
+        self.window = window
+        self.peaks = peaks
+        self.control = fixture.encode(control)
+        self.consumed = False
+        self.validated = False
+        self.generation_key = None
+        self.baseline = len(backend.stats)
+
+    def check(self):
+        self.window.verify()
+        model_service.healthy(self.backend, self.peaks)
+        require(self.gate.ready and self.accepted < 256, "withdrawn")
+
+    def current(self, request):
+        super().current(request)
+        try:
+            self.check()
+        except (ValueError, OSError):
+            self.gate.available(False)
+            raise fixture.Rejected("unavailable", 503) from None
+
+    def decode(self, raw):
+        payload = super().decode(raw)
+        if raw != self.control:
+            raise fixture.Rejected("invalid_fields")
+        return payload
+
+    def prepare(self, request, payload):
+        if self.consumed and not self.gate.active:
+            raise fixture.Rejected("unavailable", 503)
+        operation = self.backend.prepare(payload)
+
+        async def once():
+            if self.consumed:
+                raise fixture.Rejected("unavailable", 503)
+            self.consumed = True
+            self.generation_key = request.key
+            result = await operation()
+            try:
+                model_service.checked(payload, fixture.encode(result))
+                model_service.last_stat(self.backend, self.baseline + 1, model_service.CONTROL_TOKENS)
+            except ValueError:
+                raise fixture.Rejected("unavailable", 503) from None
+            self.validated = True
+            return result
+
+        return once
+
+    def report(self):
+        spans = self.traces.export()
+        require(not self.connections and not self.gate.active and not self.gate.depth
+                and not self.traces.evicted and len(spans) == self.accepted
+                and self.gate.dispatched <= 1, "incomplete_trace")
+        ok = [s["stage"] for s in spans if s["outcome"] == "ok"]
+        executions = [s for s in spans if s["stage"] == "execute" and s["outcome"] == "ok"]
+        require(self.responses == len(ok) and all(s["correlation_id"] == self.generation_key
+                                                 for s in executions), "incomplete_trace")
+        return dict(requests=self.accepted, successes=self.responses, health=ok.count("health"),
+                    replies=ok.count("execute"), dispatches=self.gate.dispatched,
+                    denied=sum(s["outcome"] == "denied" for s in spans),
+                    cancelled=self.gate.cancelled, validated=self.validated,
+                    queue_ms=metrics.quantiles(row[0] for row in self.completed_ms),
+                    service_ms=metrics.quantiles(row[1] for row in self.completed_ms),
+                    engine=metrics.engine(list(self.backend.stats)[self.baseline:]))
+
+
+async def monitor(service):
+    """Never queue diagnostics behind a model operation. Keep expiry and withdrawal responsive."""
+    heartbeat = None
+    next_check = monotonic() + 5
+    try:
+        while monotonic() < service.window.end:
+            service.check()
+            if heartbeat is not None and heartbeat.done():
+                await heartbeat
+                heartbeat = None
+            if service.consumed and not service.connections and not service.gate.active:
+                break
+            if heartbeat is None and not service.gate.active and monotonic() >= next_check:
+                heartbeat = asyncio.create_task(service.backend.check())
+                next_check = monotonic() + 5
+            await asyncio.sleep(min(0.2, max(0, service.window.end - monotonic())))
+    finally:
+        if heartbeat is not None:
+            if not heartbeat.done():
+                heartbeat.cancel()
+            await asyncio.gather(heartbeat, return_exceptions=True)
+
+
+def configuration():
+    pilot_gates.check("K21")
+    settings, folder, expected = private_endpoint.configured(model=True)
+    require(not (folder / "stop").exists(), "operator_stop")
+    return settings, folder, expected
+
+
+async def pair(backend, peaks, control, initial, seconds):
+    """Recheck source and ACLs after loading. No identity file may change during startup."""
+    settings, folder, stamps = initial
+    _, current_folder, current_stamps = await asyncio.to_thread(configuration)
+    require(current_folder == folder and current_stamps == stamps, "configuration_changed")
+    await backend.check()
+    window = Window(settings, folder, stamps, monotonic() + seconds)
+    service = Qualification(window, backend, peaks, control)
+    service.check()
+    private_record.runtime(window, backend.run_id)
+    async with service._listen(settings.tls, settings.address, settings.port, settings.source):
+        print("K21 pairing window open for a single authorized projection.", flush=True)
+        await monitor(service)
+    await backend.check()
+    model_service.healthy(backend, peaks)
+    report = service.report()
+    if report["replies"]:
+        private_record.span(folder, backend.run_id, service.traces.export(), service.generation_key)
+    return report
+
+
+async def serve(seconds):
+    require(type(seconds) is int and 1 <= seconds <= 900, "bounded_window")
+    private = configuration()
+    control = qualification_case.read()
+    contexts = r08_probe.credentials()
+    watch = model_service.Watch()
+    start = monotonic_ns()
+    async with metrics.monitor(required=True, active=watch.withdraw) as peaks:
+        async with resident.resident() as backend:
+            require(type(backend) is worker_pipe.Backend and not watch.held, "launch_pressure")
+            watch.worker = backend
+            local = await model_service.check_local(backend, control, contexts, peaks)
+            require(not watch.held and peaks.samples >= 2, "insufficient_monitoring")
+            paired = await pair(backend, peaks, control, private, seconds)
+            startup, load = backend.startup_ns, backend.load_ns
+            closing = monotonic_ns()
+        watch.worker = None
+        stopped = monotonic_ns()
+    require(not watch.held and not peaks.pressure and not peaks.fault, "unsafe_measurements")
+    return dict(local=local, paired=paired, resources=peaks.public(), retired=True,
+                startup_ms=round(startup / 1e6, 3), worker_load_ms=round(load / 1e6, 3),
+                shutdown_ms=round((stopped - closing) / 1e6, 3), total_ms=round((stopped - start) / 1e6, 3))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--inventory", action="store_true")
+    mode.add_argument("--check", action="store_true")
+    mode.add_argument("--serve-seconds", type=int)
+    args = parser.parse_args()
+    if args.inventory:
+        print(json.dumps(identity_store.inventory(model=True), sort_keys=True))
+    elif args.check:
+        configuration()
+        qualification_case.read()
+        print("Private K21 settings and projection checked. No listener or model started.")
+    elif args.serve_seconds is not None:
+        with runtime_log.measure("model_pair"):
+            report = asyncio.run(serve(args.serve_seconds))
+            print(json.dumps(report, allow_nan=False, sort_keys=True))
+            counts = report["paired"]
+            require(counts["health"] and counts["denied"] and counts["validated"]
+                    and counts["dispatches"] == counts["replies"] == 1, "missing_paired_controls")
+    else:
+        print("K21 disabled. No identity, listener or model accessed.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (Exception, KeyboardInterrupt):
+        raise SystemExit("K21 pairing held. Check evidence, retirement and the Mac reservation before retry.") from None

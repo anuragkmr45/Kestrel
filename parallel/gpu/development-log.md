@@ -327,3 +327,9 @@ Windows AI, 2026-12-29. Reviewed MAC-K24-005 through `bf9a617`. Tightened `model
 ## K28 · win-tiles-03
 
 Windows BI, 2026-12-29. Reviewed Mac Docker ARM64 evidence at `5c81d5c`. Repeated the local twenty-value comparison and synthetic R12 controls. [Result and scope](handoffs/K28.md). Updated K28 status and acknowledgement. No additional timing, new container or database access on Windows. Use the reader on drift. Continue R12 independently of the model path.
+
+## K21 and R08 · win-model-window-01
+
+Windows AI, 2026-12-29. [GPU-K21-003](handoffs/K21.md) after `581c993`. Implemented `live_endpoint.py`, `private_record.py`, disabled model template and gateway, identity, inventory and operational log changes. Chose in-process local readiness on the actual Compose worker. It avoids trusting an old smoke receipt or starting a second model. The protected runtime and matching span are for independent operator comparison only. No durable authorization.
+
+Ran `live_endpoint --inventory`, `--check`, `resident status` and 49 focused native tests across seven suites. Zero of five model files. The check refused before reading secrets or starting a worker. The loopback mTLS simulations covered startup, private denial, byte mismatch, a successful projection, changed worker timing data, contention, replay, credential change, withdrawal, failure before bind and retirement. No paired latency, GPU measurement or model claim. See [procedure and rollback](../../docs/windows/model-service.md#one-paired-k21-request). Wait for K19 and both R08 receipts. Prepare independent single-use interruption controls next.

@@ -9,6 +9,7 @@ from . import gateway, windows_probe
 from .offline_checks import require, store_root
 
 FILES = ("endpoint.json", "identity.json", "root.crt", "server.crt", "server.key")
+MODEL_FILES = tuple("model-" + name for name in FILES)
 ACL = ("Get-Acl -LiteralPath $env:KESTREL_ACL_TARGET -ErrorAction Stop | "
        "Select-Object -ExpandProperty Sddl")
 ADDRESSES = ("Get-NetIPAddress -AddressFamily IPv4 -AddressState Preferred -ErrorAction Stop | "
@@ -90,9 +91,9 @@ def directory():
     return folder, owner
 
 
-def verify():
+def verify(*, model=False):
     folder, owner = directory()
-    for item in FILES:
+    for item in MODEL_FILES if model else FILES:
         check_path(folder / item, owner, directory=False)
     return folder
 
@@ -101,9 +102,10 @@ def network(address):
     check_route(address, records(query(ADDRESSES)), records(query(PROFILES)))
 
 
-def inventory():
+def inventory(*, model=False):
     folder, _ = directory()
-    present = sum((folder / item).exists() for item in FILES)
+    names = MODEL_FILES if model else FILES
+    present = sum((folder / item).exists() for item in names)
     profiles = records(query(PROFILES))
     eligible = 0
     addresses = records(query(ADDRESSES))
@@ -113,6 +115,6 @@ def inventory():
         except ValueError:
             continue
         eligible += 1
-    return dict(directory_checked=True, files_present=present, files_required=len(FILES),
+    return dict(directory_checked=True, files_present=present, files_required=len(names),
                 private_address_candidates=eligible, stop_marker=(folder / "stop").exists(),
                 identity_loaded=False, listener_started=False)
