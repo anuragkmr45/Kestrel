@@ -30,6 +30,12 @@ A single generation slot serves a finite FIFO. The paired stub has no waiting sl
 
 At shutdown the listener closes admission before cancelling established requests. A TLS handshake already in progress can finish after the TCP listener closes. Its callback must close the stream before parsing a request, assigning a turn or emitting a trace. Existing requests and TLS closure share a three-second transport deadline. Worker retirement is checked separately even on timeout. If either drain fails, hold the run and reconcile before reuse. A clean transport exit cannot certify worker retirement or Mac receipt.
 
+### Required reply validation
+
+The gateway and worker pipe require an explicit successful validation for the current input. The gateway records a bounded in-memory copy before preparation. If the action changes, the service refuses the changed work. It also checks the validated reply against its encoded snapshot and returns a separate copy. A delayed mutation of a provider object cannot change the response. All intermediate data stays inside the operation.
+
+An adapter that fails or withholds required review returns only HTTP 503 with the bounded reason `unavailable`. A failed final review suppresses that reply. Untrusted worker frames still retire the pipe. Reconcile a lost or uncertain attempt before considering a new request. Keep the independent Mac policy and effect checks in place even when the local validator approves a reply. The Windows host never grants execution, publication or access.
+
 ## Credentials and rollback
 
 Use an isolated development trust root, an IP SAN on the server certificate, a dedicated worker DNS SAN, separate TLS roles and a random 32-byte bearer encoded as 64 lowercase hexadecimal characters. Never use Git credentials. Keep secrets in protected host-local files outside Git. No service credentials, certificates, addresses or paths in handoffs. The paired client and service need a secure provisioned identity channel and private network path before enabling a mutual test. A loopback test key has no deployment role.

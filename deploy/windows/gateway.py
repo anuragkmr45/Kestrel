@@ -159,7 +159,8 @@ class Synthetic:
         return {"model": fixture.ALIAS, "fixtures": len(fixture.FIXTURES), "synthetic": True}
 
     def validate(self, payload, result):
-        fixture.verify(payload, fixture.encode(result))
+        value = fixture.verify(payload, fixture.encode(result))
+        return type(value) is dict and bool(value)
 
     def prepare(self, payload):
         # Validate before admission. For this fixed mock the response is deterministic.
@@ -219,20 +220,27 @@ class Gateway:
         raw = await reader.readexactly(request.length)
         self.current(request)
         payload = self.decode(raw)
+        admitted = fixture.encode(payload)
         operation = self.prepare(request, payload, deadline)
 
         async def dispatch():
             self.current(request)
+            if fixture.encode(payload) != admitted:
+                raise fixture.Rejected("unavailable", 503)
             result = await operation()
             try:
-                self.backend.validate(payload, result)
-                if len(fixture.encode(result)) > 16_384:
-                    raise ValueError("too_large")
+                # A validator may raise or withhold approval. Check both sides of the
+                # decision and own the reply before another task can change it.
+                encoded = fixture.encode(result)
+                if (len(encoded) > 16_384 or fixture.encode(payload) != admitted
+                        or self.backend.validate(payload, result) is not True
+                        or fixture.encode(payload) != admitted or fixture.encode(result) != encoded):
+                    raise ValueError("unverified_reply")
+                return fixture.decode(encoded, 16_384)
             except MemoryError:
                 raise
             except Exception:
                 raise fixture.Rejected("unavailable", 503) from None
-            return result
 
         # EOF cancels the admitted work. The gate owns its slot until backend cleanup.
         disconnected = asyncio.create_task(reader.read(1))

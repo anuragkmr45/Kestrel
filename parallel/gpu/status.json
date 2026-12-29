@@ -85,7 +85,7 @@
   },
   "K34": {
     "state": "blocked",
-    "note": "K23 and K32 pending. Guard controls are preparatory. Need real misleading prompt and reviewer outage replays plus independent effect checks."
+    "note": "K23 and K32 pending. win-required-review-01 held all six failed review cases. Seven boundary checks passed locally. GPU-K34-001 requests independent Mac effect counts. No live model result."
   },
   "K35": {
     "state": "blocked",

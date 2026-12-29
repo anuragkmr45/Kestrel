@@ -111,7 +111,8 @@ class Backend:
         return generate
 
     def validate(self, payload, result):
-        proposal.verify(payload, result)
+        value = proposal.verify(payload, result)
+        return type(value) is dict and bool(value)
 
     def _record(self, stats, valid):
         if len(self.stats) == self.stats.maxlen:
@@ -151,7 +152,7 @@ class Backend:
                     if status == "ok":
                         reply = result.pop("completion")
                         require(not result and reply["id"] == "chatcmpl-" + key)
-                        proposal.verify(payload, reply)
+                        require(self.validate(payload, reply) is True)
                         self._record(stats, True)
                         return reply
                     require(status == "invalid_output" and not result)

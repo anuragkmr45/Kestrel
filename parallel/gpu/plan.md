@@ -113,3 +113,7 @@ The 256-span collector can lose early evidence during a longer benchmark. Use a 
 ## K33 · Observations after MAC-K33-001
 
 Maintain the R03 wire fields and the existing Mac ledger. Add bounded Windows observations at authenticated admission, dispatch, terminal outcome and retirement. Keep identifiers process-local. A missing transport may never reach the gateway. Match private evidence before claiming an outcome. Require complete local timings, fresh GPU samples and separate failed attempts for a measured run. Do not infer service time from the browser or from the Mac's volatile summaries.
+
+## K34 · Required reply checks and independent effect review
+
+Test the Windows admission and validation boundaries with faulty adapters while the live phases are held. Keep input and accepted output fixed across callbacks. Require an explicit successful decision. Exercise lost review, misleading edits, unapproved aliases and state drift under synthetic mutual TLS. Compare the existing Mac guard and ledger evidence separately. The application owner instruments warehouse, dashboard and other tool effects. Full verification still requires K23, K32 and a qualified model. No change to the shared request or error contract.
