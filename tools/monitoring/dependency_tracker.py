@@ -1,6 +1,7 @@
 """Pure master-task accounting. Evidence belongs to one host and one run."""
 
 import csv
+import hashlib
 import json
 from collections import Counter
 from graphlib import TopologicalSorter
@@ -65,6 +66,47 @@ def critical_effects(raw):
         for r in csv.DictReader(StringIO(raw))
         if r["unexpected_effects"] not in ("", "0")
     }
+
+
+def case_pins(raw):
+    """Bind every row for a task, including earlier starter and paired cases."""
+    reader = csv.DictReader(StringIO(raw))
+    fields = reader.fieldnames
+    if not fields or len(fields) != len(set(fields)):
+        raise ValueError("invalid case header")
+    pins = {}
+    for row in reader:
+        if None in row or None in row.values():
+            raise ValueError("incomplete case row")
+        task = row["case_id"]
+        digest = pins.setdefault(task, hashlib.sha256())
+        digest.update(json.dumps(row, sort_keys=True).encode() + b"\n")
+    return {task: digest.hexdigest() for task, digest in pins.items()}
+
+
+def reviewed_signs(reviews, pinned, current):
+    """Preserve existing signatures only when their supporting evidence is unchanged."""
+    signs = {task: dict(record) for task, record in reviews.items()}
+    for task, record in signs.items():
+        for host in ("mac", "gpu"):
+            if host not in record:
+                continue
+            old, live = pinned[host], current[host]
+            expected = old["case_pins"].get(task)
+            if (
+                old["states"].get(task) != "verified"
+                or not expected
+                or live.get("case_pins", {}).get(task) != expected
+                or tuple(old["runs"].get(task, ())) != (record[host], True)
+                or tuple(live["runs"].get(task, ())) != (record[host], True)
+            ):
+                del record[host]
+        if record.get("joint"):
+            path = record["joint"].split()[-1]
+            before, after = pinned["mac"]["handoffs"], current["mac"]["handoffs"]
+            if not any(line.endswith("\t" + path) and line in after for line in before):
+                del record["joint"]
+    return signs
 
 
 def cases(raw):

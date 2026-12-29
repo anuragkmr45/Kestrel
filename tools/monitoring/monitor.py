@@ -11,7 +11,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from dependency_tracker import claims, counts, freshness, inventory, released, resolve
+from dependency_tracker import claims, counts, freshness, inventory, released, resolve, reviewed_signs
 from peer_status import ROOT, git, read, snapshot, synchronize
 
 OUT = ROOT / ".local/monitoring"
@@ -44,17 +44,17 @@ def report(prev, review):
                     local["states"][k] = state
     except (OSError, ValueError, TypeError):
         local["working_tree"] = ["invalid status"]
-    cached = prev.get("gpu") or snapshot(review["peer"], "gpu", rows)
+    git("merge-base", "--is-ancestor", review["mac"], mac)
+    pinned = {h: snapshot(review[k], h, rows) for h, k in (("mac", "mac"), ("gpu", "peer"))}
+    cached = prev.get("gpu") or pinned["gpu"]
+    if "case_pins" not in cached:
+        cached = {**cached, **snapshot(cached["sha"], "gpu", rows)}
     peer, error = synchronize(cached, review, rows)
-    reviewed = snapshot(review["peer"], "gpu", rows)
-    # New reports can open issues but may never promote an unreviewed claim.
-    signs = json.loads(json.dumps(review["reviews"]))
-    for k, s in signs.items():
-        if reviewed["states"].get(k) != "verified" or tuple(reviewed["runs"].get(k, ())) != tuple(
-            peer["runs"].get(k, ())
-        ):
-            s.pop("gpu", None)
     hosts = {"mac": local, "gpu": peer}
+    signs = reviewed_signs(review["reviews"], pinned, hosts)
+    review_gaps = {
+        k: sorted(set(v) - set(signs[k])) for k, v in review["reviews"].items() if v != signs[k]
+    }
     approved = (
         git("rev-parse", mac + ":parallel/mac/decisions/development.md") == review["authorization"]
     )
@@ -140,6 +140,8 @@ def report(prev, review):
         timestamp=now,
         **hosts,
         reviewed=review["peer"],
+        reviewed_mac=review["mac"],
+        review_gaps=review_gaps,
         error=error,
         approved=approved,
         tasks=tasks,
@@ -238,6 +240,9 @@ def render(d):
         )
     lines += [
         "## Quality and integration",
+        "Changed or missing reviewed evidence " + show(
+            [f"{task} ({show(missing)})" for task, missing in d["review_gaps"].items()]
+        ),
         "Pending review " + show([k for k, t in d["tasks"].items() if t["state"] == "partial"]),
         "Inconsistent claims "
         + show(
@@ -284,6 +289,7 @@ def main():
             "issues": d["issues"],
             "provisional": d["mac"]["working_tree"],
             "pending_review": d["gpu"].get("new", []),
+            "review_gaps": d["review_gaps"],
         }
         hist = OUT / "monitoring-history.jsonl"
         if event != prev.get("event"):

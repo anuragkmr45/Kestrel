@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "1de883d8f12a1ae6b76b15ca58d3e8902ade05f5",
+  "peer": "1adfa01118280976fc3f6fa17bcd3e3e7adfbde8",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -139,5 +139,6 @@
   "environment": {
     "gpu": "Windows reports CPU checks and 4B source verification passed. GPU device, model benchmarks and BI placement pending. Image and model verification alone cannot authorize serving.",
     "mac": "K03 disposable PostgreSQL 17 only. Preserve 20 GiB disk reserve. Two sessions and one model request for initial development."
-  }
+  },
+  "mac": "b36d830c4a1b38a13683f7cff9bd4497ae8fac43"
 }

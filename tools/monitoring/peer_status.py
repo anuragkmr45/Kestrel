@@ -3,7 +3,7 @@
 import subprocess
 from pathlib import Path
 
-from dependency_tracker import cases, claims, critical_effects
+from dependency_tracker import case_pins, cases, claims, critical_effects
 
 ROOT = Path(__file__).resolve().parents[2]
 REF = "refs/remotes/peer/dev/gpu"
@@ -42,6 +42,7 @@ def snapshot(ref, host, rows):
         "sha": ref,
         "states": states,
         "runs": runs,
+        "case_pins": case_pins(raw),
         "unexpected": alerts,
         "handoffs": handoffs,
         "evidence_time": int(git("log", "-1", "--format=%ct", ref, "--", folder)),

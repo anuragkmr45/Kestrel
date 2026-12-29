@@ -1,11 +1,13 @@
 import json
 import sys
 import unittest
+from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from dependency_tracker import (
+    case_pins,
     cases,
     claims,
     counts,
@@ -14,6 +16,7 @@ from dependency_tracker import (
     inventory,
     released,
     resolve,
+    reviewed_signs,
 )
 from monitor import save
 from peer_status import synchronize
@@ -111,6 +114,55 @@ class Accounting(unittest.TestCase):
             save(p, "{}")
             save(p, '{"verified":1}')
             self.assertEqual(json.loads(p.read_text())["verified"], 1)
+
+
+class ReviewIntegrity(unittest.TestCase):
+    def setUp(self):
+        self.raw = (
+            "case_id,run_id,verdict,unexpected_effects,expected_result_ref,observed_result_ref\n"
+            "B,starter,PASS,0,original,receipt\n"
+            "B,pair,PASS,0,expected,observed\n"
+        )
+        self.sign = {"B": {"mac": "pair", "gpu": "pair", "joint": "abc parallel/mac/handoffs/B.md"}}
+        self.pinned = {
+            h: {
+                "case_pins": case_pins(self.raw),
+                "runs": cases(self.raw),
+                "states": {"B": "verified"},
+                "handoffs": ["100644 blob original\tparallel/mac/handoffs/B.md"],
+            }
+            for h in ("mac", "gpu")
+        }
+        self.live = deepcopy(self.pinned)
+
+    def test_reused_pass_id_cannot_hide_edited_evidence(self):
+        for h in self.live:
+            for field in ("observed", "expected", "receipt"):
+                with self.subTest(host=h, field=field):
+                    current = deepcopy(self.live)
+                    header, rows = self.raw.split("\n", 1)
+                    changed = header + "\n" + rows.replace(field, "changed")
+                    self.assertEqual(cases(changed), current[h]["runs"])
+                    current[h]["case_pins"] = case_pins(changed)
+                    self.assertNotIn(h, reviewed_signs(self.sign, self.pinned, current)["B"])
+
+    def test_joint_file_must_be_present_and_unchanged(self):
+        for files in ([], ["100644 blob changed\tparallel/mac/handoffs/B.md"]):
+            self.live["mac"]["handoffs"] = files
+            self.assertNotIn("joint", reviewed_signs(self.sign, self.pinned, self.live)["B"])
+
+    def test_unrelated_cases_preserve_review(self):
+        self.live["gpu"]["case_pins"] = case_pins(self.raw + "C,new,PASS,0,other,source\n")
+        self.assertEqual(reviewed_signs(self.sign, self.pinned, self.live), self.sign)
+
+    def test_rejected_malformed_rows(self):
+        for raw in ("case_id,case_id\nB,B\n", self.raw + "D,incomplete\n", self.raw + "D,x,y,z,s,t,u\n"):
+            with self.assertRaises(ValueError):
+                case_pins(raw)
+
+    def test_pin_without_success_does_not_release(self):
+        self.pinned["mac"]["states"]["B"] = "working"
+        self.assertNotIn("mac", reviewed_signs(self.sign, self.pinned, self.live)["B"])
 
 
 class Network(unittest.TestCase):
