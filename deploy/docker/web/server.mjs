@@ -43,7 +43,7 @@ const hashes = [
 const policy =
   "default-src 'self'; connect-src 'self'; script-src 'self' " +
   hashes.join(" ") +
-  "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+  "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 const headers = {
   "Cache-Control": "private, no-store",
   "Referrer-Policy": "no-referrer",
@@ -52,6 +52,10 @@ const headers = {
   "Cross-Origin-Resource-Policy": "same-origin",
   ...(dev ? {} : { "Content-Security-Policy": policy }),
 }
+// A cold context opens several parallel connections. Retaining them after
+// startup can exhaust all 96 slots before the next group loads its scripts.
+// Close only static requests. Leave API responses, SSE and hot reload alone.
+const staticHeaders = { ...headers, Connection: "close" }
 const types = {
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -158,17 +162,17 @@ const server = createServer(
         req.url = "/"
         return proxy(req, res, false)
       }
-      return res.writeHead(200, { ...headers, "Content-Type": "text/html; charset=utf-8" }).end(index)
+      return res.writeHead(200, { ...staticHeaders, "Content-Type": "text/html; charset=utf-8" }).end(index)
     }
     if (dev)
       return path === "/" || path.startsWith("/_next/static/") ? proxy(req, res, false) : fail(res, 404)
     if (path === "/")
-      return res.writeHead(200, { ...headers, "Content-Type": "text/html; charset=utf-8" }).end(index)
+      return res.writeHead(200, { ...staticHeaders, "Content-Type": "text/html; charset=utf-8" }).end(index)
     if (!/^\/_next\/static\/[A-Za-z0-9_.~@\/-]+$/.test(path) || !Object.hasOwn(types, extname(path)))
       return fail(res, 404)
     const file = "out" + path
     if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return fail(res, 404)
-    res.writeHead(200, { ...headers, "Content-Type": types[extname(file)] })
+    res.writeHead(200, { ...staticHeaders, "Content-Type": types[extname(file)] })
     createReadStream(file)
       .on("error", () => res.destroy())
       .pipe(res)

@@ -343,3 +343,33 @@ test("pending thread creation removes the previous composer before admission", a
   await expect(input).toBeEnabled()
   await expect(input).toHaveValue("")
 })
+
+test("the static sign-in shell cannot submit a session before hydration", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL })
+  try {
+    const page = await context.newPage()
+    const response = await page.goto("/")
+    expect(response?.headers()["content-security-policy"]).toContain("form-action 'none'")
+    const field = page.getByLabel("Test session token")
+    await expect(field).toBeDisabled()
+    await expect(page.getByRole("button", { name: "Open workspace" })).toBeDisabled()
+    await expect(page.locator("form.entry")).toHaveAttribute("method", "post")
+    expect(await field.evaluate((el: HTMLInputElement) => {
+      el.disabled = false
+      el.value = "inert-browser-control"
+      return [...new FormData(el.form!).entries()].length
+    })).toBe(0)
+  } finally {
+    await context.close()
+  }
+})
+
+test("session field stays out of native serialization when active", async ({ page }) => {
+  await page.goto("/")
+  const input = page.getByLabel("Test session token")
+  await expect(input).toBeEnabled()
+  await input.fill("inert-browser-control")
+  expect(await page.locator("form.entry").evaluate((el: HTMLFormElement) =>
+    [...new FormData(el).entries()].length)).toBe(0)
+  await expect(page.locator("form.entry")).toHaveAttribute("aria-busy", "false")
+})

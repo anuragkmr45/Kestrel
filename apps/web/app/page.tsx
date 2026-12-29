@@ -69,9 +69,12 @@ function Provenance({ analysis: a, page }: { analysis: AnalysisView; page?: Resu
 export default function Home() {
   const [api, connect] = useState<KestrelClient>()
   const [dashboard, view] = useState<string>()
+  const [ready, setReady] = useState(false)
+  const session = useRef<HTMLInputElement>(null)
   useEffect(() => {
     const resolve = () => view(pathPattern.exec(window.location.pathname)?.[1])
     resolve()
+    setReady(true)
     window.addEventListener("popstate", resolve)
     return () => window.removeEventListener("popstate", resolve)
   }, [])
@@ -107,9 +110,12 @@ export default function Home() {
       ) : (
         <form
           className="entry"
+          method="post"
+          aria-busy={!ready}
           onSubmit={(e) => {
             e.preventDefault()
-            const field = e.currentTarget.elements.namedItem("session") as HTMLInputElement
+            const field = session.current
+            if (!ready || !field) return
             const token = field.value.trim()
             field.value = ""
             if (token) connect(new KestrelClient(() => token))
@@ -131,9 +137,11 @@ export default function Home() {
           </details>
           <label>
             Test session token
-            <input name="session" type="password" required autoComplete="off" />
+            {/* Never include a session in a native form submission, including before hydration. */}
+            <input ref={session} disabled={!ready} type="password" required autoComplete="off" />
           </label>
-          <button className="primary">Open workspace</button>
+          <button className="primary" disabled={!ready}>Open workspace</button>
+          <noscript>Enable JavaScript to open a private workspace.</noscript>
         </form>
       )}
     </main>

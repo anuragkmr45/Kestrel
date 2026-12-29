@@ -1,6 +1,10 @@
 # Offline ARM64 development package
 
-This kit runs the synthetic pilot on a local Linux ARM64 Docker engine. The tested host is an Apple Silicon Mac. The [release descriptor](../../deploy/docker/releases/mac-0.3.0-arm64.json) binds the d231e01 runtime to seven immutable platform manifests, both application releases, 59 configuration and deployment inputs and 23 ordered migration files. The [upstream pin set](../../deploy/docker/images.lock.json) records separate Linux architectures. Keep the AMD64 Windows kit, development provisioning and live serving qualification independent.
+This kit runs the synthetic pilot on a local Linux ARM64 Docker engine. The tested host is an Apple Silicon Mac. The [release descriptor](../../deploy/docker/releases/mac-0.3.0-arm64.json) binds the 9d8c8e0 runtime and a three-file web update to seven immutable platform manifests, both application releases, 61 inputs and 23 ordered migration files. The [upstream pin set](../../deploy/docker/images.lock.json) records separate Linux architectures. Keep the AMD64 Windows kit, development provisioning and live serving qualification independent.
+
+**Retire the d231e01 browser image from interactive use.** Keep its media as historical evidence. An earlier shell permitted the browser to serialize the sign-in field before JavaScript took control. The updated shell disables both controls until ready, excludes the field from native form data and forbids native submission. The current receiver rejects the older receipt. Do not substitute the older web image when rolling the application back.
+
+For source inspection use the exact commit named in `source`. Apply only the three paths in `web_overlay` from the reviewed release checkout when building the browser. Check their bytes against `inputs` before building. A rebuilt image requires fresh review if its digest differs. The receiver uses the reviewed prebuilt images.
 
 ## Before starting
 
@@ -60,8 +64,8 @@ With the same trusted media and checkout, run this headless workspace check. It 
 
 For attended development the same launcher accepts `--open` in place of `--check`. Use it locally and sign out when finished. The unattended run verified only the headless option.
 
-### Receiver checks for the d231e01 rehearsal
+### Additional receiver checks
 
-Run the receiver from a separately reviewed checkout. Before starting any project it checks the sizes and SHA-256 digests in `scripts/portable/inputs.py` for six files outside the 59-entry build list. These are the recovery overlay, native access probe, retained cohort SQL, two browser probes and frozen critical fixture. The overlay is taken from validated bytes in a private directory for the lifetime of the restore. The native and retained probes check again where they consume their input. Keep the checkout immutable while running the browser checks. The receiver verifies the archive layers and compares their order with the installed filesystems on every trial, including when all seven manifests are already present.
+Run the receiver from a separately reviewed checkout. Before starting any project it checks the sizes and SHA-256 digests in `scripts/portable/inputs.py` for six files outside the 61-entry build list. These are the recovery overlay, native access probe, retained cohort SQL, two browser probes and frozen critical fixture. The overlay is taken from validated bytes in a private directory for the lifetime of the restore. The native and retained probes check again where they consume their input. Keep the checkout immutable while running the browser checks. The receiver verifies the archive layers and compares their order with the installed filesystems on every trial, including when all seven manifests are already present.
 
 A missing input, link, digest mismatch or installed layer mismatch is a stop condition. Use the independently reviewed checkout and original verified media. Never regenerate the expected hashes from the failing receiver. A change to either list requires a separate source review. This adds receiver checks without changing the media or its trust requirement.

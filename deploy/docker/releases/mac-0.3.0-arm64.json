@@ -3,20 +3,20 @@
   "scope": "synthetic_only",
   "platform": "linux/arm64",
   "release": "0.3.0",
-  "source": "d231e0142f7e4a2c2904111ba7f1c46dcd43be52",
+  "source": "9d8c8e012f3e40f03adec4d29e36c35e6caf7093",
   "previous": "95a9c3bf188abde1ab4686cafac5b77d697b0e3d",
   "images": {
     "api": {
-      "index": "sha256:7f3293635cc0da40081b4dc9c20c625b6c1eacec846484569ff077aade5b57cf",
-      "manifest": "sha256:75a52f2bcc96be3a6c249508fa44efff582dbe2436d52e2b5a128a9c171f416d"
+      "index": "sha256:1921f62d0ace0fca3a86cc1ef92f710a32dc160aaaea116e270408a4ce1cc952",
+      "manifest": "sha256:3cf7415e5c1211dff6764664529a42a0f84a0def903e8831b46bc7d44ff56af3"
     },
     "tests": {
-      "index": "sha256:b9cd38e1000cb0203494d78da2b63885420087fb9fd83ad164f0d932f5eeebd2",
-      "manifest": "sha256:b24efcbe25c52d10327040b73d11bf0a237908c57a77b9bbb0f54d6beae847f9"
+      "index": "sha256:8e854c5f5771c13c8ff06403c996ffe87231eb078cb62ea6a4d378d7dc944a35",
+      "manifest": "sha256:300a738e680c96f4788eddfec81cb138077125e6f7d0a87c2d1c885f1579a0d2"
     },
     "web": {
-      "index": "sha256:624ed6febfd7f4c9571f576d8aef951cc5d0de13a0e9077b2a90b724566dd9d2",
-      "manifest": "sha256:318e63dde428b5808aca3ad76ec7441bd0fec949ff70d98ce9f41c7063422516"
+      "index": "sha256:b6e86529ba4f9ea523a8cfe7ab0c69d2f8d85338277fa59035409f1322cd7cbe",
+      "manifest": "sha256:5b4cb0e21f1eb7030bb0fe64c8710817254ee87333fe6f7611112041e96c48cc"
     },
     "postgres": {
       "index": "sha256:2bba3752314b21d0fddf3ecb2463313596b9a0f92673dab9f7249cc40d49d2fe",
@@ -45,6 +45,8 @@
     "apps/bi/pyproject.toml": "30a2c7c51dd140492022b1667251554579fcadcb1e6be8a9c89047cf28ee751e",
     "apps/bi/uv.lock": "192996604fdf823599a7993d4679c3a04337ce487ba05a699d5c54482c679fb4",
     "apps/web/.npmrc": "f6d1e8dce896f0edbef3f55571514aab2bc1b7330945ed835667e1fba522be8f",
+    "apps/web/app/page.tsx": "8d7560e2e2df95f628a8cd35b6e9c948885617fa36f2e3035646bf4309911e0c",
+    "apps/web/next.config.ts": "126d27f664e59a7ce21d9b3a1e5648e84a8926629723e994d70a4494d0b48f16",
     "apps/web/package-lock.json": "290916ef1918e32639117049a22e0bb4bface61853211c23a102575a49af337d",
     "apps/web/package.json": "90d39a9407356cca91fc751ba5c1a7e2bb94222da26bf85b7510a2ae2d780498",
     "checks/install.py": "70c5fe39de38d6daf2956af2bffd793566cb48af9d506317367677b504d9d4cc",
@@ -85,7 +87,7 @@
     "deploy/docker/superset/revision_profile.py": "b906557bded3be925a949485fb4f08b1f04aa2f035fe31dccb431a4599e97f75",
     "deploy/docker/superset/write_profile.py": "aeacb5b8170648c781de97e6010471bb35913bca1d063f324bc9b86fefce22df",
     "deploy/docker/web/Dockerfile": "d2121933d82ecb0a5aebbb1112f3bb05d7e7ff7a89c81c09210c77e70c073eda",
-    "deploy/docker/web/server.mjs": "facd9e0f94437f9df70d225ff3ea9a6f7fa37fc11afd70bc837933abd0269f2c",
+    "deploy/docker/web/server.mjs": "c8a5f566cd99c9173b4dab65e24ff37f095fd54c64ed79b1bc50ecd36548af20",
     "pyproject.toml": "61de573752c3acc4da8df2be64f8fea817c4a91430516bbf4b7462f1113d36cb",
     "src/kestrel/adapters/bi_query.py": "95b8e52f7f9d0e7373c74f3f1737c7ab2fe83a565141ff10062c2e2bc41e99f8",
     "uv.lock": "ab927ec00ac7817aa9a1e091ad21927999601f0dc27ca47909565d983a33b57f",
@@ -125,5 +127,10 @@
       "warehouse/008_product_refs.sql",
       "warehouse/009_result_reader.sql"
     ]
-  }
+  },
+  "web_overlay": [
+    "apps/web/app/page.tsx",
+    "apps/web/next.config.ts",
+    "deploy/docker/web/server.mjs"
+  ]
 }

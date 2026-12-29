@@ -1,4 +1,4 @@
-"""Independent late-loaded receiver inputs for the d231e01 media rehearsal."""
+"""Independent receiver inputs retained byte-for-byte from the d231e01 rehearsal."""
 
 import hashlib
 import os

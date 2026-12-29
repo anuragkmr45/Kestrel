@@ -15,6 +15,23 @@ from tests.contract.test_oci import packed
 
 
 class Release(unittest.TestCase):
+    def test_all_three_web_sources_are_pinned_before_import(self):
+        doc = kit.release()
+        expected = ("apps/web/app/page.tsx", "apps/web/next.config.ts", "deploy/docker/web/server.mjs")
+        self.assertEqual(tuple(doc["web_overlay"]), expected)
+        original = kit.digest
+        for name in expected:
+            with (
+                self.subTest(name=name),
+                patch.object(
+                    kit,
+                    "digest",
+                    side_effect=lambda path: "0" * 64 if path == kit.ROOT / name else original(path),
+                ),
+                self.assertRaisesRegex(ValueError, "deployment input"),
+            ):
+                kit.release()
+
     def test_only_confirmed_absence_can_authorize_import(self):
         ref = "sha256:" + "a" * 64
         with patch.object(kit, "docker") as call:

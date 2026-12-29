@@ -97,6 +97,10 @@ async def boundary(origin):
             "script-src 'self' 'sha256-" in csp
             and "unsafe-eval" not in csp
             and "frame-ancestors 'none'" in csp
+            and "form-action 'none'" in csp
+            and 'name="session"' not in response.text
+            and 'aria-busy="true"' in response.text,
+            "static sign-in guard",
         )
         for name in ["/docs", "/development/session", "/openapi.json", "/operator", "/bi", "/.env"]:
             require((await http.get(name)).status_code == 404, "no privileged path")
