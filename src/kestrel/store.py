@@ -8,7 +8,7 @@ from pathlib import Path
 from uuid import UUID
 
 from psycopg import Connection
-from psycopg_pool import ConnectionPool, PoolTimeout, TooManyRequests
+from psycopg_pool import ConnectionPool, NullConnectionPool, PoolTimeout, TooManyRequests
 
 from .domain.identity import Principal
 from .http.routes import Problem
@@ -18,6 +18,7 @@ DATABASES = {
     "k_worker": ("kestrel_control", 4),
     "k_reader": ("kestrel_warehouse", 2),
     "k_executor": ("kestrel_warehouse", 2),
+    "k_results": ("kestrel_warehouse", 1),
 }
 READ = frozenset({"listThreads", "getThread", "listBranches", "listTurns", "getTurn", "getTurnEvents"})
 ACTIONS = {
@@ -39,12 +40,11 @@ def _reset(c: Connection):
     c.execute("DISCARD ALL")
 
 
-def service_pool(role: str, *, size: int | None = None) -> ConnectionPool:
-    name, limit = DATABASES[role]
-    if size is None:
-        size = limit
-    if type(size) is not int or not 1 <= size <= limit:
-        raise ValueError("Pool exceeds pilot limits")
+def service_socket(role: str) -> Path:
+    if os.environ.get("KESTREL_RUNTIME") == "compose_synthetic":
+        from .deployment import socket_path
+
+        return socket_path(role)
     socket = Path(os.environ.get("PGHOST", ""))
     if (
         not socket.is_absolute()
@@ -55,7 +55,22 @@ def service_pool(role: str, *, size: int | None = None) -> ConnectionPool:
         or any(k in os.environ for k in ("PGHOSTADDR", "PGSERVICE", "PGOPTIONS"))
     ):
         raise RuntimeError("Synthetic service requires a private local socket")
-    return ConnectionPool(
+    return socket
+
+
+def service_pool(role: str, *, size: int | None = None) -> ConnectionPool:
+    name, limit = DATABASES[role]
+    transient = name == "kestrel_warehouse" and os.environ.get("KESTREL_RUNTIME") == "compose_synthetic"
+    if transient:
+        # The API and worker each hold at most one slot. Release it while idle so BI can read.
+        limit = 1
+    if size is None:
+        size = limit
+    if type(size) is not int or not 1 <= size <= limit:
+        raise ValueError("Pool exceeds pilot limits")
+    socket = service_socket(role)
+    pool = NullConnectionPool if transient else ConnectionPool
+    return pool(
         kwargs=dict(
             host=str(socket),
             port=54717,

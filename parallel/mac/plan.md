@@ -163,3 +163,9 @@ Use the multi-platform OCI index digest with an explicit target platform and an 
 ## K27 · Private dashboards on Mac CPU
 
 D07 and the Docker extension place the synthetic BI sandbox on the Mac. Use Superset 6.1.0 with a dedicated metadata database and a warehouse role that can read only a short-lived projection. Test native Apple Silicon and Linux ARM64 separately. Never reuse the AMD64 digest. Replace Gamma in the active synthetic smoke test with a custom read-only role because the stock grants include writes and sharing. Verify the underlying grants directly as well as the HTTP responses. Deny any unapproved path or verb even to the owner. Keep temporary fixture setup separate from a user-initiated action. Do not activate persistent dashboard writes before K29.
+
+## K06 and K11 · Container database isolation
+
+Run a PostgreSQL 17 cluster per store with named data and socket volumes. A fixed peer map authenticates separate numeric container users over read-only socket mounts. No TCP listener, secret database URI, Docker socket, native data directory or external network is needed. Refuse an existing volume with the wrong role marker, database major or application ledger. A separate short-lived setup identity owns installation. Hold a session advisory lock and check the complete ordered migration prefix before applying outstanding transactional SQL. Bootstrap the synthetic subjects and catalogue once.
+
+Use a separate k_results account for API result pages. It has read-only receipt and scoped membership access, no raw sales, receipt mutation or executor login. The worker has the only application materializer account. Allocate one transient warehouse connection per service and retain the database limit of two. Return the connection on exit to accommodate a BI read while idle. Development load testing must measure contention and failures before increasing any limit.

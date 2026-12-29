@@ -58,3 +58,7 @@ Mac requests an independent review of the paired synthetic K18 projection in eva
 ## MAC-R04-003 · Stop revoked work
 
 Mac requests independent review of db/008_revocation.sql and tests/db/test_revocation.py. Basis R04 fe3c8e8, K08 6a9984c, R10 15068a9. A disabled identity could leave interactive work occupying capacity because no further claim or renewal was permitted. The transaction changing the subject or grants now denies and fences work without pending effects. Pending external effects retain the key, a cancellation request, reconciling state and one private review_required audit event. No ordinary identity can settle them. Please check lock order, no replay or exposure on reenablement and duplicate audit prevention. No protocol or Windows change.
+
+## MAC-K06-DOCKER-001 · Container isolation
+
+Mac requests independent review of apps/migrate.py, deploy/docker/postgres, src/kestrel/deployment.py, warehouse/009_result_reader.sql and tests/db/test_result_role.py. Basis K06 8598714, R04 fe3c8e8, K11 ef58995, K12 032318c. Check the socket-only peer map and identity boundaries, migration serialization, immutable ledger refusal and two-session limit. Confirm that the API can read scoped results without raw sales or receipt mutation. No Windows database or runtime change. The QA script uses a fresh random project and removes only its own verified test volumes.

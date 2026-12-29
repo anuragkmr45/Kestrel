@@ -1,0 +1,86 @@
+name: kestrel-mac
+
+x-limited: &limited
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 96
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777
+  logging:
+    driver: local
+    options:
+      max-size: "2m"
+      max-file: "3"
+  stop_grace_period: 30s
+  pull_policy: never
+  restart: "no"
+
+x-pg: &pg
+  <<: *limited
+  image: kestrel-local/postgres:0.3.0
+  profiles: [core, test]
+  network_mode: none
+  user: "999:999"
+  cpus: 1
+  mem_limit: 512m
+  shm_size: 96m
+  healthcheck:
+    test: ["CMD", "pg_isready", "-q", "-U", "postgres", "-d", "postgres", "-t", "2"]
+    interval: 5s
+    timeout: 3s
+    retries: 6
+    start_period: 15s
+
+x-runtime: &runtime
+  KESTREL_RUNTIME: compose_synthetic
+  KESTREL_ENVIRONMENT: development
+  KESTREL_DATA_CLASS: synthetic_only
+  INFERENCE_MODE: ${INFERENCE_MODE:-mock}
+
+x-app: &app
+  <<: *limited
+  image: kestrel-local/api:0.3.0
+  profiles: [core, test]
+  environment: *runtime
+  network_mode: none
+  cpus: 1
+  mem_limit: 512m
+
+services:
+  control:
+    <<: *pg
+    build:
+      context: .
+      dockerfile: deploy/docker/postgres/Dockerfile
+    environment:
+      KESTREL_DB: control
+    volumes:
+      - control-data:/var/lib/postgresql/data
+      - control-socket:/run/kestrel
+  warehouse:
+    <<: *pg
+    environment:
+      KESTREL_DB: warehouse
+    volumes:
+      - warehouse-data:/var/lib/postgresql/data
+      - warehouse-socket:/run/kestrel
+  migrate:
+    <<: *app
+    build:
+      context: .
+      dockerfile: deploy/docker/api/Dockerfile
+    user: "11003:11003"
+    command: ["apps.migrate", "core"]
+    depends_on:
+      control: {condition: service_healthy}
+      warehouse: {condition: service_healthy}
+    volumes:
+      - control-socket:/run/kestrel/control:ro
+      - warehouse-socket:/run/kestrel/warehouse:ro
+
+volumes:
+  control-data:
+  warehouse-data:
+  control-socket:
+  warehouse-socket:

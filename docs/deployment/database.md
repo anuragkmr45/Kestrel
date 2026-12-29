@@ -1,0 +1,19 @@
+# Synthetic PostgreSQL containers
+
+The Compose data plane uses PostgreSQL 17.12, Linux peer authentication and no database listener. Each cluster has its own data and Unix socket volumes. Each application service receives read-only mounts only for the required sockets. A distinct OS user identifies each role. The setup service has no network. The native environment is independent and continues to support disposable integration tests.
+
+## Installation and upgrades
+
+Check the root deployment inventory and release label first. Build the PostgreSQL and API images from their respective Dockerfiles with the repository root as the context. A fresh application stack must run the migrate service after both stores are healthy. To verify the data plane in isolation on a machine with the images already built, run the following from the root.
+
+```sh
+.venv/bin/python -B -m scripts.validation.compose_data
+```
+
+The check allocates a fresh QA project, races two installers, checks migrations and the warehouse limit, recreates the database containers and compares stable data. It alters only that temporary project's ledger to exercise a refusal. Cleanup checks the project and volume labels and preserves any unrecognized resources.
+
+The installer takes no endpoint or password arguments. It checks socket ownership, instance type, role powers, PostgreSQL major, data checksums and migration history. The custom entrypoint refuses a mismatched role marker or unrecognized data directory. A missing or wrong ledger entry requires inspection and a verified compatible restore. Never edit the recorded digests to force an upgrade. Preserve the prior images and consistent backups before migration.
+
+## Limits and recovery
+
+A new install grants the HTTP process read-only result access. Only the worker may write scoped warehouse receipts. One short-lived connection per process and the warehouse database limit of two protect the synthetic host. No connection is retained while waiting for an external model. Health checks use the local maintenance database. Stop consumers before planned maintenance and retain all unresolved receipts. Do not reuse a native data directory or remove persistent volumes. An incompatible major version requires logical export to a new, verified project.

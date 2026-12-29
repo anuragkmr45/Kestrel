@@ -1,14 +1,13 @@
 """One LISTEN connection per process. Notification loss is repaired by a bounded ledger read."""
 
 import asyncio
-import os
 from contextlib import suppress
 
 import psycopg
 
 from ..http.contract import WORKFLOW
 from ..http.routes import Call, Problem
-from ..store import scoped
+from ..store import scoped, service_socket
 from . import access
 from .pages import instant
 
@@ -32,7 +31,7 @@ class Streams:
     async def listen(self):
         try:
             async with await psycopg.AsyncConnection.connect(
-                host=os.environ["PGHOST"],
+                host=str(service_socket("k_api")),
                 port=54717,
                 dbname="kestrel_control",
                 user="k_api",

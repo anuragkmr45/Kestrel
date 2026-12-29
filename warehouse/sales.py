@@ -54,8 +54,8 @@ class Warehouse:
         *,
         budget: Budget = Budget(),
     ):
-        if pool.name != "k_executor":
-            raise ValueError("Materializer requires the receipt role")
+        if pool.name not in {"k_executor", "k_results"}:
+            raise ValueError("Expected a receipt service")
         self.pool = pool
         self.policy = policy
         self.budget = budget
@@ -65,6 +65,8 @@ class Warehouse:
     def session(
         self, p: Principal, *, write=False, cancel: Cancellation | None = None
     ) -> Iterator[Connection]:
+        if write and self.pool.name != "k_executor":
+            raise PermissionError("materialization_denied")
         if not p.allows("read_result") or p.expires_at <= datetime.now(UTC):
             raise PermissionError("source_unavailable")
         with (

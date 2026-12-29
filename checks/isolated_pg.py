@@ -40,10 +40,10 @@ def init_peer_roles(cluster: Path, *, bi: bool = False) -> None:
     if not re.fullmatch("[A-Za-z_][A-Za-z0-9._-]*", owner):
         raise RuntimeError("Local peer name cannot be represented safely")
     hba = cluster / "pg_hba.conf"
-    roles = ("k_api", "k_worker", "k_reader", "k_executor")
+    roles = ("k_api", "k_worker", "k_reader", "k_executor", "k_results")
     rules = (
         "local kestrel_control k_api,k_worker peer map=synthetic\n"
-        "local kestrel_warehouse k_reader,k_executor peer map=synthetic\n"
+        "local kestrel_warehouse k_reader,k_executor,k_results peer map=synthetic\n"
     )
     if bi:
         roles += ("k_bi_meta", "k_bi_reader")

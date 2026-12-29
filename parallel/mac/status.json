@@ -33,7 +33,7 @@
   },
   "K06": {
     "state": "verified",
-    "note": "K02 K05 R01. PG17.12 separate control and warehouse, hashed ledger, owner smoke and four real-login tests passed. Disabled/missing/peer, cross-connect, branch mutation and third session rejected. See db/Synthetic.md."
+    "note": "Mac 8598714 and mac-pg-compose-01. Separate socket-only PG17 stores, 19 migrations, concurrent and repeated installation, forced recreation, drift refusal and result-reader isolation verified."
   },
   "R04": {
     "state": "verified",

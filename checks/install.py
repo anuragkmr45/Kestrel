@@ -36,10 +36,11 @@ MIGRATIONS = {
         "warehouse/006_visibility.sql",
         "warehouse/007_cohorts.sql",
         "warehouse/008_product_refs.sql",
+        "warehouse/009_result_reader.sql",
     ),
 }
 OWNERS = {CONTROL: "k_control_owner", WAREHOUSE: "k_warehouse_owner"}
-LOGINS = {CONTROL: ("k_api", "k_worker"), WAREHOUSE: ("k_reader", "k_executor")}
+LOGINS = {CONTROL: ("k_api", "k_worker"), WAREHOUSE: ("k_reader", "k_executor", "k_results")}
 
 
 def connect(name, role=None):
@@ -133,6 +134,7 @@ def install(*, dataset="synthetic_only", environment="development"):
                 )
             )
         admin.execute("ALTER ROLE k_reader SET default_transaction_read_only = on")
+        admin.execute("ALTER ROLE k_results SET default_transaction_read_only = on")
         admin.execute("ALTER DATABASE kestrel_warehouse CONNECTION LIMIT 2")
     for name, paths in MIGRATIONS.items():
         with connect(name) as c:
