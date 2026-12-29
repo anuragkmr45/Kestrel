@@ -58,20 +58,32 @@ def report(prev, review):
     approved = (
         git("rev-parse", mac + ":parallel/mac/decisions/development.md") == review["authorization"]
     )
+    holds = dict(review["holds"])
+    for host, data in hosts.items():
+        for k, run in data.get("unexpected", []):
+            if [host, k, run] not in review.get("resolved_effects", []):
+                holds[k] = {
+                    "severity": "P0",
+                    "owner": host,
+                    "problem": "Unexpected effect recorded",
+                    "cause": "Unresolved case report",
+                    "intervention": True,
+                    "action": "Stop affected operation, preserve redacted evidence and notify owner",
+                }
     tasks = resolve(
         rows,
         {h: v["states"] for h, v in hosts.items()},
         {h: v["runs"] for h, v in hosts.items()},
         signs,
         rows if approved else (),
-        review["holds"],
+        holds,
     )
     shared = [k for k, t in tasks.items() if len(t["owners"]) == 2]
     now = int(time.time())
     issues = []
     for k, t in tasks.items():
         if t["state"] == "blocked":
-            b = review["holds"].get(
+            b = holds.get(
                 k,
                 {
                     "severity": "P2",
@@ -271,6 +283,7 @@ def main():
             "overall": d["overall"],
             "issues": d["issues"],
             "provisional": d["mac"]["working_tree"],
+            "pending_review": d["gpu"].get("new", []),
         }
         hist = OUT / "monitoring-history.jsonl"
         if event != prev.get("event"):
@@ -281,6 +294,32 @@ def main():
                 + "\n",
             )
         save(OUT / "project-progress.md", render(d))
+        save(OUT / "agent-health.json", json.dumps({h: d[h] for h in ("mac", "gpu")}, indent=2))
+        save(
+            OUT / "dependency-status.json",
+            json.dumps(
+                {
+                    k: {
+                        "state": t["state"],
+                        "prerequisites": t["deps"],
+                        "waiting": t["needs"],
+                        "missing": t["gaps"],
+                        "available": t["available"],
+                    }
+                    for k, t in d["tasks"].items()
+                },
+                indent=2,
+            ),
+        )
+        if d["approved"]:
+            decisions = read(d["mac"]["sha"], "parallel/mac/decisions/development.md")
+            decisions = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", decisions)
+        else:
+            decisions = "Approval record changed. Hold dependent work for review."
+        save(OUT / "decision-register.md", decisions + "\n")
+        text = render(d)
+        save(OUT / "blocked-tasks.md", text[text.index("## Blockers") : text.index("## Quality")])
+        save(OUT / "integration-readiness.md", text[text.index("## Quality") :])
         save(path, json.dumps(dict(d, event=event), indent=2) + "\n")
         print(d["overall"], d["error"])
 

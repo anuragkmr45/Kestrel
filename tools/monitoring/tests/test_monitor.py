@@ -5,7 +5,16 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from dependency_tracker import cases, claims, counts, freshness, inventory, released, resolve
+from dependency_tracker import (
+    cases,
+    claims,
+    counts,
+    critical_effects,
+    freshness,
+    inventory,
+    released,
+    resolve,
+)
 from monitor import save
 from peer_status import synchronize
 
@@ -60,6 +69,13 @@ class Accounting(unittest.TestCase):
         ]:
             with self.subTest(raw=raw), self.assertRaises((ValueError, TypeError)):
                 claims(raw, self.rows, "gpu")
+
+    def test_effect_does_not_disappear_after_success(self):
+        raw = "case_id,run_id,unexpected_effects\nB,problem,1\nB,rerun,0\n"
+        self.assertEqual(critical_effects(raw), {("B", "problem")})
+
+    def test_parent_approval_invalidates_host_credit(self):
+        self.assertEqual(self.tasks(False)["B"]["accepted"], [])
 
     def test_duplicate_case(self):
         header = "case_id,run_id,verdict,unexpected_effects,expected_result_ref,observed_result_ref\n"

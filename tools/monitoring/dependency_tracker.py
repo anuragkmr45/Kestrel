@@ -58,6 +58,15 @@ def claims(raw, rows, host):
     return {k: v["state"] for k, v in obj.items()}
 
 
+def critical_effects(raw):
+    # Historical effects remain open until a reviewed disposition supersedes the run.
+    return {
+        (r["case_id"], r["run_id"])
+        for r in csv.DictReader(StringIO(raw))
+        if r["unexpected_effects"] not in ("", "0")
+    }
+
+
 def cases(raw):
     result, seen = {}, set()
     for r in csv.DictReader(StringIO(raw)):
@@ -106,6 +115,8 @@ def resolve(rows, states, runs, reviews, decisions, holds):
             gaps.append("decision evidence")
         if missing and "verified" in status.values():
             gaps.append("premature claim")
+        if missing or k not in decisions:
+            passed.clear()
         if r["phase"] > 5:
             state = "future"
         elif k in holds or failed or "blocked" in status.values():

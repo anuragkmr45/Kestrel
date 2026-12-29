@@ -3,7 +3,7 @@
 import subprocess
 from pathlib import Path
 
-from dependency_tracker import cases, claims
+from dependency_tracker import cases, claims, critical_effects
 
 ROOT = Path(__file__).resolve().parents[2]
 REF = "refs/remotes/peer/dev/gpu"
@@ -32,12 +32,17 @@ def read(ref, path):
 def snapshot(ref, host, rows):
     folder = "parallel/" + host + "/"
     states = claims(read(ref, folder + "status.json"), rows, host)
-    runs = cases(read(ref, folder + "cases.csv"))
+    raw = read(ref, folder + "cases.csv")
+    runs = cases(raw)
+    if any(k not in rows or host not in rows[k]["owners"] for k in runs):
+        raise ValueError("unexpected case owner")
+    alerts = sorted(critical_effects(raw))
     handoffs = git("ls-tree", "-r", ref, folder + "handoffs/").splitlines()
     return {
         "sha": ref,
         "states": states,
         "runs": runs,
+        "unexpected": alerts,
         "handoffs": handoffs,
         "evidence_time": int(git("log", "-1", "--format=%ct", ref, "--", folder)),
         "log": git("log", "-10", "--format=%h %ct", ref).splitlines(),
