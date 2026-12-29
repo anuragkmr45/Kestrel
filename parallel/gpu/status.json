@@ -45,6 +45,10 @@
   },
   "K27": {
     "state": "verified",
-    "note": "Windows BI and OPS accept Mac 467dc81 mac-bi-oci-02 after win-bi-reader-02. Two private logins, 200/404/200, restart and grant denials. ARM64 connector and final R05 receipt reviewed. Mac CPU only. Mac to consolidate. No writes."
+    "note": "Windows BI and OPS accept Mac 467dc81 mac-bi-oci-02 after win-bi-reader-02. Two private logins, 200/404/200, restart and grant denials. ARM64 connector and final R05 receipt reviewed. Mac CPU only. Joint MAC-K27-004 at be05f8b. No writes."
+  },
+  "K28": {
+    "state": "working",
+    "note": "K15 and joint K27 verified. win-tiles-01 synthetic reference matched T3 order, vertical bar and table 350 and 180, fresh 270. No live access. Await Mac disposable tile and privacy evidence."
   }
 }

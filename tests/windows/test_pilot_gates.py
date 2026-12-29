@@ -33,6 +33,17 @@ class PilotGates(unittest.TestCase):
                          ["K19/gpu", "K25/gpu", "R08/mac", "R11/mac"])
         self.assertEqual(gates.missing("K27", self.rows, self.done), [])
 
+    def test_private_drafts_and_persistent_writes_have_distinct_requirements(self):
+        self.done["mac"].pop("K15")
+        self.done["gpu"].pop("K27")
+        self.assertEqual(gates.missing("K28", self.rows, self.done), ["K15/mac", "K27/gpu"])
+        self.done["mac"].pop("K28")
+        self.done["gpu"].pop("R12")
+        self.done["mac"].pop("K29")
+        self.assertEqual(gates.missing("R12", self.rows, self.done), ["K15/mac", "K27/gpu", "K28/mac"])
+        self.assertEqual(gates.missing("K30", self.rows, self.done),
+                         ["K15/mac", "K27/gpu", "K28/mac", "K29/mac", "R12/gpu"])
+
     def test_bad_task_plan_and_wrong_branch_fail_closed(self):
         with self.assertRaisesRegex(ValueError, "unassigned_action"):
             gates.missing("K01", self.rows, self.done)

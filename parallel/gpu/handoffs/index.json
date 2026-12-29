@@ -42,8 +42,8 @@
     "status": "BLOCKED"
   },
   "K27.md": {
-    "blob": "cb09f521778a62cc8e065d9722d580e9c0da699e",
-    "reviewed_commit": "467dc81e8dd7ff31000b330810f39cd0c95f4376",
+    "blob": "428f4eb07725cf7bc3560ac37c26178654d4905e",
+    "reviewed_commit": "d925eaf50d33f317bc7daf547909144cf8920a27",
     "task": "K27",
     "response": "K27.md",
     "status": "COMPLETED"

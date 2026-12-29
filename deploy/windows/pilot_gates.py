@@ -6,7 +6,8 @@ import sys
 
 from . import coordination as peer
 
-ACTIONS = ("K19", "R08", "K21", "R11", "K22", "K23", "K25", "K26", "K27", "K33", "K35", "K36", "R14")
+ACTIONS = ("K19", "R08", "K21", "R11", "K22", "K23", "R09", "K25", "K26",
+           "K27", "K28", "R12", "K30", "R13", "K32", "K33", "K34", "K35", "K36", "R14")
 
 
 def prerequisites(task, rows):
