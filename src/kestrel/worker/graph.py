@@ -17,7 +17,8 @@ class Invocation(Protocol):
 
 
 EDGES = {
-    "resolve": ("retrieve", "clarify"),
+    "resolve": ("retrieve", "clarify", "render"),
+    "render": ("render", "verify"),
     "retrieve": ("plan",),
     "clarify": (),
     "plan": ("validate",),
@@ -34,8 +35,12 @@ SPECIAL = {
     "clarify": ("needs_input",),
     "plan": ("deferred",),
     "execute": ("deferred",),
+    "render": ("deferred",),
+    "resolve": ("deferred",),
+    "verify": ("deferred",),
+    "compose": ("deferred",),
     "reconcile": ("deferred", "queued"),
-    "complete": ("succeeded",),
+    "complete": ("succeeded", "deferred"),
 }
 STARTS = ("resolve", "reconcile")
 

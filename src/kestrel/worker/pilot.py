@@ -10,6 +10,7 @@ from warehouse.sales import Warehouse
 
 from ..http.routes import Problem
 from . import graph
+from .boards import Boards, PrivateBI, selected
 from .effects import Effects
 from .flow import Analysis
 from .leases import Fenced, Lease, Leases, Stopped
@@ -17,16 +18,26 @@ from .model import ModelRoute
 
 
 class PilotWorker:
-    def __init__(self, jobs: Leases, warehouse: Warehouse, *, model: ModelRoute | None = None):
+    def __init__(
+        self,
+        jobs: Leases,
+        warehouse: Warehouse,
+        *,
+        model: ModelRoute | None = None,
+        dashboards: PrivateBI | None = None,
+    ):
         self.jobs = jobs
         self.warehouse = warehouse
         self.effects = Effects(jobs)
         self.model = model
+        self.dashboards = dashboards
         graph.prepare()
 
     def process(self, lease: Lease, cancel: Cancellation | None = None):
         flow = Analysis(self.jobs, self.effects, self.warehouse, lease, cancel, self.model)
         try:
+            if selected(self.jobs, lease):
+                flow = Boards(self.jobs, self.warehouse, lease, self.dashboards)
             return graph.run(flow.entry(), flow)
         except Stopped:
             # Reconciliation may have advanced the phase under the original token.

@@ -37,12 +37,16 @@ class Control:
         cursors: Cursors | None = None,
         *,
         warehouse=None,
+        dashboards=None,
     ):
         if pool.name != "k_api":
             raise ValueError("API binding required")
         self.pool, self.release_id = pool, release_id
         self.cursors = cursors or Cursors()
         self.results = Results(pool, warehouse, self.cursors) if warehouse is not None else None
+        if dashboards is not None and warehouse is None:
+            raise ValueError("Private dashboards require result verification")
+        self.dashboards = dashboards
         self.streams = Streams(pool, self.results)
         self.actions = {
             "listThreads": self.threads,
@@ -64,6 +68,8 @@ class Control:
         }
         if self.results:
             handlers["getResult"] = self.results.get
+        if self.dashboards is not None:
+            handlers.update(getDashboard=self.handle, reviseDashboard=self.handle)
         return handlers
 
     async def handle(self, call: Call):
@@ -73,10 +79,20 @@ class Control:
         try:
             if self.results:
                 self.results.before(call)
+            revision = None
+            if self.dashboards is not None and call.operation in ("getDashboard", "reviseDashboard"):
+                from .dashboards import checked
+
+                revision = checked(self.pool, self.results.warehouse, self.dashboards, call)
             with scoped(self.pool, call.principal, call.operation) as c:
                 if call.operation == "getTurn":
                     questions.expire(c, call.principal, UUID(call.args["turn_id"]))
-                doc = self.actions[call.operation](c, call)
+                if revision is None:
+                    doc = self.actions[call.operation](c, call)
+                elif call.operation == "getDashboard":
+                    doc = revision.public()
+                else:
+                    doc = commands.create_turn(c, call, self.release_id, revision=revision)
                 # An invalid wire representation must roll back the command.
                 validate(OPERATIONS[call.operation].response, doc)
                 encode(doc, MAX_PAGE)

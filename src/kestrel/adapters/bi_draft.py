@@ -50,12 +50,20 @@ async def comparison(client, rank_turn, fixed_turn):
         (fixed, SalesPlan(population="fixed", year=2024, cohort=a)),
     ):
         require(turn["status"] == "succeeded" and turn["analysis"] == plan.analysis())
-        page = await client.getResult(result_id=turn["result_id"])
-        require(page["result_id"] == turn["result_id"] and "next_cursor" not in page)
+        pages.append(await client.getResult(result_id=turn["result_id"]))
+    return retained(a, b, *pages)
+
+
+def retained(a: UUID, b: UUID, first: dict, second: dict):
+    """Validate both complete, independently authorized result pages."""
+    require(a != b)
+    for result, page, plan in (
+        (a, first, SalesPlan(population="rank", top_n=5)),
+        (b, second, SalesPlan(population="fixed", year=2024, cohort=a)),
+    ):
+        require(page["result_id"] == str(result) and "next_cursor" not in page)
         require(page["analysis"] == plan.analysis() and page["columns"] == plan.columns())
         require(len(page["rows"]) == 5)
-        pages.append(page)
-    first, second = pages
     require(
         first["source"]
         == second["source"]
@@ -69,7 +77,7 @@ async def comparison(client, rank_turn, fixed_turn):
             require(type(amount) is str and re.fullmatch(r"[0-9]{1,16}\.[0-9]{2}", amount))
         rows.append((product, Decimal(left), Decimal(right)))
     require(len({r[0] for r in rows}) == 5 and rows == sorted(rows, key=lambda r: (-r[1], r[0])))
-    expires = min(datetime.fromisoformat(p["expires_at"]) for p in pages)
+    expires = min(datetime.fromisoformat(p["expires_at"]) for p in (first, second))
     result = Comparison(a, b, expires, tuple(rows))
     result.current()
     return result

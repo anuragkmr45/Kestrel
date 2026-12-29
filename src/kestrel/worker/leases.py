@@ -289,6 +289,8 @@ class Leases:
             "result_expired",
             "unsupported_request",
             "dependency_offline",
+            "revision_conflict",
+            "revision_required",
         }:
             raise ValueError("invalid_terminal_outcome")
         with self.locked(lease, cleanup=True) as (c, row):

@@ -191,3 +191,9 @@ Use the exact K27 ARM64 receiver, a fresh project and a metadata tmpfs for compa
 ## R12 · Single-use private chart control
 
 The ARM64 Docker test extends MAC-K28-004 with a fourth read-only mount and one temporary metadata permit. Consume a reviewed digest for one native UUID, owner and source before dispatch. Use the existing current-user, independent grant and CSRF checks. The client discards the create response. A separate session inspects by native UUID with no retry or settlement. Restore the ordinary reader by leaving both test overlays out. Superset metadata persists only in the normal reader profile. For K29 use the control database, a unique operation for each step, a separate layout operation where Superset 6.1.0 associates charts, and compare-and-swap before promoting a verified revision. Do not route user writes through this test observer.
+
+## K29 · Durable comparison ledger
+
+Add control migration 011 under the existing deployment manifest. The worker and API retain their roles. A trigger restricted to the committed comparison attaches the logical pointer, both private tile references and revision with the existing state and turn transaction. A unique copy per chart and per native draft is required. Serialize on the dashboard before taking the turn, branch and operation locks for promotion. Qualify numeric native IDs with the registered Superset database UUID. Explicit edits go through the existing revision contract. Keep the handler gated by a private BI port.
+
+Use a small separate adapter process under the existing observer identity to keep Superset sessions and the metadata review socket out of the worker, API, browser and inference services. Verify one precommitted operation against the approved templates. No additional datastore or message broker. Test this path in a fresh metadata tmpfs project before permitting durable private use. See docs/operations/dashboard-recovery.md.

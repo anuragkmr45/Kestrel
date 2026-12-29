@@ -154,10 +154,19 @@ def create_branch(c: Connection, call: Call):
     return r.receipt
 
 
-def create_turn(c: Connection, call: Call, release_id: UUID):
+def create_turn(c: Connection, call: Call, release_id: UUID, *, revision=None):
     p = call.principal
-    thread_id = UUID(call.args["thread_id"])
     body = normalized(call)
+    if revision:
+        if not p.allows("analyze") or not p.allows("edit_dashboard"):
+            raise Problem(403, "action_denied")
+        thread_id = UUID(body["thread_id"])
+        if revision.thread != thread_id:
+            raise Problem(404, "not_found")
+        body["dashboard_id"] = call.args["dashboard_id"]
+        body["referenced_result_id"] = revision.spec.result
+    else:
+        thread_id = UUID(call.args["thread_id"])
     branch_id = UUID(body["branch_id"])
     access.thread(c, thread_id)
     access.evidence(c, thread_id, body.get("referenced_result_id"))
@@ -165,6 +174,18 @@ def create_turn(c: Connection, call: Call, release_id: UUID):
     r = reserve(c, call, ticket(thread_id, branch_id, uuid4()))
     if not r.won:
         return r.receipt
+    if revision:
+        from ..worker.revisions import pointer
+
+        latest, version_hash, _ = access.found(pointer(c, thread_id, revision.spec.dashboard, lock=True))
+        if latest != body["base_revision"] or version_hash != revision.digest:
+            raise Problem(409, "revision_conflict", current_revision=latest)
+        if c.execute(
+            """SELECT 1 FROM turns WHERE dashboard_id=%s AND base_revision IS NOT NULL
+           AND status IN ('queued','running','needs_input','reconciling') LIMIT 1""",
+            (revision.spec.dashboard,),
+        ).fetchone():
+            raise Problem(409, "dashboard_busy", current_revision=latest)
     version, head = access.found(
         c.execute(
             """SELECT version,head_state_id FROM branches
@@ -200,8 +221,8 @@ def create_turn(c: Connection, call: Call, release_id: UUID):
     key = r.receipt["turn_id"]
     c.execute(
         """INSERT INTO turns(tenant_id,turn_id,thread_id,branch_id,expected_version,input_text,
-        release_id,referenced_result_id,dashboard_id,correlation_id,admitted_scope,admitted_policy)
-        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+        release_id,referenced_result_id,dashboard_id,correlation_id,admitted_scope,admitted_policy,base_revision)
+        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
         (
             p.tenant_id,
             key,
@@ -215,6 +236,7 @@ def create_turn(c: Connection, call: Call, release_id: UUID):
             call.request_id,
             p.scope_ref,
             p.policy_revision,
+            body["base_revision"] if revision else None,
         ),
     )
     c.execute("SELECT append_event(%s,%s)", (p.tenant_id, key))

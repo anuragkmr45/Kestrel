@@ -10,9 +10,13 @@ SNAPSHOT = """
     SELECT t.created_at,t.turn_id,t.thread_id,t.branch_id,t.expected_version,t.input_text,
         t.status,t.stage,t.event_seq,t.cancel_requested_at,t.answer,t.reason_code,
         s.state->'analysis',coalesce(s.result_id,(t.checkpoint->>'verified_result_id')::uuid),
-        t.dashboard_id, q.history
+        t.dashboard_id, q.history, dr.revision
     FROM turns t
     LEFT JOIN analysis_states s ON s.tenant_id=t.tenant_id AND s.turn_id=t.turn_id
+    LEFT JOIN operations assembly ON assembly.tenant_id=t.tenant_id AND assembly.turn_id=t.turn_id
+      AND assembly.step_key='bi.v1.layout' AND assembly.status='succeeded' AND t.status='succeeded'
+    LEFT JOIN dashboard_revisions dr ON dr.tenant_id=t.tenant_id AND dr.dashboard_id=t.dashboard_id
+      AND dr.operation_id=assembly.operation_id
     LEFT JOIN LATERAL (
         SELECT jsonb_agg(jsonb_build_object('clarification_id',v.clarification_id,'question',v.question,
             'text',v.reply,'expires_at',v.expires_at) ORDER BY v.created_at, v.clarification_id) history
@@ -46,6 +50,7 @@ def project(row, call: Call):
         result,
         dashboard,
         questions,
+        revision,
     ) = row
     out = dict(
         created_at=instant(created),
@@ -72,6 +77,8 @@ def project(row, call: Call):
         out["result_id"] = str(result)
     if dashboard:
         out["dashboard_id"] = str(dashboard)
+        if revision:
+            out["dashboard_revision"] = revision
     for q in questions or ():
         if q["text"] is not None:
             q.pop("expires_at")
