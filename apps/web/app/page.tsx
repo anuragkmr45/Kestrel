@@ -11,6 +11,7 @@ import {
 } from "../lib/api/generated/client"
 import { ApiError, ProtocolError } from "../lib/api/transport"
 import { finished, follow, scoped } from "../lib/replay"
+import { checkRows, Rows } from "./rows"
 import {
   Comparison,
   loadPreview,
@@ -311,6 +312,7 @@ function Conversation({
   const [branch, select] = useState<Branch>()
   const [turns, setTurns] = useState<Turn[]>([])
   const [result, setResult] = useState<ResultPage>()
+  const [readingRows, readRows] = useState(false)
   const [preview, showPreview] = useState<Preview>()
   const [conflict, setConflict] = useState<Turn>()
   const [checking, setChecking] = useState<string>()
@@ -333,6 +335,7 @@ function Conversation({
     lock(false)
     stream.current.abort()
     monitor(undefined)
+    readRows(false)
     setResult(undefined)
     showPreview(undefined)
     setConflict(undefined)
@@ -388,6 +391,13 @@ function Conversation({
     }
     if (err instanceof ApiError && err.status === 410 && err.problem.code === "result_expired")
       return expireResult()
+    if (
+      err instanceof ProtocolError &&
+      (err.message === "unexpected_result" || err.message === "changed_result_page")
+    ) {
+      warn("The result did not match the saved analysis. Refresh this branch before reopening it.")
+      return
+    }
     warn("Request interrupted. Refresh the branch to confirm its state.")
   }
   const revalidating = useViewerChecks(api, preview, (err) => {
@@ -457,6 +467,7 @@ function Conversation({
     scope.current = new AbortController()
     pending.current = false
     setTurns([])
+    readRows(false)
     setResult(undefined)
     showPreview(undefined)
     setConflict(undefined)
@@ -516,14 +527,24 @@ function Conversation({
       stream.current.abort()
     }
   }, [])
-  function results(result_id: string, cursor?: string) {
+  function results(expected: Turn | ResultPage) {
     run(async (signal) => {
-      const page = await api.getResult({ result_id, ...(cursor ? { cursor } : {}) }, signal)
-      signal.throwIfAborted()
-      if (page.result_id !== result_id) throw new ProtocolError("wrong_result")
-      if (!(Date.parse(page.expires_at) > Date.now())) return expireResult()
+      const { result_id } = expected
+      if (!result_id) throw new ProtocolError("missing_result")
+      const cursor = "rows" in expected ? expected.next_cursor : undefined
       showPreview(undefined)
-      setResult(page)
+      setResult(undefined)
+      readRows(true)
+      const pendingRead = AbortSignal.any([signal, AbortSignal.timeout(30000)])
+      try {
+        const page = await api.getResult({ result_id, ...(cursor ? { cursor } : {}) }, pendingRead)
+        pendingRead.throwIfAborted()
+        checkRows(expected, page)
+        if (!(Date.parse(page.expires_at) > Date.now())) return expireResult()
+        if (!document.hidden) setResult(page)
+      } finally {
+        if (!signal.aborted) readRows(false)
+      }
     })
   }
   async function inspect(t: Turn, signal: AbortSignal) {
@@ -666,7 +687,7 @@ function Conversation({
           <h2>Restored analysis</h2>
           <Provenance analysis={restored.analysis} />
           {restored.result_id && (
-            <button disabled={busy} onClick={() => results(restored.result_id!)}>
+            <button disabled={busy} onClick={() => results(restored)}>
               View restored results
             </button>
           )}
@@ -738,7 +759,7 @@ function Conversation({
           )}
           {t.clarification && t.status === "needs_input" && <p>{t.clarification.question}</p>}
           {t.result_id && (
-            <button disabled={busy} onClick={() => results(t.result_id!)}>
+            <button disabled={busy} onClick={() => results(t)}>
               View results
             </button>
           )}
@@ -811,38 +832,20 @@ function Conversation({
           Next messages
         </button>
       )}
+      {readingRows && <p role="status">Checking access and loading results…</p>}
       {result && (
-        <div className="results">
+        <section className="results" aria-label="Query results">
           <small>RESULT SOURCE</small>
           <h2>{result.source}</h2>
           <Provenance analysis={result.analysis} page={result} />
-          <table>
-            <thead>
-              <tr>
-                {result.columns.map((c, i) => (
-                  <th key={i}>
-                    {c.name} {c.unit}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {result.rows.map((row, i) => (
-                <tr key={i}>
-                  {row.map((v, j) => (
-                    <td key={j}>{v ?? "Unavailable"}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <Rows key={result.result_id + "/" + (result.next_cursor ?? "")} result={result} />
           {result.next_cursor && (
-            <button disabled={busy} onClick={() => results(result.result_id, result.next_cursor)}>
+            <button disabled={busy} onClick={() => results(result)}>
               Next rows
             </button>
           )}
           <button onClick={() => setResult(undefined)}>Close results</button>
-        </div>
+        </section>
       )}
       <form
         onSubmit={(e) => {

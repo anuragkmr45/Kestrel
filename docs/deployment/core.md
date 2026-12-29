@@ -101,3 +101,9 @@ Use `.venv/bin/python -B -m scripts.validation.compose_mock` for the disposable 
 For an isolated analyst demonstration with chart creation and copy-on-write editing, see [Explore the disposable workspace](compose-drafts.md#explore-the-disposable-workspace). Its data, approvals and dashboard history never attach to this persistent project.
 
 For private API and worker timing summaries, queue alerts and read-only incident checks see [local observations](../operations/observations.md). The optional overlay runs inside the two existing services.
+
+### Reading result pages
+
+**View results** rechecks access and displays the saved analysis and its snapshot. Use **Find in this page** to filter the current ordered rows by their displayed source values. **Rows with missing values** selects rows containing a null cell. Zero remains an observed amount. Combine the controls or choose **Clear filters**. The controls do not change the saved analysis, submit a question or calculate a subtotal. Only **Next rows** requests another page. It replaces the current rows and resets both controls.
+
+A changed result, unit, analytical field, snapshot or non-advancing page prevents display. Refresh the branch to obtain a fresh authorized view. A denied page ends the private session. An expired result requires a new authorized analysis.

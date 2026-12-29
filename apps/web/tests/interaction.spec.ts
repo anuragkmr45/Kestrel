@@ -127,3 +127,96 @@ for (const [orientation, width] of [
     expect(reads.slice(5)).toEqual(["dashboard"])
   })
 }
+
+for (const outcome of ["next", "changed", "denied", "empty"]) {
+  test("search one authorized page, then " + outcome, async ({ page }, info) => {
+    const t = wire[3].response.payload
+    const { thread_id, branch_id, created_at } = t
+    const result = {
+      ...wire[4].response.payload,
+      expires_at: new Date(Date.now() + 86400000).toISOString(),
+      rows: [["A", "0.00"], ["B", null], ["C", "70.10"]],
+    }
+    let reads = 0
+    let release!: () => void
+    const wait = new Promise<void>((complete) => { release = complete })
+    await page.setViewportSize({ width: 360, height: 850 })
+    await page.route("**/v1/**", async (route) => {
+      expect(route.request().method()).toBe("GET")
+      const url = new URL(route.request().url())
+      const path = url.pathname
+      const thread = { thread_id, root_branch_id: branch_id, title: "Comparison", created_at }
+      const send = (json: unknown, status = 200) => route.fulfill({ status, json })
+      if (path === "/v1/threads") return send({ items: [thread] })
+      if (path === "/v1/threads/" + thread_id) return send(thread)
+      if (path.endsWith("/branches"))
+        return send({ items: [{ thread_id, branch_id, version: 4, created_at }] })
+      if (path.endsWith("/turns")) return send({ items: [t] })
+      if (path !== "/v1/results/" + t.result_id) throw Error("unexpected read")
+      if (++reads === 1) {
+        if (outcome === "empty") return send({ ...result, rows: [] })
+        return send({ ...result, next_cursor: "more" })
+      }
+      expect([...url.searchParams]).toEqual([["cursor", "more"]])
+      await wait
+      if (outcome === "changed") return send({ ...result, source: "Unrelated private record" })
+      if (outcome === "denied")
+        return send({ code: "not_found", request_id: randomUUID(), detail: "Unknown" }, 404)
+      return send({ ...result, rows: [["D", "2.01"], ["E", "2.02"]] })
+    })
+    const button = (name: string) => page.getByRole("button", { name, exact: true })
+    await page.goto("/")
+    await page.getByLabel("Test session token").fill(randomUUID())
+    await button("Open workspace").click()
+    await button("Comparison").click()
+    await button("View results").click()
+    const panel = page.getByRole("region", { name: "Query results" })
+    if (outcome === "empty") {
+      await expect(panel.getByRole("status")).toHaveText("No rows matched this analysis.")
+      await expect(panel.locator("table")).toHaveCount(0)
+      return
+    }
+    const rows = panel.locator("tbody tr")
+    const filter = panel.getByLabel("Find in this page")
+    const onlyMissing = button("Rows with missing values")
+    await expect(rows).toHaveCount(3)
+    await filter.fill("a")
+    await expect(rows).toHaveCount(1)
+    await expect(rows.first().locator("td")).toHaveText(["A", "0.00"])
+    await onlyMissing.click()
+    await expect(panel).toContainText("No matching rows on this page.")
+    await expect(panel).toContainText("More rows are available.")
+    await filter.clear()
+    await expect(rows).toHaveCount(1)
+    await expect(rows.first().locator("td")).toHaveText(["B", "Unavailable"])
+    await button("Clear filters").click()
+    await expect(rows).toHaveCount(3)
+    if (outcome === "next")
+      await panel.screenshot({ path: info.outputPath("results.png") })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await filter.fill("70.")
+    expect(reads).toBe(1)
+    await button("Next rows").click()
+    try {
+      await expect(page.getByText("Checking access and loading results…")).toBeVisible()
+      await expect(panel).toHaveCount(0)
+    } finally {
+      release()
+    }
+    if (outcome === "next") {
+      await expect(rows).toHaveCount(2)
+      await expect(filter).toHaveValue("")
+      await expect(rows.first().locator("td")).toHaveText(["D", "2.01"])
+      await expect(button("Next rows")).toHaveCount(0)
+    } else {
+      if (outcome === "denied") await expect(page.getByLabel("Test session token")).toBeVisible()
+      else
+        await expect(page.getByRole("main").getByRole("alert")).toContainText(
+          "The result did not match the saved analysis",
+        )
+      await expect(panel).toHaveCount(0)
+      await expect(page.locator("body")).not.toContainText(/Unrelated private record|70\.10/)
+    }
+    expect(reads).toBe(2)
+  })
+}

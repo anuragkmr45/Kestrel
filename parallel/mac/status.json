@@ -81,7 +81,7 @@
   },
   "K17": {
     "state": "verified",
-    "note": "Seven browser cases including expiry with an open page, active response expiry and hidden labels. Nine web contract and recovery cases passed."
+    "note": "K09 K13 accepted. State, budget, expiry, reset and provenance checks. mac-rows-01 validates page identity, unit, snapshot, cohort, exact types, visible nulls and page filters. See f9d0cd0 and browser integration."
   },
   "K16": {
     "state": "verified",
