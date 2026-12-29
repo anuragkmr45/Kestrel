@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "0ea396fa2203ed47067c637dcf6788c8b5c8f0cc",
+  "peer": "0508aaaa0e450a5e8912140cbdc28dd370a8e1df",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -94,6 +94,9 @@
     },
     "K22": {
       "mac": "mac-evidence-01"
+    },
+    "K18": {
+      "mac": "mac-journey-01"
     }
   },
   "holds": {
@@ -120,10 +123,18 @@
       "cause": "Operator review and driver verification pending",
       "action": "Complete existing interactive display setup. Reconcile version before manual restart",
       "intervention": true
+    },
+    "K27": {
+      "owner": "gpu",
+      "severity": "P1",
+      "problem": "Superset placement and live role verification",
+      "cause": "Model residency and BI peak memory unmeasured",
+      "action": "Measure before co-location or use a separately approved VM. Verify media, TLS and two live grants",
+      "intervention": false
     }
   },
   "environment": {
-    "gpu": "K03 CPU Docker checks passed. Native Python dependency gap. WSL2 available. CUDA qualification, model and benchmarks pending.",
+    "gpu": "Windows reports CPU checks and 4B source verification passed. GPU device, model benchmarks and BI placement pending. Image and model verification alone cannot authorize serving.",
     "mac": "K03 disposable PostgreSQL 17 only. Preserve 20 GiB disk reserve. Two sessions and one model request for initial development."
   }
 }

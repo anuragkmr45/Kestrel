@@ -1,0 +1,35 @@
+---
+config:
+  flowchart:
+    wrappingWidth: 260
+    rankSpacing: 32
+    nodeSpacing: 22
+---
+flowchart TB
+    chat["Next.js · Synthetic sales<br/>Thread, fork, reset and stop"] --> api["FastAPI · Check identity<br/>Scope and branch version"]
+    api --> state[("PostgreSQL 17 · Control<br/>Messages, state and leases")]
+    state --> worker["Python worker · Current grants<br/>Resolve metric, date and cohort"]
+    worker -->|Known operations| sql["Four approved SQL templates<br/>SQLGlot and bound values"]
+    worker -->|Unclear request| ask["Pause for clarification<br/>Keep original budget"]
+    ask -->|Reply| api
+    sql --> guard{"Plan and physical<br/>scan within budget?"}
+    guard -->|No| stop["Stop before dispatch"]
+    guard -->|Yes| pg[("PostgreSQL 17 · Sales<br/>Two warehouse sessions<br/>Repeat plan check")]
+    pg --> receipt["Commit result and receipt<br/>Recover by operation ID"]
+    receipt --> scope["Verify access and expiry<br/>Commit answer and state"]
+    scope --> page["Scoped results · At most 1 MiB<br/>Source, snapshot and cohort"]
+    scope --> draft["Private preview fixture<br/>No persistent BI writes"]
+    subgraph test["Separate catalogue tests"]
+      meta["Versioned metadata only<br/>Fields, aliases and links"] --> find["Exact and lexical lookup<br/>Filter access before ranking"]
+      find --> bundle["Check both relationships<br/>One repair or clarification"]
+    end
+    bundle -.->|Integration pending| worker
+    worker -.-> model["Gated · LangGraph integration<br/>Private TLS and GPU inference"]
+    draft -.-> bi["Gated · Superset<br/>Two live identities required"]
+    pg -.-> ora["Future · Oracle adapter<br/>Requires parity tests"]
+    classDef store fill:#163b51,color:#fff,stroke:#163b51
+    classDef pending fill:#fff3df,stroke:#985414,stroke-dasharray:5 4
+    classDef future fill:#f2f5f7,stroke:#657681,stroke-dasharray:5 4
+    class state,pg store
+    class model,bi pending
+    class ora future
