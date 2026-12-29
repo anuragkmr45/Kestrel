@@ -24,6 +24,7 @@ class Backend:
         self.invalid_outputs = 0
         self.unavailable = 0
         self.last_ok = 0
+        self._binding = None
 
     def withdraw(self):
         self.retired = True
@@ -77,11 +78,31 @@ class Backend:
             raise
 
     def prepare(self, payload):
+        if self._binding is not None:
+            raise fixture.Rejected("unavailable", 503)
         self.health()
         proposal.servable(payload)
 
         async def generate():
             return await self._one(payload)
+
+        return generate
+
+    def dedicate(self, binding):
+        """Irreversible for this worker. Keep diagnostic health commands available."""
+        self.health()
+        require(binding is not None and self._binding is None and self.run_id and not self.lock.locked()
+                and not (self.stats or self.stats_dropped or self.invalid_inputs
+                         or self.invalid_outputs or self.unavailable))
+        self._binding = binding
+
+    def bound(self, binding, payload, request, deadline, check):
+        require(self._binding is binding and binding is not None)
+        self.health()
+        binding.match(self.run_id, request, payload)
+
+        async def generate():
+            return await self._one(payload, claim=(request, deadline, check))
 
         return generate
 
@@ -96,14 +117,22 @@ class Backend:
     async def boundary(self, payload):
         """One host-only synthetic control, separate from the gateway path."""
         context_limit.control(payload)
-        require(not self.lock.locked())
+        require(self._binding is None and not self.lock.locked())
         return await self._one(payload, boundary=True)
 
-    async def _one(self, payload, *, boundary=False):
+    async def _one(self, payload, *, boundary=False, claim=None):
         async with self.lock:
-            key = uuid4().hex
             try:
                 self.health()
+                if self._binding is None:
+                    require(claim is None)
+                    key = uuid4().hex
+                else:
+                    require(not boundary and claim is not None)
+                    request, deadline, check = claim
+                    key = await self._binding.consume(self.run_id, request, payload)
+                    check(request)
+                    require(asyncio.get_running_loop().time() < deadline and not self.retired)
                 packet = {"id": key, "op": "boundary" if boundary else "generate", "payload": payload}
                 result = await self.exchange(packet)
                 require(result.pop("id", None) == key)

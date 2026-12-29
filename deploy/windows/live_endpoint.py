@@ -59,10 +59,13 @@ class Qualification(gateway.Gateway):
             raise fixture.Rejected("invalid_fields")
         return payload
 
-    def prepare(self, request, payload):
+    def operation(self, request, payload, deadline):
+        return self.backend.prepare(payload)
+
+    def prepare(self, request, payload, deadline):
         if self.consumed and not self.gate.active:
             raise fixture.Rejected("unavailable", 503)
-        operation = self.backend.prepare(payload)
+        operation = self.operation(request, payload, deadline)
 
         async def once():
             if self.consumed:

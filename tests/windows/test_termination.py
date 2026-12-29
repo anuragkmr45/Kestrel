@@ -1,7 +1,7 @@
 """MAC-K24-002/003 CPU rehearsal and wire checks. No live evidence or operator authority."""
 import asyncio
 from contextlib import asynccontextmanager
-from dataclasses import asdict, dataclass, replace
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 import os
@@ -13,6 +13,7 @@ import unittest
 from uuid import UUID, uuid4
 
 from deploy.windows import fixture, gateway, loopback_client, r08_probe, stage_model, trace
+from deploy.windows.interruption import Reservation, external_id
 
 # Only a synthetic command ID crosses the pipe. The child remains alive until the parent closes input.
 WORK = """
@@ -26,32 +27,6 @@ if command:
     if sys.stdin.buffer.readline(1):
         raise SystemExit(2)
 """
-
-
-def external_id(internal):
-    value = UUID(internal)
-    if value.version != 4 or value.hex != internal:
-        raise ValueError("invalid_test_id")
-    return str(value)
-
-
-@dataclass(frozen=True, repr=False)
-class Reservation:
-    """Private synthetic fields only. Lease, tenant and turn stay on the Mac."""
-    attempt: str
-    correlation: str
-    ordinal: int
-    worker: str
-    revision: str
-
-    def bind(self, current_run, command):
-        for key in (self.attempt, self.correlation, self.worker):
-            trace.correlation(key)
-        if (type(self.ordinal) is not int or not 1 <= self.ordinal <= 6
-                or self.worker != external_id(current_run) or self.revision != stage_model.PIN["revision"]
-                or len({self.attempt, self.correlation, self.worker, external_id(command)}) != 4):
-            raise ValueError("unbound_admission")
-        return dict(asdict(self), command=external_id(command))
 
 
 IDENTIFIERS = ("challenge", "correlation", "original", "command", "replacement", "proof")

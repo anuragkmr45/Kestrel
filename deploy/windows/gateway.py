@@ -187,7 +187,7 @@ class Gateway:
     def decode(self, raw):
         return fixture.decode(raw)
 
-    def prepare(self, request, payload):
+    def prepare(self, request, payload, deadline):
         return self.backend.prepare(payload)
 
     async def execute(self, request, reader, deadline):
@@ -202,7 +202,7 @@ class Gateway:
         raw = await reader.readexactly(request.length)
         self.current(request)
         payload = self.decode(raw)
-        operation = self.prepare(request, payload)
+        operation = self.prepare(request, payload, deadline)
 
         async def dispatch():
             self.current(request)

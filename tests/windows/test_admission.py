@@ -135,6 +135,39 @@ class Admission(unittest.IsolatedAsyncioTestCase):
         gate.available(True)
         self.assertFalse(gate.ready)
 
+    async def test_cancelled_caller_does_not_log_a_late_worker_error_or_release_the_hold(self):
+        loop = asyncio.get_running_loop()
+        reported = []
+        old = loop.get_exception_handler()
+        loop.set_exception_handler(lambda _, entry: reported.append(entry))
+        try:
+            started = asyncio.Event()
+            gate = GenerationGate()
+
+            async def uncertain():
+                started.set()
+                try:
+                    await asyncio.Event().wait()
+                except asyncio.CancelledError:
+                    await asyncio.sleep(0)
+                    raise Uncertain("restricted diagnostic") from None
+
+            task = asyncio.create_task(gate.run(uncertain, limit()))
+            await asyncio.wait_for(started.wait(), 1)
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+            async with asyncio.timeout(1):
+                while gate.active:
+                    await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            self.assertFalse(gate.ready)
+            with self.assertRaises(Uncertain):
+                await gate.drain()
+            self.assertEqual(len(reported), 0)
+        finally:
+            loop.set_exception_handler(old)
+
     async def test_configuration_and_deadline(self):
         for size in (True, -1, 20, None):
             with self.assertRaisesRegex(ValueError, "queue_limit"):

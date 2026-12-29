@@ -137,7 +137,11 @@ class GenerationGate:
                 task = asyncio.create_task(operation())
                 self._running = task
                 task.add_done_callback(lambda done: self._finish(ticket, done))
-                value = await asyncio.shield(task)
+                # Wait without propagating client cancellation to cleanup. The gate
+                # owns cancellation and _finish retrieves every late exception.
+                # A cancelled shield can report that exception a second time.
+                await asyncio.wait((task,))
+                value = task.result()
                 finish = loop.time()
                 if finish >= deadline:
                     raise TimeoutError
