@@ -1,5 +1,6 @@
 """Real loopback TLS and a synthetic worker pipe. No deployment identity or live authority."""
 import asyncio
+import os
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import datetime, timezone, timedelta
@@ -168,6 +169,29 @@ class LiveControls(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(ValueError, "configuration_changed"):
                 await live.pair(self.backend, self.peaks, self.control, self.initial, 60)
             start.assert_not_called()
+
+    async def test_service_epoch_is_fixed_even_before_the_first_request(self):
+        fresh = secrets.token_hex(32)
+        self.identity.rotate(fresh)
+        with self.assertRaisesRegex(fixture.Rejected, "unauthenticated"):
+            self.window.verify()
+        async with self.service.loopback(self.server) as addr:
+            self.assertEqual((await self.send(addr)).status, 401)
+            reply = await loopback_client.exchange(addr, self.client, fresh, self.control)
+            self.assertEqual(reply.status, 503)
+        self.assertEqual(self.engine.calls, ["start"])
+        self.assertFalse(self.service.gate.ready)
+
+    async def test_same_size_replacement_retires_the_window_before_dispatch(self):
+        path = self.folder / identity_store.MODEL_FILES[1]
+        async with self.service.loopback(self.server) as addr:
+            self.assertEqual((await self.send(addr)).status, 200)
+            info = path.stat()
+            path.write_bytes(b"x" * info.st_size)
+            os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns))
+            self.assertEqual((await self.send(addr, self.control)).status, 503)
+        self.assertEqual(self.engine.calls, ["start"])
+        self.assertEqual(self.service.report()["dispatches"], 0)
 
     def test_private_observations_bind_current_run_and_do_not_overwrite(self):
         run = uuid4().hex

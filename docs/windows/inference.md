@@ -42,6 +42,10 @@ Use an isolated development trust root, an IP SAN on the server certificate, a d
 
 For a planned rotation pause admission, wait for active work to finish, provision an independent replacement with a short expiry, rotate the service token and change the worker. Verify an expired or retired token is denied before dispatch, both health checks succeed with the new identity and the current fixture is correct. For an unexpected revocation immediately close admission and retire the compromised identity. Reconcile any outstanding work before another call. Use a fresh trust context when replacing certificates. On any failure keep the route disabled and the deterministic path available. Never reinstate a leaked token.
 
+For an active private window, both services compare all five files with the material observed at activation. Bounded reads check the directory entry against the open handle and compare contents even when the file size and timestamp are preserved. Both JSON documents must match their observed bytes before parsing. These comparisons stay in process memory. Do not record fingerprints or credential bytes in telemetry. An in-memory token rotation also retires the K21 window. A new token cannot inherit an earlier reservation.
+
+Use `python -B -m unittest tests.windows.test_endpoint tests.windows.test_pairing tests.windows.test_live_endpoint` with the documented local prerequisites to rehearse same-length rotation. These controls use disposable files and loopback mutual TLS. A change during execution must suppress the reply and block subsequent dispatches. Do not edit active credentials to run a test. After a real withdrawal, close the listener and reconcile admission, dispatch and caller outcomes before any fresh authorization.
+
 ## Pair with the Mac worker after K19
 
 [The Windows template](../../deploy/windows/endpoint.example.json) is disabled. The production and development identities must remain separate. The default command never opens a listener.

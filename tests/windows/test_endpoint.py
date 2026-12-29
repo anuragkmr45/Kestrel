@@ -48,6 +48,51 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 endpoint.parse(self.config, {**self.secret, **delta}, self.now)
 
+    def test_content_rotation_even_if_all_metadata_is_preserved(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.assertFalse(folder.is_relative_to(fixture.ROOT))
+        for model, names in ((False, endpoint.FILES), (True, endpoint.identity_store.MODEL_FILES)):
+            for name in names:
+                (folder / name).write_bytes(b"first")
+            for i, name in enumerate(names):
+                item = folder / name
+                before = endpoint.stamp(folder, model=model)
+                info = item.stat()
+                item.write_bytes(b"other")
+                os.utime(item, ns=(info.st_atime_ns, info.st_mtime_ns))
+                after = endpoint.stamp(folder, model=model)
+                self.assertEqual(before[i].metadata, after[i].metadata)
+                self.assertNotEqual(before, after)
+                self.assertNotIn(repr(after[i].digest), repr(after))
+
+    def test_changed_json_is_refused_before_decoding_during_activation(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.assertFalse(folder.is_relative_to(fixture.ROOT))
+        path = folder / endpoint.FILES[1]
+        path.write_bytes(fixture.encode(self.secret))
+        prior, _ = endpoint._read(path)
+        self.assertEqual(endpoint._configuration_item(path, prior), self.secret)
+        info = path.stat()
+        path.write_bytes(fixture.encode(dict(self.secret, token=secrets.token_hex(32))))
+        os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns))
+        with patch.object(fixture, "decode") as decode, self.assertRaisesRegex(ValueError, "store_changed"):
+            endpoint._configuration_item(path, prior)
+        decode.assert_not_called()
+
+    def test_handle_substitution_and_oversize_refused_before_use(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.assertFalse(folder.is_relative_to(fixture.ROOT))
+        path, other = folder / endpoint.FILES[1], folder / "other"
+        path.write_bytes(b"data")
+        other.write_bytes(b"data")
+        with other.open("rb") as handle, patch.object(Path, "open", return_value=handle):
+            with self.assertRaisesRegex(ValueError, "store_changed"):
+                endpoint._read(path)
+        path.write_bytes(b"x" * 2049)
+        with patch.object(Path, "open") as opened, self.assertRaisesRegex(ValueError, "invalid_private_file"):
+            endpoint._read(path)
+        opened.assert_not_called()
+
     def test_bearer_and_certificate_both_bound_the_active_window(self):
         cutoff = self.now + timedelta(minutes=2)
         with patch.object(gateway, "monotonic", return_value=100):

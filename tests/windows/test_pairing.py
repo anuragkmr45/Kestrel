@@ -2,6 +2,7 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 import json
+import os
 from pathlib import Path
 import secrets
 import tempfile
@@ -138,6 +139,32 @@ class Smoke(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(pair.open())
         expired = private.Pairing(self.settings, self.folder, private.stamp(self.folder), monotonic() - 1)
         self.assertFalse(expired.open())
+
+    async def test_restored_timestamp_cannot_keep_an_admitted_response_visible(self):
+        original = self.pair.backend.prepare
+        path = self.folder / private.FILES[1]
+
+        def prepare(payload):
+            operation = original(payload)
+
+            async def rotate():
+                result = await operation()
+                info = path.stat()
+                path.write_bytes(b"withdrawn")
+                os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns))
+                return result
+
+            return rotate
+
+        with patch.object(self.pair.backend, "prepare", prepare):
+            async with self.pair.loopback(self.server) as address:
+                self.assertEqual(await self.call(address), 200)
+                self.assertEqual(await self.call(address, "fixture:t4"), 503)
+                self.assertEqual(await self.call(address, "fixture:t5"), 503)
+        report = self.pair.report()
+        self.assertFalse(report["smoke_complete"])
+        self.assertTrue(report["withdrawn"] and report["clean"])
+        self.assertEqual((report["successes"], report["dispatches"]), (1, 1))
 
     async def test_private_runner_stops_after_complete_smoke_on_loopback(self):
         listening = asyncio.get_running_loop().create_future()

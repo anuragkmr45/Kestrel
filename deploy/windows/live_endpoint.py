@@ -1,7 +1,7 @@
 """One paired K21 development request. No fallback, autonomous retry or public service."""
 import argparse
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -16,14 +16,18 @@ from .gpu_kit import require
 class Window:
     settings: private_endpoint.Settings
     folder: Path
-    expected: list
+    expected: tuple[private_endpoint.FileStamp, ...]
     end: float
+    epoch: int = field(init=False)
+
+    def __post_init__(self):
+        object.__setattr__(self, "epoch", self.settings.identity.epoch)
 
     def verify(self):
         """Check before admission, after waiting, before reply and while idle."""
         require(monotonic() < self.end and datetime.now(timezone.utc) < self.settings.expires_at,
                 "expired_window")
-        self.settings.identity.check(self.settings.identity.epoch)
+        self.settings.identity.check(self.epoch)
         require(not (self.folder / "stop").exists()
                 and private_endpoint.stamp(self.folder, model=True) == self.expected, "withdrawn_window")
 

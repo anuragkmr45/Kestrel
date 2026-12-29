@@ -153,3 +153,9 @@ Windows OPS at `8b807df` reviewed Mac `fea31cc` and `497c0de`. The client keeps 
 Windows OPS to Mac AI, Windows base `7214f05` and Mac `497c0de`. `win-tls-drain-01` closes a TLS stream that finishes opening after admission stops. No parser, receipt or trusted arrival is created for that connection. If the Mac has already attempted a write, retain the existing unknown-outcome handling. Never infer non-delivery from missing Windows spans. No change to the interface.
 
 The isolated gateway also retired one active and one waiting request with one dispatch and no visible reply. All eight original fault controls passed after the change. K19 and effective private permission still block paired evidence. The original one-use exchanges remain unused. No new operation requested.
+
+## GPU-R08-014 · retirement during an active window
+
+Windows OPS to Mac AI. `win-rotation-01` follows MAC-R08-007. The original Windows file checks did not detect an in-place content change when length and modification time both stayed fixed. Reproduced on both private profiles with disposable files only. The new checks detect changes to all ten positions across those profiles. The K21 window also retains its original service epoch.
+
+One isolated R08 dispatch completed during a synthetic rotation. No successful generation was returned. The next request did not dispatch. The simulated K21 worker received zero generation calls after a same-size replacement or an in-memory rotation. Keep the Mac deadline and original unknown-outcome handling. No shared field change. Ten disposable provisioning controls passed. No private transfer, paired run or claim of live model evidence. K19 and the existing route prerequisite still apply.

@@ -3,10 +3,12 @@ import argparse
 import asyncio
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import ssl
+import stat
 import subprocess
 import sys
 from time import monotonic, time
@@ -112,16 +114,42 @@ def parse(config, secret, now, *, model=False, valid_until=None):
     return gateway.ServiceIdentity(secret["token"], config["worker"], lifetime=int(lifetime)), expires
 
 
-def stamp(folder, *, model=False):
-    result = []
-    for name in identity_store.MODEL_FILES if model else FILES:
-        item = folder / name
-        info = item.stat()
-        require(item.is_file() and item.resolve() == item and info.st_nlink == 1
-                and 0 < info.st_size <= (2048 if name.endswith(".json") else 16384),
+@dataclass(frozen=True, slots=True, repr=False)
+class FileStamp:
+    """Private, in-memory comparisons only. Never export credential fingerprints."""
+    metadata: tuple[int, ...]
+    digest: bytes
+
+
+def _read(item):
+    """Check the opened file and its directory entry before accepting any of its bytes."""
+    limit = 2048 if item.name.endswith(".json") else 16384
+
+    def metadata(info):
+        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and 0 < info.st_size <= limit
+                and not getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT,
                 "invalid_private_file")
-        result.append((info.st_ino, info.st_size, info.st_mtime_ns))
-    return result
+        return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+    before = metadata(item.lstat())
+    require(item.resolve(strict=True) == item, "invalid_private_file")
+    with item.open("rb") as stream:
+        require(metadata(os.fstat(stream.fileno())) == before, "store_changed")
+        raw = stream.read(limit + 1)
+        require(len(raw) == before[2] and metadata(os.fstat(stream.fileno())) == before, "store_changed")
+    require(metadata(item.lstat()) == before, "store_changed")
+    return FileStamp(before, sha256(raw).digest()), raw
+
+
+def stamp(folder, *, model=False):
+    names = identity_store.MODEL_FILES if model else FILES
+    return tuple(_read(folder / name)[0] for name in names)
+
+
+def _configuration_item(path, expected):
+    observed, raw = _read(path)
+    require(observed == expected, "store_changed")
+    return fixture.decode(raw, 2048)
 
 
 def server_material(folder, address, openssl, *, model=False):
@@ -165,10 +193,10 @@ def configured(*, model=False):
     folder = identity_store.verify(model=model)
     before = stamp(folder, model=model)
     names = identity_store.MODEL_FILES if model else FILES
-    config = fixture.decode((folder / names[0]).read_bytes(), 2048)
+    config = _configuration_item(folder / names[0], before[0])
     check_config(config, model)
     identity_store.network(config["address"])
-    secret = fixture.decode((folder / names[1]).read_bytes(), 2048)
+    secret = _configuration_item(folder / names[1], before[1])
     openssl = Path(os.environ["ProgramFiles"]) / "Git/usr/bin/openssl.exe"
     tls, deadline = server_material(folder, config["address"], openssl, model=model)
     identity, expires = parse(config, secret, datetime.now(timezone.utc), model=model, valid_until=deadline)

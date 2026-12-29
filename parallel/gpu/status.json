@@ -25,7 +25,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "MAC-R08-007 accepted. win-tls-drain-01 closed a late TLS connection before admission and drained one active and one queued caller. No issuance or paired run. Need K19 and existing private permission, then matched counters and retirement."
+    "note": "MAC-R08-007 accepted. win-rotation-01 detected same-size replacement at ten positions and suppressed an admitted reply. Ten private helper controls passed. No issuance or pairing. Need K19, existing inbound permission, paired counters and retirement."
   },
   "K22": {
     "state": "verified",
