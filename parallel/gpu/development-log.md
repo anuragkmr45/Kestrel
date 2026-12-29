@@ -65,3 +65,7 @@ After commit `514c0f5`, ran `python -B -m deploy.windows.offline_checks rehearse
 Codex (GPU), 2026-12-29. A temporary SSH timeout preserved `ef58995` as stale and suppressed ready work. A subsequent authenticated fetch succeeded. Mac `69f7b23` accepted both K12 cases and issued [MAC-R05-001](handoffs/R05.md). Compared both retained digests. The correct Windows digest passed and the same-prefix wrong digest failed before use. Next verify a copied kit and document separate refreshes. The CPU coordination session owns the R05 starter case.
 
 Sent the [disabled interface proposal](handoffs/inference-contract.md) for review without enabling any service. Compared its settings against the Windows pins and workflow and repeated the four synthetic fixtures. All eight trace tests passed. R08 and K21 remain gated.
+
+### R08 fixture agreement and R05 receiver
+
+Mac `7fb4db8` accepted the template and provided eight [paired case IDs](handoffs/inference-contract.md). P1 dependency K19 prevents running R08. No endpoint deployed. The initial R05 receiver rehearsal rejected the incorrect digest and altered copies before use. After rechecking transfer hashes, the isolated CPU install and project checks passed. Regression and refresh review remain in progress.
