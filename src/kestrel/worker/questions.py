@@ -1,5 +1,6 @@
 """Server-owned prompts. Carry a reply only to its original branch and version."""
 
+import re
 from uuid import uuid4
 
 from psycopg.types.json import Jsonb
@@ -8,6 +9,7 @@ from ..http.contract import encode
 from .leases import LIMITS, Stopped, append
 
 QUESTIONS = {
+    "exclusions": "Several products are excluded. To remove every exclusion, reply “Remove all my product exclusions.” Otherwise cancel this change.",
     "metric": "Use net revenue after discounts and eligible refunds, in INR?",
     "cohort": "Use the fixed India top five from 2025, or rank again in 2024?",
     "market": "Use the saved products or request a new ranking for the other market?",
@@ -19,6 +21,13 @@ NET = {"net revenue", "yes", "use net revenue", "yes, net revenue"}
 
 def words(text):
     return " ".join(text.casefold().split()).rstrip(".?")
+
+
+def statement(text):
+    """Only the supported, standalone English imperative can authorize edits."""
+    if not re.fullmatch(r"[A-Za-z0-9]+(?: [A-Za-z0-9]+)*\.?", text):
+        return ""
+    return text.removesuffix(".").lower()
 
 
 def answer(c, row):
@@ -36,7 +45,8 @@ def answer(c, row):
         or proposal.get("version") != row["expected_version"]
     ):
         raise ValueError("stale_question")
-    return proposal["reason"], words(text)
+    reason = proposal["reason"]
+    return reason, statement(text) if reason == "exclusions" else words(text)
 
 
 def pause(jobs, lease, reason):

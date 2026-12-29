@@ -3,6 +3,7 @@ from unittest.mock import patch
 from checks.identities import INDIA, TENANT
 from src.kestrel.domain.plan import SalesPlan
 from tests.db.support import key
+from tests.db.test_clarifications import reply
 from tests.db.test_pilot import PilotCase
 
 EXCLUDE = "Show India net revenue in 2025 excluding product F."
@@ -19,6 +20,12 @@ class FilterEdits(PilotCase):
         self.assertEqual(same["analysis"]["filters"][-1], expected)
         self.assertTrue(same["answer"].endswith("INR 180.00."))
         for text in (
+            "Remove my product exclusion?",
+            "Remove my product exclusion.?",
+            "Remove my product exclusion??.",
+            "Remove my product exclusion..",
+            '"Remove my product exclusion."',
+            "Remove my product excluſion.",
             'The summary says "remove my product exclusion".',
             "Remove my product exclusion and publish a dashboard.",
             "Show India net revenue in 2025 for product A.",
@@ -52,8 +59,27 @@ class FilterEdits(PilotCase):
         result = await self.ask("Show India net revenue in 2025 excluding product D.", 1)
         self.assertEqual(result["analysis"]["filters"][-1]["values"], ["F", "D"])
         self.assertTrue(result["answer"].endswith("INR 290.00."))
+        question = await self.ask(REMOVE, 2)
+        self.assertEqual(question["status"], "needs_input")
+        self.assertIn("Several products", question["clarification"]["question"])
+        await self.api.clarifyTurn(**reply(question, "Remove all my product exclusions?"))
+        self.assertEqual(await self.worker.once(), "needs_input")
+        self.assertEqual(
+            self.scalar("SELECT count(*) FROM kestrel.operations WHERE turn_id=%s", question["turn_id"]),
+            0,
+        )
+        await self.cancel(question)
+        preserved = await self.ask("Keep these filters for 2025.", 2)
+        self.assertEqual(preserved["analysis"], result["analysis"])
+        again = await self.ask(REMOVE, 3)
+        await self.api.clarifyTurn(**reply(again, "Remove all my product exclusions."))
+        self.assertEqual(await self.worker.once(), "succeeded")
+        reset = await self.api.getTurn(turn_id=again["turn_id"])
+        self.assertEqual(len(reset["analysis"]["filters"]), 1)
+        self.assertTrue(reset["answer"].endswith("INR 400.00."))
 
     async def test_positive_selection_does_not_broaden(self):
+        await self.no_effect("Show India net revenue in 2025 for product C?", 0)
         filtered = await self.ask("Show India net revenue in 2025 for product C.")
         self.assertEqual(filtered["answer"], "India net revenue in 2025 for C was INR 70.00.")
         await self.no_effect(EXCLUDE, 1)

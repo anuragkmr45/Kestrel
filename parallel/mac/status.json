@@ -125,6 +125,6 @@
   },
   "K23": {
     "state": "blocked",
-    "note": "mac-guard-02. 5 proposal tests and 4 PG guard tests passed. Await K21 and R11. Synthetic prompt pinned for Windows tokenizer check. Next 100-turn replay."
+    "note": "mac-edits-03. Tightened statement grammar after GPU f1e1a28. Multi-exclusion undo requires an explicit plural statement. K21 and R11 open."
   }
 }

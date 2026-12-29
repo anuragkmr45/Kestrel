@@ -4,16 +4,16 @@ import re
 
 from ..domain.analysis import Base, Explicit, ProductEdit
 from ..domain.plan import SalesPlan, fixed_request
-from .questions import NET, SALES, words
+from .questions import NET, SALES, statement, words
 
 
 def request(base: Base, text: str, reply: tuple[str, str] | None) -> Explicit | str:
-    ask = words(text)
+    edit = statement(text)
     previous = base.plan
     # Full matches only. An instruction quoted in a question or retrieved
     # from memory cannot become an explicit edit.
     if match := re.fullmatch(
-        r"show india net revenue in (2024|2025) (excluding|for) product ([a-z])", ask, flags=re.ASCII
+        r"show india net revenue in (2024|2025) (excluding|for) product ([a-z])", edit, flags=re.ASCII
     ):
         if previous and previous.dimensions:
             raise ValueError("explicit_reset_required")
@@ -25,19 +25,19 @@ def request(base: Base, text: str, reply: tuple[str, str] | None) -> Explicit | 
                 raise ValueError("explicit_reset_required")
             values = tuple(dict.fromkeys((*previous.excluded, *values)))
         return Explicit(year=int(year), edit=ProductEdit(op, values))
-    if (
-        ask == "remove my product exclusion"
-        and previous
-        and previous.excluded
-        and not previous.dimensions
-    ):
+    singular = "remove my product exclusion"
+    all_filters = "remove all my product exclusions"
+    if edit in {singular, all_filters} and previous and previous.excluded and not previous.dimensions:
+        if edit == singular and len(previous.excluded) > 1 and reply != ("exclusions", all_filters):
+            return "exclusions"
         return Explicit(edit=ProductEdit("remove", (), reverse_exclusion=True))
     if (
-        ask in {"keep these filters for 2024", "keep these filters for 2025"}
+        edit in {"keep these filters for 2024", "keep these filters for 2025"}
         and previous
         and not previous.dimensions
     ):
-        return Explicit(year=int(ask[-4:]))
+        return Explicit(year=int(edit[-4:]))
+    ask = words(text)
     if ask in SALES:
         if not reply or reply[0] != "metric" or reply[1] not in NET:
             return "metric"

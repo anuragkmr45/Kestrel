@@ -39,3 +39,4 @@ R11,mac-fallback-01,,sales-fallback-v1,synthetic,,,,,,,,retrieval,exact plus one
 R08,mac-mtls-02,,MAC-R08-001,synthetic,,,,,,,,,tests/integration/test_private_inference.py,GPU f5337d6,handoffs/inference-contract.md#mac-r08-002--cutoff-and-service-identity,,,,0,,,,,,,PASS loopback only. Live path remains off.,,
 K23,mac-edits-01,,MAC-K23-001,synthetic,,,,,,,,synthetic,tests/db/test_edits.py,handoffs/K23.md,development-log.md#k23-explicit-product-edits,,,,0,,,,,,,PASS four PG17 cases. Pinned-model gate remains open.,,
 K23,mac-guard-02,,MAC-K23-002,synthetic,,,,,,,,synthetic,analysis proposal guard,eval/memory/v1/proposal.json,development-log.md#k23-scoped-proposals,,,,0,,,,,,,PASS offline only. Live parsing remains open.,,
+K23,mac-edits-03,,MAC-K23-003,synthetic,,,,,,,,synthetic,tests/db/test_edits.py,GPU f1e1a28,handoffs/K23.md#mac-k23-003--explicit-reversal-reply,,,,0,,,,,,,"PASS corrected grammar, no unconfirmed reversals.",,
