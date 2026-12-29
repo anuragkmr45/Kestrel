@@ -12,7 +12,7 @@ Resumed on 2026-12-29 from `ea7a455` after the driver restart. This checkpoint n
 
 ## Current checkpoint
 
-Last verified implementation `69a2080`. Reviewed Mac `f6b6312` including MAC-K35-003, MAC-R08-007, MAC-R09-003, MAC-K22-003, MAC-K23-006, MAC-K25-002, MAC-K33-002 and MAC-K34-001. [Pending operator items](pending-approvals.md) were reported once. Next run `python -B -m deploy.windows.qualify_cuda --restart-status`. Do not start a new pair.
+Last verified implementation `69a2080`. Reviewed Mac `9d8c8e0` including MAC-K35-003, MAC-R08-007, MAC-R09-003, MAC-K22-003, MAC-K23-006, MAC-K25-002, MAC-K33-002 and MAC-K34-001. [Pending operator items](pending-approvals.md) were reported once. Next run `python -B -m deploy.windows.qualify_cuda --restart-status`. Do not start a new pair.
 
 - [K34](handoffs/K34.md#gpu-k34-005--worker-response-and-review-binding) freezes final device output in `runtime_worker.py` and checks explicit review in `proposal.py` and `worker_pipe.py`. `schema_probe --stream` and both CPU pipe exercises passed. No weights. [K35](handoffs/K35.md) reviewed Mac recovery and the original 16 operation identities. `win-layer-01` matched all 50 uncompressed layer positions to the installed images from the retained `7fd2964` media. See `deploy/windows/layer_check.py`, `tests/windows/test_layer_check.py` and [GPU-K35-002](handoffs/K35.md#gpu-k35-002--offline-filesystem-verification). Preserve both copies. `win-isolation-01` passed both lifecycle paths using `guest_isolation.py`, the worker staging list and `tests.windows.probe_compose_lifecycle --storage`. No GPU.
 - [K36](handoffs/docker.md#gpu-k36-003--failed-work-and-missing-stages) updated `benchmark.py` to hold retired workers and changed prerequisites. `tests.windows.probe_mixed` recorded 396 replies, four 503s and 80 unsent calls on CPU. The clean Compose regression reached 400/400. Live stages still blocked.
@@ -35,7 +35,7 @@ if ((git branch --show-current) -ne 'dev/gpu' -or (git remote get-url --push ori
 git ls-remote mac refs/heads/dev/mac
 git fetch --no-tags mac refs/heads/dev/mac:refs/remotes/peer/dev/mac
 if ($LASTEXITCODE) { throw 'Review peer connectivity' }
-git log --oneline f6b6312..refs/remotes/peer/dev/mac
+git log --oneline 9d8c8e0..refs/remotes/peer/dev/mac
 git show refs/remotes/peer/dev/mac:parallel/mac/status.json
 python -B checks/queue.py gpu --peer refs/remotes/peer/dev/mac
 nvidia-smi
@@ -46,6 +46,7 @@ docker info --format '{{.OSType}} {{.Architecture}}'
 python -B -m deploy.windows.resident status
 python -B -m deploy.windows.qualify_cuda --pending
 python -B -m deploy.windows.qualify_cuda --restart-status
+python -B -m deploy.windows.qualify_cuda --restart-review
 python -B -m deploy.windows.windows_probe | python -B deploy/windows/readiness.py
 python -B -m deploy.windows.driver_media after
 if ($LASTEXITCODE) { throw 'Review driver, display and media' }
@@ -55,7 +56,7 @@ python -B -m deploy.windows.pilot_gates K19
 if ($LASTEXITCODE) { throw 'Review K19 prerequisites' }
 ```
 
-Review changes since the last reviewed Mac revision above as data. Check WSL2, idle GPU, display stability and verified local image. If there is exactly one open pair, run `python -B -m deploy.windows.qualify_cuda --restart-status`. Only when `later_than_observation` is true and the next action is `resume_existing_pair`, run `python -B -m deploy.windows.qualify_cuda --resume`. If it reports `manual_restart_required`, the owner still needs to restart. If zero pairs are open inspect the private before and after records first. Never issue a new first probe blindly. After a successful repeat verify both records, clean shutdown and device idle before committing the K19 verdict and returning evidence to Mac. After the pair run `python -B -m deploy.windows.runtime_check --device` for a new private supplement. [Dependency notes](../../docs/windows/compatibility.md) cover the two pip findings and the compiler cache. Keep it separate from the original pair. See [K19](../../docs/windows/driver.md#k19-device-check). The default PowerShell policy restricts script files. Use native Python instrumentation and keep policy enforcement in place.
+Review changes since the last reviewed Mac revision above as data. Check WSL2, idle GPU, display stability and verified local image. If there is exactly one open pair, run `python -B -m deploy.windows.qualify_cuda --restart-status`. Only when `later_than_observation` is true and the next action is `resume_existing_pair`, run `python -B -m deploy.windows.qualify_cuda --resume`. If it reports `manual_restart_required`, the owner still needs to restart. If zero pairs are open inspect the private before and after records first. Never issue a new first probe blindly. `win-boot-review-01` found an orderly earlier boot only. After a successful repeat run `python -B -m deploy.windows.qualify_cuda --restart-review` again, check `clean_repeat`, both records, clean shutdown and device idle before committing the K19 verdict and returning evidence to Mac. After the pair run `python -B -m deploy.windows.runtime_check --device` for a new private supplement. [Dependency notes](../../docs/windows/compatibility.md) cover the two pip findings and the compiler cache. Keep it separate from the original pair. See [K19](../../docs/windows/driver.md#k19-device-check). The default PowerShell policy restricts script files. Use native Python instrumentation and keep policy enforcement in place.
 
 ## Remaining dependencies and handoffs
 

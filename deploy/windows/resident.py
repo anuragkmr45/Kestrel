@@ -71,14 +71,8 @@ def check_machine(host):
 def check_evidence(root, host, boot):
     """Require a real before/after device pair, in addition to both committed status records."""
     evidence = offline_checks.store_root(root / "evidence")
-    runs = sorted(evidence.glob("cuda-*-after.json"), key=lambda item: item.stat().st_mtime_ns)
-    require(bool(runs), "missing_device_evidence")
-    after = runs[-1]
-    require(re.fullmatch(r"cuda-[a-f0-9]{32}-after\.json", after.name), "device_evidence")
-    before = after.with_name(after.name.replace("-after.", "-before."))
-    previous, current = map(qualify_cuda.read_record, (before, after))
-    qualify_cuda.check_pair(previous, current["boot_utc"], host)
-    later, _ = qualify_cuda.recorded(current, "after", host)
+    previous, current = qualify_cuda.completed_records(evidence)
+    later = qualify_cuda.matching_repeat(previous, current, host)
     require(later <= datetime.fromisoformat(boot) and not qualify_cuda.open_pairs(root), "device_evidence")
 
 

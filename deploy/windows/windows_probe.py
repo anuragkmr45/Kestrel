@@ -1,5 +1,5 @@
 """Read-only Windows device evidence, with no script execution or policy changes."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -25,6 +25,11 @@ QUERIES = {
     "signature": "Get-AuthenticodeSignature -LiteralPath $env:KESTREL_SIGNATURE_FILE -ErrorAction Stop | "
                  "Select-Object Status,SignerCertificate,TimeStamperCertificate",
     "processes": "Get-Process -ErrorAction Stop | Select-Object -ExpandProperty ProcessName",
+    "restart": "$b=(Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime; "
+               "Get-WinEvent -ErrorAction Stop -MaxEvents 65 -FilterHashtable @{LogName='System';"
+               "ProviderName=@('User32','Microsoft-Windows-Kernel-General','EventLog','Microsoft-Windows-Kernel-Power');"
+               "ID=@(1074,13,12,6009,41,6008);StartTime=$b.AddHours(-1);EndTime=$b.AddMinutes(10)} | "
+               "Select-Object ProviderName,Id,@{Name='utc';Expression={$_.TimeCreated.ToUniversalTime().ToString('o')}}",
 }
 
 
@@ -48,6 +53,35 @@ def boot(system):
     marker = re.fullmatch(r"/Date\((\d{13})\)/", system["LastBootUpTime"])
     require(marker, "boot_query")
     return datetime.fromtimestamp(int(marker[1]) / 1000, timezone.utc).replace(microsecond=0)
+
+
+def restart_history(current, observed):
+    """Return counts and ordering only. The ten-minute rolling health sample can miss an old boot fault."""
+    rows = query("restart")
+    require(type(rows) is list and 1 <= len(rows) <= 64, "restart_events")
+    providers = {1074: "user32", 13: "microsoft-windows-kernel-general", 12: "microsoft-windows-kernel-general",
+                 6009: "eventlog", 41: "microsoft-windows-kernel-power", 6008: "eventlog"}
+    events = {key: [] for key in providers}
+    for row in rows:
+        require(type(row) is dict and set(row) == {"ProviderName", "Id", "utc"}
+                and type(row["Id"]) is int and type(row["ProviderName"]) is str
+                and type(row["utc"]) is str and row["utc"].endswith("Z"), "restart_event")
+        code = row["Id"]
+        if providers.get(code) == row["ProviderName"].lower():
+            stamp = datetime.fromisoformat(row["utc"])
+            require(current - timedelta(hours=1) <= stamp <= current + timedelta(minutes=10, seconds=1),
+                    "restart_clock")
+            events[code].append(stamp)
+    # Event log insertion order differs across providers. Use event UTC, never record numbers.
+    starts = [t for t in events[12] if t >= current]
+    last_start = max((t for t in events[12] if t < current), default=current - timedelta(hours=1))
+    stops = [t for t in events[13] if last_start < t < current]
+    requests = [t for t in events[1074] if last_start < t < current]
+    unexpected = sum(t >= current for code in (41, 6008) for t in events[code])
+    ordered = (len(starts) == len(stops) == 1 and bool(requests) and max(requests) <= stops[0]
+               and any(t >= starts[0] for t in events[6009]))
+    return dict(orderly_sequence=ordered, unexpected_events=unexpected,
+                requested_after_observation=ordered and max(requests) > observed)
 
 
 def video():

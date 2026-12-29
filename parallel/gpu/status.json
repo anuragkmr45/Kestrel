@@ -17,7 +17,7 @@
   },
   "K19": {
     "state": "blocked",
-    "note": "MAC-K19-REPEAT-002 acknowledged. win-boot-observation-01 still shows same Windows boot from three signals. One original pair, before passed on 621.47. Native vLLM device supplement passed twice at d74d0e8. Need later OS boot then resume. No after record."
+    "note": "MAC-K19-REPEAT-002 acknowledged. win-boot-review-01 matched the orderly earlier Windows startup only. One pair and no after record. Before passed on 621.47, device supplement twice. Resume only after a later OS boot. Compare runtime and events before acceptance."
   },
   "K21": {
     "state": "blocked",

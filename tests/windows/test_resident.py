@@ -91,6 +91,7 @@ class Lifecycle(unittest.TestCase):
         host.check_evidence(self.root, machine(), now)
         for change in (dict(phase="before"), dict(boot_utc=before["boot_utc"]), dict(image="different"),
                        dict(device=dict(base["device"], cuda_api=12000)),
+                       dict(device=dict(base["device"], cuda_api=13040)),
                        dict(device=dict(base["device"], wsl_device=False))):
             files[1].write_bytes(fixture.encode({**after, **change}))
             with self.assertRaises(ValueError):

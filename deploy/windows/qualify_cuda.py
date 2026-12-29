@@ -72,6 +72,15 @@ def check_pair(prior, boot, host):
     require(current.tzinfo == timezone.utc and earlier < current and seen < current, "manual_restart_required")
 
 
+def matching_repeat(prior, repeat, host):
+    """An API may satisfy the version floor separately but differ across a restart."""
+    check_pair(prior, repeat["boot_utc"], host)
+    later, _ = recorded(repeat, "after", host)
+    fixed = ("name", "driver", "compute", "vllm", "torch", "torch_cuda", "cuda_api", "cuda_runtime")
+    require(all(prior["device"][k] == repeat["device"][k] for k in fixed), "changed_runtime")
+    return later
+
+
 def read_record(path):
     gpu_kit.regular(path)
     require(0 < path.stat().st_size <= 16384, "device_evidence_size")
@@ -113,6 +122,41 @@ def restart_status(store):
             "next": "resume_existing_pair" if current > observed else "manual_restart_required"}
 
 
+def completed_records(evidence):
+    runs = sorted(evidence.glob("cuda-*-after.json"), key=lambda item: item.stat().st_mtime_ns)
+    require(bool(runs), "missing_device_evidence")
+    after = runs[-1]
+    require(re.fullmatch(r"cuda-[a-f0-9]{32}-after\.json", after.name), "device_evidence")
+    before = after.with_name(after.name.replace("-after.", "-before."))
+    return read_record(before), read_record(after)
+
+
+def restart_review(store):
+    """Corroborate a clean reboot with Windows events. No launch, new pair or status change."""
+    from . import windows_probe
+
+    pairs = open_pairs(store)
+    require(len(pairs) <= 1, "ambiguous_records")
+    evidence = store_root(store / "evidence")
+    if pairs:
+        prior = read_record(evidence / ("cuda-" + pairs[0] + "-before.json"))
+        repeat = None
+    else:
+        prior, repeat = completed_records(evidence)
+    boot = check_stability(driver_media.probe("stability"))
+    current = datetime.fromisoformat(boot)
+    host = driver_media.probe("host")
+    previous, seen = recorded(prior, "before", host)
+    require(previous <= current <= datetime.now(timezone.utc), "invalid_boot_time")
+    matched = repeat is not None and matching_repeat(prior, repeat, host) == current
+    facts = windows_probe.restart_history(current, seen)
+    require(windows_probe.boot(windows_probe.query("os")) == current and open_pairs(store) == pairs,
+            "review_changed")
+    return dict(facts, later_than_observation=current > seen, after_present=repeat is not None,
+                matched_current_boot=matched, clean_repeat=matched and current > seen
+                and facts["requested_after_observation"] and not facts["unexpected_events"])
+
+
 def run_device():
     """Run only our read-only test. On timeout stop the exact container created for this invocation."""
     gpu_kit.inspect_local()
@@ -147,7 +191,8 @@ def qualify(store, pair=None):
     boot = check_stability(driver_media.probe("stability"))
     if phase == "after":
         reference = evidence / f"cuda-{pair}-before.json"
-        check_pair(read_record(reference), boot, driver_media.probe("host"))
+        prior = read_record(reference)
+        check_pair(prior, boot, driver_media.probe("host"))
     else:
         require(not open_pairs(store), "initial_run_already_recorded")
     driver_media.check("after", store)
@@ -163,6 +208,10 @@ def qualify(store, pair=None):
         json.dump(payload, f, sort_keys=True)
         f.flush()
         os.fsync(f.fileno())
+    if phase == "after":
+        # Retain the actual observation even if comparison fails. Never repeat on a mismatch.
+        require(read_record(reference) == prior and read_record(record) == payload, "device_record_changed")
+        matching_repeat(prior, payload, host)
     return {"phase": phase, "pair": pair, "device": device, "restart_observed": phase == "after"}
 
 
@@ -173,6 +222,7 @@ if __name__ == "__main__":
     actions.add_argument("--resume", action="store_true", help="Repeat the single pending test after manual restart")
     actions.add_argument("--pending", action="store_true", help="Only count unfinished pairs. No container launch.")
     actions.add_argument("--restart-status", action="store_true", help="Compare the open record with this boot only")
+    actions.add_argument("--restart-review", action="store_true", help="Read boot events and compare existing records only")
     opts = cli.parse_args()
     try:
         folder = Path(os.environ["LOCALAPPDATA"]) / "Kestrel/development"
@@ -180,6 +230,8 @@ if __name__ == "__main__":
             report = {"open_pairs": len(open_pairs(folder))}
         elif opts.restart_status:
             report = restart_status(folder)
+        elif opts.restart_review:
+            report = restart_review(folder)
         else:
             with runtime_log.measure("cuda_after" if opts.resume or opts.after else "cuda_before"):
                 report = resume(folder) if opts.resume else qualify(folder, opts.after)
