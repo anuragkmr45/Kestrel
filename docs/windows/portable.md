@@ -49,6 +49,19 @@ if ($LASTEXITCODE) { throw 'Do not use this kit' }
 
 The verifier rejects unexpected paths, missing or extra members, links, reparse points, duplicate or incorrectly typed metadata, wrong target architecture and incorrect hashes. Keep the verified files under the recipient's control. Run only the matching source. A standalone transfer does not authorize a K19 run, activate a service or import anything from unreviewed peer code.
 
+## Check the layer order
+
+From a reviewed Windows checkout containing `layer_check.py`, use the same receiver arguments as above. This also works against older archives whose media pins match this checkout. Keep the carrier under exclusive control. Omit `--installed` on a new host until the images are in place. Only the sender can use `--sender` to select one revision from a multi-release cache.
+
+```powershell
+python -B -m deploy.windows.layer_check --carrier $carrier --revision $rev --trusted-sha256 $pin --installed
+if ($LASTEXITCODE) { throw 'Hold this release and preserve both copies' }
+```
+
+The verifier authenticates the receiver receipt and hashes the three platform manifests, configs and compressed blobs. It then hashes each expanded gzip stream without writing its contents. Each SHA-256 must match the image configuration at the corresponding position. With `--installed` the local Linux AMD64 Docker engine must report the same ordered list for each immutable image. Repeated references count at each position. Expanded bytes count each distinct compressed blob once per image. They include tar metadata and repeated content across images, so they do not estimate free space.
+
+A failure leaves the original kit and installed images untouched. Check the independent release pin, archive platform and Docker context before considering another copy. Use a separate directory for any replacement. The verifier checks a 900-second elapsed budget between passes and during decompression and stops above 48 GiB expanded per image. An operating system I/O stall can still delay exit. No import, build, extraction, registry lookup or device is needed to verify the archives.
+
 ## Component verification and local import
 
 Verify the three component pins again without changing Docker. For installation, use an already approved local Linux AMD64 engine. Budget the copied kit, the compressed and expanded images and the 40 GiB reserve on each applicable volume. A missing vLLM image requires at least 80 GiB free after staging on the store volume. Confirm Docker Desktop's virtual disk also has space before a fresh import.

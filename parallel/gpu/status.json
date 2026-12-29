@@ -89,7 +89,7 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "K32 and K33 pending. R05 verified. win-restore-review-01 matched Mac d231e01 recovery counts and timing boundaries. Windows retained 7fd2964 offline export. Need clean installation, egress, roles and qualified K21 drill."
+    "note": "K32 and K33 pending. R05 verified. Mac d231e01 recovery reviewed. win-layer-01 matched 50 ordered filesystem layers from the 7fd2964 release to all three installed AMD64 images. Clean host, isolation, roles and qualified K21 still pending."
   },
   "R14": {
     "state": "blocked",
