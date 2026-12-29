@@ -24,6 +24,8 @@ COPY --chmod=u=rwX,go=rX analytics/ analytics/
 RUN install -d -m 0755 -o 11001 -g 11001 /run/kestrel/http
 RUN install -d -m 0700 -o 11001 -g 11001 /run/kestrel/qa
 RUN install -d -m 0700 -o 11002 -g 11002 /run/kestrel/mock
+RUN install -d -m 0750 -o 11001 -g 11002 /run/kestrel/bi-internal && \
+    install -d -m 0750 -o 11001 -g 1000 /run/kestrel/bi-approvals
 USER 11001:11001
 RUN python -B -c "from src.kestrel.worker.pilot import PilotWorker; from apps.mock_inference import create_mock; from checks.install import MIGRATIONS"
 ENTRYPOINT ["/opt/kestrel/.venv/bin/python","-B","-m"]

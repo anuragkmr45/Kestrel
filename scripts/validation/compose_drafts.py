@@ -124,7 +124,7 @@ def posture(run, extra=()):
 
 
 @asynccontextmanager
-async def prepared(trial, extra=()):
+async def prepared(trial, extra=(), *, full=False):
     run = trial.compose
     run("up", "-d", "--wait", "web", "worker")
     origin = "http://127.0.0.1:" + trial.env["KESTREL_WEB_PORT"]
@@ -133,7 +133,8 @@ async def prepared(trial, extra=()):
         client(origin, session(trial, "viewer")) as viewer,
     ):
         thread = await api.createThread(body={"title": "Private comparison"}, idempotency_key=key())
-        rank, fixed = await series(api, thread, frozen()["turns"][2:4])
+        steps = frozen()["turns"][:4] if full else frozen()["turns"][2:4]
+        rank, fixed = (await series(api, thread, steps))[-2:]
         pair = (rank["turn_id"], fixed["turn_id"])
         saved = await comparison(api, *pair)
         await rejected(viewer.getTurn(turn_id=pair[1]), 404)

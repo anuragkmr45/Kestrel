@@ -14,6 +14,7 @@ from psycopg_pool import PoolTimeout, TooManyRequests
 from apps.health import HTTP, PULSE
 from apps.session import operator
 from checks.identities import INDIA, REGIONAL, TENANT, VIEWER
+from src.kestrel.adapters import board_socket
 from src.kestrel.adapters.inference.simulated import SOCKET, SimulatedClient, reserve
 from src.kestrel.control.questions import maintain
 from src.kestrel.control.service import Control
@@ -67,7 +68,7 @@ def connected(*pools):
 
 def bound_api(identity, control, warehouse):
     data = Warehouse(warehouse)
-    service = Control(control, warehouse=data)
+    service = Control(control, warehouse=data, dashboards=board_socket.mode())
     api = create_api(identity, service.handlers())
 
     @api.get("/healthz", include_in_schema=False)
@@ -92,7 +93,9 @@ def bound_api(identity, control, warehouse):
 async def serve_api():
     require_runtime(11001)
     mode()
-    with service_pool("k_api") as control, service_pool("k_results") as warehouse:
+    # Reserve one API login for LISTEN and one for the optional private observer.
+    slots = 2 if board_socket.mode() else 3
+    with service_pool("k_api", size=slots) as control, service_pool("k_results") as warehouse:
         identity = Identity(SyntheticIssuer(environment="development"), control)
         api = bound_api(identity, control, warehouse)
         server = uvicorn.Server(
@@ -128,7 +131,12 @@ async def serve_worker():
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, halt.set)
     with service_pool("k_worker") as control, service_pool("k_executor") as warehouse:
-        worker = PilotWorker(Leases(control, OWNERS), Warehouse(warehouse), model=model_route())
+        worker = PilotWorker(
+            Leases(control, OWNERS),
+            Warehouse(warehouse),
+            model=model_route(),
+            dashboards=board_socket.mode(),
+        )
         work = asyncio.create_task(worker.serve(halt))
 
         async def heartbeat():

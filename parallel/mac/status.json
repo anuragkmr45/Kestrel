@@ -144,7 +144,7 @@
     "note": "K27 K28 accepted. MAC-R12-002. Mac d20e48e and Windows 60165b3 matched. One private chart, no duplicate, zero-byte denials, unknown held. K29 gates persistent drafts."
   },
   "K29": {
-    "state": "working",
-    "note": "K08 K28 R12. MAC-K29-001. Nine PG17 ledger cases passed with a BI double. Await actual isolated Superset recovery, permission evidence and independent review before persistent drafts."
+    "state": "verified",
+    "note": "K08 K28 R12 and GPU-K29-001 review at 48c7762. MAC-K29-002, private Docker receiver. Chart and layout reply loss, SIGKILL on both sides of draft dispatch, 350/180, one recovery or hold and no duplicate. Synthetic only."
   }
 }

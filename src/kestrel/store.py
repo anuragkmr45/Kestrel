@@ -5,9 +5,10 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from time import monotonic, sleep
 from uuid import UUID
 
-from psycopg import Connection
+from psycopg import Connection, OperationalError
 from psycopg_pool import ConnectionPool, NullConnectionPool, PoolTimeout, TooManyRequests
 
 from .domain.identity import Principal
@@ -33,6 +34,28 @@ ACTIONS = {
     "reviseDashboard": "edit_dashboard",
 }
 FLAGS = ("analyze", "read_result", "view_dashboard", "edit_dashboard")
+
+
+class LocalAdmission(Connection):
+    """Wait briefly for a previous local backend to release its slot. Never repeat SQL."""
+
+    @classmethod
+    def connect(cls, *args, **kwargs):
+        # The Compose database has two sessions total and each reader has one.
+        # A socket close can precede the server's decrement of the role count.
+        # libpq startup errors may omit SQLSTATE. Restrict that case to the
+        # pinned English PG17 connection-limit diagnostic on the local socket.
+        end = monotonic() + 0.25
+        for pause in (0.012, 0.024, 0.048, 0.096, None):
+            try:
+                return super().connect(*args, **kwargs)
+            except OperationalError as exc:
+                full = exc.sqlstate == "53300" or (
+                    exc.sqlstate is None and "too many connections for" in str(exc)
+                )
+                if not full or pause is None or monotonic() + pause >= end:
+                    raise
+                sleep(pause)
 
 
 def _reset(c: Connection):
@@ -71,6 +94,7 @@ def service_pool(role: str, *, size: int | None = None) -> ConnectionPool:
     socket = service_socket(role)
     pool = NullConnectionPool if transient else ConnectionPool
     return pool(
+        connection_class=LocalAdmission if transient else Connection,
         kwargs=dict(
             host=str(socket),
             port=54717,

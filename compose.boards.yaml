@@ -1,0 +1,53 @@
+# Private K29 system test on top of compose.drafts.yaml. Never attach to a live project.
+x-private: &private
+  KESTREL_DASHBOARDS: disposable
+  KESTREL_DRAFT_PROJECT: ${COMPOSE_PROJECT_NAME}
+services:
+  worker:
+    environment: *private
+    volumes:
+      - bi-internal:/run/kestrel/bi-internal:ro
+  api:
+    environment: *private
+    volumes:
+      - bi-internal:/run/kestrel/bi-internal:ro
+  superset:
+    configs: !override
+      - source: private_profile
+        target: /opt/kestrel/lab.py
+      - source: chart_profile
+        target: /opt/kestrel/write_profile.py
+      - source: draft_profile
+        target: /opt/kestrel/read_profile.py
+      - source: draft_reader
+        target: /opt/kestrel/reader.py
+      - source: draft_query
+        target: /opt/kestrel/bi_query.py
+    volumes:
+      - bi-approvals:/run/kestrel/bi-approvals:ro
+  bi-adapter:
+    extends:
+      file: compose.yaml
+      service: bi-check
+    user: "11001:1000"
+    group_add: ["11002"]
+    environment: *private
+    command: ["apps.board_service"]
+    volumes:
+      - bi-internal:/run/kestrel/bi-internal
+      - bi-approvals:/run/kestrel/bi-approvals
+      - warehouse-socket:/run/kestrel/warehouse:ro
+    healthcheck:
+      test: ["CMD","python","-B","-m","apps.board_service","health"]
+      interval: 10s
+      timeout: 5s
+      retries: 4
+      start_period: 15s
+volumes:
+  bi-internal:
+  bi-approvals:
+configs:
+  private_profile:
+    file: ./deploy/docker/superset/revision_profile.py
+  chart_profile:
+    file: ./deploy/docker/superset/write_profile.py

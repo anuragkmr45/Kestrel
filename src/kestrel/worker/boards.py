@@ -26,7 +26,9 @@ EDITS = {
 
 class PrivateBI(Protocol):
     def binding(self, actor: Principal) -> Binding: ...
-    def issue(self, actor: Principal, intent: Intent, wire: Request, series: Comparison) -> None: ...
+    def issue(
+        self, actor: Principal, intent: Intent, wire: Request, series: Comparison, *, lease
+    ) -> None: ...
     def observe(self, actor: Principal, intent: Intent, wire: Request, history: History) -> Receipt: ...
     def verify(self, actor: Principal, history: History, series: Comparison) -> None: ...
 
@@ -156,7 +158,7 @@ class Boards:
         if self.previous:
             if self.previous.spec.binding != approved:
                 raise PermissionError
-            self.port.verify(p, self.previous.log.completed, self.series)
+            self.previous.verify(self.port, p, self.series)
         prior = self.previous
         self.spec = Spec(
             dashboard=prior.spec.dashboard
@@ -190,7 +192,7 @@ class Boards:
         intent = Intent(spec=self.spec, step=step, marker=key, wire=wire.digest)
         self.store.dispatch(self.log, intent, self.base)
         self.pending = True
-        self.port.issue(p, intent, wire, self.series)
+        self.port.issue(p, intent, wire, self.series, lease=self.lease.token)
         receipt = self.port.observe(p, intent, wire, done)
         self.store.settle(intent, receipt)
         self.pending = False
@@ -213,6 +215,6 @@ class Boards:
         if self.port.binding(self.actor) != self.spec.binding:
             raise PermissionError
         if self.previous:
-            self.port.verify(self.actor, self.previous.log.completed, self.series)
+            self.previous.verify(self.port, self.actor, self.series)
         self.store.complete(self.thread, self.base, self.spec, self.log)
         return "succeeded"

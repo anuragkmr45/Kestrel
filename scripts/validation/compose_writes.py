@@ -37,7 +37,9 @@ def reserve(run, name):
         ).split(b"|"),
     )
     tile = Tile(uuid4(), dataset, actor, "bar")
-    statement = (ROOT / "scripts/validation/permit.sql").read_text()
+    statement = (ROOT / "scripts/validation/permit.sql").read_text().replace(
+        "-- INSERT REVIEWED AUTHORITY VIEW", (ROOT / "deploy/docker/superset/authority.sql").read_text()
+    )
     require(
         sql(
             run,

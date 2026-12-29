@@ -1,0 +1,10 @@
+# K29 disposable fault injection. Only the adapter is instrumented.
+services:
+  bi-adapter:
+    command: ["private_cut"]
+    configs:
+      - source: private_cut
+        target: /opt/kestrel/private_cut.py
+configs:
+  private_cut:
+    file: ./scripts/validation/private_cut.py

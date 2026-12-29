@@ -34,7 +34,8 @@ class FaultBI:
             raise PermissionError
         return self.link
 
-    def issue(self, actor, intent, wire, series):
+    def issue(self, actor, intent, wire, series, *, lease):
+        assert lease is not None
         assert intent.spec.binding == self.binding(actor)
         assert intent.marker not in self.sent and intent.wire == wire.digest
         self.sent.append(intent.marker)
@@ -75,7 +76,7 @@ class FaultBI:
         assert [sum(row[i] for row in series.rows) for i in (1, 2)] == [350, 180]
 
 
-class DashboardLedger(PilotCase):
+class BoardCase(PilotCase):
     async def asyncSetUp(self):
         await super().asyncSetUp()
         self.bi = FaultBI(self.auth.resolve(self.token, "getDashboard").principal_id)
@@ -126,6 +127,8 @@ class DashboardLedger(PilotCase):
             ),
         )
 
+
+class DashboardLedger(BoardCase):
     async def test_create_once(self):
         board = await self.created()
         saved = await self.api.getDashboard(dashboard_id=board)
@@ -322,3 +325,39 @@ class DashboardLedger(PilotCase):
             )
         self.assertEqual(len(self.bi.sent), 6)
         self.assertIsNone(await self.worker.once())
+
+    async def test_late_change_to_copy_source_refuses_next_read_and_edit(self):
+        board = await self.created()
+        await self.api.reviseDashboard(**self.edit(board))
+        self.assertEqual(await self.worker.once(), "succeeded")
+        both = self.revisions()
+        self.assertEqual(len(both), 2)
+        self.assertEqual((await self.api.getDashboard(dashboard_id=board))["revision"], 2)
+        # The change arrives after a successful CAS. No subsequent request should silently rebase.
+        self.bi.changed.add(int(both[0][1].split(":")[-1]))
+        await self.rejected(self.api.getDashboard(dashboard_id=board), 503, "revision_conflict")
+        await self.rejected(
+            self.api.reviseDashboard(
+                **self.edit(board, 4, 2, text="Change the product chart to a vertical bar chart.")
+            ),
+            409,
+            "revision_conflict",
+        )
+        self.assertEqual(len(self.bi.sent), 12)
+        self.assertIsNone(await self.worker.once())
+        self.assertEqual(both, self.revisions())
+
+    async def test_unavailable_preview_never_authorizes_a_write(self):
+        self.bi.unreachable = True
+        turn = await self.submit()
+        self.assertEqual(await self.worker.once(), "reconcile")
+        self.assertEqual(len(self.bi.sent), 1)
+        self.expire(turn)
+        self.assertEqual(await self.worker.once(), "reconcile")
+        self.assertEqual(len(self.bi.sent), 1)
+        self.bi.unreachable = False
+        self.expire(turn)
+        self.assertEqual(await self.worker.once(), "queued")
+        self.assertEqual(await self.worker.once(), "succeeded")
+        self.assertEqual(len(self.bi.sent), 6)
+        self.assertEqual(len(self.revisions()), 1)

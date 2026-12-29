@@ -124,6 +124,23 @@ def run(
             invoke(binaries / "createdb", "kestrel_scale")
             env["PGDATABASE"] = "kestrel_scale"
             invoke(sys.executable, "-I", "-B", "checks/scale.py")
+    # These tests deliberately leave unresolvable work behind. The regular
+    # suite must still exercise a genuinely idle interactive queue.
+    if not loopback and any((ROOT / "tests/interruption").glob(pattern)):
+        with disposable(binaries) as (_, invoke):
+            invoke(sys.executable, "-B", "-m", "checks.install")
+            invoke(
+                sys.executable,
+                "-B",
+                "-m",
+                "unittest",
+                "discover",
+                "-s",
+                "tests/interruption",
+                "-p",
+                pattern,
+                "-v",
+            )
 
 
 if __name__ == "__main__":
