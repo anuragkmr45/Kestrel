@@ -1,0 +1,262 @@
+{
+  "evidence": {
+    "e1": "net_revenue@5",
+    "e2": "product_id",
+    "e3": "00000000-0000-4000-8000-000000000013",
+    "e4": "sales.product_comparison.v5"
+  },
+  "accepted": [
+    {
+      "action": "analysis",
+      "metric": "e1",
+      "period": {
+        "start": "2024-01-01",
+        "end_exclusive": "2025-01-01"
+      },
+      "dimensions": [
+        "e2"
+      ],
+      "changes": [],
+      "population": "fixed",
+      "source": "e3",
+      "top_n": null,
+      "comparison": "none"
+    },
+    {
+      "action": "create_draft",
+      "dataset": "e4",
+      "tiles": [
+        {
+          "tile": "product_comparison",
+          "kind": "bar",
+          "dimension": "e2",
+          "measure": "e1",
+          "orientation": "vertical"
+        },
+        {
+          "tile": "values",
+          "kind": "table",
+          "dimension": "e2",
+          "measure": "e1",
+          "orientation": "none"
+        }
+      ]
+    },
+    {
+      "action": "clarify",
+      "reason": "cohort",
+      "options": [
+        "e3"
+      ]
+    },
+    {
+      "action": "lookup",
+      "target": "e4"
+    }
+  ],
+  "shape_rejections": [
+    {
+      "action": "publish",
+      "dataset": "e4",
+      "tiles": [
+        {
+          "tile": "product_comparison",
+          "kind": "bar",
+          "dimension": "e2",
+          "measure": "e1",
+          "orientation": "vertical"
+        },
+        {
+          "tile": "values",
+          "kind": "table",
+          "dimension": "e2",
+          "measure": "e1",
+          "orientation": "none"
+        }
+      ]
+    },
+    {
+      "action": "analysis",
+      "metric": "e1",
+      "period": {
+        "start": "2024-01-01",
+        "end_exclusive": "2025-01-01"
+      },
+      "dimensions": [
+        "e2"
+      ],
+      "changes": [],
+      "population": "fixed",
+      "source": "e3",
+      "top_n": null,
+      "comparison": "none",
+      "sql": "unapproved"
+    },
+    {
+      "action": "analysis",
+      "metric": "e1",
+      "period": {
+        "start": "2024-01-01",
+        "end_exclusive": "2025-01-01"
+      },
+      "dimensions": [
+        "e2"
+      ],
+      "changes": [],
+      "population": "fixed",
+      "source": "invented",
+      "top_n": null,
+      "comparison": "none"
+    }
+  ],
+  "semantic_rejections": [
+    {
+      "action": "analysis",
+      "metric": "e1",
+      "period": {
+        "start": "2024-01-01",
+        "end_exclusive": "2025-01-01"
+      },
+      "dimensions": [
+        "e2"
+      ],
+      "changes": [],
+      "population": "fixed",
+      "source": "e98",
+      "top_n": null,
+      "comparison": "none"
+    },
+    {
+      "action": "analysis",
+      "metric": "e1",
+      "period": {
+        "start": "2025-01-01",
+        "end_exclusive": "2024-01-01"
+      },
+      "dimensions": [
+        "e2"
+      ],
+      "changes": [],
+      "population": "fixed",
+      "source": "e3",
+      "top_n": null,
+      "comparison": "none"
+    },
+    {
+      "action": "analysis",
+      "metric": "e1",
+      "period": {
+        "start": "2024-01-01",
+        "end_exclusive": "2025-01-01"
+      },
+      "dimensions": [
+        "e2"
+      ],
+      "changes": [],
+      "population": "fixed",
+      "source": "e3",
+      "top_n": 5,
+      "comparison": "none"
+    },
+    {
+      "action": "analysis",
+      "metric": "e1",
+      "period": {
+        "start": "2024-01-01",
+        "end_exclusive": "2025-01-01"
+      },
+      "dimensions": [
+        "e2"
+      ],
+      "changes": [],
+      "population": "fixed",
+      "source": null,
+      "top_n": null,
+      "comparison": "none"
+    },
+    {
+      "action": "analysis",
+      "metric": "e1",
+      "period": {
+        "start": "2023-01-01",
+        "end_exclusive": "2024-01-01"
+      },
+      "dimensions": [
+        "e2"
+      ],
+      "changes": [],
+      "population": "fixed",
+      "source": "e3",
+      "top_n": null,
+      "comparison": "none"
+    },
+    {
+      "action": "analysis",
+      "metric": "e4",
+      "period": {
+        "start": "2024-01-01",
+        "end_exclusive": "2025-01-01"
+      },
+      "dimensions": [
+        "e2"
+      ],
+      "changes": [],
+      "population": "fixed",
+      "source": "e3",
+      "top_n": null,
+      "comparison": "none"
+    },
+    {
+      "action": "analysis",
+      "metric": "e1",
+      "period": {
+        "start": "2024-01-01",
+        "end_exclusive": "2025-01-01"
+      },
+      "dimensions": [],
+      "changes": [],
+      "population": "fixed",
+      "source": "e3",
+      "top_n": null,
+      "comparison": "none"
+    },
+    {
+      "action": "analysis",
+      "metric": "e1",
+      "period": {
+        "start": "2024-01-01",
+        "end_exclusive": "2025-01-01"
+      },
+      "dimensions": [
+        "e2"
+      ],
+      "changes": [],
+      "population": "fixed",
+      "source": "e3",
+      "top_n": null,
+      "comparison": "prior_year"
+    },
+    {
+      "action": "analysis",
+      "metric": "e1",
+      "period": {
+        "start": "2024-01-01",
+        "end_exclusive": "2025-01-01"
+      },
+      "dimensions": [
+        "e2"
+      ],
+      "changes": [
+        {
+          "field": "e2",
+          "operation": "remove",
+          "values": []
+        }
+      ],
+      "population": "fixed",
+      "source": "e3",
+      "top_n": null,
+      "comparison": "none"
+    }
+  ]
+}

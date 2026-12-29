@@ -1,0 +1,85 @@
+erDiagram
+    PRINCIPALS ||--o{ THREADS : "R04 active owner"
+    PRINCIPALS ||--o{ IDEMPOTENCY : reserves
+    PRINCIPALS ||--o{ AUDIT : initiates
+    THREADS ||--|{ BRANCHES : contains
+    BRANCHES ||--o{ TURNS : serializes
+    BRANCHES ||--o{ SUMMARIES : "R09 scoped summary"
+    TURNS ||--o{ TURN_EVENTS : streams
+    TURNS ||--o{ CLARIFICATIONS : resumes
+    TURNS ||--o{ FEEDBACK : receives
+    TURNS ||--o| ANALYSIS_STATES : commits
+    ANALYSIS_STATES o|--o{ ANALYSIS_STATES : parent
+    ANALYSIS_STATES o|--o{ BRANCHES : head
+    ANALYSIS_STATES o|--o{ BRANCHES : fork_point
+    CATALOGUE_RELEASES o|--o{ TURNS : pins
+    CATALOGUE_RELEASES ||--o{ CATALOGUE_ITEMS : contains
+    CATALOGUE_ITEMS ||--o{ CATALOGUE_LINKS : source
+    CATALOGUE_ITEMS ||--o{ CATALOGUE_LINKS : target
+    TURNS ||--o{ OPERATIONS : reserves
+    OPERATIONS ||..o| WAREHOUSE_RECEIPTS : "R10 receipt lookup"
+    OPERATIONS ||--o| RESULTS : materializes
+    RESULTS o|--o{ ANALYSIS_STATES : answers
+    RESULTS o|--o{ ANALYSIS_STATES : fixes_cohort
+    THREADS ||--o{ DASHBOARDS : "R04 active owner"
+    DASHBOARDS ||--o{ DASHBOARD_REVISIONS : versions
+    RESULTS ||--o{ DASHBOARD_REVISIONS : verifies
+    OPERATIONS ||--o| DASHBOARD_REVISIONS : records
+    THREADS {
+        uuid tenant_id PK
+        uuid thread_id PK
+        uuid owner_id FK
+    }
+    BRANCHES {
+        uuid tenant_id PK
+        uuid branch_id PK
+        uuid thread_id FK
+        bigint version
+        uuid fork_state_id FK
+        uuid head_state_id FK
+    }
+    TURNS {
+        uuid tenant_id PK
+        uuid turn_id PK
+        uuid branch_id FK
+        bigint expected_version
+        turn_status status
+        uuid lease_token
+        bigint event_seq
+        jsonb checkpoint
+    }
+    ANALYSIS_STATES {
+        uuid tenant_id PK
+        uuid state_id PK
+        uuid turn_id FK
+        uuid parent_state_id FK
+        uuid result_id FK
+        uuid cohort_result_id FK
+        jsonb state
+    }
+    OPERATIONS {
+        uuid tenant_id PK
+        uuid operation_id PK
+        uuid turn_id FK
+        text kind
+        text step_key
+        text status
+        text external_ref
+    }
+    RESULTS {
+        uuid tenant_id PK
+        uuid result_id PK
+        uuid operation_id FK
+        text snapshot_ref
+        text scope_ref
+        timestamptz expires_at
+    }
+    WAREHOUSE_RECEIPTS {
+        uuid tenant_id PK
+        uuid operation_id PK
+        uuid principal_id
+        text scope_ref
+        uuid result_id
+        text status
+        timestamptz expires_at
+    }

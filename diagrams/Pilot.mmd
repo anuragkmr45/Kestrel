@@ -1,0 +1,34 @@
+---
+config:
+  flowchart:
+    wrappingWidth: 290
+    rankSpacing: 24
+    nodeSpacing: 18
+    padding: 7
+---
+flowchart TB
+    chat["Next.js chat · FastAPI<br/>R04 · Active owner and tenant"] --> ctrl[("PostgreSQL 17 · control<br/>State, events and leases<br/>Checkpoint under 64 KiB")]
+    ctrl --> work["LangGraph worker<br/>R09 · Protect typed state"]
+    cat["R01 · Certified catalogue<br/>Metrics and join rules"] --> work
+    work -->|Definition| direct["Exact lookup<br/>Visible metadata only"]
+    work -->|Known edit| plan["Check metric, dates and IDs<br/>Compile approved SQL"]
+    work -->|R08 · Private TLS| model["R11 · Local vLLM on Windows<br/>6,144 input tokens"]
+    model -->|Typed plan| plan
+    plan --> cost{"Plan within budget?"}
+    cost -->|No| retry["Try a compatible rollup once<br/>or ask for a smaller scope"]
+    cost -->|Yes| driver["Warehouse adapter<br/>One primary per turn"]
+    driver -.-> future["Oracle · future adapter<br/>R17 · Parity required"]
+    driver --> wh[("PostgreSQL 17 · two sessions<br/>Join authorized IDs first<br/>Commit result and receipt")]
+    wh -->|Reply lost| recovery["R10 · Find original operation<br/>Hold uncertain work"]
+    recovery -->|Ready| check["Verify scope, expiry and values"]
+    wh --> check
+    check -->|Draft| bi["Superset · private copy<br/>K29 · Reconcile before reuse<br/>R13 · Verify viewers"]
+    check -->|Answer| done["Commit state and event<br/>Stream status and page results"]
+    direct --> done
+    bi --> done
+    classDef planned fill:#f3f4f6,stroke:#627183,stroke-dasharray:5 4
+    classDef hold fill:#fff2de,stroke:#ae6323
+    classDef persistent fill:#163b51,color:#fff,stroke:#163b51
+    class future planned
+    class recovery,retry hold
+    class ctrl,wh persistent

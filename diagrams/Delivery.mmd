@@ -1,0 +1,16 @@
+flowchart TB
+    P0["0 · Scope and setup · 8 tasks<br/>K01 K02 R01 K03 K04<br/>K05 R02 R03"]
+    P1["1 · First working chat · 9 tasks<br/>K06 R04 K07 K08 K09<br/>K10 K11 K12 R05"]
+    P0 --> P1
+    P2["2 · State and SQL · 10 tasks<br/>K13 K14 K15 K16 R06<br/>R07 K17 K18 K19 R08"]
+    P1 --> P2
+    P3["3 · Local inference · 10 tasks<br/>R10 K20 K21 K22 R11<br/>K23 R09 K24 K25 K26"]
+    P2 --> P3
+    P4["4 · Private dashboards · 8 tasks<br/>K27 K28 R12 K29 K30<br/>K31 R13 K32"]
+    P3 --> P4
+    P5["5 · Pilot acceptance · 7 tasks<br/>K33 K34 K35 K36 R14<br/>R15 K37"]
+    P4 --> P5
+    P6["6 · Production readiness · 5 tasks<br/>K38 K39 K40 R16 K41<br/>"]
+    P5 --> P6
+    P7["7 · Domain expansion · 3 tasks<br/>K42 R17 K43<br/>"]
+    P6 --> P7

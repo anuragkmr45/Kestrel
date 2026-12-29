@@ -1,0 +1,257 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Kestrel constrained proposals v1",
+  "description": "Use one action-specific schema per call. Evidence aliases are scoped to a single turn. The reducer supplies defaults from the authorized base.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/analysis"
+    },
+    {
+      "$ref": "#/$defs/clarify"
+    },
+    {
+      "$ref": "#/$defs/dashboard"
+    },
+    {
+      "$ref": "#/$defs/lookup"
+    }
+  ],
+  "$defs": {
+    "analysis": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "const": "analysis"
+        },
+        "metric": {
+          "type": "string",
+          "pattern": "^e[0-9]{1,3}$"
+        },
+        "period": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "string",
+              "format": "date"
+            },
+            "end_exclusive": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "start",
+            "end_exclusive"
+          ]
+        },
+        "dimensions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^e[0-9]{1,3}$"
+          },
+          "uniqueItems": true,
+          "maxItems": 5
+        },
+        "changes": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string",
+                "pattern": "^e[0-9]{1,3}$"
+              },
+              "operation": {
+                "enum": [
+                  "set",
+                  "exclude",
+                  "remove"
+                ]
+              },
+              "values": {
+                "type": "array",
+                "uniqueItems": true,
+                "maxItems": 20,
+                "items": {
+                  "type": "string",
+                  "pattern": "^e[0-9]{1,3}$"
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "field",
+              "operation",
+              "values"
+            ]
+          }
+        },
+        "population": {
+          "enum": [
+            "inherit",
+            "fixed",
+            "rank",
+            "all_permitted"
+          ]
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^e[0-9]{1,3}$"
+        },
+        "top_n": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 100
+        },
+        "comparison": {
+          "enum": [
+            "prior_year",
+            "none",
+            "inherit"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "metric",
+        "period",
+        "dimensions",
+        "changes",
+        "population",
+        "source",
+        "top_n",
+        "comparison"
+      ]
+    },
+    "clarify": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "const": "clarify"
+        },
+        "reason": {
+          "enum": [
+            "metric",
+            "calendar",
+            "cohort",
+            "dimension",
+            "budget",
+            "missing_evidence",
+            "expired_reference"
+          ]
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^e[0-9]{1,3}$"
+          },
+          "maxItems": 5,
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "reason",
+        "options"
+      ]
+    },
+    "dashboard": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "enum": [
+            "create_draft",
+            "edit_draft"
+          ]
+        },
+        "dataset": {
+          "type": "string",
+          "pattern": "^e[0-9]{1,3}$"
+        },
+        "tiles": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "properties": {
+              "tile": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,62}$"
+              },
+              "kind": {
+                "enum": [
+                  "table",
+                  "bar",
+                  "line",
+                  "kpi"
+                ]
+              },
+              "dimension": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^e[0-9]{1,3}$"
+              },
+              "measure": {
+                "type": "string",
+                "pattern": "^e[0-9]{1,3}$"
+              },
+              "orientation": {
+                "enum": [
+                  "vertical",
+                  "horizontal",
+                  "none"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "tile",
+              "kind",
+              "dimension",
+              "measure",
+              "orientation"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "dataset",
+        "tiles"
+      ]
+    },
+    "lookup": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "const": "lookup"
+        },
+        "target": {
+          "type": "string",
+          "pattern": "^e[0-9]{1,3}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "target"
+      ]
+    }
+  }
+}

@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "start": "queued",
+  "terminal": [
+    "succeeded",
+    "failed",
+    "cancelled",
+    "denied",
+    "expired"
+  ],
+  "transitions": {
+    "queued": [
+      "running",
+      "cancelled",
+      "failed",
+      "denied",
+      "expired"
+    ],
+    "running": [
+      "queued",
+      "needs_input",
+      "reconciling",
+      "succeeded",
+      "cancelled",
+      "failed",
+      "denied",
+      "expired"
+    ],
+    "needs_input": [
+      "queued",
+      "cancelled",
+      "denied",
+      "expired",
+      "failed"
+    ],
+    "reconciling": [
+      "running",
+      "queued",
+      "succeeded",
+      "failed",
+      "denied",
+      "cancelled",
+      "expired"
+    ]
+  },
+  "stages": [
+    "accepted",
+    "resolve",
+    "retrieve",
+    "clarify",
+    "resumed",
+    "plan",
+    "validate",
+    "preflight",
+    "execute",
+    "verify",
+    "compose",
+    "render",
+    "reconcile",
+    "complete",
+    "cancel",
+    "stop"
+  ],
+  "limits": {
+    "lease_seconds": 30,
+    "renew_seconds": 10,
+    "model_attempts_per_call": 2,
+    "plan_repairs_per_turn": 1,
+    "retrieval_repairs_per_turn": 1,
+    "clarifications_per_turn": 2,
+    "graph_node_visits": 32,
+    "model_transport_attempts_per_turn": 6,
+    "warehouse_submissions_per_analysis": 1,
+    "dashboard_tiles": 6,
+    "clarification_ttl_seconds": 300,
+    "checkpoint_bytes_exclusive": 65536,
+    "page_bytes": 1048576,
+    "warehouse_sessions": 2
+  },
+  "profiles": {
+    "development": {
+      "max_sequence": 8192,
+      "input_cap": 6144,
+      "output_cap": 2048,
+      "parallel_generations": 1,
+      "allocations": {
+        "instructions_and_state": 1450,
+        "recent_and_summary": 810,
+        "schema": 2048,
+        "documents": 800,
+        "examples": 536,
+        "result_evidence": 500
+      }
+    },
+    "scale_trial": {
+      "max_sequence": 16384,
+      "input_cap": 10000,
+      "output_cap": 4000,
+      "allocations": {
+        "instructions_and_state": 1500,
+        "recent_and_summary": 1700,
+        "schema": 3000,
+        "documents": 2000,
+        "examples": 1000,
+        "result_evidence": 800
+      }
+    }
+  },
+  "recovery": {
+    "primary_identity": [
+      "tenant_id",
+      "turn_id"
+    ],
+    "primary_kind": "query",
+    "preview_kind": "preview",
+    "resume_blockers": [
+      "dispatching",
+      "unknown"
+    ],
+    "absent_receipt": "unknown",
+    "settled_absence": "stopped"
+  }
+}

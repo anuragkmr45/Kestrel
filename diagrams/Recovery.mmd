@@ -1,0 +1,38 @@
+sequenceDiagram
+    actor U as Employee
+    participant A as API
+    participant P as PostgreSQL
+    participant W as Worker
+    participant B as Superset
+    U->>A: Edit one tile with base revision and key
+    A->>P: R13 · Check viewer and reserve scoped receipt, turn and event
+    P-->>A: Commit
+    A-->>U: 202 ticket
+    W->>P: Claim and pin lease token
+    W->>B: R12 · Check write permission and owner
+    W->>P: Save intended revision and operation IDs
+    loop One operation at a time
+        W->>P: Win reserved to dispatching
+        W->>B: K29 · Write private copy with marker
+        alt Confirmed
+            B-->>W: Object ID and revision
+            W->>P: Store successful operation
+        else Timeout or crash
+            W->>P: Fence prior writer and enter reconciliation
+            W->>B: Inspect by owner and operation marker
+            alt Unique object found
+                W->>P: Record verified ID, settle before resume
+            else Unresolved
+                break Stop this attempt
+                W->>P: Block new dispatch, escalate after 2 minutes
+                A-->>U: Reconciliation status
+                end
+            end
+        end
+    end
+    opt All operations settled and authorized
+        W->>B: Verify original digest and copied tile values
+        W->>P: CAS revision and branch under lease
+        P-->>A: Committed terminal event
+        A-->>U: Replayable event and verified link
+    end

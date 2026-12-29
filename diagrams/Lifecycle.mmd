@@ -1,0 +1,18 @@
+stateDiagram-v2
+    [*] --> queued
+    queued --> running: Claim under active owner · R04
+    running --> needs_input: Pause budget
+    needs_input --> queued: Reply once
+    running --> reconciling: Unknown effect · R10
+    reconciling --> running: Issued work settled and budget live
+    running --> queued: No pending work
+    reconciling --> queued: All operations settled
+    running --> succeeded: Verified state commit · R09
+    reconciling --> succeeded: Verified completion
+    queued --> Stopped
+    running --> Stopped
+    needs_input --> Stopped
+    reconciling --> Stopped
+    state "failed, denied, expired or cancelled" as Stopped
+    succeeded --> [*]
+    Stopped --> [*]

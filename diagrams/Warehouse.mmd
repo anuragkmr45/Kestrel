@@ -1,0 +1,32 @@
+sequenceDiagram
+    participant C as Control DB
+    participant W as Leased worker
+    participant P as PostgreSQL materializer
+    participant D as Certified views
+    W->>C: Reserve one primary per tenant and turn
+    W->>C: Mark dispatching under the live lease
+    C-->>W: Confirm commit for operation X
+    W->>P: Submit X with owner, scope and typed intent
+    P->>P: Claim X in one transaction
+    P->>D: R06 · Verify ordered members and cost
+    D-->>P: Return grouped values for the fixed IDs
+    P->>P: Commit X and scoped rows together
+    alt Reply lost
+        W->>C: Record unknown and reconcile
+        W->>P: R10 · Look up X under current scope
+        alt Ready and authorized
+            P-->>W: Same result ID and values
+        else No visible receipt
+            W->>P: Try to reserve a permanent stop for X
+            P-->>W: Existing result, confirmed stop or uncertainty
+        end
+    else Reply received
+        P-->>W: Result ID and values
+    end
+    alt Verified result and active permission
+        W->>C: Settle X, save result handle and commit once
+    else Confirmed stop or cancellation
+        W->>C: Settle X and retain previous analysis
+    else Still uncertain
+        W->>C: Hold and escalate after two minutes
+    end
