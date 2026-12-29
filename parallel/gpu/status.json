@@ -1,6 +1,14 @@
 {
   "K03": {
     "state": "verified",
-    "note": "Windows inventory and transfer verified. Mac 33090b1 plus GPU report in handoffs/K03.md. D03 local store read/write and CPU image export passed. Docker Python 3.12.16 checks passed. Driver 536.96 blocks selected vLLM CUDA image at K19. Mac to consolidate."
+    "note": "Windows portion verified at 19d9c04 and rechecked against Mac 07912b2. Inventory, approved store, Linux CPU checks and restricted fetch passed. See handoffs/K03.md for joint review and the K19 driver dependency."
+  },
+  "R03": {
+    "state": "working",
+    "note": "K03 inventories and Mac K05 reviewed. Implementing the Windows synthetic tracing stub with one UUID and bounded telemetry. Mac API and worker evidence pending."
+  },
+  "K12": {
+    "state": "working",
+    "note": "Windows has two local CPU image archives and 32 verified Linux CPython 3.12 wheels. Preparing a clean disconnected rebuild and missing-dependency case. Mac owns web and database checks."
   }
 }

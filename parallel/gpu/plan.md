@@ -9,3 +9,7 @@ Use read-only host instrumentation, a separate local image store and a non-root 
 After K05 and joint K03, share only a fresh UUID, stage, outcome and elapsed milliseconds with the mock. For K12 use per-host offline inventories with path, version, hash, origin, license and owner. K19 requires both K12 and R05 with a site-approved combination. R08 precedes any live K21 route. Keep K22 optional embeddings off until the Mac comparison justifies them. The 4B route stays first and K26 follows K25 and R11. Keep execution and evidence for blocked dependencies separate from standalone test preparation.
 
 The private handoff is a reviewed commit on dev/gpu fetched by the Mac. Archive a fallback Git bundle outside the checkout and check its SHA-256 independently before import. Images, evidence and model binaries use a separate authorized offline channel.
+
+## After K05
+
+Both host inventories and the Mac K05 evidence are available. First validate R03 against the K05 synthetic chat fixture, then rehearse K12 with the local CPU archives and locked wheels. The Mac consolidates both results. Use the [handoff index](handoffs/index.json) to compare incoming Git blobs. Validate the reviewed peer snapshot, queue and worktree before each local checkpoint. Retain the previous reviewed snapshot through outages. Keep session checks separate from any publication or branch integration.
