@@ -614,3 +614,9 @@ At mac-entry-01 a web-only cold start then identified three script resets at 96 
 At mac-entry-media-01 updated the ARM64 release descriptor and scripts/portable receiver with three reviewed web inputs. See tests/contract/test_portable.py, docs/installation/offline-mac.md and MAC-K35-004. Seven archives verified. Old media rejected. Three loads plus four reuses, isolated core and test passed without pulling. Cold restart rejected the stale session. Keep the new UI through rollback, retain d231e01 media only as history. Peer review requested. MAC-K21-003 acknowledges same-client ordering and independent R08 review. K19 still needs later boot.
 
 K36 setup resumed through T1–T4 at 20. The provisional T1 p95 breached 5 seconds. A simultaneous switch triggered admission limits on refresh and branch reads and held both remaining waves. No acceptance. Next serialize those reads, reduce idle stream load and repeat the affected stages.
+
+## R08 · Review before the one-time claim · 2026-12-29 UTC
+
+Mac integration on 6875e3e. R03 verified. K19 remains open. Reviewed GPU-K19-REPEAT-004, GPU-R08-015 and GPU-R08-016 at b9618db. See handoffs/K19.md and handoffs/inference-contract.md, status.json and cases.csv. Locate this review with `git log -1 --oneline -S MAC-R08-009 -- parallel/mac/handoffs/inference-contract.md`.
+
+mac-framing-01 used Python 3.12 ast.parse on the existing receiver source without imports or calls to the operator program. Compared the fixed input bound, normalization, re-encoding and signature order with the upstream exact send-buffer checks. Four inert payload changes and four spacing cases behaved as recorded. Identity binding, original canonical request and sender equality remain mandatory. No live enrollment, no retry, no access changes. Rollback is a superseding review only. Keep the existing Windows-initiated hold. Next independent K36 and K21 controls.
