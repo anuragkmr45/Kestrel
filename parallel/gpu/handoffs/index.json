@@ -14,8 +14,8 @@
     "status": "COMPLETED"
   },
   "K19.md": {
-    "blob": "411aa4ebe09e59d151f69ba1b370e89abb64dc0e",
-    "reviewed_commit": "d925eaf50d33f317bc7daf547909144cf8920a27",
+    "blob": "f22efef306d0527f2cf13dfd2b939c2ffc7511e7",
+    "reviewed_commit": "97ab769ed8d588b0fb4493de5c80c32f97300cb1",
     "task": "K19",
     "response": "K19.md",
     "status": "BLOCKED"
@@ -35,11 +35,11 @@
     "status": "COMPLETED"
   },
   "K23.md": {
-    "blob": "d976984652890a1bb16c3b848b00b78714cd298d",
-    "reviewed_commit": "3c383521f8fecc6c9eee9e51a0b73d48391da808",
+    "blob": "11760ca93e2a6f7dc0f74a8d5bb0b5e86b1090ed",
+    "reviewed_commit": "97ab769ed8d588b0fb4493de5c80c32f97300cb1",
     "task": "K23",
     "response": "K23.md",
-    "status": "BLOCKED"
+    "status": "COMPLETED"
   },
   "K24.md": {
     "blob": "ad265afb5a738e46f3d44efc93895218e91df773",
