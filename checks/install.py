@@ -16,7 +16,13 @@ CONTROL = "kestrel_control"
 WAREHOUSE = "kestrel_warehouse"
 MIGRATIONS = {
     CONTROL: ("db/001_core.sql", "db/002_recovery.sql", "db/003_runtime.sql", "db/004_entitlements.sql"),
-    WAREHOUSE: ("warehouse/001_receipts.sql", "warehouse/002_runtime.sql"),
+    WAREHOUSE: (
+        "warehouse/001_receipts.sql",
+        "warehouse/002_runtime.sql",
+        "analytics/sales/source.sql",
+        "analytics/sales/fixture.sql",
+        "warehouse/005_sales.sql",
+    ),
 }
 OWNERS = {CONTROL: "k_control_owner", WAREHOUSE: "k_warehouse_owner"}
 LOGINS = {CONTROL: ("k_api", "k_worker"), WAREHOUSE: ("k_reader", "k_executor")}
@@ -57,7 +63,9 @@ def connect(name, role=None):
 def migrate(conn, path):
     data = (ROOT / path).read_bytes()
     digest = sha256(data).hexdigest()
-    version = path.split("/")[-1].split("_")[0]
+    version = {"analytics/sales/source.sql": "003", "analytics/sales/fixture.sql": "004"}.get(
+        path, path.split("/")[-1].split("_")[0]
+    )
     if not re.fullmatch("[0-9]{3}", version):
         raise ValueError("Migration number required")
     match = re.fullmatch(r"(?:--[^\n]*\n|\s)*BEGIN;\s*(.*)\s*COMMIT;\s*", data.decode(), flags=re.S)

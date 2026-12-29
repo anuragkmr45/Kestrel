@@ -123,3 +123,9 @@ Joint R03 commit `4505a0e`.
 ## Phase 0 review
 
 Mac 4505a0e and GPU c5256e2 share the baseline contract. K03 inventories and R03 paired synthetic spans passed. Four PG17.12 installation tests rerun after K06. No overlapping branch paths or schema edits. K19 remains a driver gate. K21 must verify the 6144 input and 2048 output limits, protected endpoint, deadlines and correlation. K27 and R12 cover the dashboard adapter. No merge or publication requested.
+
+## K10 Synthetic sales view
+
+Mac DATA at b6eadd4. K02 K06 R01 and D02 verified. Added warehouse/005_sales.sql and tests/db/test_sales_view.py, wired checks/install.py and documented analytics/sales/README.md. PG17.12 on a private socket. Ran python -B checks/isolated_pg.py --scale, checks/verify.py and capacity self-test. All 15 application tests passed, including 5 sales cases. INR 400, late 395, ranked 350, fixed 180 and independent 270 matched. Withdrawal withheld the group, January zero and February missing were distinct. Raw reads and projection writes denied.
+
+Five-run medians in ms for the scoped small fixture were 0.105 fixed, 0.085 zero/missing and 0.065 denied, zero temp blocks. Separate million-row scale table, baseline vs fixed, heap 454.583 vs 162.065 and indexed 340.918 vs 0.098. Only the heap baseline spilled, median 5068 blocks. These are SQL microbenchmarks. K11 K15 K16 K20 K27 inherit the synthetic projection. Recreate the disposable database with the previous ledger on rollback. Real data and incremental loads remain outside scope.

@@ -17,3 +17,18 @@ The first snapshot matches [the regression](../../examples/sales.sql). Product A
 Retention defaults to 336 hours from capture. The installer may shorten it with a positive integer session setting `kestrel.synthetic_snapshot_hours` before loading the fixture. A shorter lifetime can expire test history immediately. Result access is bounded by seven days and the source expiry, subject to fresh authorization. Do not reuse a withdrawn or expired input. The fixtures contain no customers. Their generated timestamps use the isolated database clock.
 
 Run `python -B checks/isolated_pg.py` with PostgreSQL 17 per [the Mac runbook](../../parallel/mac/plan.md). This tests both role projections, the UTC month boundary, refund attribution, invalid joins, duplicate events, raw table denial, withdrawal and expiry. The disposable cluster is removed after shutdown. Nothing in this discovery step publishes a certified warehouse view.
+
+## K10 · Synthetic reporting projection
+
+The disposable K06 installer checks R01, installs source and fixture under warehouse ledger entries 003 and 004 and applies [005](../../warehouse/005_sales.sql). The warehouse owner computes one immutable daily projection in PostgreSQL for the seeded snapshots. Never run this bootstrap against an existing warehouse. An incremental production loader is outside this fixture. Build new snapshots for changed facts. Withdrawal, expiry and scope are evaluated on every statement.
+
+| Field in certified.daily_sales | Meaning |
+|---|---|
+| tenant_id, snapshot_id | One authorized extraction. Require one snapshot per calculation. |
+| country, product_id | Market and exact synthetic member. Break ties in C collation ascending. |
+| business_day, currency | Original invoice day in Asia/Kolkata, INR only. Intervals exclude the end date. |
+| net_amount | Sum of gross less one aggregate per invoice line of discounts and eligible refunds recorded by capture. Exact numeric. |
+
+Only k_reader and k_executor receive SELECT. Check certified.available_markets first and reject an unavailable snapshot or market. Bind verified identity inside the transaction. The fixture has no external SQL endpoint. Never let the caller choose a database identity. K15 must revalidate ordered membership against the entire snapshot before applying period filters. Withhold the whole comparison on a hidden member. A permitted product with no observations in the selected period returns null. Retain actual zeros.
+
+[Independent assertions](../../tests/db/test_sales_view.py) use the first snapshot. India 2025 is 400, January zero, February missing, March 400. The replacement snapshot gives 395. A through E rank first with 350 including E winning the tie against F. Their 2024 sum is 180. Fresh 2024 ranking gives 270. Compare with the raw R01 ledger and the frozen K04 cases. The scale harness separately compares two SQL shapes on generated data without the scoped views. Neither fixture certifies customer data.

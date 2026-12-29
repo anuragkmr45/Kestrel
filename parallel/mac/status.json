@@ -42,5 +42,9 @@
   "K09": {
     "state": "verified",
     "note": "K05 R02. Browser replay, branch isolation, feedback, cancellation and paged results passed with synthetic routes. See apps/web/tests/workspace.spec.ts. Live acceptance remains K18."
+  },
+  "K10": {
+    "state": "verified",
+    "note": "R01 K02 K06. Synthetic scoped daily view and five PG17 tests including withdrawal, month gaps, refunds, ties and member-first plans. See analytics/sales/README.md."
   }
 }
