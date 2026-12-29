@@ -194,8 +194,8 @@ class KestrelClient(Transport):
     async def createBranch(self, *, thread_id: Id, idempotency_key: Id, body: CreateBranch) -> Branch:
         return await self._request("createBranch", {"thread_id": thread_id, "idempotency_key": idempotency_key, "body": body})
 
-    async def listTurns(self, *, thread_id: Id, branch_id: Id, limit: int | None = None, cursor: Cursor | None = None) -> TurnPage:
-        return await self._request("listTurns", {"thread_id": thread_id, "branch_id": branch_id, "limit": limit, "cursor": cursor})
+    async def listTurns(self, *, thread_id: Id, branch_id: Id, order: Literal["oldest", "newest"] | None = None, limit: int | None = None, cursor: Cursor | None = None) -> TurnPage:
+        return await self._request("listTurns", {"thread_id": thread_id, "branch_id": branch_id, "order": order, "limit": limit, "cursor": cursor})
 
     async def createTurn(self, *, thread_id: Id, idempotency_key: Id, body: CreateTurn) -> TurnTicket:
         return await self._request("createTurn", {"thread_id": thread_id, "idempotency_key": idempotency_key, "body": body})

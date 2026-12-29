@@ -3,20 +3,20 @@
   "scope": "synthetic_only",
   "platform": "linux/arm64",
   "release": "0.3.0",
-  "source": "f9d0cd0cceb7fc6f3f858d0a77dc9b0b6041df6f",
-  "previous": "95a9c3bf188abde1ab4686cafac5b77d697b0e3d",
+  "source": "b60d98b49c043825e40a81f1c06f0131a717aa1c",
+  "previous": "f9d0cd0cceb7fc6f3f858d0a77dc9b0b6041df6f",
   "images": {
     "api": {
-      "index": "sha256:c77f22de0796c0b5c3b756991d82aab1555f3e2df9f8dc40110239be2253fb5d",
-      "manifest": "sha256:2b03be58df2d3d9937685ba33b45cbdefe64a88e23fc8190e646294e8429238d"
+      "index": "sha256:6d2ffb929477e479399d8db65948bda2e8128124e6f5eb0cec5a5d21eb707778",
+      "manifest": "sha256:57579168621f472a17eaed700598403b5c71c059c403318606c2af327e13d2bc"
     },
     "tests": {
-      "index": "sha256:4eee1fa6a83fb2a27ac2a59caedf0cdf01427d749880040ed92977da5cf0c8b0",
-      "manifest": "sha256:56bd2a1e8fdf192ee838f0522ed01a143dd208f220c260f918abaca3360aa52e"
+      "index": "sha256:47f8ec7acde59b11485aef9e592d02a9577b985b486b1b7d80e5d4efe5e2275c",
+      "manifest": "sha256:d8245ccd8b94e79b32dcb1932ac0c9dba313da970efcfd31d928a0a897dccd19"
     },
     "web": {
-      "index": "sha256:a4981985208cc85fc63f7462348ca8441b1a73a3ae85045b42640a176bedd4a7",
-      "manifest": "sha256:50cf6082113f1cba04309a5f510e25d6045d196eb4d45587cf868b7b7194f7b8"
+      "index": "sha256:07c859f5bd231e444e7202ccd0bfa5c3ae2e252369df4f5133d481869dd554d8",
+      "manifest": "sha256:dcd913f5c06b21ed7d373225082ab34240c0660ea0b3b0b7945d9e736b838076"
     },
     "postgres": {
       "index": "sha256:2bba3752314b21d0fddf3ecb2463313596b9a0f92673dab9f7249cc40d49d2fe",
@@ -27,8 +27,8 @@
       "manifest": "sha256:1753cca3c809fdc00d59bc22177b21afa4ec2b2cd6f5b13e1f067e45efd4055c"
     },
     "previous": {
-      "index": "sha256:a249d27a6bda7462f1ffd5e110929d018a507e7747cb489e0c044540003d0e6e",
-      "manifest": "sha256:9ab5cdb35187dd4fae390ec2134a49778f5d9c3806033d756ad1c8068ba7c78f"
+      "index": "sha256:b8a6056d38358c13ce93f1b41a022ba338eaeadc817e29a700a2617ee577dbf0",
+      "manifest": "sha256:2a974963898be693e878dc18abf955cce33362990545212857a7ed35e43c2c14"
     },
     "draft": {
       "index": "sha256:0f855e148da49debaafa754b367036b0a02d0bfb390b82d45ae06e9d91b18826",
@@ -46,10 +46,12 @@
     "apps/bi/uv.lock": "192996604fdf823599a7993d4679c3a04337ce487ba05a699d5c54482c679fb4",
     "apps/web/.npmrc": "f6d1e8dce896f0edbef3f55571514aab2bc1b7330945ed835667e1fba522be8f",
     "apps/web/app/page.tsx": "390c40bb0643a7fd7289851baabca807c35dc5438b4c866f5929a34d06203657",
+    "apps/web/lib/api/generated/client.ts": "c1e5fe7945b6fc7fbfdcf5e700ef964a160f295e2d726ed2c0e5220def2fca73",
+    "apps/web/lib/api/generated/schemas.json": "b5ce0a93d100cfe30ff36f1cea1e4bcb04811cefc74c490d3eed52cb44a8d792",
     "apps/web/next.config.ts": "126d27f664e59a7ce21d9b3a1e5648e84a8926629723e994d70a4494d0b48f16",
     "apps/web/package-lock.json": "290916ef1918e32639117049a22e0bb4bface61853211c23a102575a49af337d",
     "apps/web/package.json": "90d39a9407356cca91fc751ba5c1a7e2bb94222da26bf85b7510a2ae2d780498",
-    "checks/install.py": "70c5fe39de38d6daf2956af2bffd793566cb48af9d506317367677b504d9d4cc",
+    "checks/install.py": "76ccd4dd3ddc7998416d3fe71c5371656972d927620bc786cea1a6067d7966a0",
     "checks/journey.py": "d994399d5ce1feb22da80f81f8d14aa241a72599115ed4f48f2df5ae2587af9e",
     "compose.boards.yaml": "1db482f862eca904d12f652939c312a7ad1e2e83607fd153909122f69f250dd5",
     "compose.drafts.yaml": "ee8b4d40a3772499b4d82b6cee9b7daadf1b70c708507be54dd9d1f5471be7ea",
@@ -57,7 +59,7 @@
     "compose.test.yaml": "8b5d5e1b4d2aa736de2d4cac83e4eea3329a7e25de91af9ecaaaade26626ad5a",
     "compose.yaml": "ded171d17bcbb6ae38933de11eea5b3d396e5b8a7e87efa20db472befc431649",
     "contracts/agent.schema.json": "8a4e9af42bf4d4d14e7085a47b57341e61a5167f3287fec5979342539b1b0ead",
-    "contracts/openapi.yaml": "4b28d9b5622de3bc67f7a9f315cea34374fb7f7135c0d035590cc2ed56c76744",
+    "contracts/openapi.yaml": "9e6f890119ebad9f0aed4268a16834ea7b11abbc2343196679aeb2e78620b0a6",
     "contracts/workflow.json": "d832da145aae2b10da3c7d66beea177b30ae7b1ca100b8d0ce83443f499ef1cd",
     "db/001_core.sql": "dcf4c1ee7b34da6c7286f646587c53dddfe32fb4fa6931b04a2cf94cd44da839",
     "db/002_recovery.sql": "30f851d78d26339c3e8fe1fba1fa57bae0ff4917286c228ec066f45c76908cab",
@@ -73,6 +75,7 @@
     "db/012_sales_evidence.sql": "141171815901e079598535fad980236e43dec5b1207a442386cd5b5f2b68934d",
     "db/013_draft_release.sql": "fc22668be79c7ac949edd76ab62b9b05f202625dcc021f54aac150964f2123d8",
     "db/014_summary_work.sql": "78ff5c1be1253d6a375b10f0077bc9efbd1163d57660cbd83606bf9148cb17b4",
+    "db/015_turn_order.sql": "4b8862cf8dd52fd80dbb70d6ec096a6a842b401e3007a10fcbd3ec4cd98636c9",
     "deploy/docker/api/Dockerfile": "cdc5e7d5e278fe3d1e89c5f0cb953d0ad5287356d5000819b1472dccd6512d18",
     "deploy/docker/images.lock.json": "94afa7be2f2f0958389c8edcb7f99ee723cc88500a3e8f488de737ee7e853838",
     "deploy/docker/postgres/Dockerfile": "4e1b8adfd144a15d1e6f13f0847c0e07b80da4799490a850a042080d609933a9",
@@ -97,6 +100,9 @@
     "scripts/validation/project.py": "031e18f02eb49f1275c889c26836e23a0846604b19cff4b10c781c124cb40fa0",
     "scripts/validation/service.py": "ac3c7f7f047004e2ebd7b072484421db0c73edfe3dba24a3d84826b29ae76733",
     "src/kestrel/adapters/bi_query.py": "95b8e52f7f9d0e7373c74f3f1737c7ab2fe83a565141ff10062c2e2bc41e99f8",
+    "src/kestrel/control/history.py": "08ed33c0c498b8a8983177c006ffee4f9b5b65ad19e600566e84a01a7835f7a2",
+    "src/kestrel/control/pages.py": "fea3a4a2ccf7fd7fb3bfc13fd8c43d64452d114feb70cd8ba07ae47b65d12634",
+    "src/kestrel/http/generated/client.py": "19f1cc95e92145ed44a6ae6e2a5ae8aca27ff2e30687652b39f6387bc0d02072",
     "uv.lock": "ab927ec00ac7817aa9a1e091ad21927999601f0dc27ca47909565d983a33b57f",
     "warehouse/001_receipts.sql": "f1152f7c6b6953198d00e160a5998a99aa28c92a77e2c5ed2b144daf220fc25e",
     "warehouse/002_runtime.sql": "f7c0f2a14cfcf006475ad0fa882da998bc04018ef68f36b3d5c02441b9596324",
@@ -121,7 +127,8 @@
       "db/011_dashboard.sql",
       "db/012_sales_evidence.sql",
       "db/013_draft_release.sql",
-      "db/014_summary_work.sql"
+      "db/014_summary_work.sql",
+      "db/015_turn_order.sql"
     ],
     "kestrel_warehouse": [
       "warehouse/001_receipts.sql",
@@ -142,5 +149,19 @@
   ],
   "api_overlay": [
     "deploy/docker/api/Dockerfile"
+  ],
+  "history_overlay": [
+    "apps/web/lib/api/generated/client.ts",
+    "apps/web/lib/api/generated/schemas.json",
+    "checks/install.py",
+    "contracts/openapi.yaml",
+    "db/015_turn_order.sql",
+    "src/kestrel/control/history.py",
+    "src/kestrel/control/pages.py",
+    "src/kestrel/http/generated/client.py"
+  ],
+  "rollback_overlay": [
+    "checks/install.py",
+    "db/015_turn_order.sql"
   ]
 }

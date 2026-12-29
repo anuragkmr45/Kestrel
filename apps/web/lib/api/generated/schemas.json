@@ -1031,6 +1031,14 @@
       "branch_id": {
         "$ref": "#/components/schemas/Id"
       },
+      "order": {
+        "type": "string",
+        "enum": [
+          "oldest",
+          "newest"
+        ],
+        "default": "oldest"
+      },
       "limit": {
         "type": "integer",
         "minimum": 1,

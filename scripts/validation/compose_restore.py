@@ -27,7 +27,7 @@ from scripts.validation.compose_isolation import native, withdraw
 from scripts.validation.project import ROOT, disposable, docker, loopback
 from src.kestrel.adapters.bi_draft import retained
 
-OLD = "kestrel-local/api:rollback-95a9c3b"
+OLD = "kestrel-local/api:rollback-f9d0cd0-015"
 CURRENT = "kestrel-local/api:0.3.0"
 APPS = ("api", "worker", "bi-adapter")
 CONFIG = "scripts/validation/restore.yaml"

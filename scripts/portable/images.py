@@ -23,7 +23,7 @@ from scripts.validation.project import ROOT, docker
 from scripts.validation.software import inventory, system_inventory
 
 LOCK = "deploy/docker/releases/mac-0.3.0-arm64.json"
-LOCK_PIN = "b31f161717fc91524842adfe0111e6c8c4b66d47160a2a3a1ff5e2baa148152d"
+LOCK_PIN = "78be07acad94f44df41d9adc5874be5b1d3ab624ae6f3a97413042cdf52d6999"
 USERS = {
     "api": "11001:11001",
     "tests": "11001:11001",
@@ -61,6 +61,17 @@ MAX_TOTAL = 3 * GIB
 MAX_DOC = 2 * 1024**2
 RESERVE = 20 * GIB
 PROFILES = {f"compose.{key}.yaml" for key in VARIANTS}
+HISTORY_OVERLAY = (
+    "apps/web/lib/api/generated/client.ts",
+    "apps/web/lib/api/generated/schemas.json",
+    "checks/install.py",
+    "contracts/openapi.yaml",
+    "db/015_turn_order.sql",
+    "src/kestrel/control/history.py",
+    "src/kestrel/control/pages.py",
+    "src/kestrel/http/generated/client.py",
+)
+ROLLBACK_OVERLAY = ("checks/install.py", "db/015_turn_order.sql")
 
 
 def check(ok, stage):
@@ -93,7 +104,16 @@ def release(root=ROOT):
         and doc["web_overlay"]
         == ["apps/web/app/page.tsx", "apps/web/next.config.ts", "deploy/docker/web/server.mjs"]
         and doc["api_overlay"] == ["deploy/docker/api/Dockerfile"]
-        and SOURCES | set(doc["web_overlay"]) | set(doc["api_overlay"]) <= doc["inputs"].keys()
+        and doc["history_overlay"] == list(HISTORY_OVERLAY)
+        and doc["rollback_overlay"] == list(ROLLBACK_OVERLAY)
+        and (
+            SOURCES
+            | set(doc["web_overlay"])
+            | set(doc["api_overlay"])
+            | set(HISTORY_OVERLAY)
+            | set(ROLLBACK_OVERLAY)
+        )
+        <= doc["inputs"].keys()
         and set(doc["images"]) == set(USERS),
         "release",
     )

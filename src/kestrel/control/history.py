@@ -4,7 +4,7 @@ from uuid import UUID
 
 from ..http.routes import Call
 from . import access
-from .pages import Cursors, instant
+from .pages import Cursors, Listing, instant
 
 SNAPSHOT = """
     SELECT t.created_at,t.turn_id,t.thread_id,t.branch_id,t.expected_version,t.input_text,
@@ -52,17 +52,17 @@ def project(row, call: Call):
         questions,
         revision,
     ) = row
-    out = dict(
-        created_at=instant(created),
-        turn_id=str(key),
-        thread_id=str(thread),
-        branch_id=str(branch),
-        expected_version=expected,
-        text=text,
-        status=status,
-        stage=stage,
-        last_event_id=seq,
-    )
+    out = {
+        "created_at": instant(created),
+        "turn_id": str(key),
+        "thread_id": str(thread),
+        "branch_id": str(branch),
+        "expected_version": expected,
+        "text": text,
+        "status": status,
+        "stage": stage,
+        "last_event_id": seq,
+    }
     if cancel_at:
         out["cancel_requested_at"] = instant(cancel_at)
     if status == "succeeded":
@@ -70,9 +70,11 @@ def project(row, call: Call):
         if analysis is not None:
             out["analysis"] = analysis
     if status in DETAILS:
-        out["problem"] = dict(
-            code=reason or "analysis_failed", detail=DETAILS[status], request_id=str(call.request_id)
-        )
+        out["problem"] = {
+            "code": reason or "analysis_failed",
+            "detail": DETAILS[status],
+            "request_id": str(call.request_id),
+        }
     if result and status in ("succeeded", "failed"):
         out["result_id"] = str(result)
     if dashboard:
@@ -105,14 +107,31 @@ def history(c, call: Call, cursors: Cursors):
             "SELECT 1 FROM branches WHERE thread_id=%s AND branch_id=%s", (thread, branch)
         ).fetchone()
     )
-    bound = cursors.listing(c, call)
+    # The database clock alone does not establish a committed boundary. An
+    # admission may already have a created_at but still be invisible here.
+    # Migration 015 orders all later admissions after the committed head.
+    if "cursor" in call.args:
+        bound = cursors.listing(c, call)
+    else:
+        latest = c.execute(
+            f"""SELECT t.created_at FROM turns t
+            WHERE t.tenant_id=%s AND t.thread_id=%s AND t.branch_id=%s AND {access.VISIBLE}
+            ORDER BY t.created_at DESC,t.turn_id DESC LIMIT 1""",
+            (call.principal.tenant_id, thread, branch),
+        ).fetchone()
+        if latest is None:
+            return {"items": []}
+        bound = Listing(latest[0])
+    # Both fragments are server constants. Never insert wire text into SQL.
+    newest = call.args.get("order") == "newest"
+    direction, seek = ("DESC", "<") if newest else ("ASC", ">")
     with c.cursor(name="turn_page") as rows:
         rows.itersize = 1
         rows.execute(
             SNAPSHOT
             + f""" WHERE t.tenant_id=%s AND t.thread_id=%s AND t.branch_id=%s
-            AND t.created_at<=%s AND (%s::timestamptz IS NULL OR (t.created_at,t.turn_id)>(%s,%s))
-            AND {access.VISIBLE} ORDER BY t.created_at,t.turn_id LIMIT %s""",
+            AND t.created_at<=%s AND (%s::timestamptz IS NULL OR (t.created_at,t.turn_id){seek}(%s,%s))
+            AND {access.VISIBLE} ORDER BY t.created_at {direction},t.turn_id {direction} LIMIT %s""",
             (
                 call.principal.tenant_id,
                 thread,

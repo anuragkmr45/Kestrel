@@ -41,7 +41,7 @@
   },
   "K09": {
     "state": "verified",
-    "note": "K05 R02. Browser replay, branch isolation, feedback, cancellation and paged results passed with synthetic routes. See apps/web/tests/workspace.spec.ts. Live acceptance remains K18."
+    "note": "K05 R02. Authenticated stream, branch isolation, feedback, cancellation, results and replay. mac-history-01 verifies 100 turns in both directions, admission cutoff and API rollback. K32 remains live-gated."
   },
   "K10": {
     "state": "verified",
@@ -177,7 +177,7 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "MAC-K35-006 pinned 68 inputs. Rebuilt tests image matches all seven final copies, host and container checks passed. Retain retired media. Need replacement full media, K32 K33 clean host, egress and combined recovery."
+    "note": "mac-history-01. Both API readers share 24 migrations. ARM64 full interrupt and rollback passed. 74 inputs. Refresh the offline kit after browser changes. Need K32 K33 clean host, egress and combined recovery."
   },
   "K36": {
     "state": "blocked",

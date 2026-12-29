@@ -49,8 +49,8 @@ export class KestrelClient extends Transport {
   createBranch(input: { thread_id: Id; idempotency_key: Id; body: CreateBranch }, signal?: AbortSignal): Promise<Branch> {
     return this.send(["createBranch", "POST", "/v1/threads/{thread_id}/branches", [["thread_id", "thread_id", "path"], ["idempotency_key", "Idempotency-Key", "header"]], 201, "Branch", [400, 401, 403, 404, 409, 410, 413, 415, 422, 429, 503]], input, signal)
   }
-  listTurns(input: { thread_id: Id; branch_id: Id; limit?: number; cursor?: Cursor }, signal?: AbortSignal): Promise<TurnPage> {
-    return this.send(["listTurns", "GET", "/v1/threads/{thread_id}/turns", [["thread_id", "thread_id", "path"], ["branch_id", "branch_id", "query"], ["limit", "limit", "query"], ["cursor", "cursor", "query"]], 200, "TurnPage", [400, 401, 403, 404, 422, 429, 503]], input, signal)
+  listTurns(input: { thread_id: Id; branch_id: Id; order?: "oldest" | "newest"; limit?: number; cursor?: Cursor }, signal?: AbortSignal): Promise<TurnPage> {
+    return this.send(["listTurns", "GET", "/v1/threads/{thread_id}/turns", [["thread_id", "thread_id", "path"], ["branch_id", "branch_id", "query"], ["order", "order", "query"], ["limit", "limit", "query"], ["cursor", "cursor", "query"]], 200, "TurnPage", [400, 401, 403, 404, 422, 429, 503]], input, signal)
   }
   createTurn(input: { thread_id: Id; idempotency_key: Id; body: CreateTurn }, signal?: AbortSignal): Promise<TurnTicket> {
     return this.send(["createTurn", "POST", "/v1/threads/{thread_id}/turns", [["thread_id", "thread_id", "path"], ["idempotency_key", "Idempotency-Key", "header"]], 202, "TurnTicket", [400, 401, 403, 404, 409, 410, 413, 415, 422, 429, 503]], input, signal)

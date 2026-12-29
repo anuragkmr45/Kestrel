@@ -50,6 +50,20 @@ test("command uses the local origin and keeps the original command key", async (
   expect(attempts).toBe(2)
 })
 
+test("turn listing preserves the default wire request and opts in only on demand", async () => {
+  const urls: string[] = []
+  const api = new KestrelClient(() => randomUUID(), async path => {
+    urls.push(String(path))
+    return Response.json({ items: [] })
+  })
+  const target = { thread_id: ticket.thread_id, branch_id: ticket.branch_id }
+  await api.listTurns(target)
+  await api.listTurns({ ...target, order: "newest" })
+  await api.listTurns({ ...target, order: "oldest" })
+  const base = `/v1/threads/${ticket.thread_id}/turns?branch_id=${ticket.branch_id}`
+  expect(urls).toEqual([base, base + "&order=newest", base + "&order=oldest"])
+})
+
 test("page bytes are bounded and streams carry an authenticated cursor", async () => {
   const api = new KestrelClient(() => randomUUID(), async (path, init) => {
     if (String(path).endsWith("/events")) {

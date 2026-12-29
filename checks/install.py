@@ -31,6 +31,7 @@ MIGRATIONS = {
         "db/012_sales_evidence.sql",
         "db/013_draft_release.sql",
         "db/014_summary_work.sql",
+        "db/015_turn_order.sql",
     ),
     WAREHOUSE: (
         "warehouse/001_receipts.sql",

@@ -9,6 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from checks.install import MIGRATIONS
 from scripts.portable import images as kit
 from scripts.portable.teststage import COPIES, SOURCES
 from scripts.validation.oci import inspect_image
@@ -22,7 +23,10 @@ class Release(unittest.TestCase):
         expected = ("apps/web/app/page.tsx", "apps/web/next.config.ts", "deploy/docker/web/server.mjs")
         self.assertEqual(tuple(doc["web_overlay"]), expected)
         original = kit.digest
-        for name in (*expected, *SOURCES, *doc["api_overlay"]):
+        self.assertEqual(tuple(doc["history_overlay"]), kit.HISTORY_OVERLAY)
+        self.assertEqual(tuple(doc["rollback_overlay"]), kit.ROLLBACK_OVERLAY)
+        self.assertLessEqual(set(kit.ROLLBACK_OVERLAY), set(kit.HISTORY_OVERLAY))
+        for name in (*expected, *SOURCES, *doc["api_overlay"], *kit.HISTORY_OVERLAY):
             with (
                 self.subTest(name=name),
                 patch.object(
@@ -50,7 +54,7 @@ class Release(unittest.TestCase):
 
     def test_development_release_checks(self):
         doc = kit.release()
-        self.assertEqual([14, 9], [len(value) for value in doc["migrations"].values()])
+        self.assertEqual({k: list(v) for k, v in MIGRATIONS.items()}, doc["migrations"])
         self.assertTrue(
             all(path in doc["inputs"] for ledger in doc["migrations"].values() for path in ledger)
         )

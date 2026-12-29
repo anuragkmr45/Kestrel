@@ -32,3 +32,7 @@ kestrel_warehouse warehouse/002_runtime.sql f7c0f2a14cfcf006475ad0fa882da998bc04
 ```
 
 A failed script rolls back with its ledger entry. Stop the private cluster, confirm shutdown and discard only its own synthetic directory. Rebuild a new instance from a compatible reviewed checkout. Never downgrade a live database or remove receipts to retry. The baseline 001 and 002 scripts stay intact. Later additive migrations use new ledger entries.
+
+## K09 history after migration 015
+
+Run the current migration inventory in `checks/install.py`. The change is additive and leaves all imported timestamps and grants in place. PostgreSQL executes the new API admission trigger after `guard_turn` has locked the branch. The timestamp is at least one microsecond after the last admitted row, even if transaction start times overlap or wall time regresses. The existing `turns_history` index supports the lookup and both cursor directions. Apply 015 before deploying newest-first readers. Each cursor fixes a committed admission ceiling while each read still checks current policy and result access. Keep this migration in place on application rollback.

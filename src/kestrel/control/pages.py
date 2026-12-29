@@ -39,6 +39,9 @@ class Cursors:
             call.operation,
             *[call.args.get(k) for k in ("thread_id", "branch_id", "result_id")],
         ]
+        # Preserve the default and explicit oldest-first scope byte for byte.
+        if call.operation == "listTurns" and call.args.get("order") == "newest":
+            scope.append("newest")
         return hmac.digest(self._key, encode(scope) + b"\x00" + data, "sha256")
 
     def pack(self, call: Call, value: list) -> str:
