@@ -70,5 +70,29 @@
   "K25": {
     "state": "blocked",
     "note": "K24/mac pending. K18 peer prerequisite recorded. GPU-K23-004 supplies one development family only. Need paired frozen evaluation projections and live timing before comparing with the deterministic path. Holdout untouched."
+  },
+  "K26": {
+    "state": "blocked",
+    "note": "K21 K25 and R11 pending. 4B only. No 9B acquisition authorization or residency. Test the optional path only after fit checks, a measured comparison and a working 4B rollback are possible."
+  },
+  "R13": {
+    "state": "blocked",
+    "note": "K30 peer and K31 pending. GPU-R13-001 asks for native, warm-cache, discovery, previous link and revoked session evidence from the approved Mac BI deployment."
+  },
+  "K32": {
+    "state": "blocked",
+    "note": "Depends on K25 K30 K31 R13 R02. Local synthetic reference and K30 comparison only. Need live proposals, both sessions, T1 through T7, expired cohort, role change and all fifteen operation checks."
+  },
+  "K34": {
+    "state": "blocked",
+    "note": "K23 and K32 pending. Guard controls are preparatory. Need real misleading prompt and reviewer outage replays plus independent effect checks."
+  },
+  "K35": {
+    "state": "blocked",
+    "note": "K32 and K33 pending. Joint R05 starter verified. Windows transfer media and receiver checks do not prove a clean serving host, isolated restore, role checks or application rollback."
+  },
+  "R14": {
+    "state": "blocked",
+    "note": "K36 pending. Only isolated CPU transport measurements available. Need full chat with Windows queue, GPU, service, concurrency and Mac operation evidence per agreed stage."
   }
 }

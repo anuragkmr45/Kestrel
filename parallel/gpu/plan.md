@@ -91,3 +91,7 @@ Use MAC-K21-002 as the verified second turn of MAC-K23-001. Generate the 99 foll
 ## K30 and R13 · Paired receiver review
 
 At Mac `017d815` the K29 and K28 gates pass. Use the approved Mac CPU BI deployment for authenticated native observations. Compare old and new versions, the two independent edits, the visibility paths and stale refresh locally. No duplicate Windows database, identity store or BI writer. Submit K31 compatibility feedback separately. Retain the original K19 pair without rerunning the same boot.
+
+## R13, K32 and pilot closure
+
+Keep the Windows evidence comparison separate from the Mac deployment. First review discovery and direct replies that take different response paths. Treat the forced data query, any enabled cache, a blocked cache route and browser history as distinct observations. Retain these controls for K32. Record the remaining Windows assignments explicitly so a blocked row cannot be mistaken for unassigned work. No change to the backlog graph.

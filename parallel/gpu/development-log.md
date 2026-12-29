@@ -391,3 +391,7 @@ K19 pending. R03 accepted. `deploy/windows/private_endpoint.py` now separates a 
 ## K30 · Copy-on-write native comparison accepted on Windows
 
 K28 K29 confirmed. Reviewed Mac `6f08ed2` against `017d815`. `deploy/windows/revision_review.py --mac-copy` as a module passed twice. Compared early pointer 1 and late pointer 2, native private counts, conflict replies, retained series and edit projection. Eight tests in `test_revision_review.py` passed. `node tests/windows/probe_tiles.mjs` passed twice with previous version refresh at 1210 and 390 px. The Mac performed actual Superset owner edits, two trials at each cut. Windows made zero external requests or writes. No timing target. See `win-copy-02`, `docs/windows/bi-placement.md` and GPU-K30-003. Preserve both versions and disable edits if evidence changes. Return to Mac for consolidation. Prepare R13 via K31, which is still in progress. K19 still needs a later boot.
+
+## R13 and K32 · Prepare private viewer checks
+
+Mac `6f08ed2`, Windows `2975c72`. The queue still requires K30 peer confirmation and K31. Source review found forced chart data and separate direct reader paths. GPU-R13-001 asks the site operator for active owner, excluded and revoked tests across both revisions including warm access. No cache, browser or authenticated denial claim from this review. Updated `status.json` for K26, R13, K32, K34, K35 and R14 from the authoritative dependencies. Preserve the normal sealed reader. Next test the Windows comparison and package independently.
