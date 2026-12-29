@@ -7,6 +7,7 @@ from datetime import datetime, timezone, timedelta
 from hashlib import sha256
 from pathlib import Path
 import secrets
+import shutil
 import tempfile
 from time import monotonic
 import unittest
@@ -15,7 +16,8 @@ from uuid import uuid4
 
 from deploy.windows import (context_limit, development_cases, fixture, gateway, identity_store,
                             live_endpoint as live, loopback_client, metrics, private_endpoint as endpoint,
-                            proposal, r08_probe)
+                            proposal, r08_probe, trace_probe)
+from tests.windows import test_gateway, test_worker_scope
 from tests.windows.test_model_service import Simulated
 
 
@@ -102,6 +104,7 @@ class LiveControls(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((first.status, again.status), (200, 503))
         report = self.service.report()
         self.assertEqual([report[k] for k in ("denied", "health", "dispatches", "replies")], [1] * 4)
+        self.assertFalse(report["control_sequence"])
         self.assertEqual(report["engine"]["validated"], 1)
         self.assertEqual(self.engine.calls, ["start", "generate"])
         for field in (self.token, "correlation_id", "prompt", "messages", "choice", "worker.test"):
@@ -110,6 +113,81 @@ class LiveControls(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "incomplete_trace"):
             self.service.report()
         self.assertEqual(self.engine.calls.count("generate"), 1)
+
+    async def test_ready_or_late_denial_cannot_substitute_for_ordered_health(self):
+        for ready, late in ((True, False), (False, True)):
+            engine = Simulated()
+            await engine.backend.start()
+            service = live.Qualification(self.window, engine.backend, self.peaks, self.control)
+            async with service.loopback(self.server) as addr:
+                if not late:
+                    self.assertEqual((await self.send(addr, denied=True)).status, 401)
+                response = await loopback_client.exchange(addr, self.client, self.token, ready=ready)
+                self.assertEqual(response.status, 200)
+                if late:
+                    self.assertEqual((await self.send(addr, denied=True)).status, 401)
+                self.assertEqual((await self.send(addr, self.control)).status, 200)
+            counts = service.report()
+            self.assertEqual([counts[k] for k in ("denied", "health", "dispatches", "replies")], [1] * 4)
+            self.assertTrue(counts["validated"])
+            self.assertFalse(counts["control_sequence"])
+
+    async def test_missing_bearer_receives_same_public_denial_but_is_not_the_negative_control(self):
+        async with self.service.loopback(self.server) as addr:
+            raw = test_gateway.packet(str(uuid4()), "")
+            raw = raw.replace(b"Authorization: Bearer \r\n", b"")
+            status, _, error = await test_gateway.call(addr, self.client, raw)
+            self.assertEqual((status, fixture.decode(error)), (401, {"error": "unauthenticated"}))
+            self.assertEqual((await self.send(addr)).status, 200)
+            self.assertEqual((await self.send(addr, self.control)).status, 200)
+        self.assertFalse(self.service.report()["control_sequence"])
+
+    async def test_denial_from_a_different_leaf_cannot_prove_the_authorized_worker_was_challenged(self):
+        folder = self.folder / "isolated"
+        folder.mkdir()
+        server, _ = await asyncio.to_thread(trace_probe.tls_pair, folder)
+        openssl = shutil.which("openssl")
+        if os.name == "nt" and not openssl:
+            openssl = Path(os.environ["ProgramFiles"]) / "Git/usr/bin/openssl.exe"
+        first = await asyncio.to_thread(test_worker_scope.client, folder, openssl)
+        second = await asyncio.to_thread(test_worker_scope.client, folder, openssl)
+        for challenged, matches in ((first, False), (second, True)):
+            engine = Simulated()
+            await engine.backend.start()
+            scope = endpoint.ClientScope(openssl, endpoint.WORKER)
+            settings = replace(self.window.settings, identity=gateway.ServiceIdentity(self.token, endpoint.WORKER),
+                               tls=server, client_scope=scope)
+            service = live.Qualification(replace(self.window, settings=settings), engine.backend, self.peaks, self.control)
+            key = str(uuid4())
+            async with service.loopback(server) as addr:
+                negative = await loopback_client.exchange(addr, challenged, secrets.token_hex(32))
+                self.assertEqual(negative.status, 401)
+                self.assertIsNone(scope.leaf)
+                health = await loopback_client.exchange(addr, second, self.token, key=key)
+                result = await loopback_client.exchange(addr, second, self.token, self.control, key=key)
+                self.assertTrue(health.echoed and result.echoed)
+                self.assertEqual((health.status, result.status), (200, 200))
+            report = service.report()
+            self.assertEqual((report["dispatches"], report["denied"], report["health"]), (1, 1, 1))
+            self.assertIs(report["control_sequence"], matches)
+            for private in (key, sha256(scope.leaf).hexdigest(), self.token):
+                self.assertNotIn(private, str(report))
+
+    async def test_interrupted_denial_cannot_be_counted_as_confirmed(self):
+        send = gateway.Gateway.send
+
+        async def interrupted(service, writer, status, data, key):
+            if status == 401:
+                raise ConnectionAbortedError
+            await send(service, writer, status, data, key)
+
+        async with self.service.loopback(self.server) as addr:
+            with patch.object(gateway.Gateway, "send", interrupted):
+                with self.assertRaises((loopback_client.Discard, ConnectionError, asyncio.IncompleteReadError)):
+                    await self.send(addr, denied=True)
+            self.assertEqual((await self.send(addr)).status, 200)
+            self.assertEqual((await self.send(addr, self.control)).status, 200)
+        self.assertFalse(self.service.report()["control_sequence"])
 
     async def test_unsafe_state_never_delivers_a_generation(self):
         async with self.service.loopback(self.server) as addr:
@@ -290,6 +368,7 @@ class LiveControls(unittest.IsolatedAsyncioTestCase):
                         await asyncio.gather(task, return_exceptions=True)
             self.assertEqual(config.call_count, 2)
         self.assertTrue(report["retired"])
+        self.assertTrue(report["paired"]["control_sequence"])
         self.assertEqual(report["paired"]["engine"]["observed"], 1)
         self.assertEqual(report["paired"]["engine"]["validated"], 1)
         self.assertEqual(report["local"]["window"]["input_tokens"]["max"], 6144)

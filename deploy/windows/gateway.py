@@ -62,6 +62,10 @@ class Request:
     observation: "Attempt | None" = field(default=None, compare=False, repr=False)
 
 
+class IncorrectBearer(fixture.Rejected):
+    """Internal distinction for a negative control. All authentication failures still return the same 401."""
+
+
 class ServiceIdentity:
     """Read an independent service secret from protected configuration. Never log it."""
 
@@ -88,8 +92,10 @@ class ServiceIdentity:
     def authenticate(self, authorization, sans):
         self.check(self.epoch)
         if (sans != (("DNS", self.worker),) or not authorization.isascii()
-                or not secrets.compare_digest(authorization, "Bearer " + self._token)):
+                or not authorization.startswith("Bearer ") or not TOKEN.fullmatch(authorization[7:])):
             raise fixture.Rejected("unauthenticated", 401)
+        if not secrets.compare_digest(authorization, "Bearer " + self._token):
+            raise IncorrectBearer("unauthenticated", 401)
         return self.epoch
 
 
@@ -262,6 +268,10 @@ class Gateway:
         writer.write(response(status, data, key))
         await writer.drain()
 
+    def authorize(self, raw, session):
+        sans = (session.getpeercert() or {}).get("subjectAltName", ())
+        return headers(raw, self.identity, sans)
+
     async def handle(self, reader, writer):
         task = asyncio.current_task()
         if len(self.connections) >= 24:
@@ -279,11 +289,10 @@ class Gateway:
             session = writer.get_extra_info("ssl_object")
             if session is None:
                 return
-            sans = (session.getpeercert() or {}).get("subjectAltName", ())
             try:
                 async with asyncio.timeout_at(deadline):
                     raw = await reader.readuntil(b"\r\n\r\n")
-                    request = headers(raw, self.identity, sans)
+                    request = self.authorize(raw, session)
                     if self.client_scope is not None:
                         await self.client_scope.bind(session)
                     key = request.key

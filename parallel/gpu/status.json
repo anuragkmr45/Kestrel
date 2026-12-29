@@ -21,11 +21,11 @@
   },
   "K21": {
     "state": "blocked",
-    "note": "K19 and R08 pending. win-sdk-pipe-01 checked authenticated loopback to two CPU Compose children with synthetic events. 400 and 6144 inputs, hidden token held, deadline and disconnect both retired. No model weights, live qualification or benchmark."
+    "note": "K19 and R08 pending. win-sequence-01 checks the same client across denial, health and the authorized proposal. Simulated replies only. Existing CPU controls measured 400 and 6144 inputs. No weight load, real proposal or performance claim."
   },
   "R08": {
     "state": "blocked",
-    "note": "MAC-R08-007 accepted. win-rotation-01 detected same-size replacement at ten positions and suppressed an admitted reply. Ten private helper controls passed. No issuance or pairing. Need K19, existing inbound permission, paired counters and retirement."
+    "note": "MAC-R08-008 accepted. win-reservation-review-01 confirmed non-issue and unknown outcomes by source. Eight Windows transport faults passed. Need K19, permitted route, one paired operation and retirement. No issuance or pairing."
   },
   "K22": {
     "state": "verified",

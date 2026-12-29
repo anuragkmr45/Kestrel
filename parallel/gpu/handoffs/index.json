@@ -112,8 +112,8 @@
     "status": "ACKNOWLEDGED"
   },
   "K35.md": {
-    "blob": "0f09695d9e4701ae65d78f514954cfa6598944d2",
-    "reviewed_commit": "f6b631279b5891267b954d33bb003ef3454dd7b5",
+    "blob": "85070280d96638fc75662178fdc6d6f8d8a4e358",
+    "reviewed_commit": "9d8c8e012f3e40f03adec4d29e36c35e6caf7093",
     "task": "K35",
     "response": "K35.md",
     "status": "IN_PROGRESS"
@@ -175,11 +175,11 @@
     "status": "ACKNOWLEDGED"
   },
   "inference-contract.md": {
-    "blob": "44bfe1f54cb4676e07c39ca5efef3ac05e82bc79",
-    "reviewed_commit": "497c0dec582dda9e3dadedc355b2fef1846a39d6",
+    "blob": "ec58190e2040c5fa529f72d7e0f822fdf4372117",
+    "reviewed_commit": "9d8c8e012f3e40f03adec4d29e36c35e6caf7093",
     "task": "R08",
     "response": "inference-contract.md",
-    "status": "BLOCKED"
+    "status": "IN_PROGRESS"
   },
   "review.md": {
     "blob": "dcb6f8f42ce821914238d19d1719add704b66050",

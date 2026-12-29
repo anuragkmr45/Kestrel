@@ -3,6 +3,7 @@ import argparse
 import asyncio
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 from pathlib import Path
 from time import monotonic, monotonic_ns
@@ -45,6 +46,32 @@ class Qualification(gateway.Gateway):
         self.validated = False
         self.generation_key = None
         self.baseline = len(backend.stats)
+        self._challenge = None
+        self._drained = 0
+
+    @staticmethod
+    def _leaf(session):
+        leaf = session.getpeercert(binary_form=True)
+        return sha256(leaf).digest() if type(leaf) is bytes and 0 < len(leaf) <= 16384 else None
+
+    def authorize(self, raw, session):
+        # A rejected bearer cannot bind ClientScope, a request ID or a turn.
+        # Compare only the local TLS leaf to subsequent, independently authorized calls.
+        try:
+            request = super().authorize(raw, session)
+        except gateway.IncorrectBearer:
+            if self.accepted == 1:
+                self._challenge = self._leaf(session)
+            raise
+        if self._challenge is not None and self._challenge != self._leaf(session):
+            self._challenge = None
+        return request
+
+    async def send(self, writer, status, data, key):
+        await super().send(writer, status, data, key)
+        # A failed send or an overlapping request cannot prove the sequential control.
+        if self.accepted == self._drained + 1:
+            self._drained += 1
 
     def check(self):
         self.window.verify()
@@ -103,7 +130,12 @@ class Qualification(gateway.Gateway):
         executions = [s for s in spans if s["stage"] == "execute" and s["outcome"] == "ok"]
         require(self.responses == len(ok) and all(s["correlation_id"] == self.generation_key
                                                  for s in executions), "incomplete_trace")
+        sequence = (self._challenge is not None and self._drained == 3 and self.validated
+                    and self.gate.dispatched == 1 and evidence["covered"]
+                    and [(r.route, r.span.outcome) for r in self.observations.rows] ==
+                    [("unattributed", "denied"), ("health", "ok"), ("execute", "ok")])
         return dict(requests=self.accepted, successes=self.responses, health=ok.count("health"),
+                    control_sequence=sequence,
                     admission=metrics.incidents(self.gate),
                     replies=ok.count("execute"), dispatches=self.gate.dispatched,
                     denied=sum(s["outcome"] == "denied" for s in spans),
@@ -207,7 +239,7 @@ def main():
             report = asyncio.run(serve(args.serve_seconds))
             print(json.dumps(report, allow_nan=False, sort_keys=True))
             counts = report["paired"]
-            require(counts["health"] and counts["denied"] and counts["validated"]
+            require(counts["control_sequence"] and counts["health"] and counts["denied"] and counts["validated"]
                     and counts["dispatches"] == counts["replies"] == 1, "missing_paired_controls")
     else:
         print("K21 disabled. No identity, listener or model accessed.")
