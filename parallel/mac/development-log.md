@@ -217,3 +217,9 @@ Mac web lane. apps/web/app/page.tsx and tests/workspace.spec.ts on 45cc24a. Kept
 ## K27 revised projection
 
 Mac addressed 25469ff in checks/bi_visibility.py and tests/contract/test_bi_visibility.py. Ten mock cases and all 74 Python contract tests passed, plus checks/verify.py and targeted Ruff. Missing grants, group membership, obsolete deployment, mismatched account and outer ID fail closed. See handoffs/K27.md. Leave the adapter disconnected pending placement and operator evidence. GPU reviewer closed K13 archive review at 25469ff.
+
+## R06 Validate supported sales operations
+
+Mac DATA and BE. K04 4c23212, K15 ccccb18 and a90fc11, K16 92ff646454b5a74c2585a824980859750ca31439. Commit identified by mac-sales-ops-01 and recorded with R10. Added tests/db/test_operations.py and updated plan.md. Ran checks/verify.py, checks/capacity.py --self-test, unittest discover -s tests/contract and checks/isolated_pg.py --app-only under Python 3.12 and PG17.12. Passed the static gates, 74 contracts and 60 application cases, then reran all six operations cases including a new zero-denominator test. Run with --pattern test_operations.py.
+
+Observed the frozen T1 amount INR 400.00, 12 T2 months including January 0.00 versus 280.00 and February missing, T3 350.00 in A–E order despite E and F tying, T4 180.00 in the same order and a separately forked 270.00 in F B A C D order. A 0/0 month returned null growth. Revoked parent in either database hid fixed results. Unsupported dates, currencies, scopes and unresolved references created no query. No BI or live model claim. Fixture changes roll back on test exit and the cluster is discarded. K18 consumes the frozen inputs and sales_turn helper. Next R10 and K18 here. R07 in parallel.

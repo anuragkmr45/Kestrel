@@ -92,11 +92,19 @@
     "note": "Mac web lane owns read-only adapter and fixture MAC-K27-001. Await Windows placement and pinned image. No writes."
   },
   "R06": {
-    "state": "working",
-    "note": "K04 K15 K16. Backend lane running approved PG17 four-operation fixture and denials. R07 available to Mac integration lane. K18 backend will need the scripted private draft adapter."
+    "state": "verified",
+    "note": "K04 K15 K16. PG17 generated API and real worker verified 400, monthly zero and missing, tied 350, fixed 180 and fresh 270. Parent withdrawal and unsupported scopes denied. Six tests/db/test_operations.py cases."
   },
   "R07": {
     "state": "working",
     "note": "Mac integration lane owns isolated fact streaming and separate metadata harness after K16 92ff646."
+  },
+  "R10": {
+    "state": "working",
+    "note": "Mac backend testing recovery after acknowledgement loss, stale workers and value changes. No graph completion claim."
+  },
+  "K18": {
+    "state": "working",
+    "note": "Backend lane owns private BI stub and full paired API and Chrome tests in apps/pilot.py and apps/web/scripts. K17 web lane retains UI code and R07 scale work."
   }
 }
