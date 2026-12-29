@@ -35,6 +35,14 @@
     "state": "blocked",
     "note": "P1 dependency K21. K22 accepted. Verified the four MAC-R11-001 hashes at 8c17d80 and ten validation expectations. Holdout only hashed. Driver and CUDA API prevent FP8 qualification. Measured 4B fallback, cold restart and service rollback pending."
   },
+  "K23": {
+    "state": "blocked",
+    "note": "P1. K21 and R11 pending. Reviewed MAC-K23-001 at 8eefba1 and reconstructed the hundred expected amounts. Requested explicit undo grammar checks. No model replay."
+  },
+  "R09": {
+    "state": "blocked",
+    "note": "Requires K23. MAC-K23-001 acknowledged. Delayed model output across a branch and scope change remains untested."
+  },
   "K27": {
     "state": "blocked",
     "note": "P1. Adapter review and synthetic offline checks passed. GPU 9279307 held placement without model residency and BI peak measurements. Need measured capacity or an approved VM, approved media, independent grants, private TLS and paired visibility."

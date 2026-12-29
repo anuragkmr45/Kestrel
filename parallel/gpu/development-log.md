@@ -161,3 +161,7 @@ Windows GPU session, 2026-12-29. R03 accepted. K19 pending on `27f1a2e`. Read Ma
 ## R08 · win-private-prep-01
 
 Windows GPU session, 2026-12-29. Read Mac `de1e111`, GPU `54d847f` and the K19 hold. Added `Test-KestrelIdentityStore.ps1`, `endpoint.example.json`, `private_endpoint.py` and five `test_endpoint.py` cases. Extended `gateway.py` with a one-peer restriction. The ordinary store had an additional inherited reader. Created an empty, restricted identity directory with an explicit descriptor at creation. The second check passed without changes. Missing files, invalid expiry and wrong server IP SAN were denied. No private listener, credential provisioning or network changes. See [rollout and withdrawal](../../docs/windows/inference.md). K19 driver interaction remains outstanding. Continue independent K21 input and offline runtime checks.
+
+## MAC-K23-001 · Explicit undo review
+
+2026-12-29. Reviewed Mac `8eefba1` as data. An independent Python comparison of the pinned SQL fixture, first-snapshot deductions and local-year boundaries matched the expected exclusion, removal, fork and two-code totals. The question and statement forms of undo currently normalize identically. Requested negative tests in the [K23 handoff](handoffs/K23.md). Reject ambiguous edits and preserve existing state. K21 and R11 still gate real replay. R09 needs K23.
