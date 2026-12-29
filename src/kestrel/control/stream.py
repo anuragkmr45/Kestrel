@@ -50,14 +50,14 @@ class Streams:
             self.wake()
 
     def read(self, call: Call, after: int):
-        # Read only stage metadata. R04 revocation is rechecked on every bounded batch.
+        # Read only stage metadata. Recheck grants before each event. Never buffer a second event across a yield.
         with scoped(self.pool, call.principal, call.operation) as c:
             rows = c.execute(
                 f"""SELECT t.status,t.event_seq,e.event_id,e.status,e.stage,e.created_at
                 FROM turns t LEFT JOIN LATERAL (
                    SELECT event_id,status,stage,created_at FROM turn_events
                    WHERE tenant_id=t.tenant_id AND turn_id=t.turn_id AND event_id>%s
-                   ORDER BY event_id LIMIT 8
+                   ORDER BY event_id LIMIT 1
                 ) e ON true WHERE t.tenant_id=%s AND t.turn_id=%s AND {access.VISIBLE}
                 ORDER BY e.event_id""",
                 (after, call.principal.tenant_id, call.args["turn_id"]),

@@ -17,3 +17,4 @@ K10,mac-sales-view-01,,005-sales,synthetic,,,,,,,,postgres17,checks/isolated_pg.
 K07,mac-admit-01,,005-admission,synthetic,,,,,,,,http-postgres,tests/db/test_admission.py,docs/04-API.md,development-log.md#k07-implement-request-admission,,,,0,,,,,,,PASS synthetic service,,
 K08,mac-leases-01,,006-leases,synthetic,,,,,,,,worker,tests/db/test_leases.py,contracts/workflow.json,development-log.md#k08-implement-leases-and-event-replay,,,,0,,,,,,,PASS synthetic control,,
 K12,mac-kit-01,,526df9c,synthetic,,,,,,,,offline,checks/kit_rebuild.py,parallel/mac/offline-kit.md,development-log.md#k12-mac-offline-kit,,,,0,,,,,,,PASS Mac only,,
+K08,mac-revocation-02,,006-leases,synthetic,,,,,,,,postgres17,control/stream.py,tests/db/test_leases.py,development-log.md#k08-slow-reader-revocation,,,,0,,,,,,,PASS synthetic per-event authorization,,

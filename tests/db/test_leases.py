@@ -152,6 +152,24 @@ class Workers(DatabaseCase):
         self.assertEqual((await self.api.getTurn(turn_id=self.turn))["last_event_id"], 5)
         self.assertFalse(self.streams.watching)
 
+    async def test_slow_consumer_revoked_between_two_ready_events(self):
+        # Admission and claim have both committed before the first event is requested.
+        lease = self.jobs.claim()
+        self.assertEqual(lease.turn_id, UUID(self.turn))
+        call = Call("getTurnEvents", {"turn_id": self.turn}, self.actor, uuid4())
+        stream = await self.streams.open(call)
+        try:
+            self.assertEqual((await anext(stream))["event_id"], 1)
+            self.admin.execute(
+                "UPDATE kestrel.principals SET disabled_at=now() WHERE principal_id=%s",
+                (self.principal,),
+            )
+            with self.assertRaises(StopAsyncIteration):
+                await asyncio.wait_for(anext(stream), 2)
+        finally:
+            await stream.aclose()
+        self.assertFalse(self.streams.watching)
+
     async def test_interrupted_reconnect_and_access_loss(self):
         lease = self.jobs.claim()
         call = Call("getTurnEvents", {"turn_id": self.turn}, self.actor, uuid4())
