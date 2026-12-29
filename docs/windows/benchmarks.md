@@ -207,3 +207,22 @@ Each stage contains 200 distinct synthetic positions. Each caller completes a he
 All stages saw 306 MiB device memory in use and 0% GPU use at sample times. The guest cumulative peak charge was 788 MiB with a 767 MiB working estimate. These are process group measurements on this run. Previous observations remain separate. Polling is sampled and may miss transient peaks.
 
 The first fresh poll can include CPU time from before the workload. The five-user peak using that delta was 19.79%. The within-stage peak was 16.50%. Use `in_window_peak_cpu_pct` with `full_cpu_intervals` for stage comparisons. A single fresh poll still records RAM and GPU readings. The gated live transport benchmark now requires at least one entire CPU interval per stage. This control establishes neither model capacity nor D10 application latency.
+
+### Stage duration and host counter checks
+
+`win-series-02` used the same `--sustained` command with the added duration and counter checks. Each group had one outstanding analysis per caller. A measured response longer than its entire group stops new work. The gated benchmark preserves existing outcomes, `attempts.outside_wave` and omitted calls. An inconsistent time cannot qualify even if the result itself matched.
+
+For each pair of Windows [GetSystemTimes readings](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getsystemtimes), total ticks include idle. Require increasing host timestamps and plausible progression across the observed logical processor count. The provisional 50 ms aggregate tolerance covers counter granularity and read timing. Compare the timestamps of the host readings before the GPU subprocess. With unchanged hardware a sustained failure calls for a counter and clock review. Keep the original measurements and hold qualification.
+
+Use `in_window_cpu_pct` for busy ticks divided by total ticks over complete intervals. The corresponding `in_window_cpu_span_ms` covers the first fresh host read through the last. It omits unsampled edges. A single point has zero measured span and no utilization. The earlier `peak_cpu_pct` remains a safety observation. Windows samples one stage with many short groups. Mac samples complete Chrome waves separately. Keep the source and units with each record.
+
+On 2026-12-29 UTC all 800 simulated analysis positions settled across 270 groups. All 1,600 loopback exchanges matched. No timeout, replay, queue overflow or lost result. Each stage has 200 caller durations. Peak waiting was 17 with one active slot. The 20-client stage excluded one crossing poll.
+
+| Clients | Groups | Caller p50 / p95 / p99 ms | Queue p95 ms | Service p95 ms | Stage ms | Sample span ms | Intervals | CPU busy / peak % | Host RAM peak MiB |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 200 | 5.805 / 6.478 / 6.673 | 0.006 | 4.183 | 1688.481 | 1475 | 5 | 11.15 / 13.49 | 14961 |
+| 5 | 40 | 18.360 / 25.603 / 26.965 | 13.476 | 5.593 | 1437.002 | 1183 | 4 | 10.43 / 11.18 | 14971 |
+| 10 | 20 | 34.290 / 49.167 / 50.765 | 28.692 | 10.133 | 1406.139 | 889 | 3 | 10.78 / 11.51 | 14986 |
+| 20 | 10 | 66.234 / 96.298 / 99.379 | 58.686 | 12.167 | 1396.860 | 889 | 3 | 13.29 / 21.71 | 14991 |
+
+The guest peak charge was 767 MiB. GPU readings showed 306 MiB used and 0% utilization. The simulated worker retired. There was no model, database, cross-machine traffic or application capacity measurement. Retain `win-series-01` as a separate trial.

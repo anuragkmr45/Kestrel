@@ -119,11 +119,11 @@
     "status": "IN_PROGRESS"
   },
   "K36.md": {
-    "blob": "5791e63f7e67da8302bf6e1cd2e977142e4a34b3",
-    "reviewed_commit": "279fa64f661b9929326e017569f42976a7660b6d",
+    "blob": "14fb4434dd957612c8aac06d8741a8219157961c",
+    "reviewed_commit": "712602fde91201c8f7e6f29fc3b607d575dad248",
     "task": "K36",
     "response": "K36.md",
-    "status": "IN_PROGRESS"
+    "status": "CHANGE_PROPOSED"
   },
   "R03.md": {
     "blob": "b3e29fe53ed3d19956b2f8ba8f875abf155b5c35",

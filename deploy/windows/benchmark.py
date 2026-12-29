@@ -135,15 +135,19 @@ async def stage(users, requests, contexts, *, backend=None, control=None, monito
             required=False, active=lambda: service.gate.available(False))
         async with resources as peaks:
             start = monotonic_ns()
+            outside_wave = 0
             for offset in range(0, requests, users):
                 wave = []
                 for index in range(offset, offset + users):
                     data = control if live else fixture.request(tuple(fixture.FIXTURES)[index % len(fixture.FIXTURES)])
                     wave.append(attempt(address, tls, token, data, live, keys[index]))
+                opened = monotonic_ns()
                 outcomes = await asyncio.gather(*wave)
+                wave_ms = (monotonic_ns() - opened) / 1e6
+                outside_wave += sum(ms > wave_ms for _, ms in outcomes)
                 responses.extend(outcomes)
                 if (not service.gate.ready or (live and backend.retired) or any(name != "ok" for name, _ in outcomes)
-                        or peaks.pressure or peaks.fault):
+                        or outside_wave or peaks.pressure or peaks.fault):
                     break
             end = monotonic_ns()
             elapsed = end - start
@@ -172,7 +176,7 @@ async def stage(users, requests, contexts, *, backend=None, control=None, monito
             row["guest_memory_cumulative"] = backend.memory
     covered = (evidence["covered"] and not evidence["unattributed"] and not evidence["reconciliation_required"]
                and ledger == dict(matched=len(responses), missing=0, unexpected=0, duplicates=0, dropped=0))
-    row["passed"] = (row["outcomes"] == {"ok": requests}
+    row["passed"] = (row["outcomes"] == {"ok": requests} and not outside_wave
                      and covered
                      and events.matches({k: [("execute", "ok")] for k in keys})
                      and service.gate.dispatched == service.gate.finished == requests
@@ -184,7 +188,7 @@ async def stage(users, requests, contexts, *, backend=None, control=None, monito
     if live or not row["passed"]:
         # Preserve the strict successful CPU Compose report. For real or interrupted work,
         # include all observed intervals, even when an issued request produced no useful answer.
-        row["attempts"] = dict(covered=covered, omitted=requests - len(responses),
+        row["attempts"] = dict(covered=covered, omitted=requests - len(responses), outside_wave=outside_wave,
                                client_ms=metrics.quantiles(ms for _, ms in responses),
                                queue_ms=evidence["queue_ms"], service_ms=evidence["service_ms"],
                                settlement_ms=evidence["local_settlement_ms"],

@@ -13,6 +13,39 @@ def sample(second, *, free=19000):
 
 
 class LoadWatch(unittest.IsolatedAsyncioTestCase):
+    async def test_weight_by_windows_counter_ticks_only_between_interior_points(self):
+        peaks = metrics.ResourcePeaks()
+        total = 16 * 1024 * metrics.MIB
+
+        def point(ms, busy):
+            ticks = 4 * 10_000 * ms
+            return (ms, 4, ticks, ticks - busy, total, total // 2), (20475, 19000, 5), ms * 10**6
+
+        peaks.add(*point(100, 0))
+        with patch.object(metrics, "monotonic_ns", return_value=110 * 10**6):
+            async with peaks.interval() as current:
+                peaks.add(*point(150, 2_000_000), began=109 * 10**6)
+                peaks.add(*point(200, 4_000_000), began=180 * 10**6)
+                self.assertIsNone(current.stage_report(200 * 10**6)["in_window_cpu_pct"])
+                peaks.add(*point(450, 5_200_000), began=425 * 10**6)
+                peaks.add(*point(950, 14_200_000), began=925 * 10**6)
+                report = current.stage_report(950 * 10**6)
+        self.assertTrue(report["covered"])
+        self.assertEqual((report["excluded_crossing"], report["full_cpu_intervals"]), (1, 2))
+        self.assertEqual(report["in_window_cpu_span_ms"], 750)
+        self.assertEqual(report["in_window_peak_cpu_pct"], 45.0)
+        self.assertEqual(report["in_window_cpu_pct"], 34.0)
+        self.assertEqual(report["peak_cpu_pct"], 100.0)
+
+    async def test_impossible_host_counter_intervals_do_not_qualify(self):
+        for stamp, ticks in ((100, 4_100_000), (90, 4_100_000), (350, 4_100_000), (350, 20_000_000)):
+            peaks = metrics.ResourcePeaks()
+            host, device, _ = sample(1)
+            peaks.add((100, 4, 4_000_000, 0, *host[4:]), device, 100_000_000)
+            with self.subTest(ms=stamp, ticks=ticks), self.assertRaisesRegex(ValueError, "invalid_sample_delta"):
+                peaks.add((stamp, 4, ticks, 0, *host[4:]), device, 350_000_000)
+            self.assertEqual(peaks.samples, 1)
+
     async def test_only_whole_cpu_intervals_discard_activity_before_a_stage(self):
         peaks = metrics.ResourcePeaks()
         peaks.add(*sample(1))

@@ -116,9 +116,13 @@ async def wave(backend, control, contexts, users, runtime, sampler, *, sustained
                     for i in group:
                         batch.create_task(call(address, i, None))
                 require(service.gate.dispatched == offset and not sampler.fault and not sampler.pressure, "health_hold")
+                opened = asyncio.get_running_loop().time()
                 async with asyncio.TaskGroup() as batch:
                     jobs = [batch.create_task(call(address, i, control)) for i in group]
-                durations.extend(job.result() for job in jobs)
+                wave_ms = (asyncio.get_running_loop().time() - opened) * 1000
+                group_ms = [job.result() for job in jobs]
+                require(all(0 <= duration <= wave_ms for duration in group_ms), "outside_wave")
+                durations.extend(group_ms)
             end = monotonic_ns()
             resources = peaks.stage_report(end)
     report = (series_report(service, keys, rows, runtime, users) if sustained

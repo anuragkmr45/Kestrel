@@ -10,6 +10,8 @@ from .gpu_kit import require
 
 MIB = 2**20
 SAMPLE_DEADLINE = 5
+TICKS_PER_MS = 10_000  # GetSystemTimes reports 100 ns across all active CPUs.
+COUNTER_SLACK_MS = 50
 
 
 def quantiles(data):
@@ -65,6 +67,7 @@ class ResourcePeaks:
         self.max_gap_ns = self.peak_vram = self.peak_gpu = self.peak_ram = 0
         self.max_cpu_pct = 0.0
         self.interior_cpu_pct = None
+        self.interior_busy = self.interior_ticks = self.interior_ms = 0
         self.samples = 0
         self.fault = False
         self.pressure = False
@@ -91,14 +94,22 @@ class ResourcePeaks:
                 and total > 0 and vram > 0 and busy <= 100, "invalid_resource")
         if self.previous:
             dt, di = ticks - self.previous[2], idle - self.previous[3]
+            # The host read happens before the GPU subprocess. Use the host
+            # timestamp for CPU plausibility, not the later subprocess exit.
+            ms = host[0] - self.previous[0]
+            scale = cpus * TICKS_PER_MS
             require(cpus == self.previous[1] and total == self.previous[4] and vram == self.total_vram
-                    and now > self.last_ns and dt > 0 and 0 <= di <= dt, "invalid_sample_delta")
+                    and now > self.last_ns and ms > 0 and dt > 0 and 0 <= di <= dt
+                    and abs(dt - ms * scale) <= COUNTER_SLACK_MS * scale, "invalid_sample_delta")
             cpu = 100 * (dt - di) / dt
             self.max_cpu_pct = max(self.max_cpu_pct, cpu)
             # A CPU rate needs two counter samples. The first delta after a
             # stage boundary may contain work belonging to the prior stage.
             if self.window_start is not None and self.samples >= 2:
                 self.interior_cpu_pct = max(self.interior_cpu_pct or 0., cpu)
+                self.interior_busy += dt - di
+                self.interior_ticks += dt
+                self.interior_ms += ms
             self.max_gap_ns = max(self.max_gap_ns, now - self.last_ns)
             self.fault |= self.max_gap_ns > SAMPLE_DEADLINE * 10**9
         else:
@@ -155,6 +166,9 @@ class ResourcePeaks:
         covered = (self.samples >= 2 and self.window_start <= self.last_ns <= end
                    and end - self.last_ns <= SAMPLE_DEADLINE * 10**9 and not self.fault and not self.pressure)
         return dict(self.public(), covered=covered, full_cpu_intervals=max(0, self.samples - 2),
+                    in_window_cpu_pct=(round(100 * self.interior_busy / self.interior_ticks, 2)
+                                       if self.interior_ticks else None),
+                    in_window_cpu_span_ms=self.interior_ms,
                     in_window_peak_cpu_pct=(round(self.interior_cpu_pct, 2)
                                             if self.interior_cpu_pct is not None else None))
 

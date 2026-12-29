@@ -131,6 +131,22 @@ class LoadChecks(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(data["attempts"]["service_ms"], {"n": 0})
         self.assertFalse(data["attempts"]["covered"])
 
+    async def test_success_longer_than_its_wave_retains_receipts_and_stops_followups(self):
+        original = bench.attempt
+
+        async def altered(*args, **options):
+            name, _ = await original(*args, **options)
+            return name, 150_000.
+
+        with patch.object(metrics, "monitor", counters), patch.object(bench, "attempt", altered):
+            data = await bench.stage(1, 2, self.contexts)
+        self.assertFalse(data["passed"])
+        self.assertEqual(data["outcomes"], {"ok": 1})
+        self.assertEqual((data["dispatches"], data["receipts"]["matched"]), (1, 1))
+        self.assertEqual((data["attempts"]["omitted"], data["attempts"]["outside_wave"]), (1, 1))
+        self.assertEqual(data["attempts"]["client_ms"]["max"], 150_000.)
+        self.assertTrue(data["gateway_idle"])
+
     async def test_numeric_readiness_cannot_start_a_stage(self):
         exchange = bench.client.exchange
 
