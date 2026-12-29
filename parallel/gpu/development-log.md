@@ -97,3 +97,7 @@ Codex (GPU), 2026-12-29. K03, K12 and R05 dependency checks passed on `7c37673` 
 ## R05 · GPU receiver preparation
 
 2026-12-29. K12 pairs accepted and R05 starter accepted at Mac `b1e276c`. Added `deploy/windows/gpu_transfer.py`, `tests/windows/test_gpu_transfer.py` and [receiver commands](../../docs/windows/gpu-media.md#offline-receiver-rehearsal). A network-disabled CPU image control first failed because the input selection omitted `checks.lock`. Added the lock, a standalone staged-import regression and reran the real control. All four Python platform layers verified. Seven transfer tests passed including the same-prefix digest change, low disk, wrong file, copy restoration, isolated imports and network/device flags. Master artifacts remain intact. No GPU or BI qualification. Run the disconnected component checks when the archives and complete snapshot are available.
+
+## K13 and K27 · Mac 45cc24a
+
+2026-12-29. Closed [MAC-K13-001](handoffs/review.md) after comparing the active thread join, both archived head tests and four fixture states at `1b747ab`. No peer code executed. Confirmed [MAC-K27-001](handoffs/K27.md). `python -B -m deploy.windows.pilot_gates K27` passed. Compared the upstream handler and serializer for four GETs against the proposed checks. Reported the roles shape difference to Mac. Checked Linux/amd64 release metadata and measured available memory and disk. No image downloaded. Next validate staged BI assets and CPU placement independently. Rollback and ownership in [plan](plan.md).

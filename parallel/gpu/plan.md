@@ -29,3 +29,7 @@ Anurag Kumar separately approved staging the pinned official vLLM 0.33.0 image a
 Windows hardware session owns the [staging report](handoffs/gpu-staging-status.md), both driver packages, K19 probes, R08 Windows service and synthetic fault harness, live runtime and K21 GPU manifest refresh. Windows coordination owns the R05 CPU starter, review intake and paired handoff index. Mac `7fb4db8` defined the eight disabled R08 cases. To keep the work separate, leave endpoint and device execution with the hardware session. No R08 acceptance before K19. Keep the disabled template and client cases available to the Mac.
 
 The 621.47 agreement differs from the older package. The owner chose interactive acceptance in the installer. Preserve both signed packages and the original exported OEM driver. Use [operator procedure](../../docs/windows/driver.md) with manual UAC, manual restart and rollback. Staging never releases a backlog gate.
+
+## K27 · Private BI
+
+Windows coordination owns the [K27 response](handoffs/K27.md), artifact inventory and CPU placement checks. Mac owns synthetic identity mapping and the read-only adapter. Validate the release and connector metadata offline, then remeasure available host and guest memory with one resident 4B model before deciding placement. Use a separate approved VM if co-location fails. No BI acquisition, deployment, writes or credentials in this step. On rollback discard the candidate selection, keep the accepted CPU and GPU inventories separate, retire any disposable sessions and restore the previous approved image.

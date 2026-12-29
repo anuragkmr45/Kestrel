@@ -13,6 +13,13 @@
     "response": "K12.md",
     "status": "COMPLETED"
   },
+  "K27.md": {
+    "blob": "57ce3a232cceb350737f3920472de8754e3056b2",
+    "reviewed_commit": "45cc24a50111d6a253396d1ca0c4747b35f288ca",
+    "task": "K27",
+    "response": "K27.md",
+    "status": "CHANGE_PROPOSED"
+  },
   "R03.md": {
     "blob": "b3e29fe53ed3d19956b2f8ba8f875abf155b5c35",
     "reviewed_commit": "4505a0ef48fa18250ffc420927c9ffc480bb42a6",
@@ -35,10 +42,10 @@
     "status": "ACKNOWLEDGED"
   },
   "review.md": {
-    "blob": "e17e752d708ea0c5939102c12062548ad0d54fc4",
-    "reviewed_commit": "cce56f5e918804983b269c6f8046323c3199c899",
+    "blob": "fadcbfd8c539e5d8303163e9c7f88d218ad4d2ab",
+    "reviewed_commit": "1b747ab1bb3a3ed478c19e4e3729b668461290fa",
     "task": "K13",
     "response": "review.md",
-    "status": "CHANGE_PROPOSED"
+    "status": "COMPLETED"
   }
 }

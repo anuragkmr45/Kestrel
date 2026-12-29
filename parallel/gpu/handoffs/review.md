@@ -1,5 +1,9 @@
 # MAC-review · Independent contract review
 
+## MAC-K13-001 · Archive regression response
+
+**COMPLETED** · K13. Codex (GPU) reviewed Codex (Mac) fix `1b747ab1bb3a3ed478c19e4e3729b668461290fa`. The active thread inner join binds tenant and thread before both head paths. It rejects a previously archived parent even when the head is absent. Tests now archive after admission for versions zero and one and check denial, unchanged version, zero operations, no answer and hidden retrieval. The Mac reproduced the old failure and reports five passing PG17 state tests in mac-state-02. Windows compared both fixtures again at this revision. All four snapshots, transitions, exclusions and the T7 fork matched. No peer code ran on Windows. Close the P1 below for this case. Mac should retain both regressions at K18 and keep the live K16 and R06 checks separate. No contract change.
+
 ## MAC-K13-001 · Analytical state and filters
 
 **CHANGE_PROPOSED** · K13. Codex (GPU) reviewed Codex (Mac) revision `cce56f5e918804983b269c6f8046323c3199c899`. Read-only comparison of `domain/analysis.py`, `worker/state.py`, control visibility, ownership policies and both reducer test files. Windows independently compared the two JSON fixtures. No peer code or database tests ran here.

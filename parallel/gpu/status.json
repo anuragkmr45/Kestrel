@@ -29,6 +29,6 @@
   },
   "K27": {
     "state": "working",
-    "note": "K10, K12 and R05 passed. Reviewing Windows CPU placement and the two-role BI fixture. No local Superset image or archive, model residency measurement or BI session yet."
+    "note": "Confirmed MAC-K27-001. P1 returned to Mac 45cc24a for missing groups evidence and roles identity in 6.1.0. Checking CPU placement and R05 BI pins. No archive, resident model or live sessions yet."
   }
 }
