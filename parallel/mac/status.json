@@ -61,6 +61,14 @@
   },
   "K12": {
     "state": "verified",
-    "note": "Mac only, synthetic rebuild at 526df9c with empty caches under outbound IP denial. 90 artifacts, 47 contracts, 22 PG app tests, 4 TS checks and web build. Negative cases passed. Await Windows K12."
+    "note": "Joint synthetic starter only. mac-kit-01 and win-kit-01 reviewed at e4f8a1b and e78a51d. GPU and BI remain separate. See handoffs/R05.md."
+  },
+  "K13": {
+    "state": "working",
+    "note": "K11 ef58995. Mac backend building versioned reducer, aliases, explicit state changes and T2/T4/T7 branch tests. K14, K15 and K16 follow."
+  },
+  "K15": {
+    "state": "verified",
+    "note": "Ordered receipt-backed membership verified. PG17 replay and denial tests passed. Use warehouse.cohorts.resolve inside an authorized transaction."
   }
 }

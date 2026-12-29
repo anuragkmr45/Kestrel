@@ -57,6 +57,9 @@
     },
     "K11": {
       "mac": "mac-chat-01"
+    },
+    "K15": {
+      "mac": "mac-cohort-01"
     }
   },
   "holds": {
