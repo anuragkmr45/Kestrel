@@ -90,6 +90,13 @@
     "response": "R11.md",
     "status": "BLOCKED"
   },
+  "R12.md": {
+    "blob": "1852263a8b13b46bf911bd248ffd27c7a1a55ab1",
+    "reviewed_commit": "d20e48e90be5306491f0348b7077f081bcfd9f43",
+    "task": "R12",
+    "response": "R12.md",
+    "status": "COMPLETED"
+  },
   "bi-archive.md": {
     "blob": "7ed27e1dd49fa87c90970637fdfb84e07706f477",
     "reviewed_commit": "467dc81e8dd7ff31000b330810f39cd0c95f4376",

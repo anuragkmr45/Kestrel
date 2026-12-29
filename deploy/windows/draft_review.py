@@ -1,14 +1,20 @@
 """R12 read-only review of a lost response in a disposable BI test. No writer or settlement API."""
+import argparse
+import csv
 from dataclasses import dataclass
 from hashlib import sha256
+import io
 import json
 import re
 import sys
 
-from . import pilot_gates, tile_review
+from . import coordination, pilot_gates, tile_review
 from .coordination import require
 
 HEX = re.compile("[0-9a-f]{64}")
+PEER = "d20e48e90be5306491f0348b7077f081bcfd9f43"
+REPORT = "parallel/mac/handoffs/R12.md"
+PIN = "63967cc974b8604579d9a31439a19f0bb7dfa2de21c96e1e4f47a7c3f52bb146"
 
 
 @dataclass(frozen=True, repr=False)
@@ -121,10 +127,58 @@ def controls():
     return dict(synthetic=True, live_effects=0, matched=1, held=len(ambiguous), rejected=len(unsafe))
 
 
+def compare_case(cases, reference):
+    """Join the reviewed report with the run index and independent retained-series calculation."""
+    index = csv.DictReader(io.StringIO(cases.decode("utf-8-sig")))
+    runs = [r for r in index if r["run_id"] == "mac-draft-loss-01"]
+    require(len(runs) == 1 and None not in runs[0], "loss_index")
+    row = runs[0]
+    require(row["case_id"] == "R12" and row["fixture_revision"] == "MAC-R12-001"
+            and row["role_class"] == "synthetic" and row["unexpected_effects"] == "0"
+            and row["observed_result_ref"] == REPORT and row["verdict"].startswith("PASS "), "loss_case")
+    require(reference["compared_values"] == 20 and reference["totals"] == ["350.00", "180.00"]
+            and reference["independent_total"] == "270.00" and reference["writes_enabled"] is False,
+            "retained_series")
+    return row["run_id"]
+
+
+def observations(report):
+    """Extract only the reported counters used for the pinned R12 comparison."""
+    require(sha256(report).hexdigest() == PIN, "loss_report")
+    fields = dict(re.findall(r"^\| (\w+) \| ([^|]+) \|$", report.decode("utf8"), re.MULTILINE))
+    codes = re.search(r"Direct chart (\d+) and data (\d+) with zero-byte bodies", fields["Excluded"])
+    require(codes and "zero items" in fields["Excluded"]
+            and "Unknown" in fields and "201 response at its headers" in fields["Unknown"]
+            and "Five checks" in fields["Lookup"] and "unique independent" in fields["Lookup"]
+            and "totals 350 and 180" in fields["Owner"]
+            and "One new chart, zero retries, zero durable BI writes and no settlement" in fields["Counts"]
+            and "intent remained unknown" in fields["Drift"] and "zero remaining" in fields["Cleanup"],
+            "loss_observation")
+    return dict(excluded_direct=int(codes[1]), excluded_data=int(codes[2]), denied_bytes=0, state="unknown")
+
+
+def review_mac():
+    """The exact peer tree pins the reviewed implementation. No runnable imports or invented IDs."""
+    pilot_gates.check("R12")
+    coordination.require_reviewed(PEER, tile_review.MAC_TILES)
+    report = coordination.git("cat-file", "blob", PEER + ":" + REPORT)
+    counts = observations(report)
+    cases = coordination.git("cat-file", "blob", PEER + ":parallel/mac/cases.csv")
+    run = compare_case(cases, tile_review.review_mac())
+    return dict(peer=PEER, run=run, reported=counts, windows_bi_session=False, local_controls=controls())
+
+
 if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--mac-loss", action="store_true")
+    args = cli.parse_args()
     try:
-        pilot_gates.check("R12")
-        tile_review.review_mac()
-        print(json.dumps(controls(), sort_keys=True))
-    except (ValueError, OSError, TypeError, KeyError):
+        if args.mac_loss:
+            result = review_mac()
+        else:
+            pilot_gates.check("R12")
+            tile_review.review_mac()
+            result = controls()
+        print(json.dumps(result, sort_keys=True))
+    except (ValueError, OSError, TypeError, KeyError, csv.Error):
         sys.exit("R12 review held. Keep the read-only profile and manual reconciliation.")

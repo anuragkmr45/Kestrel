@@ -52,7 +52,7 @@
     "note": "Joint 661e032 accepting win-tiles-02 and Mac 50e2320. Reviewed MAC-K28-004 at 5c81d5c including two empty denials on ARM64 Docker and parent withdrawal. Repeated Windows 20 values, 350/180 and separate 270. R12 and persistence excluded."
   },
   "R12": {
-    "state": "working",
-    "note": "K27 K28 jointly verified. win-draft-loss-01 held ten ambiguous and rejected twelve unsafe synthetic outcomes. Awaiting independent sandbox lookup and loss evidence from Mac BI. K29 still required."
+    "state": "verified",
+    "note": "Windows win-draft-loss-02 accepts Mac d20e48e mac-draft-loss-01 and matches 49f23b2. One disposable effect, no blind retry, empty 404 and 403, owner and drift checks. Unknown retained. Mac to consolidate. K29 gates persistence."
   }
 }

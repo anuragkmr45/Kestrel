@@ -6,6 +6,24 @@ from deploy.windows import draft_review as d
 
 
 class LostReply(unittest.TestCase):
+    def test_reject_unreviewed_observation_and_unrelated_run(self):
+        with self.assertRaisesRegex(ValueError, "loss_report"):
+            d.observations(b"unreviewed")
+        header = ("run_id,case_id,fixture_revision,role_class,unexpected_effects,"
+                  "observed_result_ref,verdict\n")
+        row = "mac-draft-loss-01,R12,MAC-R12-001,synthetic,0," + d.REPORT + ",PASS comparison\n"
+        reference = dict(compared_values=20, totals=["350.00", "180.00"],
+                         independent_total="270.00", writes_enabled=False)
+        self.assertEqual(d.compare_case((header + row).encode(), reference), "mac-draft-loss-01")
+        for body in ("", row * 2, row.replace("R12", "K28"), row.replace("PASS", "FAIL"),
+                     row.replace("synthetic", "other"), row.replace(",0,", ",1,")):
+            with self.assertRaises(ValueError):
+                d.compare_case((header + body).encode(), reference)
+        for drift in (dict(compared_values=10), dict(totals=["350.00", "270.00"]),
+                      dict(writes_enabled=True), dict(independent_total="180.00")):
+            with self.assertRaisesRegex(ValueError, "retained_series"):
+                d.compare_case((header + row).encode(), reference | drift)
+
     def setUp(self):
         self.key = d.Binding("chart", "6.1.0", "a" * 64, "b" * 64, "c" * 64, "d" * 64)
         self.item = d.Found(self.key, True, 403, 0, 0, 0, False, 0)
