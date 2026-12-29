@@ -57,12 +57,12 @@ async def create(api, prior, saved, before_edit=None):
         await api.createTurn(
             thread_id=thread,
             idempotency_key=key(),
-            body=dict(
-                text=sample["input"],
-                branch_id=branch,
-                expected_version=4,
-                referenced_result_id=str(saved.fixed),
-            ),
+            body={
+                "text": sample["input"],
+                "branch_id": branch,
+                "expected_version": 4,
+                "referenced_result_id": str(saved.fixed),
+            },
         ),
     )
     board = created["dashboard_id"]
@@ -74,13 +74,13 @@ async def create(api, prior, saved, before_edit=None):
         await api.reviseDashboard(
             dashboard_id=board,
             idempotency_key=key(),
-            body=dict(
-                thread_id=thread,
-                branch_id=branch,
-                text=sample["edit"],
-                expected_version=5,
-                base_revision=1,
-            ),
+            body={
+                "thread_id": thread,
+                "branch_id": branch,
+                "text": sample["edit"],
+                "expected_version": 5,
+                "base_revision": 1,
+            },
         ),
     )
     current = await api.getDashboard(dashboard_id=board)
@@ -174,13 +174,13 @@ async def expired(trial, *, warehouse):
                 api.reviseDashboard(
                     dashboard_id=board,
                     idempotency_key=key(),
-                    body=dict(
-                        thread_id=prior["thread_id"],
-                        branch_id=prior["branch_id"],
-                        text="Change the product chart to a vertical bar chart.",
-                        expected_version=6,
-                        base_revision=2,
-                    ),
+                    body={
+                        "thread_id": prior["thread_id"],
+                        "branch_id": prior["branch_id"],
+                        "text": "Change the product chart to a vertical bar chart.",
+                        "expected_version": 6,
+                        "base_revision": 2,
+                    },
                 ),
                 404,
             )
@@ -203,27 +203,33 @@ async def verify(trial):
             await inaccessible(viewer, board, turns, saved, 404)
             require((await viewer.listThreads())["items"] == [], "active viewer")
         print("PASS R13 application viewer authenticated, both turns and results denied", flush=True)
-        async with native(trial) as check:
-            await check(b"ready")
-            print(
-                "PASS R13 native owner, excluded and owner repeat. Four ordered data reads. Closed cache routes.",
-                flush=True,
-            )
-            owner_role(run, False)
-            await check(b"revoked", b"revoked")
-            await rejected(api.getDashboard(dashboard_id=board), 404)
-            owner_role(run, True)
-            await check(b"owner", b"owner")
-            require((await api.getDashboard(dashboard_id=board))["revision"] == 2, "fresh native grant")
-            print("PASS R13 native withdrawal and restoration in same sessions", flush=True)
-            application_role(run, False)
-            await check(b"revoked", b"revoked")
-            await inaccessible(api, board, turns, saved, 403)
-            application_role(run, True)
-            await check(b"revoked", b"revoked")
-            await inaccessible(api, board, turns, saved, 404)
-            print("PASS R13 policy withdrawal, fresh grant cannot revive prior results", flush=True)
-        totals(run, 2)
+        await withdraw(trial, api, board, turns, saved)
+
+
+async def withdraw(trial, api, board, turns, saved):
+    """Exercise both authorities against one restored or newly created comparison."""
+    run = trial.compose
+    async with native(trial) as check:
+        await check(b"ready")
+        print(
+            "PASS R13 native owner, excluded and owner repeat. Four ordered data reads. Closed cache routes.",
+            flush=True,
+        )
+        owner_role(run, False)
+        await check(b"revoked", b"revoked")
+        await rejected(api.getDashboard(dashboard_id=board), 404)
+        owner_role(run, True)
+        await check(b"owner", b"owner")
+        require((await api.getDashboard(dashboard_id=board))["revision"] == 2, "fresh native grant")
+        print("PASS R13 native withdrawal and restoration in same sessions", flush=True)
+        application_role(run, False)
+        await check(b"revoked", b"revoked")
+        await inaccessible(api, board, turns, saved, 403)
+        application_role(run, True)
+        await check(b"revoked", b"revoked")
+        await inaccessible(api, board, turns, saved, 404)
+        print("PASS R13 policy withdrawal, fresh grant cannot revive prior results", flush=True)
+    totals(run, 2)
 
 
 async def browser(trial):
@@ -237,12 +243,12 @@ async def browser(trial):
             await check(
                 b"first",
                 json.dumps(
-                    dict(
-                        origin="http://127.0.0.1:" + trial.env["KESTREL_WEB_PORT"],
-                        path=path,
-                        owner=session(trial, "analyst"),
-                        viewer=session(trial, "viewer"),
-                    )
+                    {
+                        "origin": "http://127.0.0.1:" + trial.env["KESTREL_WEB_PORT"],
+                        "path": path,
+                        "owner": session(trial, "analyst"),
+                        "viewer": session(trial, "viewer"),
+                    }
                 ).encode(),
             )
 
@@ -274,10 +280,10 @@ async def pending(trial):
             await check(
                 b"history",
                 json.dumps(
-                    dict(
-                        origin="http://127.0.0.1:" + trial.env["KESTREL_WEB_PORT"],
-                        owner=session(trial, "analyst"),
-                    )
+                    {
+                        "origin": "http://127.0.0.1:" + trial.env["KESTREL_WEB_PORT"],
+                        "owner": session(trial, "analyst"),
+                    }
                 ).encode(),
             )
             elapsed = await check(b"checked")

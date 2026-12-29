@@ -18,6 +18,7 @@ from dataclasses import dataclass
 
 from apps.migrate import DATABASE
 from checks.install import MIGRATIONS
+from scripts.portable.sealed import exact_entries, private_writer, reader, seal
 from scripts.validation.compose_drafts import sql
 from scripts.validation.project import ROOT, docker
 
@@ -109,16 +110,6 @@ def root_check(path):
     )
 
 
-def private_writer(path):
-    return os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "wb")
-
-
-def seal(f):
-    f.flush()
-    os.fchmod(f.fileno(), 0o400)
-    os.fsync(f.fileno())
-
-
 def dump(store, target):
     args = [
         "docker",
@@ -161,7 +152,7 @@ def dump(store, target):
         finally:
             if task.poll() is None:
                 task.kill()
-    return dict(size=size, sha256=digest.hexdigest())
+    return {"size": size, "sha256": digest.hexdigest()}
 
 
 @dataclass(frozen=True)
@@ -197,7 +188,7 @@ def backup(trial, folder):
         require(cluster(trial, service) == item, "consistent source")
         check_database(trial.compose, service)
     index = json.dumps(
-        dict(version=1, major=17, image=image, architecture=arch, files=files),
+        {"version": 1, "major": 17, "image": image, "architecture": arch, "files": files},
         sort_keys=True,
         separators=(",", ":"),
     ).encode()
@@ -212,32 +203,11 @@ def backup(trial, folder):
     return Pin(hashlib.sha256(index).hexdigest(), image, arch)
 
 
-def reader(path, limit):
-    # Reject links, devices and pipes before opening. Recheck identity afterwards.
-    info = path.lstat()
-    require(
-        stat.S_ISREG(info.st_mode)
-        and info.st_nlink == 1
-        and stat.S_IMODE(info.st_mode) == 0o400
-        and info.st_uid == os.getuid()
-        and 0 < info.st_size <= limit,
-        "private archive",
-    )
-    with ExitStack() as stack:
-        file = stack.enter_context(
-            os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb")
-        )
-        now = os.fstat(file.fileno())
-        require(now == info, "changed archive")
-        stack.pop_all()
-        return file
-
-
 @contextmanager
 def verified(folder, pin):
     """Authenticate the trusted in-process manifest and verify all inputs before restoring one."""
     root_check(folder)
-    require(set(os.listdir(folder)) == {INDEX, *(name + ".dump" for name in STORES)}, "fixed inventory")
+    require(exact_entries(folder, {INDEX, *(name + ".dump" for name in STORES)}), "fixed inventory")
     with reader(folder / INDEX, 4096) as f:
         raw = f.read(4097)
     require(hashlib.sha256(raw).hexdigest() == pin.digest, "manifest pin")
@@ -258,7 +228,7 @@ def verified(folder, pin):
             f.seek(0)
             digest = hashlib.file_digest(f, "sha256").hexdigest()
             require(
-                manifest["files"][service] == dict(size=os.fstat(f.fileno()).st_size, sha256=digest),
+                manifest["files"][service] == {"size": os.fstat(f.fileno()).st_size, "sha256": digest},
                 "archive pin",
             )
             f.seek(0)

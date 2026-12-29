@@ -36,10 +36,10 @@ print(json.dumps({"python":sorted(packages,key=lambda p:p["name"]),"system":sort
 """
 
 
-def inventory(ref):
+def isolated(ref, entrypoint, *args):
     if not re.fullmatch("sha256:[0-9a-f]{64}", ref):
         raise ValueError("Supply the verified local manifest digest")
-    result = docker(
+    return docker(
         "run",
         "--rm",
         "--pull",
@@ -55,14 +55,50 @@ def inventory(ref):
         "48",
         "--memory",
         "384m",
+        "--cpus",
+        "1",
         "--entrypoint",
-        "python",
+        entrypoint,
         ref,
-        "-IB",
-        "-c",
-        INSPECT,
+        *args,
+    ).stdout
+
+
+def inventory(ref):
+    return {"image": ref, **json.loads(isolated(ref, "python", "-IB", "-c", INSPECT))}
+
+
+def system_inventory(ref):
+    """Debian notices for the two runtime images without a Python interpreter."""
+    rows = isolated(
+        ref,
+        "/bin/sh",
+        "-ec",
+        r"""
+dpkg-query -W -f='${Package} ${Version}\n' | while read -r package version; do
+    doc="/usr/share/doc/$package/copyright"
+    pin=absent
+    if [ -f "$doc" ]; then
+        pin=$(sha256sum < "$doc")
+        pin=${pin%% *}
+    fi
+    printf '%s %s %s\n' "$package" "$version" "$pin"
+done
+""",
     )
-    return {"image": ref, **json.loads(result.stdout)}
+    result = {}
+    for row in rows.decode().splitlines():
+        name, version, pin = row.split()
+        if (
+            not re.fullmatch(r"[a-z0-9][a-z0-9.+-]+", name)
+            or name in result
+            or not re.fullmatch(r"[a-f0-9]{64}|absent", pin)
+        ):
+            raise ValueError("Unexpected installed package record")
+        result[name] = {"name": name, "version": version, "copyright": pin}
+    if not result:
+        raise ValueError("Missing installed packages")
+    return {"image": ref, "system": [result[key] for key in sorted(result)]}
 
 
 if __name__ == "__main__":

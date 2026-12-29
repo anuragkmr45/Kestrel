@@ -251,3 +251,7 @@ The existing K04 journey supplies no live year-only proposals. Keep its controls
 ## K35 · Restore into empty services before activating consumers
 
 Keep both the original state and the staged backup separate from a disposable receiver. Stream local PG17 logical archives and verify the complete cut before creating empty roles. Compare actual operation sets, source receipts, BI witnesses, private viewers and request replays. Recover the unknown layout by its original native marker. Keep the trial on one host so the private BI key stays in its original volume, opened by only one receiver. Revert API, worker and BI adapter by immutable image after checking exact schema compatibility. A release requiring different migrations needs its own restored data set.
+
+## K35 · Pinned development media
+
+Preserve the 0.3.0 ARM64 release independently of the local development tags. Use native manifests, a separately held receipt checksum, exact deployment inputs, closed Compose overrides, one read-only descriptor per verified archive and no build or pull at the receiver. Keep the d231e01 application and the 95a9c3b fallback against the identical migration inventory. The stage and receiver use existing images. Rehearse authorization withdrawal only on the restored QA instance after the timed interval. Keep Windows archives on their own host. Evidence of in-place installation on this Mac cannot close clean-site or live GPU gates.

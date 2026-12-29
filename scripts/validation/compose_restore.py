@@ -14,13 +14,14 @@ from time import monotonic
 from checks.install import MIGRATIONS
 from checks.journey import frozen
 from scripts.backup.logical import STORES, approved, backup, require, verified
+from scripts.portable.images import release
 from scripts.restore.logical import fresh_db, restore
 from scripts.validation.compose_boards import MOUNTS, OVERLAYS, fault, fixture, totals, uncertain
 from scripts.validation.compose_core import boundary, client, finished, key, posture, rejected, session
 from scripts.validation.compose_drafts import posture as bi_posture
 from scripts.validation.compose_drafts import sql
 from scripts.validation.compose_edits import private
-from scripts.validation.compose_isolation import native
+from scripts.validation.compose_isolation import native, withdraw
 from scripts.validation.project import ROOT, disposable, docker, loopback
 from src.kestrel.adapters.bi_draft import retained
 
@@ -30,10 +31,14 @@ APPS = ("api", "worker", "bi-adapter")
 CONFIG = "scripts/validation/restore.yaml"
 
 
-def image(reference):
+def image(reference, *, received=False):
     require(reference in (OLD, CURRENT), "rehearsal releases")
+    record = release()["images"]["previous" if reference == OLD else "api"]
+    pin = record["manifest" if received else "index"]
+    if received:
+        reference = pin
     tag = docker("image", "inspect", "--format", "{{.Id}}", reference).stdout.strip().decode()
-    require(re.fullmatch("sha256:[a-f0-9]{64}", tag), "immutable image")
+    require(tag == pin, "reviewed image")
     # Check exact migration order and bytes of the already-local image with
     # no mounts, egress, application config or access to the target stores.
     check = """from checks.install import MIGRATIONS,ROOT
@@ -144,20 +149,20 @@ async def seed(trial, tag, interrupted):
     async with fixture(trial) as (api, prior, saved):
         validate_release(run, tag)
         task = frozen()["turns"][4]
-        common = dict(thread_id=prior["thread_id"], branch_id=prior["branch_id"])
-        command = dict(
-            thread_id=common["thread_id"],
-            idempotency_key=key(),
-            body=dict(branch_id=common["branch_id"], text=task["input"], expected_version=4),
-        )
+        common = {"thread_id": prior["thread_id"], "branch_id": prior["branch_id"]}
+        command = {
+            "thread_id": common["thread_id"],
+            "idempotency_key": key(),
+            "body": {"branch_id": common["branch_id"], "text": task["input"], "expected_version": 4},
+        }
         ticket = await api.createTurn(**command)
         created = await finished(api, ticket)
         board = created["dashboard_id"]
-        change = dict(
-            dashboard_id=board,
-            idempotency_key=key(),
-            body=dict(**common, text=task["edit"], base_revision=1, expected_version=5),
-        )
+        change = {
+            "dashboard_id": board,
+            "idempotency_key": key(),
+            "body": dict(**common, text=task["edit"], base_revision=1, expected_version=5),
+        }
         if interrupted:
             fault(run, "drop-layout", "hold-layout")
         updated = await api.reviseDashboard(**change)
@@ -302,8 +307,8 @@ async def resume_edit(target, records, base):
     return (*records[:7], result, panel), after
 
 
-async def drill(source, *, interrupted=False):
-    current, previous = image(CURRENT), image(OLD)
+async def drill(source, *, interrupted=False, received=False):
+    current, previous = (image(ref, received=received) for ref in (CURRENT, OLD))
     require(current != previous, "distinct application releases")
     records = await seed(source, current, interrupted)
     base = counts(source.compose)
@@ -330,7 +335,7 @@ async def drill(source, *, interrupted=False):
             round((saved - drained) * 1000),
             flush=True,
         )
-        with disposable(*OVERLAYS, KESTREL_WEB_PORT=loopback()) as target:
+        with disposable(*source.files[1:], KESTREL_WEB_PORT=loopback()) as target:
             isolate(source, target, current)
             run = target.compose
             run("up", "-d", "--no-build", "--wait", *STORES)
@@ -357,8 +362,21 @@ async def drill(source, *, interrupted=False):
                 round((monotonic() - recovered) * 1000),
                 flush=True,
             )
-            require(counts(source.compose) == origin, "origin untouched")
             require(recovered - started < 1800, "synthetic RTO")
+            # Policy changes are isolated on the receiver after the timed
+            # recovery and rollback. A fresh grant cannot reactivate old results.
+            endpoint = "http://127.0.0.1:" + target.env["KESTREL_WEB_PORT"]
+            async with client(endpoint, session(target, "analyst")) as api:
+                await withdraw(
+                    target,
+                    api,
+                    records[4]["dashboard_id"],
+                    (records[4]["turn_id"], records[7]["turn_id"]),
+                    records[1],
+                )
+            require(counts(run) == base, "no repeat effects during withdrawal")
+            require(counts(source.compose) == origin, "origin untouched")
+            print("PASS K35 restored native and app withdrawal, no old grant or duplicate", flush=True)
 
 
 def preflight(source):

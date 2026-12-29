@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+from pathlib import Path
 
 from scripts.validation.compose_boards import OVERLAYS, fixture, totals
 from scripts.validation.compose_core import boundary, posture, require
@@ -39,7 +40,18 @@ def main():
     mode.add_argument(
         "--check", action="store_true", help="Verify readiness and sign out in headless Chrome"
     )
+    parser.add_argument("--media", type=Path, help="Use a verified, loaded K35 ARM64 release")
+    parser.add_argument("--trusted-sha256", help="Independently retained receipt digest")
     args = parser.parse_args()
+    if (args.media is None) != (args.trusted_sha256 is None):
+        parser.error("--media and --trusted-sha256 are required together")
+    if args.media is not None:
+        from scripts.validation.compose_received import deployment, observed
+
+        with deployment(args.media.absolute(), args.trusted_sha256, "boards") as (trial, roles):
+            asyncio.run(workspace(trial, interactive=args.open))
+            observed(trial.compose, roles, {"api", "worker", "web", "superset", "bi-adapter"})
+        return
     with disposable(*OVERLAYS, KESTREL_WEB_PORT=loopback()) as trial:
         asyncio.run(workspace(trial, interactive=args.open))
 

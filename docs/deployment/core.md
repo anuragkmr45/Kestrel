@@ -1,5 +1,7 @@
 # Kestrel CPU development stack
 
+For the immutable ARM64 development release, follow the [offline receiver and isolated trials](../installation/offline-mac.md).
+
 The default project is `kestrel-mac`. This isolated development profile uses the D01 synthetic data and D04 local identities. It cannot log into an organization or publish dashboards. PostgreSQL performs the calculations. The deterministic planner can run without a model or a GPU. The UI labels simulated model behavior. Keep the [native checks](../../CONTRIBUTING.md) available for comparison.
 
 ## Build and start

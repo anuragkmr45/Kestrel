@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "scope": "synthetic_only",
+  "platform": "linux/arm64",
+  "release": "0.3.0",
+  "source": "d231e0142f7e4a2c2904111ba7f1c46dcd43be52",
+  "previous": "95a9c3bf188abde1ab4686cafac5b77d697b0e3d",
+  "images": {
+    "api": {
+      "index": "sha256:7f3293635cc0da40081b4dc9c20c625b6c1eacec846484569ff077aade5b57cf",
+      "manifest": "sha256:75a52f2bcc96be3a6c249508fa44efff582dbe2436d52e2b5a128a9c171f416d"
+    },
+    "tests": {
+      "index": "sha256:b9cd38e1000cb0203494d78da2b63885420087fb9fd83ad164f0d932f5eeebd2",
+      "manifest": "sha256:b24efcbe25c52d10327040b73d11bf0a237908c57a77b9bbb0f54d6beae847f9"
+    },
+    "web": {
+      "index": "sha256:624ed6febfd7f4c9571f576d8aef951cc5d0de13a0e9077b2a90b724566dd9d2",
+      "manifest": "sha256:318e63dde428b5808aca3ad76ec7441bd0fec949ff70d98ce9f41c7063422516"
+    },
+    "postgres": {
+      "index": "sha256:2bba3752314b21d0fddf3ecb2463313596b9a0f92673dab9f7249cc40d49d2fe",
+      "manifest": "sha256:db4d3e4558e7b9116993927993ccc76d675cd016ba8aeb320ff73d90d6fc435b"
+    },
+    "superset": {
+      "index": "sha256:f8abe36142135c15c9ed537e64c36d59faf9d76423ab6c10e224f3ade794dfe6",
+      "manifest": "sha256:1753cca3c809fdc00d59bc22177b21afa4ec2b2cd6f5b13e1f067e45efd4055c"
+    },
+    "previous": {
+      "index": "sha256:a249d27a6bda7462f1ffd5e110929d018a507e7747cb489e0c044540003d0e6e",
+      "manifest": "sha256:9ab5cdb35187dd4fae390ec2134a49778f5d9c3806033d756ad1c8068ba7c78f"
+    },
+    "draft": {
+      "index": "sha256:0f855e148da49debaafa754b367036b0a02d0bfb390b82d45ae06e9d91b18826",
+      "manifest": "sha256:9236a71d07eb1b7cb02067afc9b9b13a98dc3e8db4ddfe33e1cf1591236e596a",
+      "archive": "5d633e9e74b6799f514e56aaa95d0a095b7d153c85f8543984525278d7c07dba"
+    }
+  },
+  "inputs": {
+    ".dockerignore": "b3bed9787f47f0e37388a9b2e8d9d0e849ddb05994fc5a449bfa594ace6651f7",
+    "analytics/sales/fixture.sql": "b5c3e05f166c3bd7f6f0ba6fcb12e891617c34db0d4ae7c79d1c34f5f72b3822",
+    "analytics/sales/source.sql": "b1c7abd44315c7050976ca96af73bf6387ec366598efcc361eb344b0b5a4f943",
+    "apps/bi/lab.py": "fc6228f38aa34c423286baf967e62ac16d6a8b78129eaa37a603f9d87e5abf81",
+    "apps/bi/lab_config.py": "acf9727c07406029f30f046e7c11ded219e9bcf8f44f47f5409273862d8c3ed9",
+    "apps/bi/pyproject.toml": "30a2c7c51dd140492022b1667251554579fcadcb1e6be8a9c89047cf28ee751e",
+    "apps/bi/uv.lock": "192996604fdf823599a7993d4679c3a04337ce487ba05a699d5c54482c679fb4",
+    "apps/web/.npmrc": "f6d1e8dce896f0edbef3f55571514aab2bc1b7330945ed835667e1fba522be8f",
+    "apps/web/package-lock.json": "290916ef1918e32639117049a22e0bb4bface61853211c23a102575a49af337d",
+    "apps/web/package.json": "90d39a9407356cca91fc751ba5c1a7e2bb94222da26bf85b7510a2ae2d780498",
+    "checks/install.py": "70c5fe39de38d6daf2956af2bffd793566cb48af9d506317367677b504d9d4cc",
+    "compose.boards.yaml": "1db482f862eca904d12f652939c312a7ad1e2e83607fd153909122f69f250dd5",
+    "compose.drafts.yaml": "ee8b4d40a3772499b4d82b6cee9b7daadf1b70c708507be54dd9d1f5471be7ea",
+    "compose.monitoring.yaml": "4e2d0fd8806d8bd69ba88b65281b8c3508897d11dd0c530f86b0ffda0bfc0205",
+    "compose.test.yaml": "8b5d5e1b4d2aa736de2d4cac83e4eea3329a7e25de91af9ecaaaade26626ad5a",
+    "compose.yaml": "ded171d17bcbb6ae38933de11eea5b3d396e5b8a7e87efa20db472befc431649",
+    "contracts/agent.schema.json": "8a4e9af42bf4d4d14e7085a47b57341e61a5167f3287fec5979342539b1b0ead",
+    "contracts/openapi.yaml": "4b28d9b5622de3bc67f7a9f315cea34374fb7f7135c0d035590cc2ed56c76744",
+    "contracts/workflow.json": "d832da145aae2b10da3c7d66beea177b30ae7b1ca100b8d0ce83443f499ef1cd",
+    "db/001_core.sql": "dcf4c1ee7b34da6c7286f646587c53dddfe32fb4fa6931b04a2cf94cd44da839",
+    "db/002_recovery.sql": "30f851d78d26339c3e8fe1fba1fa57bae0ff4917286c228ec066f45c76908cab",
+    "db/003_runtime.sql": "f292f27a0efd5a00795535c912fad59f9b7c802e426631f293308315f9e8da2d",
+    "db/004_entitlements.sql": "e3d42ee01606b14f0f34f4597cf99c50b4cc3525e1adbd798674951773eec75e",
+    "db/005_admission.sql": "0ddf0f285ecb25c8dcab5a8b6ca8812cd16d8e85dcfadfb43147513f61cb69a6",
+    "db/006_leases.sql": "a7f133bec235e2a0266fc2ae28fa98603f3e87a80a6756faf9f0171ddb9e3105",
+    "db/007_catalogue.sql": "f7067da3f3d6425883bb14d14c51fa11c2042b4ad5c37407c384985683102d6a",
+    "db/008_revocation.sql": "6ba0666e254a1a38de70189b711251dacf6cd6363fac17c1e3384654d1939970",
+    "db/009_summaries.sql": "f5281562f622f200ebb7db5926298b34c054b99c925a0f06107466bee8869f6f",
+    "db/010_inference.sql": "f9b33d12218ae2beef429fd2d9e29d5761e4c111ada2728adb16d4e8534cc3aa",
+    "db/011_dashboard.sql": "3f0fc57f393ac7ec9040986c8a87e4968ee5f7173677925b6e4b6c668033c446",
+    "db/012_sales_evidence.sql": "141171815901e079598535fad980236e43dec5b1207a442386cd5b5f2b68934d",
+    "db/013_draft_release.sql": "fc22668be79c7ac949edd76ab62b9b05f202625dcc021f54aac150964f2123d8",
+    "db/014_summary_work.sql": "78ff5c1be1253d6a375b10f0077bc9efbd1163d57660cbd83606bf9148cb17b4",
+    "deploy/docker/api/Dockerfile": "0412108d21a821e2f85bc5bba5e174a64258138bfc2e3b5eac68d9d81b63e0bf",
+    "deploy/docker/images.lock.json": "94afa7be2f2f0958389c8edcb7f99ee723cc88500a3e8f488de737ee7e853838",
+    "deploy/docker/postgres/Dockerfile": "4e1b8adfd144a15d1e6f13f0847c0e07b80da4799490a850a042080d609933a9",
+    "deploy/docker/postgres/pg_hba.conf": "fa1793d6cde71c9e1759e399c104b8d3da0dd56032fee527c6e7def576732bc4",
+    "deploy/docker/postgres/pg_ident.conf": "40f59b7688654dd20c352103dbb999ee731d738b3f7eb66f97f568608acd78a9",
+    "deploy/docker/postgres/start.sh": "411ee857cd5a79f99b566944d8ba362d7c0f36772c7f717dd262e70bd961aadf",
+    "deploy/docker/superset/Dockerfile": "9ef2c8e948fbd83f8e93ab43968535d41635970bdeb84abd3b1d6b4c83fccdf1",
+    "deploy/docker/superset/authority.sql": "f7a51960db4dbcec74efa36ba088772c69847511be975471adce559927c07c1c",
+    "deploy/docker/superset/boards.sql": "a57afceff593a66936876b701f88810c40fe34861862aaee73418fbc31855931",
+    "deploy/docker/superset/entry.py": "6c047be5edaa9dbfd26087c532f1ae9920dafbcc6da8020c7c716ffa01d849fa",
+    "deploy/docker/superset/qa_profile.py": "3792f8bd7c1f898b444938d9b450e1786f2179410641b07adcde3ce42699488f",
+    "deploy/docker/superset/requirements.txt": "13c23132d6287fd18245fcc3cd578f9fb050a15238b318e40bba888469963f6f",
+    "deploy/docker/superset/revision_profile.py": "b906557bded3be925a949485fb4f08b1f04aa2f035fe31dccb431a4599e97f75",
+    "deploy/docker/superset/write_profile.py": "aeacb5b8170648c781de97e6010471bb35913bca1d063f324bc9b86fefce22df",
+    "deploy/docker/web/Dockerfile": "d2121933d82ecb0a5aebbb1112f3bb05d7e7ff7a89c81c09210c77e70c073eda",
+    "deploy/docker/web/server.mjs": "facd9e0f94437f9df70d225ff3ea9a6f7fa37fc11afd70bc837933abd0269f2c",
+    "pyproject.toml": "61de573752c3acc4da8df2be64f8fea817c4a91430516bbf4b7462f1113d36cb",
+    "src/kestrel/adapters/bi_query.py": "95b8e52f7f9d0e7373c74f3f1737c7ab2fe83a565141ff10062c2e2bc41e99f8",
+    "uv.lock": "ab927ec00ac7817aa9a1e091ad21927999601f0dc27ca47909565d983a33b57f",
+    "warehouse/001_receipts.sql": "f1152f7c6b6953198d00e160a5998a99aa28c92a77e2c5ed2b144daf220fc25e",
+    "warehouse/002_runtime.sql": "f7c0f2a14cfcf006475ad0fa882da998bc04018ef68f36b3d5c02441b9596324",
+    "warehouse/005_sales.sql": "888055c8081777f8d715f3f6ea6aefa8a90ab5f141a75ad11966080ecd80f6f0",
+    "warehouse/006_visibility.sql": "731e0df86a163c1160ac3cb4b3bc61920e123e2647b3a1d57c9a42a0a3a179f4",
+    "warehouse/007_cohorts.sql": "bc2effa0e763d4e197fd779d8830840028164706c88f7ef342b3c8b1f593a54e",
+    "warehouse/008_product_refs.sql": "a2d06df7248dc791a390b186a54077d8e37739b4a25f1735b7ca45fbbbf29403",
+    "warehouse/009_result_reader.sql": "e0fd7c55e865d5477f8b4240cc1f26a5e528cccaa4a0afc542705fcb03223c18"
+  },
+  "migrations": {
+    "kestrel_control": [
+      "db/001_core.sql",
+      "db/002_recovery.sql",
+      "db/003_runtime.sql",
+      "db/004_entitlements.sql",
+      "db/005_admission.sql",
+      "db/006_leases.sql",
+      "db/007_catalogue.sql",
+      "db/008_revocation.sql",
+      "db/009_summaries.sql",
+      "db/010_inference.sql",
+      "db/011_dashboard.sql",
+      "db/012_sales_evidence.sql",
+      "db/013_draft_release.sql",
+      "db/014_summary_work.sql"
+    ],
+    "kestrel_warehouse": [
+      "warehouse/001_receipts.sql",
+      "warehouse/002_runtime.sql",
+      "analytics/sales/source.sql",
+      "analytics/sales/fixture.sql",
+      "warehouse/005_sales.sql",
+      "warehouse/006_visibility.sql",
+      "warehouse/007_cohorts.sql",
+      "warehouse/008_product_refs.sql",
+      "warehouse/009_result_reader.sql"
+    ]
+  }
+}

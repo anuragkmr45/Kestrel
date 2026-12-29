@@ -1,0 +1,187 @@
+"""No daemon. A held package cannot dispatch even the first load."""
+
+import os
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from scripts.portable import images as kit
+from scripts.validation.oci import inspect_image
+from tests.contract.test_oci import packed
+
+
+class Release(unittest.TestCase):
+    def test_only_confirmed_absence_can_authorize_import(self):
+        ref = "sha256:" + "a" * 64
+        with patch.object(kit, "docker") as call:
+            call.return_value = SimpleNamespace(returncode=1, stderr=b"service unavailable")
+            with self.assertRaises(ValueError):
+                kit.present(ref, "postgres")
+            call.return_value = SimpleNamespace(
+                returncode=1,
+                stderr=("Error response from daemon: No such image: " + ref + "\n").encode(),
+            )
+            self.assertFalse(kit.present(ref, "postgres"))
+
+    def test_development_release_checks(self):
+        doc = kit.release()
+        self.assertEqual([14, 9], [len(value) for value in doc["migrations"].values()])
+        self.assertTrue(
+            all(path in doc["inputs"] for ledger in doc["migrations"].values() for path in ledger)
+        )
+        for key in ("manifest", "index"):
+            self.assertEqual(len(kit.USERS), len({ref[key] for ref in doc["images"].values()}))
+        for variant, services in kit.VARIANTS.items():
+            raw = kit.profile(doc, variant).decode()
+            self.assertEqual(raw.count("pull_policy: never"), len(services))
+            self.assertEqual(raw.count("build: !reset null"), len(services))
+            self.assertNotIn("kestrel-local", raw)
+            self.assertIn(doc["images"]["draft" if variant == "boards" else "superset"]["manifest"], raw)
+        with patch.object(kit, "LOCK_PIN", "f" * 64), self.assertRaises(ValueError):
+            kit.release()
+
+    def test_wrong_platform_and_network_daemon_denied(self):
+        with patch.dict(os.environ, {"DOCKER_HOST": "invalid"}), patch.object(kit, "docker") as call:
+            with self.assertRaises(ValueError):
+                kit.engine()
+            call.assert_not_called()
+        with patch.dict(os.environ, clear=True), patch.object(kit, "docker") as call:
+            call.return_value.stdout = b"tcp://not-local"
+            with self.assertRaises(ValueError):
+                kit.engine()
+            call.side_effect = [SimpleNamespace(stdout=s) for s in (b"unix:///local", b"linux/amd64")]
+            with self.assertRaises(ValueError):
+                kit.engine()
+            with self.assertRaises(ValueError):
+                kit.present("example:mutable", "node")
+
+
+class Receive(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(redirect_stdout(StringIO()))
+        self.path = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        images, components, records = {}, {}, {}
+        for name, user in kit.USERS.items():
+            path = self.path / (name + ".tar")
+            pin = packed(path, user=user, sample=name)
+            path.chmod(0o400)
+            observed = inspect_image(path, pin, "arm64")
+            entry = {"index": "sha256:" + pin, "manifest": observed["manifest"]}
+            if name == "draft":
+                entry["archive"] = pin
+            images[name] = entry
+            components[name] = {
+                "image": entry["manifest" if name == "draft" else "index"],
+                "system": [1],
+                "python": [1],
+                "build_dependencies": [1],
+            }
+            records[name] = dict(bytes=path.stat().st_size, sha256=pin, **observed)
+        doc = {"images": images}
+        self.enterContext(patch.object(kit, "release", return_value=doc))
+        for key in kit.VARIANTS:
+            kit.save(self.path / f"compose.{key}.yaml", kit.profile(doc, key))
+        notices = kit.save(self.path / kit.NOTICES, kit.encoded(components))
+        self.summary = {
+            "version": 1,
+            "release_sha256": kit.LOCK_PIN,
+            "platform": kit.PLATFORM,
+            "components": notices,
+            "images": records,
+        }
+        self.pin = kit.save(self.path / kit.INDEX, kit.encoded(self.summary))["sha256"]
+
+    def rejected(self, pin=None):
+        with patch.object(kit, "engine") as daemon, patch.object(kit.subprocess, "run") as run:
+            with self.assertRaises((ValueError, RuntimeError, OSError)):
+                kit.receive(self.path, pin or self.pin, install=True)
+            daemon.assert_not_called()
+            run.assert_not_called()
+
+    def test_complete_receipt_no_docker_needed(self):
+        with patch.object(kit, "engine") as engine:
+            kit.receive(self.path, self.pin)
+            engine.assert_not_called()
+        self.rejected("0" * 64)
+        self.rejected("bad")
+        self.path.chmod(0o750)
+        self.rejected()
+
+    def test_no_load_if_last_image_or_notice_mismatch(self):
+        for name in ("draft.tar", kit.NOTICES, "compose.boards.yaml"):
+            file = self.path / name
+            before = file.read_bytes()
+            file.chmod(0o600)
+            file.write_bytes(before[:-1] + b"!")
+            file.chmod(0o400)
+            self.rejected()
+            file.chmod(0o600)
+            file.write_bytes(before)
+            file.chmod(0o400)
+        self.summary["images"]["tests"]["platform"] = "linux/amd64"
+        (self.path / kit.INDEX).unlink()
+        self.rejected(kit.save(self.path / kit.INDEX, kit.encoded(self.summary))["sha256"])
+
+    def test_reject_named_import_or_substituted_role_even_with_new_digest(self):
+        for kw in ({"tagged": True}, {"user": "root"}, {"user": "node", "sample": "substitute"}):
+            p = self.path / "web.tar"
+            p.unlink()
+            pin = packed(p, **kw)
+            p.chmod(0o400)
+            self.summary["images"]["web"]["sha256"] = pin
+            (self.path / kit.INDEX).unlink()
+            self.rejected(kit.save(self.path / kit.INDEX, kit.encoded(self.summary))["sha256"])
+
+    def test_no_paths_or_foreign_members(self):
+        rogue = self.path / "unexpected"
+        rogue.touch()
+        self.rejected()
+        rogue.unlink()
+        (self.path / "previous.tar").unlink()
+        (self.path / "previous.tar").symlink_to(self.path / "api.tar")
+        self.rejected()
+
+    def test_install_reuses_existing_and_loads_only_from_verified_handles(self):
+        with (
+            patch.object(kit, "engine"),
+            patch.object(kit.shutil, "disk_usage", return_value=SimpleNamespace(free=99 * kit.GIB)),
+            patch.object(kit, "present", side_effect=[False, True] + [True] * (len(kit.USERS) - 1)),
+            patch.object(kit, "installed_order") as layers,
+            patch.object(kit.subprocess, "run") as load,
+        ):
+            load.return_value.returncode = 0
+            kit.receive(self.path, self.pin, install=True)
+            load.assert_called_once()
+            args, kw = load.call_args
+            self.assertEqual(
+                args[0], ["docker", "image", "load", "--platform", "linux/arm64", "--quiet"]
+            )
+            self.assertTrue(kw["stdin"].closed)
+            self.assertEqual(layers.call_count, len(kit.USERS))
+
+    def test_changed_existing_layer_prevents_missing_load(self):
+        with (
+            patch.object(kit, "engine"),
+            patch.object(kit, "present", side_effect=[False, True]),
+            patch.object(kit, "docker", return_value=SimpleNamespace(stdout=b"[]")),
+            patch.object(kit.subprocess, "run") as load,
+        ):
+            with self.assertRaises(ValueError):
+                kit.receive(self.path, self.pin, install=True)
+            load.assert_not_called()
+
+    def test_failed_or_uncertain_import_stops(self):
+        with (
+            patch.object(kit, "engine"),
+            patch.object(kit.shutil, "disk_usage", return_value=SimpleNamespace(free=99 * kit.GIB)),
+            patch.object(kit, "present", return_value=False),
+            patch.object(kit.subprocess, "run") as load,
+        ):
+            load.return_value.returncode = 0
+            with self.assertRaises(ValueError):
+                kit.receive(self.path, self.pin, install=True)
+            load.assert_called_once()

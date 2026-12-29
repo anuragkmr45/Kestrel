@@ -29,13 +29,22 @@ def unique(pairs):
 
 
 def inspect_image(archive: Path, trusted: str, arch: str, *, extra=None):
-    require(arch in {"amd64", "arm64"} and re.fullmatch("[a-f0-9]{64}", trusted))
     require(archive.is_file() and not archive.is_symlink() and 0 < archive.stat().st_size <= 3 * 1024**3)
     with archive.open("rb") as source:
-        require(hashlib.file_digest(source, "sha256").hexdigest() == trusted)
-        source.seek(0)
-        with tarfile.open(fileobj=source, mode="r:") as tar:
-            return inventory(tar, arch, extra=extra)
+        return inspect_open(source, trusted, arch, extra=extra)
+
+
+def inspect_open(source, trusted, arch, *, extra=None):
+    """Keep a verified archive open for an untagged load without reopening its path."""
+    require(arch in {"amd64", "arm64"} and re.fullmatch("[a-f0-9]{64}", trusted))
+    require(0 < source.seek(0, 2) <= 3 * 1024**3)
+    source.seek(0)
+    require(hashlib.file_digest(source, "sha256").hexdigest() == trusted)
+    source.seek(0)
+    with tarfile.open(fileobj=source, mode="r:") as tar:
+        info = inventory(tar, arch, extra=extra)
+    source.seek(0)
+    return info
 
 
 def inventory(tar, arch, *, extra=None):
