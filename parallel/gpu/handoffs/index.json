@@ -42,11 +42,11 @@
     "status": "BLOCKED"
   },
   "K27.md": {
-    "blob": "44722d495e1ad316ee3bf6dde55b0887a9508124",
-    "reviewed_commit": "705b7a5cf2cbb22846207cfdbc6e564420c926e2",
+    "blob": "cb09f521778a62cc8e065d9722d580e9c0da699e",
+    "reviewed_commit": "467dc81e8dd7ff31000b330810f39cd0c95f4376",
     "task": "K27",
     "response": "K27.md",
-    "status": "IN_PROGRESS"
+    "status": "COMPLETED"
   },
   "R03.md": {
     "blob": "b3e29fe53ed3d19956b2f8ba8f875abf155b5c35",
@@ -77,11 +77,11 @@
     "status": "BLOCKED"
   },
   "bi-archive.md": {
-    "blob": "83ebb5123d0052af854de76306da4e7fc79c1e25",
-    "reviewed_commit": "705b7a5cf2cbb22846207cfdbc6e564420c926e2",
+    "blob": "7ed27e1dd49fa87c90970637fdfb84e07706f477",
+    "reviewed_commit": "467dc81e8dd7ff31000b330810f39cd0c95f4376",
     "task": "R05",
     "response": "bi-archive.md",
-    "status": "ACKNOWLEDGED"
+    "status": "COMPLETED"
   },
   "docker.md": {
     "blob": "b8148d8dbe5b59213c7ebd166434fb6de36a5b04",

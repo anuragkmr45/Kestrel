@@ -56,3 +56,19 @@ class BaseReview(unittest.TestCase):
               patch.object(bi, "upstream") as registry, self.assertRaisesRegex(ValueError, "not_reviewed")):
             bi.review(True)
         registry.assert_not_called()
+
+    def test_final_receiver_and_build_are_platform_specific(self):
+        amd64 = bi.offline_manifest.bi_spec()["connector"]["sha256"]
+        receipt = "\n".join("| " + k + " | " + v + " |" for k, v in bi.RUNTIME.items())
+        pins = "psycopg2-binary==2.9.9 \\\n --hash=sha256:" + amd64 + " \\\n --hash=sha256:" + bi.CONNECTOR
+        base = "FROM " + bi.BASE + "@" + self.record["index"] + " AS "
+        recipe = base + "connector\n" + base + "runtime"
+        bi.compare_final(receipt, pins, recipe)
+        for value in bi.RUNTIME.values():
+            with self.assertRaisesRegex(ValueError, "receiver_record"):
+                bi.compare_final(receipt.replace(value, "changed"), pins, recipe)
+        for wrong in (pins.replace(bi.CONNECTOR, amd64), pins + "\nextra", pins.replace("2.9.9", "2.9.8")):
+            with self.assertRaisesRegex(ValueError, "connector_lock"):
+                bi.compare_final(receipt, wrong, recipe)
+        with self.assertRaisesRegex(ValueError, "base_identity"):
+            bi.compare_final(receipt, pins, recipe.replace(self.record["index"], bi.MAC["digest"], 1))

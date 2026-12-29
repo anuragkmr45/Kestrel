@@ -283,3 +283,7 @@ Windows OPS reviewed Mac `8ffd77c` under K12 and K06. Used read-only `git cat-fi
 ## K19 and K33 · win-operations-01
 
 Windows OPS, 2026-12-29. Added `runtime_log.py` and `test_runtime_log.py`. Instrumented the Compose, CUDA, model smoke, R08 loopback and paired controllers with bounded structured records. Only the host command paths emit them. Used the earlier private VM diagnostic in memory to verify the fixed NVML prestart classification. Did not import raw history. No new device launch. Six retention and failure tests and seven CUDA controls passed. Compose tests reported 269 discovered, 25 skips and no failures. The aggregate showed three completed operations and one R08 prerequisite hold. See [incident actions](../../docs/windows/containerization.md#diagnostic-retention-and-incident-handling). No throughput or paired alert claim. R03 K12 accepted. K33 still needs K24 and a real end-to-end trace. Next prepare the portable receiver rehearsal.
+
+## K27 and R05 · win-bi-reader-02
+
+Windows BI and OPS, 2026-12-29. Reviewed Mac `467dc81` under K10 K12 R05. Extended `bi_review.py` and `test_bi_review.py`. The offline receipt comparison and five tests passed. Independent PyPI metadata checks matched both pinned hashes and file sizes. [K27 read verdict](handoffs/K27.md) and [R05 image verdict](handoffs/bi-archive.md) describe peer evidence, limits and rollback. No Windows Superset load or interference measurement. Return to Mac for consolidation. Next K28 after K15 and joint K27, restricted to disposable drafts.

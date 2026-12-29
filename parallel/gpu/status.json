@@ -44,7 +44,7 @@
     "note": "Requires K23. Reviewed MAC-R09-002 at d082021. Mac reproduced and fixed the deadline issue and covered withdrawal after regrant. Windows confirmed unchanged pins and 810 token CPU section limit. No paired live replay."
   },
   "K27": {
-    "state": "working",
-    "note": "Mac CPU placement approved. Reviewed mac-bi-native-01 and mac-bi-base-01 at 705b7a5. Matched three public OCI descriptors. Restricted profile accepted for synthetic visibility. Await final connector image, R05 receipt and container parity. No Windows BI or writes."
+    "state": "verified",
+    "note": "Windows BI and OPS accept Mac 467dc81 mac-bi-oci-02 after win-bi-reader-02. Two private logins, 200/404/200, restart and grant denials. ARM64 connector and final R05 receipt reviewed. Mac CPU only. Mac to consolidate. No writes."
   }
 }
