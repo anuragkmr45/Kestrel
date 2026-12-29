@@ -35,18 +35,18 @@
     "status": "BLOCKED"
   },
   "K24.md": {
-    "blob": "2cd90283418639cfdff7815ecbff16aec07bf191",
-    "reviewed_commit": "a03cdfb3ccce3a83d9273b2ababc5b5fec0b07a6",
+    "blob": "57a53fec30ef369bd3e2f446a486f1e11de17f40",
+    "reviewed_commit": "705b7a5cf2cbb22846207cfdbc6e564420c926e2",
     "task": "K24",
     "response": "K24.md",
     "status": "BLOCKED"
   },
   "K27.md": {
-    "blob": "e3489ed27d80791c70e68047e23e7a3cab9a2eed",
-    "reviewed_commit": "3ae0cd0ddfafb98f402a25a96ea68994793d71fc",
+    "blob": "44722d495e1ad316ee3bf6dde55b0887a9508124",
+    "reviewed_commit": "705b7a5cf2cbb22846207cfdbc6e564420c926e2",
     "task": "K27",
     "response": "K27.md",
-    "status": "BLOCKED"
+    "status": "IN_PROGRESS"
   },
   "R03.md": {
     "blob": "b3e29fe53ed3d19956b2f8ba8f875abf155b5c35",
@@ -75,6 +75,20 @@
     "task": "R11",
     "response": "R11.md",
     "status": "BLOCKED"
+  },
+  "bi-archive.md": {
+    "blob": "83ebb5123d0052af854de76306da4e7fc79c1e25",
+    "reviewed_commit": "705b7a5cf2cbb22846207cfdbc6e564420c926e2",
+    "task": "R05",
+    "response": "bi-archive.md",
+    "status": "ACKNOWLEDGED"
+  },
+  "docker.md": {
+    "blob": "b8148d8dbe5b59213c7ebd166434fb6de36a5b04",
+    "reviewed_commit": "705b7a5cf2cbb22846207cfdbc6e564420c926e2",
+    "task": "K12",
+    "response": "docker.md",
+    "status": "ACKNOWLEDGED"
   },
   "inference-contract.md": {
     "blob": "c7b8e07dc97b4a06b6835ddd4c69078779086d8f",

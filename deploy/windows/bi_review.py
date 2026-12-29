@@ -1,0 +1,104 @@
+"""Independent K27 review of Mac ARM64 Superset base descriptors. No layers, database or remote code."""
+import argparse
+from hashlib import sha256
+import json
+import re
+import subprocess
+import sys
+
+from . import coordination, gpu_kit, offline_manifest
+from .gpu_kit import require
+
+REVIEW = "705b7a5cf2cbb22846207cfdbc6e564420c926e2"
+BASE = "apache/superset:6.1.0-py312"
+MAC = {
+    "digest": "sha256:dbc725166a2000c85b28ccef3a98bf696114d439fdc68692a3700b5c9c009242",
+    "config": "sha256:7a84c6744151105c34c0b572976a3200d665ad3d1545142b38cfa0685d0a13c3",
+    "layer_references": 29, "unique_layers": 27, "compressed_bytes": 315381440,
+}
+RECEIVER = {
+    "Archive bytes": "315447296",
+    "Archive SHA-256": "ceb0886808686bce8df52dddde560b5207868530054c6f5906b71e36ff877ad4",
+    "Platform SHA-256": MAC["digest"][7:],
+    "Config SHA-256": MAC["config"][7:],
+    "Layer references / distinct / compressed bytes": "29 / 27 / 315381440",
+}
+
+
+def profile():
+    spec = offline_manifest.bi_spec()
+    require(spec["format"] == 2 and spec["platform"] == "linux/amd64", "wrong_kit")
+    win, = spec["images"]
+    require(BASE == "apache/superset:" + win["version"] and win["license"] == "Apache-2.0"
+            and win["python"].startswith("3.12.") and spec["connector"]["version"] == "2.9.9", "version")
+    return win
+
+
+def compare(record, report):
+    win = profile()
+    windows_pin = win["origin"].split("@")[1]
+    require(record == {"source": BASE, "index": win["index"],
+                       "platforms": {"arm64": MAC["digest"], "amd64": windows_pin}}
+            and len({windows_pin, win["index"], MAC["digest"]}) == 3, "platform_lock")
+    expected = dict(RECEIVER, **{"Release revision": win["release_revision"]})
+    cells = {}
+    for key, value in re.findall(r"^\| ([^|\n]+) \| ([^|\n]+) \|$", report, flags=re.M):
+        require(key not in cells, "duplicate_receipt")
+        cells[key] = value
+    require(all(cells.get(k) == v for k, v in expected.items()), "receiver_record")
+
+
+def checked(read, pin):
+    raw = read(pin)
+    require(0 < len(raw) <= 1024**2 and "sha256:" + sha256(raw).hexdigest() == pin, "descriptor_bytes")
+    return gpu_kit.parse(raw)
+
+
+def platforms(index, arch, pin):
+    found = [d for d in index["manifests"] if d.get("platform", {}).get("os") == "linux"
+             and d["platform"].get("architecture") == arch]
+    require(len(found) == 1 and found[0]["digest"] == pin, "platform_selection")
+
+
+def verify_layers(manifest, profile):
+    require(manifest["config"]["digest"] == profile["config"]
+            and len(manifest["layers"]) == profile["layer_references"], "config_or_count")
+    sizes = {}
+    for item in manifest["layers"]:
+        name, size = item["digest"], item["size"]
+        require(re.fullmatch(r"sha256:[0-9a-f]{64}", name) and type(size) is int and size > 0
+                and sizes.setdefault(name, size) == size, "layer_identity")
+    require(len(sizes) == profile["unique_layers"]
+            and sum(sizes.values()) == profile["compressed_bytes"], "layer_totals")
+
+
+def upstream(pin):
+    require(re.fullmatch(r"sha256:[a-f0-9]{64}", pin), "descriptor_pin")
+    return subprocess.run(["docker", "buildx", "imagetools", "inspect", "--raw", "apache/superset@" + pin],
+                          check=True, timeout=45, capture_output=True).stdout
+
+
+def review(registry=False):
+    coordination.require_reviewed(REVIEW, REVIEW)
+    lock = coordination.document(coordination.git("cat-file", "blob", REVIEW + ":deploy/docker/images.lock.json"))
+    record = coordination.git("cat-file", "blob", REVIEW + ":parallel/mac/handoffs/bi-archive.md")
+    compare(lock["bi"], record.decode("utf8"))
+    if registry:
+        gpu_kit.checks_image.require_local()
+        win = profile()
+        index = checked(upstream, win["index"])
+        for arch, pin, shape in (("arm64", MAC["digest"], MAC), ("amd64", win["origin"].split("@")[1], win)):
+            platforms(index, arch, pin)
+            verify_layers(checked(upstream, pin), shape)
+    return dict(reviewed=REVIEW, base_receipt_matched=True, registry_descriptors=3 if registry else 0,
+                windows_imported=False, mac_bytes_verified_locally=False, connector_verified=False,
+                grants_issued=False, writes_enabled=False)
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--registry", action="store_true", help="Check three upstream descriptors without pulling layers")
+    try:
+        print(json.dumps(review(cli.parse_args().registry), sort_keys=True))
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, coordination.Invalid):
+        sys.exit("BI base review held. Recheck source, receiver and architecture.")
