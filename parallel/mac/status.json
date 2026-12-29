@@ -88,8 +88,8 @@
     "note": "Selective sequential scans now require the physical heap bound at both checks. Regression and pre-dispatch denial passed. See mac-scan-02."
   },
   "K27": {
-    "state": "blocked",
-    "note": "Both lanes agree on scoped Superset 6.1.0 checks. Windows 0508aaa holds placement pending measured peaks or approved VM. Archive, TLS, independent grant review and two live sessions still missing."
+    "state": "working",
+    "note": "Owner-approved Mac CPU placement. mac-bi-native-01 passed real Superset 6.1.0 logins, direct access, discovery, grant and revocation checks. ARM64 base ce50a50. Docker parity, final R05 and paired review open."
   },
   "R06": {
     "state": "verified",

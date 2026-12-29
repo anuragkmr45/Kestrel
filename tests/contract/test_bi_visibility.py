@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 
+from checks.bi_grants import connector
 from checks.bi_visibility import INDIA, TENANT, VIEWER, Fixture, GrantReview, Unverified, check
 from src.kestrel.domain.identity import Principal
 
@@ -142,6 +143,63 @@ class Visibility(unittest.TestCase):
             self.calls,
             [(v, k) for v in (False, True, False) for k in ("me/", "me/roles/", "dataset/8", "chart/9")],
         )
+
+    def test_read_profile_requires_exact_discovery(self):
+        self.fixture = replace(self.fixture, base_role="KestrelRead")
+        for who in (INDIA, VIEWER):
+            viewer = who == VIEWER
+            old = self.reviews[who]
+            permissions = [["can_read", "Chart"], ["can_read", "Dataset"]]
+            role = "KestrelViewer" if viewer else "KestrelIndia"
+            reviewer = {"KestrelRead": permissions, role: []}
+            self.reviews[who] = replace(old, fixture=self.fixture, roles=reviewer)
+            remote = {
+                "userId": old.uid,
+                "username": old.username,
+                "isActive": True,
+                "isAnonymous": False,
+                "roles": {role: [], "KestrelRead": permissions[::-1]},
+                "permissions": {},
+            }
+            self.override[viewer, "me/roles/"] = httpx.Response(200, json={"result": remote})
+            for kind, key in (("chart/", 9), ("dataset/", 8)):
+                self.override[viewer, kind] = httpx.Response(
+                    200,
+                    json={
+                        "result": [] if viewer else [{"id": key}],
+                        "count": 0 if viewer else 1,
+                        "ids": [] if viewer else [key],
+                    },
+                )
+        self.assertEqual(self.probe(), (403, 404))
+        for leak in ({"count": 1}, {"result": [{"id": 9}]}, {"ids": [9]}, {"count": False}):
+            self.override[True, "chart/"] = httpx.Response(
+                200, json={"result": [], "ids": [], "count": 0} | leak
+            )
+            with self.assertRaisesRegex(Unverified, "discovery"):
+                self.probe()
+        self.reviews[INDIA].roles["KestrelRead"].append(["can_read", "Chart"])
+        with self.assertRaisesRegex(Unverified, "grant_review"):
+            self.probe()
+
+    def test_unapproved_base_role(self):
+        with self.assertRaisesRegex(Unverified, "role_profile"):
+            replace(self.fixture, base_role="Admin")
+
+    def test_operator_source_binding(self):
+        base = "postgresql+psycopg2://k_bi_reader@/kestrel_warehouse?host=%2Frun%2Fwh&port=5432&connect_timeout=4"
+        connector(base, "/run/wh", 5432)
+        for changed in (
+            base.replace("reader", "executor"),
+            base.replace("5432", "5433"),
+            base.replace("kestrel_warehouse", "kestrel_control"),
+            base.replace("@/", "@other/"),
+            base + "&host=other",
+            base + "#other",
+            base.replace("%2Frun", "%2Fother"),
+        ):
+            with self.assertRaises((Unverified, ValueError)):
+                connector(changed, "/run/wh", 5432)
 
     def test_denial_must_be_authenticated(self):
         for status in (200, 302, 401, 429, 500):

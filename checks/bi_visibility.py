@@ -35,6 +35,7 @@ class Fixture:
     table: str
     schema: str
     deployment: str
+    base_role: str = "Gamma"
 
     def __post_init__(self):
         url = urlsplit(self.origin)
@@ -51,6 +52,7 @@ class Fixture:
         for value in (self.database, self.dataset, self.chart):
             require(type(value) is int and value > 0, "object_id")
         require(self.deployment and self.table and self.schema, "dataset_mapping")
+        require(self.base_role in ("Gamma", "KestrelRead"), "role_profile")
 
 
 @dataclass(frozen=True, repr=False)
@@ -68,6 +70,26 @@ class GrantReview:
     permissions: dict
 
 
+def grants(roles):
+    # Neither SQL joins nor the Superset serializer guarantee ordering.
+    require(type(roles) is dict, "grant_review")
+    checked = {}
+    for role, values in roles.items():
+        require(type(values) is list and len(values) <= 256, "grant_review")
+        pairs = set()
+        for pair in values:
+            require(
+                type(pair) is list
+                and len(pair) == 2
+                and all(type(s) is str and 0 < len(s) <= 256 for s in pair)
+                and tuple(pair) not in pairs,
+                "grant_review",
+            )
+            pairs.add(tuple(pair))
+        checked[role] = pairs
+    return checked
+
+
 def approved(review, fixture, uid, name, revision, remote):
     require(
         isinstance(review, GrantReview)
@@ -78,7 +100,7 @@ def approved(review, fixture, uid, name, revision, remote):
         and review.expires > datetime.now(UTC)
         and review.groups == ()
         and review.direct_and_inherited_approved is True
-        and review.roles == remote.get("roles")
+        and grants(review.roles) == grants(remote.get("roles"))
         and type(review.permissions) is dict
         and review.permissions == remote.get("permissions"),
         "grant_review",
@@ -109,7 +131,7 @@ def distinct(pairs):
     return result
 
 
-def read(client, path, denied=False, *, outer_id=None):
+def read(client, path, denied=False, *, outer_id=None, discovery=None):
     with client.stream("GET", "/api/v1/" + path) as response:
         if denied:
             require(response.status_code in (403, 404), "viewer_access_unverified")
@@ -132,7 +154,30 @@ def read(client, path, denied=False, *, outer_id=None):
                 "denial_body",
             )
             return response.status_code
-        require(type(doc) is dict and type(doc.get("result")) is dict, "shape")
+        require(type(doc) is dict, "shape")
+        if discovery is not None:
+            items = doc.get("result")
+            require(
+                type(items) is list
+                and len(items) == len(discovery)
+                and same_id(doc.get("count"), len(discovery))
+                and all(
+                    type(row) is dict and same_id(row.get("id"), key)
+                    for row, key in zip(items, discovery, strict=True)
+                ),
+                "discovery",
+            )
+            if "ids" in doc:
+                require(
+                    type(doc["ids"]) is list
+                    and len(doc["ids"]) == len(items)
+                    and all(
+                        same_id(value, key) for value, key in zip(doc["ids"], discovery, strict=True)
+                    ),
+                    "discovery",
+                )
+            return
+        require(type(doc.get("result")) is dict, "shape")
         if outer_id is not None:
             require(same_id(doc.get("id"), outer_id), "outer_id")
         return doc["result"]
@@ -192,10 +237,14 @@ def check(fixture, resolve, revisions, tokens, *, operator_review, transport=Non
                     "role_identity",
                 )
                 roles = remote.get("roles")
-                require(type(roles) is dict and set(roles) == {"Gamma", role}, "roles")
+                require(type(roles) is dict and set(roles) == {fixture.base_role, role}, "roles")
                 for kind, key in (("dataset", fixture.dataset), ("chart", fixture.chart)):
                     current()
                     approved(operator_review(who), fixture, uid, name, revisions[who], remote)
+                    if fixture.base_role == "KestrelRead":
+                        read(client, kind + "/", discovery=() if who == VIEWER else (key,))
+                        current()
+                        approved(operator_review(who), fixture, uid, name, revisions[who], remote)
                     row = read(
                         client,
                         f"{kind}/{key}",

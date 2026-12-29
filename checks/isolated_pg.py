@@ -34,24 +34,31 @@ def isolated_env(socket: Path) -> dict[str, str]:
     }
 
 
-def init_peer_roles(cluster: Path) -> None:
+def init_peer_roles(cluster: Path, *, bi: bool = False) -> None:
     # Private socket inside a newly initialized, mode-0700 cluster only.
     owner = pwd.getpwuid(os.getuid()).pw_name
     if not re.fullmatch("[A-Za-z_][A-Za-z0-9._-]*", owner):
         raise RuntimeError("Local peer name cannot be represented safely")
     hba = cluster / "pg_hba.conf"
     roles = ("k_api", "k_worker", "k_reader", "k_executor")
-    hba.write_text(
+    rules = (
         "local kestrel_control k_api,k_worker peer map=synthetic\n"
-        "local kestrel_warehouse k_reader,k_executor peer map=synthetic\n" + hba.read_text()
+        "local kestrel_warehouse k_reader,k_executor peer map=synthetic\n"
     )
+    if bi:
+        roles += ("k_bi_meta", "k_bi_reader")
+        rules += (
+            "local kestrel_bi_meta k_bi_meta peer map=synthetic\n"
+            "local kestrel_warehouse k_bi_reader peer map=synthetic\n"
+        )
+    hba.write_text(rules + hba.read_text())
     with (cluster / "pg_ident.conf").open("a") as ident:
         for role in roles:
             ident.write(f"\nsynthetic {owner} {role}\n")
 
 
 @contextmanager
-def disposable(bin_dir: Path):
+def disposable(bin_dir: Path, *, bi: bool = False):
     binaries = bin_dir.resolve(strict=True)
     pg_ctl = binaries / "pg_ctl"
     version = subprocess.check_output([pg_ctl, "--version"], text=True).strip()
@@ -80,7 +87,7 @@ def disposable(bin_dir: Path):
             "--auth-local=peer",
             "--auth-host=reject",
         )
-        init_peer_roles(cluster)
+        init_peer_roles(cluster, bi=bi)
         options = (
             f"-k {work} -p {env['PGPORT']} -c listen_addresses='' -c max_connections=18 "
             "-c shared_buffers=128MB -c work_mem=4MB -c maintenance_work_mem=64MB "
