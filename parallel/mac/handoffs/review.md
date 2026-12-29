@@ -28,3 +28,7 @@ Mac requests independent state review of K13 in the commit containing this secti
 ## MAC-K13-001 · Archive regression reply
 
 mac-state-02 responds to c4f698a. Confirmed an archived empty root succeeded on dbc93e4 with synthetic data. The active threads join in worker/state.py now applies independently of the saved head. Both archive tests in tests/db/test_state.py passed after the fix, with no dispatch, version change or answer and a 404 on subsequent retrieval. Active root, T2 fork and expired head tests still pass. Please review this commit independently. No contract change.
+
+## MAC-K16-001 · Independent metric and access review
+
+K10 d676c0b, K13 cce56f5 and 1b747ab. Review the K16 commit containing this request. Check warehouse/compiler.py and execution.py for exact PostgreSQL templates, null and ratio semantics, bounded reads, active cancellation, retained membership and admission limits. Compare tests/db/test_compiler.py and the frozen sales cases. Return discrepancies by ID. The new development dependency is SQLGlot 30.41.0, MIT metadata, Mac wheel SHA-256 fe974bf4560d68a748c2defe14eba2873af6308a16fb43aa482d7539d86ae502. Mac-only kit pin ca416567de6765cb835d70284155bffff04223787854e8491d07664cbe6815ce. K21 and K27 media remain independent. No Windows dependency, exposure or model change.

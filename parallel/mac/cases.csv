@@ -25,3 +25,4 @@ K13,mac-state-01,,sales-critical-v1,synthetic,,,,,,,,branch,scripted-reducer,eva
 K14,mac-pause-01,,sales-critical-v1,synthetic,,,,,,,,resume,clarifyTurn,docs/04-API.md,development-log.md#k14-resume-clarification-and-expiry,,,,0,,,,,,,"PASS. 90 s simulated wait, active remainder restored. One operation.",,
 K17,mac-provenance-01,,cohort-v1,synthetic,,,,,,,,development,playwright.workspace.ts,examples/api/cohort.json,development-log.md#k17-mac-provenance-01,,,,0,,,,,,,PASS synthetic only,,
 K13,mac-state-02,,sales-critical-v1,synthetic,,,,,,,,development,tests/db/test_state.py,parallel/mac/handoffs/review.md,development-log.md#k13-mac-state-02,,,,0,,,,,,,PASS synthetic only,,
+K16,mac-sql-01,,sales-critical-v1,synthetic,,,,,,,,monthly,getResult,docs/05-Analytics.md,development-log.md#k16-compile-and-guard-sql-operations,,,,0,,,,,,,"PASS 12 rows, 371 bytes, one primary. Cancellable and bounded.",,

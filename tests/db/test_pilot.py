@@ -24,7 +24,8 @@ class PilotCase(DatabaseCase):
     async def asyncSetUp(self):
         await super().asyncSetUp()
         self.source = self.enterContext(connect(WAREHOUSE))
-        self.readers = self.enterContext(service_pool("k_executor"))
+        # Reserve exactly one of the two database slots for fixture mutation and observation.
+        self.readers = self.enterContext(service_pool("k_executor", size=1))
         self.workers = self.enterContext(service_pool("k_worker"))
         self.warehouse = Warehouse(self.readers)
         self.worker = PilotWorker(

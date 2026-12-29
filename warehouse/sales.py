@@ -1,10 +1,9 @@
 """Sales materialization adapter. Certified source reads, scoped receipt writes and no control locks."""
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from decimal import Decimal
 from uuid import UUID, uuid4
 
 from psycopg import Connection
@@ -16,6 +15,18 @@ from src.kestrel.domain.identity import Principal
 from src.kestrel.domain.plan import SalesPlan
 from src.kestrel.domain.sales import SyntheticSales
 from src.kestrel.http.contract import MAX_PAGE, encode
+
+from .compiler import Budget, compile_sales
+from .execution import Cancellation, Measurements, amount, inspect_plan, stream, time_limit
+
+# A fixed result remains dependent on the original live ranking.
+PARENT_VISIBLE = """
+ (r.request#>>'{plan,population}' IS DISTINCT FROM 'fixed' OR EXISTS (
+   SELECT FROM certified.authorized_members m
+   WHERE m.cohort_id=(r.request#>>'{plan,cohort}')::uuid
+   AND m.snapshot_id=v.snapshot_id AND m.country=v.country
+   AND m.scope_version=v.scope_version AND m.policy_revision=r.request->>'policy_revision'))
+"""
 
 
 class Source(BaseModel):
@@ -32,39 +43,35 @@ class Receipt:
     status: str
     result_id: UUID | None = None
     rows: list | None = None
-
-
-def amount(number):
-    if number is None:
-        return None
-    if (
-        not isinstance(number, Decimal)
-        or not number.is_finite()
-        or number != number.quantize(Decimal("0.01"))
-    ):
-        raise ValueError("invalid_amount")
-    return format(number, ".2f")
-
-
-def time_limit(c: Connection, deadline: datetime, cap_ms: int):
-    ms = int((deadline - datetime.now(UTC)).total_seconds() * 1000)
-    if ms <= 0:
-        raise TimeoutError("deadline_expired")
-    c.execute("SELECT set_config('statement_timeout',%s,true)", (str(min(cap_ms, ms)),))
+    total: str | None = None
 
 
 class Warehouse:
-    def __init__(self, pool: ConnectionPool, policy: SyntheticSales = SyntheticSales()):
+    def __init__(
+        self,
+        pool: ConnectionPool,
+        policy: SyntheticSales = SyntheticSales(),
+        *,
+        budget: Budget = Budget(),
+    ):
         if pool.name != "k_executor":
             raise ValueError("Materializer requires the receipt role")
         self.pool = pool
         self.policy = policy
+        self.budget = budget
+        self.stats = Measurements()
 
     @contextmanager
-    def session(self, p: Principal, *, write=False) -> Iterator[Connection]:
+    def session(
+        self, p: Principal, *, write=False, cancel: Cancellation | None = None
+    ) -> Iterator[Connection]:
         if not p.allows("read_result") or p.expires_at <= datetime.now(UTC):
             raise PermissionError("source_unavailable")
-        with self.pool.connection() as c, c.transaction():
+        with (
+            self.pool.connection() as c,
+            cancel.attached(c) if cancel else nullcontext(),
+            c.transaction(),
+        ):
             c.execute(
                 "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"
                 if write
@@ -82,6 +89,9 @@ class Warehouse:
             yield c
 
     def prepare(self, p: Principal, plan: SalesPlan) -> Source:
+        if not p.allows("analyze"):
+            raise PermissionError("analysis_denied")
+        compile_sales(plan)
         with self.session(p) as c:
             current = c.execute(
                 """SELECT captured_at,expires_at,scope_version,clock_timestamp()
@@ -92,6 +102,9 @@ class Warehouse:
                 raise PermissionError("source_unavailable")
             captured, until, version, now = current
             expiry = self.policy.result_expiry(now=now, captured_at=captured, source_expiry=until)
+            if plan.cohort:
+                group = self.group(c, p, plan)
+                expiry = min(expiry, group.expires_at)
             return Source(
                 plan=plan,
                 as_of=captured,
@@ -101,9 +114,19 @@ class Warehouse:
             )
 
     @staticmethod
+    def group(c, p, plan):
+        from .cohorts import resolve
+
+        group = resolve(c, p, plan.cohort, plan.snapshot, plan.country)
+        if any(k in plan.excluded or (plan.products and k not in plan.products) for k in group.members):
+            raise PermissionError("cohort_unavailable")
+        return group
+
+    @staticmethod
     def verify(c, p, source):
         if (
-            p.policy_revision != source.policy_revision
+            p.expires_at <= datetime.now(UTC)
+            or p.policy_revision != source.policy_revision
             or not c.execute(
                 """
             SELECT 1 FROM certified.scope_versions WHERE snapshot_id=%s AND country=%s
@@ -121,6 +144,13 @@ class Warehouse:
         ):
             raise PermissionError("source_unavailable")
 
+        if source.plan.cohort:
+            group = Warehouse.group(c, p, source.plan)
+            if source.expires_at > group.expires_at or source.scope_version != group.scope_version:
+                raise PermissionError("cohort_unavailable")
+            return group.members
+        return ()
+
     def visible(self, p: Principal, ids: set[UUID]) -> set[UUID]:
         if not ids:
             return set()
@@ -137,39 +167,42 @@ class Warehouse:
                   AND v.scope_version::text=r.request->>'scope_version'
                 WHERE r.tenant_id=%s AND r.result_id=ANY(%s::uuid[]) AND r.status='ready'
                   AND r.revoked_at IS NULL AND r.expires_at>clock_timestamp()
-                  AND r.request->>'policy_revision'=%s LIMIT 300""",
+                  AND r.request->>'policy_revision'=%s AND """
+                    + PARENT_VISIBLE
+                    + " LIMIT 300",
                     (p.tenant_id, list(ids), p.policy_revision),
                 )
             }
 
-    def compute(self, c, source: Source, deadline: datetime):
-        plan = source.plan
-        if plan.dimensions or plan.products or plan.excluded:
-            raise ValueError("unsupported_query")
-        period = plan.analysis()["period"]
-        query = """SELECT sum(net_amount) FROM certified.daily_sales
-            WHERE snapshot_id=%s AND country=%s AND currency=%s AND business_day>=%s AND business_day<%s"""
-        args = (plan.snapshot, plan.country, plan.currency, period["start"], period["end_exclusive"])
-        time_limit(c, deadline, 2000)
-        estimate = c.execute("EXPLAIN (FORMAT JSON) " + query, args).fetchone()[0][0]["Plan"]
-        if estimate["Total Cost"] > 50000:
-            raise ValueError("plan_over_budget")
-        time_limit(c, deadline, 15000)
-        with c.cursor(name="bounded_annual") as rows:
-            rows.execute(query, args)
-            return [[amount(rows.fetchone()[0])]]
+    def preflight(self, p: Principal, source: Source, deadline: datetime, cancel=None):
+        if not p.allows("analyze"):
+            raise PermissionError("analysis_denied")
+        query = compile_sales(source.plan)
+        deadline = min(deadline, p.expires_at, source.expires_at)
+        with self.session(p, cancel=cancel) as c:
+            self.verify(c, p, source)
+            return inspect_plan(c, query, deadline, self.budget, self.stats, "preflight")
+
+    def compute(self, c, source: Source, deadline: datetime, *, members=()):
+        query = compile_sales(source.plan)
+        cost = inspect_plan(c, query, deadline, self.budget, self.stats, "materialize")
+        return stream(c, query, deadline, self.stats, cost, members)
 
     def receipt(
-        self, p: Principal, op: UUID, source: Source, *, action="lookup", deadline=None
+        self, p: Principal, op: UUID, source: Source, *, action="lookup", deadline=None, cancel=None
     ) -> Receipt:
         if action not in ("submit", "lookup", "stop_if_absent") or (
             action == "submit" and deadline is None
         ):
             raise ValueError("invalid_action")
+        if action == "submit" and not p.allows("analyze"):
+            raise PermissionError("analysis_denied")
+        if action == "submit":
+            deadline = min(deadline, p.expires_at, source.expires_at)
         doc = source.model_dump(mode="json")
         encode(doc, 65535)
         key = (p.tenant_id, op)
-        with self.session(p, write=action != "lookup") as c:
+        with self.session(p, write=action != "lookup", cancel=cancel) as c:
             if action != "lookup":
                 won = c.execute(
                     """INSERT INTO kestrel_jobs.receipts
@@ -186,8 +219,12 @@ class Warehouse:
                     ),
                 ).fetchone()
                 if won and action == "submit":
-                    self.verify(c, p, source)
-                    rows = self.compute(c, source, deadline)
+                    members = self.verify(c, p, source)
+                    rows = (
+                        self.compute(c, source, deadline, members=members)
+                        if members
+                        else self.compute(c, source, deadline)
+                    )
                     if not 1 <= len(rows) <= 100:
                         raise ValueError("invalid_result_size")
                     encode(rows, MAX_PAGE)
@@ -199,13 +236,16 @@ class Warehouse:
                     )
             row = c.execute(
                 """SELECT request,status,result_id,payload,expires_at,
-                       revoked_at IS NULL AND expires_at>clock_timestamp()
+                       revoked_at IS NULL AND expires_at>clock_timestamp(),
+                       CASE WHEN request#>>'{plan,population}' IN ('rank','fixed')
+                         THEN (SELECT sum((item->>1)::numeric) FROM jsonb_array_elements(payload) AS item)
+                       END
                 FROM kestrel_jobs.receipts WHERE tenant_id=%s AND operation_id=%s""",
                 key,
             ).fetchone()
             if row is None:
                 return Receipt("unknown")
-            request, status, result, rows, expires, active = row
+            request, status, result, rows, expires, active, total = row
             if request != doc or expires != source.expires_at:
                 raise ValueError("intent_mismatch")
             if status == "stopped":
@@ -215,7 +255,7 @@ class Warehouse:
             self.verify(c, p, source)
             if status != "ready":
                 return Receipt("unknown")
-            return Receipt(status, result, rows)
+            return Receipt(status, result, rows, amount(total))
 
     def page(self, p: Principal, result_id: UUID, meta: dict, after: int, limit: int, cursor_for):
         from .adapter import result_page
@@ -229,7 +269,8 @@ class Warehouse:
                   AND v.scope_version::text=r.request->>'scope_version'
                 WHERE r.tenant_id=%s AND r.result_id=%s AND r.status='ready'
                   AND r.revoked_at IS NULL AND r.expires_at>clock_timestamp()
-                  AND r.request->>'policy_revision'=%s""",
+                  AND r.request->>'policy_revision'=%s AND """
+                + PARENT_VISIBLE,
                 (p.tenant_id, result_id, p.policy_revision),
             ).fetchone()
             if not valid:

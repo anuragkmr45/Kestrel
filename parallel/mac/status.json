@@ -84,11 +84,15 @@
     "note": "Six workspace browser cases and nine web contract/recovery tests passed. Synthetic INR 180. Hidden and expired differentiated. K18 owns live journey."
   },
   "K16": {
-    "state": "working",
-    "note": "Backend lane owns SQLGlot lock, warehouse compiler, worker and cancellation. K10 and K13 verified. Web lane can take K27 mapping and R07 harness when eligible."
+    "state": "verified",
+    "note": "K10 K13. Guarded SQLGlot compilation, cost and deadline preflight, eight-row fetches, one primary, signed cursor and API cancellation passed. See tests/db/test_compiler.py. R06 and R10 in backend lane. R07 now eligible."
   },
   "K27": {
     "state": "working",
     "note": "Mac web lane owns read-only adapter and fixture MAC-K27-001. Await Windows placement and pinned image. No writes."
+  },
+  "R06": {
+    "state": "working",
+    "note": "K04 K15 K16. Backend lane running approved PG17 four-operation fixture and denials. R07 available to Mac integration lane. K18 backend will need the scripted private draft adapter."
   }
 }

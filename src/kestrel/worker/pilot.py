@@ -1,16 +1,17 @@
 """Deterministic pilot worker. All external calls are outside control transactions."""
 
 import asyncio
+from contextlib import suppress
 from dataclasses import replace
 
 import psycopg
 
+from warehouse.execution import Cancellation
 from warehouse.sales import Warehouse
 
-from ..domain.analysis import Explicit, scripted
-from ..domain.plan import fixed_request
+from ..domain.analysis import scripted
 from ..http.routes import Problem
-from . import questions
+from . import deterministic, questions
 from .effects import Effects
 from .leases import Fenced, Lease, Leases, Stopped, append
 from .state import authorize, head
@@ -22,7 +23,7 @@ class PilotWorker:
         self.warehouse = warehouse
         self.effects = Effects(jobs)
 
-    def process(self, lease: Lease):
+    def process(self, lease: Lease, cancel: Cancellation | None = None):
         if lease.phase == "reconciling":
             return self.recover(lease)
         jobs = self.jobs
@@ -31,15 +32,10 @@ class PilotWorker:
                 base = head(c, row)
                 reply = questions.answer(c, row)
             evidence = authorize(self.warehouse, lease, base)
-            if questions.words(row["input_text"]) in questions.SALES:
-                if reply is None or reply[0] != "metric" or reply[1] not in questions.NET:
-                    return questions.pause(jobs, lease, "metric")
-                request = Explicit(year=2025)
-            else:
-                request = Explicit(year=fixed_request(row["input_text"]).year)
+            request = deterministic.request(base, row["input_text"], reply)
+            if isinstance(request, str):
+                return questions.pause(jobs, lease, request)
             plan = scripted(base, evidence, request)
-            if plan.dimensions or plan.products or plan.excluded:
-                raise ValueError("unsupported_request")
         except PermissionError:
             jobs.stop(lease, outcome="denied", code="scope_denied")
             return "denied"
@@ -49,20 +45,37 @@ class PilotWorker:
         jobs.checkpoint(lease, "plan")
         try:
             source = self.warehouse.prepare(lease.actor, plan)
+            jobs.checkpoint(lease, "preflight")
+            self.warehouse.preflight(lease.actor, source, lease.deadline, cancel)
         except PermissionError:
             jobs.stop(lease, outcome="denied", code="scope_denied")
             return "denied"
-        jobs.checkpoint(lease, "preflight")
+        except (ValueError, TimeoutError, InterruptedError, psycopg.errors.QueryCanceled):
+            jobs.stop(lease, code="budget_exhausted")
+            return "stopped"
         jobs.checkpoint(lease, "execute")
         op = self.effects.dispatch(lease, source)
         # Recheck the worker token after the dispatch commit. The warehouse fences late arrivals by key.
-        with jobs.locked(lease):
-            pass
         try:
+            with jobs.locked(lease):
+                pass
             with jobs.tracer.worker(lease.correlation, "execute"):
                 receipt = self.warehouse.receipt(
-                    lease.actor, op, source, action="submit", deadline=lease.deadline
+                    lease.actor, op, source, action="submit", deadline=lease.deadline, cancel=cancel
                 )
+        except (
+            Stopped,
+            ValueError,
+            TimeoutError,
+            InterruptedError,
+            PermissionError,
+            psycopg.errors.QueryCanceled,
+        ):
+            try:
+                receipt = self.warehouse.receipt(lease.actor, op, source, action="stop_if_absent")
+            except (psycopg.Error, OSError, ValueError):
+                self.effects.uncertain(lease, op)
+                return "reconcile"
         except (psycopg.Error, OSError, ValueError):
             self.effects.uncertain(lease, op)
             return "reconcile"
@@ -109,20 +122,44 @@ class PilotWorker:
         if receipt.result_id not in self.warehouse.visible(lease.actor, {receipt.result_id}):
             jobs.stop(lease, outcome="denied", code="scope_denied")
             return "denied"
-        value = receipt.rows[0][0]
-        if value is None:
-            jobs.stop(lease, code="evidence_unavailable")
-            return "failed"
-        answer = f"India net revenue in {plan.year} was INR {value}."
-        self.effects.complete(lease, source, receipt, answer)
+        try:
+            answer = deterministic.describe(plan, receipt)
+            self.effects.complete(lease, source, receipt, answer, cohort=plan.cohort)
+        except PermissionError:
+            jobs.stop(lease, outcome="denied", code="scope_denied")
+            return "denied"
         return "succeeded"
+
+    def check_active(self, lease):
+        with self.jobs.locked(lease):
+            pass
+
+    async def monitored(self, lease):
+        if lease.phase == "reconciling":
+            return await asyncio.to_thread(self.process, lease)
+        cancel = Cancellation()
+        work = asyncio.create_task(asyncio.to_thread(self.process, lease, cancel))
+        try:
+            while not work.done():
+                if (await asyncio.wait({work}, timeout=0.15))[0]:
+                    break
+                try:
+                    await asyncio.to_thread(self.check_active, lease)
+                except (Stopped, Fenced, Problem, psycopg.Error):
+                    await asyncio.to_thread(cancel.cancel)
+            return work.result()
+        finally:
+            if not work.done():
+                await asyncio.to_thread(cancel.cancel)
+                with suppress(Exception):
+                    await asyncio.shield(work)
 
     async def once(self):
         lease = await asyncio.to_thread(self.jobs.claim)
         if not lease:
             return None
         try:
-            return await self.jobs.supervise(lease, lambda: asyncio.to_thread(self.process, lease))
+            return await self.jobs.supervise(lease, lambda: self.monitored(lease))
         except Stopped:
             try:
                 await asyncio.to_thread(self.jobs.stop, lease)
