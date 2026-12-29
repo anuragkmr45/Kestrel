@@ -33,7 +33,7 @@
   },
   "R11": {
     "state": "blocked",
-    "note": "P1 dependency K21. K22 accepted. Verified the four MAC-R11-001 hashes at 8c17d80 and ten validation expectations. Holdout only hashed. 621.47 now active. No 9B acquisition or FP8 qualification. Measured 4B fallback, cold restart and service rollback pending."
+    "note": "K21 pending. K22 accepted. 621.47 clears both static floors. win-fp8-reference-01 matched two synthetic FP8 arithmetic controls twice, four source pins and the original fallback freeze. No 9B acquisition, native FP8 claim, 4B restart or live rollback."
   },
   "K23": {
     "state": "blocked",

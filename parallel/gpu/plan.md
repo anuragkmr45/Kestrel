@@ -79,3 +79,7 @@ Joint R12 is accepted at Mac `5e2e417`. Keep the sealed K28 vertical reference u
 ## K21 and K33 · Guest memory withdrawal
 
 Add bounded Linux memory observations to the private worker health messages. Windows and GPU counters alone cannot identify a constrained Docker cgroup. Test the production resource limits with a disposable CPU control and inject pressure in the worker loop. Retain the five-field summary locally. Keep the Mac wire and the original K19 smoke unchanged. K24 gates the joint trace.
+
+## R11 · Split representation and device eligibility
+
+Recheck static eligibility with the active driver. Exercise FP8 arithmetic in the existing isolated CPU image for the model runtime. Keep the native operator probe gated on R11 without a model mount. A CPU reference cannot settle fit or select a model. Leave the original K19 pair and probe unchanged.

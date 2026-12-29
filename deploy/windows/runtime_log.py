@@ -14,7 +14,7 @@ from time import monotonic_ns
 from . import gpu_kit
 from .offline_checks import require, store_root
 
-ACTIONS = {"cuda_before", "cuda_after", "runtime_cpu", "runtime_device",
+ACTIONS = {"cuda_before", "cuda_after", "runtime_cpu", "runtime_device", "fp8_cpu", "fp8_device",
            "compose_validate", "compose_tests", "compose_transport",
            "compose_device", "compose_benchmark", "r08_loopback", "r08_pair", "model_smoke", "model_restart",
            "model_pair", "compose_outage"}
