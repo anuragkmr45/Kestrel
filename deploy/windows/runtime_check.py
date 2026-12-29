@@ -20,7 +20,7 @@ COMMON = {"packages": 277, "selected": 199, "pip_conflicts": 2, "nccl_runtime": 
 FIELDS = {"operation_ns", "free_mib", "total_mib", "peak_allocated_bytes"}
 
 
-def command(name, device, *, fp8=False):
+def isolated_run(name, device):
     args = ["docker", "run", "--rm", "--pull=never", "--name=" + name, "--label=" + LABEL + "=" + name,
             "--platform=linux/amd64", "--network=none", "--cap-drop=ALL", "--security-opt=no-new-privileges",
             "--read-only", "--user=65534:65534", "--memory=5g", "--memory-swap=5g", "--pids-limit=128", "--cpus=2",
@@ -35,6 +35,11 @@ def command(name, device, *, fp8=False):
                      "--env=TRITON_CACHE_DIR=/run/kestrel-cache/triton"))
         args.extend(("--gpus=device=0", "--env=NVIDIA_DRIVER_CAPABILITIES=compute,utility", "--env=NCCL_DEBUG=WARN",
                      "--env=NCCL_SOCKET_IFNAME=lo", "--env=VLLM_HOST_IP=127.0.0.1"))
+    return args
+
+
+def command(name, device, *, fp8=False):
+    args = isolated_run(name, device)
     args.append(kit.mount(PROBE, "/probe.py"))
     if fp8:
         args.append(kit.mount(FP8, "/fp8.py"))

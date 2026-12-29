@@ -1,0 +1,108 @@
+"""Effective CUDA profile checks with no engine, device, model, or repository side effects."""
+from pathlib import Path
+import subprocess
+from types import SimpleNamespace as Row
+import unittest
+from unittest.mock import patch
+
+from deploy.windows import (catalogue_tokens, compose, engine_probe as probe, gpu_kit, qualification_case,
+                            resident, runtime_check, runtime_worker as worker, stage_model)
+
+
+def profile():
+    mm = Row(language_model_only=True, enable_mm_embeds=False, mm_processor_cache_gb=0,
+             get_limit_per_prompt=lambda _: 0)
+    return Row(
+        model_config=Row(dtype="bf16", hf_config=Row(model_type="qwen3_5"), max_model_len=8192,
+                         multimodal_config=mm, supports_multimodal_inputs=False, enable_prompt_embeds=False,
+                         enforce_eager=True, trust_remote_code=False),
+        device_config=Row(device_type="cuda"), load_config=Row(load_format="safetensors"),
+        cache_config=Row(gpu_memory_utilization=0.8, enable_prefix_caching=False),
+        parallel_config=Row(tensor_parallel_size=1, world_size=1),
+        scheduler_config=Row(max_num_seqs=1, max_num_active_seqs=1, max_num_queued_reqs=1,
+                             max_num_queued_tokens=6144, max_num_batched_tokens=2048, enable_chunked_prefill=True),
+        structured_outputs_config=Row(backend="xgrammar", reasoning_parser="qwen3"),
+        observability_config=Row(otlp_traces_endpoint=None))
+
+
+class Profile(unittest.TestCase):
+    def test_effective_guards_precede_inference(self):
+        worker.check_profile(profile(), "bf16")
+        for field, value in {
+            "device_config.device_type": "cpu", "model_config.dtype": "fp16",
+            "model_config.hf_config.model_type": "different", "model_config.trust_remote_code": True,
+            "model_config.max_model_len": 8193, "model_config.enforce_eager": False,
+            "model_config.supports_multimodal_inputs": True, "model_config.enable_prompt_embeds": True,
+            "model_config.multimodal_config": None,
+            "model_config.multimodal_config.enable_mm_embeds": True,
+            "model_config.multimodal_config.mm_processor_cache_gb": 4.0,
+            "model_config.multimodal_config.language_model_only": False,
+            "model_config.multimodal_config.get_limit_per_prompt": lambda name: int(name == "video"),
+            "load_config.load_format": "auto", "parallel_config.tensor_parallel_size": 2,
+            "parallel_config.world_size": 2, "cache_config.gpu_memory_utilization": 0.95,
+            "cache_config.enable_prefix_caching": True,
+            "scheduler_config.max_num_seqs": 2, "scheduler_config.max_num_active_seqs": 2,
+            "scheduler_config.max_num_queued_reqs": None, "scheduler_config.max_num_queued_tokens": 8192,
+            "scheduler_config.max_num_batched_tokens": 4096, "scheduler_config.enable_chunked_prefill": False,
+            "structured_outputs_config.backend": "auto", "structured_outputs_config.reasoning_parser": None,
+            "observability_config.otlp_traces_endpoint": "unexpected",
+        }.items():
+            config = obj = profile()
+            *parents, attr = field.split(".")
+            for part in parents:
+                obj = getattr(obj, part)
+            setattr(obj, attr, value)
+            with self.subTest(field=field), self.assertRaisesRegex(RuntimeError, "unavailable"):
+                worker.check_profile(config, "bf16")
+
+    def test_command_uses_fixed_immutable_image_and_only_six_tokenizer_files(self):
+        src = Path.cwd() / "staged"
+        cmd = probe.command("test", src)
+        self.assertEqual(cmd[-4:], ["-B", "-m", "deploy.windows.engine_probe", "--receiver"])
+        self.assertEqual(cmd.count(gpu_kit.DIGEST), 1)
+        mounts = [part for part in cmd if part.startswith("--mount=")]
+        self.assertEqual(mounts, [runtime_check.kit.mount(src / key, "/" + key) for key in ("work", "tokenizer")])
+        self.assertTrue(all(m.endswith(",readonly") for m in mounts))
+        self.assertEqual(catalogue_tokens.FILES, stage_model.TOKENIZER_FILES)
+        self.assertEqual(len(catalogue_tokens.FILES), 6)
+        self.assertFalse(any("safetensors" in s for s in catalogue_tokens.FILES))
+        self.assertFalse(any("docker.sock" in item or "model" in item or "--publish" in item for item in cmd))
+        for key in ("--pull=never", "--network=none", "--gpus=device=0", "--memory=5g", "--read-only",
+                    "--cap-drop=ALL", "--pids-limit=128", "--log-driver=none", "--user=65534:65534"):
+            self.assertIn(key, cmd)
+
+    def test_status_cannot_claim_a_generation_or_reveal_content(self):
+        valid = dict(probe.REQUIRED, config_and_inputs_ns=10**9, peak_tensor_bytes=0)
+        self.assertEqual(probe.validate(valid), valid)
+        for bad in (dict(active=True), dict(weights=True), dict(engine_started=True), dict(peak_tensor_bytes=1024),
+                    dict(peak_tensor_bytes=False), dict(text_only=False), dict(processor_cache_gib=4),
+                    dict(boundary_tokens=6145), dict(output_reserve=2049), dict(config_and_inputs_ns=0),
+                    dict(content="discard"), dict(config_and_inputs_ns=151 * 10**9)):
+            with self.assertRaisesRegex(RuntimeError, "unavailable"):
+                probe.validate(valid | bad)
+
+    def test_held_environment_prevents_launch(self):
+        with (patch.object(compose, "device_preflight", side_effect=ValueError("device_busy")),
+              patch.object(probe.subprocess, "run") as run, self.assertRaisesRegex(ValueError, "device_busy")):
+            probe.run()
+        run.assert_not_called()
+
+    def test_no_second_resident_and_timeout_only_stops_owned_container(self):
+        with (patch.object(compose, "device_preflight", return_value=({}, "boot")),
+              patch.object(resident, "check_machine"), patch.object(resident, "store", return_value=Path.cwd()),
+              patch.object(runtime_check.kit, "require_local"), patch.object(resident, "pending", return_value=True) as held,
+              patch.object(resident, "existing", return_value=False), patch.object(gpu_kit, "inspect_local"),
+              patch.object(qualification_case, "read", return_value={}), patch.object(catalogue_tokens, "copy_checked"),
+              patch.object(probe.subprocess, "run", side_effect=subprocess.TimeoutExpired("check", 150)) as run,
+              patch.object(runtime_check, "stop_own") as stop):
+            with self.assertRaises(RuntimeError):
+                probe.run()
+            run.assert_not_called()
+            stop.assert_not_called()
+            held.return_value = False
+            with self.assertRaises(subprocess.TimeoutExpired):
+                probe.run()
+            name, = stop.call_args.args
+            self.assertRegex(name, "^kestrel-runtime-[a-f0-9]{32}$")
+            self.assertIn("--name=" + name, run.call_args.args[0])
+            self.assertEqual(run.call_args.kwargs["timeout"], 150)

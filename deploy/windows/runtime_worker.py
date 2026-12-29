@@ -40,6 +40,7 @@ def args_for(folder):
     return AsyncEngineArgs(
         model=str(folder), tokenizer=str(folder), served_model_name=[proposal.MODEL],
         trust_remote_code=False, dtype="bfloat16", language_model_only=True,
+        enable_mm_embeds=False, enable_prompt_embeds=False, mm_processor_cache_gb=0,
         load_format="safetensors", safetensors_load_strategy="lazy",
         max_model_len=8192, max_num_seqs=1, max_num_active_seqs=1, max_num_queued_reqs=1,
         max_num_queued_tokens=6144, enable_chunked_prefill=True, max_num_batched_tokens=2048,
@@ -47,6 +48,39 @@ def args_for(folder):
         enable_prefix_caching=False, enable_log_requests=False, disable_log_stats=False,
         max_logprobs=0, log_level="ERROR", generation_config="vllm", reasoning_parser="qwen3",
         structured_outputs_config=StructuredOutputsConfig(backend="xgrammar"))
+
+
+def check_profile(config, dtype):
+    """Enforce effective vLLM settings before allocating model weights and again before readiness."""
+    model, schedule = config.model_config, config.scheduler_config
+    media = model.multimodal_config
+    require(config.device_config.device_type == "cuda" and model.dtype == dtype
+            and model.hf_config.model_type == "qwen3_5" and model.max_model_len == 8192
+            and model.trust_remote_code is False and model.enforce_eager is True
+            and config.load_config.load_format == "safetensors"
+            and config.parallel_config.tensor_parallel_size == config.parallel_config.world_size == 1
+            and config.cache_config.gpu_memory_utilization == 0.80
+            and config.cache_config.enable_prefix_caching is False)
+    require(model.supports_multimodal_inputs is False and model.enable_prompt_embeds is False
+            and media is not None and media.language_model_only is True and media.enable_mm_embeds is False
+            and media.mm_processor_cache_gb == 0 and media.get_limit_per_prompt("image") == 0
+            and media.get_limit_per_prompt("video") == 0)
+    require(schedule.max_num_seqs == schedule.max_num_active_seqs == schedule.max_num_queued_reqs == 1
+            and schedule.max_num_queued_tokens == 6144 and schedule.max_num_batched_tokens == 2048
+            and schedule.enable_chunked_prefill is True and config.structured_outputs_config.backend == "xgrammar"
+            and config.structured_outputs_config.reasoning_parser == "qwen3"
+            and config.observability_config.otlp_traces_endpoint is None)
+
+
+def resolve_profile(args):
+    import torch
+    from vllm.usage.usage_lib import UsageContext
+
+    require(args.enable_log_requests is False and args.disable_log_stats is False)
+    config = args.create_engine_config(UsageContext.ENGINE_CONTEXT)
+    check_profile(config, torch.bfloat16)
+    check_telemetry(os.environ, sys.modules)
+    return config
 
 
 def sampling(job):
@@ -203,14 +237,13 @@ def load(budget):
     free, total = torch.cuda.mem_get_info()
     require(free > total * 0.85)
     budget.sample()
-    engine = AsyncLLM.from_engine_args(args)
+    config = resolve_profile(args)
+    budget.sample()
+    engine = AsyncLLM.from_vllm_config(config, enable_log_requests=False, disable_log_stats=False)
     try:
         check_telemetry(os.environ, sys.modules)
-        model = engine.model_config
-        require(engine.get_tokenizer().get_vocab() == tokenizer.get_vocab()
-                and model.max_model_len == 8192 and model.dtype == torch.bfloat16
-                and engine.vllm_config.observability_config.otlp_traces_endpoint is None
-                and engine.vllm_config.scheduler_config.max_num_seqs == 1)
+        check_profile(engine.vllm_config, torch.bfloat16)
+        require(engine.get_tokenizer().get_vocab() == tokenizer.get_vocab())
         return Worker(engine, tokenizer, budget)
     except BaseException:
         engine.shutdown(timeout=15)

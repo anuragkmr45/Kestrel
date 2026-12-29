@@ -19,6 +19,8 @@ META = json.loads((HERE / "qwen4b.files.json").read_bytes())
 PIN = json.loads((HERE / "runtime.json").read_bytes())["models"]["primary"]
 BASE = "https://huggingface.co/Qwen/Qwen3.5-4B"
 CHUNK = 1024 * 1024
+TOKENIZER_FILES = ("config.json", "tokenizer_config.json", "chat_template.jinja",
+                   "tokenizer.json", "merges.txt", "vocab.json")
 EXPECTED = frozenset({
     ".gitattributes", "LICENSE", "README.md", "config.json", "chat_template.jinja",
     "tokenizer_config.json", "tokenizer.json", "merges.txt", "vocab.json",

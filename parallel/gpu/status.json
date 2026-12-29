@@ -21,7 +21,7 @@
   },
   "K21": {
     "state": "blocked",
-    "note": "K19 and both R08 observations required. f2d8464 SDK checks passed twice at 400/6144 on a synthetic queue. No live worker. Model identity files absent."
+    "note": "K19 and R08 pending. win-engine-profile-01 resolves CUDA BF16 and xgrammar with no weights. The SDK preserves 400 and 6144 exact IDs and 2048 output reserve. No engine, real proposal or paired model credential."
   },
   "R08": {
     "state": "blocked",

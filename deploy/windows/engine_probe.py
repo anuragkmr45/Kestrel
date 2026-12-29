@@ -1,0 +1,120 @@
+"""Resolve the pinned CUDA engine configuration and SDK inputs without mounting weights or starting an engine."""
+import inspect
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from time import monotonic_ns
+from uuid import uuid4
+
+from . import fixture, runtime_worker as worker
+
+REQUIRED = dict(backend="xgrammar", device="cuda", dtype="bfloat16", text_only=True,
+                processor_cache_gib=0, active=1, queued=1, output_reserve=2048,
+                reference_tokens=400, boundary_tokens=6144, weights=False, engine_started=False)
+
+
+def measure():
+    from . import runtime_probe
+    runtime_probe.check_environment(True)
+    names = worker.stage_model.TOKENIZER_FILES
+    folder = Path("/tokenizer")
+    worker.require({file.name for file in folder.iterdir()} == set(names)
+                   and len(names) == 6 and all(not name.endswith(".safetensors") for name in names)
+                   and os.statvfs(folder).f_flag & os.ST_RDONLY)
+    for name in names:
+        worker.stage_model.verify_file(folder / name, worker.stage_model.expected_files()[name])
+    raw = (Path("/work") / "control.json").read_bytes()
+    control = fixture.decode(raw, 2048)
+    worker.context_limit.control(control)
+    worker.check_telemetry(os.environ, sys.modules)
+    from vllm.v1.engine.async_llm import AsyncLLM
+    from vllm.v1.engine.input_processor import InputProcessor
+    import torch
+
+    worker.require(torch.cuda.device_count() == 1 and torch.cuda.get_device_capability() == (8, 9)
+                   and torch.cuda.is_bf16_supported(including_emulation=False))
+    start = monotonic_ns()
+    config = worker.resolve_profile(worker.args_for(folder))
+    # Bind only. Do not construct AsyncLLM or dispatch a generation.
+    inspect.signature(AsyncLLM.from_vllm_config).bind(config, enable_log_requests=False, disable_log_stats=False)
+    processor = InputProcessor(config)
+    worker.require(processor.supports_mm_inputs is False)
+    tokenizer = worker.token_budget.load_local(folder)
+    standard = worker.proposal.prepare(tokenizer, control)
+    exact, _, _ = worker.context_limit.boundary(tokenizer, control)
+    for job, count in ((standard, 400), (exact, 6144)):
+        task = processor.process_inputs("synthetic", worker.engine_input(job), worker.sampling(job),
+                                        supported_tasks=("generate",))
+        sampling = task.sampling_params
+        worker.require(task.prompt_token_ids == job.ids and len(job.ids) == count and task.mm_features is None
+                       and sampling.n == 1 and sampling.max_tokens == job.output == 2048
+                       and sampling.structured_outputs.json == job.schema)
+    worker.check_telemetry(os.environ, sys.modules)
+    return dict(backend=config.structured_outputs_config.backend, device=config.device_config.device_type,
+                dtype=str(config.model_config.dtype).removeprefix("torch."), text_only=not processor.supports_mm_inputs,
+                processor_cache_gib=int(config.model_config.multimodal_config.mm_processor_cache_gb),
+                active=config.scheduler_config.max_num_active_seqs, queued=config.scheduler_config.max_num_queued_reqs,
+                output_reserve=exact.output, reference_tokens=len(standard.ids), boundary_tokens=len(exact.ids),
+                weights=False, engine_started=False, config_and_inputs_ns=monotonic_ns() - start,
+                peak_tensor_bytes=torch.cuda.max_memory_allocated())
+
+
+def validate(row):
+    worker.require(type(row) is dict and row.keys() == REQUIRED.keys() | {"config_and_inputs_ns", "peak_tensor_bytes"})
+    for key, expected in REQUIRED.items():
+        worker.require(type(row[key]) is type(expected) and row[key] == expected)
+    worker.require(type(row["config_and_inputs_ns"]) is int and 0 < row["config_and_inputs_ns"] <= 150 * 10**9)
+    worker.require(type(row["peak_tensor_bytes"]) is int and row["peak_tensor_bytes"] == 0)
+    return row
+
+
+def command(name, stage):
+    from . import checks_image as kit, gpu_kit, runtime_check
+    return [*runtime_check.isolated_run(name, True), kit.mount(stage / "work", "/work"),
+            kit.mount(stage / "tokenizer", "/tokenizer"), "--workdir=/work", "--entrypoint=python3",
+            gpu_kit.DIGEST, "-B", "-m", "deploy.windows.engine_probe", "--receiver"]
+
+
+def run():
+    from . import (catalogue_tokens, checks_image as kit, compose, driver_media, gpu_kit,
+                   qualification_case, qualify_cuda, resident, runtime_check)
+    host, boot = compose.device_preflight()
+    resident.check_machine(host)
+    root = resident.store()
+    kit.require_local()
+    worker.require(not resident.pending(root) and not resident.existing())
+    gpu_kit.inspect_local()
+    control = qualification_case.read()
+    name = "kestrel-runtime-" + uuid4().hex
+    with TemporaryDirectory(prefix="kestrel-profile-") as tmp:
+        stage = Path(tmp).resolve()
+        worker.require(not stage.is_relative_to(fixture.ROOT))
+        modules = resident.MODULES + ("runtime_probe", "engine_probe")
+        kit.copy_inputs(stage / "work", resident.INPUTS + tuple(f"deploy/windows/{m}.py" for m in modules))
+        (stage / "work" / "control.json").write_bytes(fixture.encode(control) + b"\n")
+        catalogue_tokens.copy_checked(root / "models" / worker.PIN["revision"], stage / "tokenizer")
+        try:
+            result = subprocess.run(command(name, stage), timeout=150, capture_output=True)
+        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            runtime_check.stop_own(name)
+            raise
+        worker.require(result.returncode == 0 and 0 < len(result.stdout) <= 4096)
+        report = validate(fixture.decode(result.stdout.splitlines()[-1], 1024))
+    worker.require(qualify_cuda.check_stability(driver_media.probe("stability")) == boot)
+    return report
+
+
+if __name__ == "__main__":
+    try:
+        if sys.argv[1:] == ["--receiver"]:
+            result = validate(measure())
+        elif sys.argv[1:] == ["--device"]:
+            result = run()
+        else:
+            sys.exit("Use --device on the Windows host. This command never starts a model.")
+        print(json.dumps(result, sort_keys=True))
+    except (OSError, ValueError, RuntimeError, TypeError, KeyError, AttributeError, IndexError, subprocess.SubprocessError):
+        sys.exit("Engine profile check held. Review local device, SDK and offline fixture compatibility.")

@@ -12,8 +12,7 @@ from .fixture import PROFILE, Rejected, encode
 from .gpu_kit import require
 from .token_budget import load_local, rendered, section_size
 
-FILES = ("config.json", "tokenizer_config.json", "chat_template.jinja",
-         "tokenizer.json", "merges.txt", "vocab.json")
+FILES = stage_model.TOKENIZER_FILES
 # Synthetic path projection from MAC-K22-001. No catalogue query or authorization here.
 SALES = ["net_revenue", 5, "certified.daily_sales", 1, "product_id", 1, "requires", "contains", {}, {}]
 LEAVES = (4, 9, 37, 107, 952, 1212, 2921, 4212, 8021, 10000)
