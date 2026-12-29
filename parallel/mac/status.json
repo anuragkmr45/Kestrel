@@ -110,5 +110,9 @@
   "K20": {
     "state": "verified",
     "note": "Three PG17 role, revocation and refresh tests. Separate 510000-item catalogue and 9999 joins verified. K22 evidence checks next."
+  },
+  "K22": {
+    "state": "working",
+    "note": "Mac integration lane owns evidence paths, recovery and recall on e93ae9b. MAC-K22-001 requested from Windows."
   }
 }
