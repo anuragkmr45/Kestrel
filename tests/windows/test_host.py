@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -51,12 +52,17 @@ class Readiness(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "local Windows instrumentation")
     def test_inventory_does_not_contact_remote_context(self):
         env = os.environ | {"DOCKER_HOST": "tcp://invalid.invalid:1234"}
-        raw = subprocess.check_output(["powershell.exe", "-NoProfile", "-File",
-            str(kit.HERE / "Get-KestrelHost.ps1")], env=env, timeout=65)
-        report = json.loads(raw)
-        self.assertIsNone(report["engine"])
-        self.assertNotIn(os.environ["COMPUTERNAME"].lower(), raw.decode().lower())
-        self.assertNotIn(os.environ["USERPROFILE"].lower(), raw.decode().lower())
+        commands = [[sys.executable, "-B", "-m", "deploy.windows.windows_probe"]]
+        policy = subprocess.check_output(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                                         "Get-ExecutionPolicy"], timeout=10).strip()
+        if policy in (b"RemoteSigned", b"Unrestricted", b"Bypass"):
+            commands.append(["powershell.exe", "-NoProfile", "-File", str(kit.HERE / "Get-KestrelHost.ps1")])
+        for cmd in commands:
+            raw = subprocess.check_output(cmd, env=env, timeout=65)
+            report = json.loads(raw)
+            self.assertIsNone(report["engine"])
+            self.assertNotIn(os.environ["COMPUTERNAME"].lower(), raw.decode().lower())
+            self.assertNotIn(os.environ["USERPROFILE"].lower(), raw.decode().lower())
 
 
 class PortableChecks(unittest.TestCase):

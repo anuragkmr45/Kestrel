@@ -143,7 +143,7 @@ def recover(root, stop=False, expected_run=None):
     if stop:
         retire(run)
     require(not existing(), "still_resident")
-    state = driver_media.probe("Get-KestrelDriverState.ps1")
+    state = driver_media.probe("driver")
     require(state["idle"] is True and state["installer_active"] is False, "confirm_idle")
     close_receipt(root, run)
 
@@ -154,9 +154,9 @@ def preflight():
     root = store()
     require(not pending(root) and not existing(), "recover_before_start")
     require(shutil.disk_usage(root).free >= 40 * 2**30, "storage")
-    host = driver_media.probe("Get-KestrelHost.ps1")
+    host = driver_media.probe("host")
     check_machine(host)
-    boot = qualify_cuda.check_stability(driver_media.probe("Get-KestrelStability.ps1"))
+    boot = qualify_cuda.check_stability(driver_media.probe("stability"))
     check_evidence(root, host, boot)
     gpu_kit.inspect_local()
     gpu_kit.verify(root, "vllm", IMAGE_PIN)

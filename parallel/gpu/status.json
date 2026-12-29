@@ -17,7 +17,7 @@
   },
   "K19": {
     "state": "working",
-    "note": "Shutdown checkpoint. Setup returned 0. 621.47 signed and active, CUDA UMD 13.5, idle, display healthy. First CUDA container probe failed with CalledProcessError and zero open pairs. Resume after manual restart using RESUME.md. No GPU qualification or inference."
+    "note": "win-cuda-before-01. Signed 621.47 healthy after upgrade restart. CUDA API 13050 and runtime 13000 on WSL2 Docker. Exact BF16 512x512 passed. One open pair. A same-boot repeat was refused. Owner manual restart and qualify_cuda --resume pending. No inference."
   },
   "K21": {
     "state": "blocked",

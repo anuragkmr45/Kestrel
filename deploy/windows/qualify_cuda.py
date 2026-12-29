@@ -126,18 +126,18 @@ def qualify(store, pair=None):
     require(PAIR.fullmatch(pair), "bad_pair")
     record = evidence / f"cuda-{pair}-{phase}.json"
     require(not record.exists(), "prior_result_exists")
-    boot = check_stability(driver_media.probe("Get-KestrelStability.ps1"))
+    boot = check_stability(driver_media.probe("stability"))
     if phase == "after":
         reference = evidence / f"cuda-{pair}-before.json"
-        check_pair(read_record(reference), boot, driver_media.probe("Get-KestrelHost.ps1"))
+        check_pair(read_record(reference), boot, driver_media.probe("host"))
     else:
         require(not open_pairs(store), "initial_run_already_recorded")
     driver_media.check("after", store)
-    host = driver_media.probe("Get-KestrelHost.ps1")
+    host = driver_media.probe("host")
     require(not readiness.evaluate(host)["static_blockers"]
             and host["gpu"][0]["utilization_pct"] == 0, "gpu_unavailable")
     device = validate_device(run_device(), host)
-    require(check_stability(driver_media.probe("Get-KestrelStability.ps1")) == boot, "unexpected_boot_change")
+    require(check_stability(driver_media.probe("stability")) == boot, "unexpected_boot_change")
     payload = {"phase": phase, "image": gpu_kit.IMAGE, "script_sha256": engine.hash_file(SMOKE),
                "device": device, "boot_utc": boot, "observed": datetime.now(timezone.utc).isoformat()}
     recorded(payload, phase, host)

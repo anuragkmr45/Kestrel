@@ -53,7 +53,9 @@ For display or stability regression stop Kestrel activity. Have the Windows admi
 
 ## K19 device check
 
-After validated installation and an idle adapter, run the following on Windows. Leave the test disabled if images, access, ownership or signatures are unresolved.
+On Windows clients the effective [Restricted policy](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1) permits individual commands and disallows script files. The Python inventory uses fixed read-only CIM queries, [Authenticode checks](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/get-authenticodesignature?view=powershell-5.1), [Windows event queries](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/wevtutil), the registry, NVIDIA tools and the local Docker context. It never reads a PowerShell file for execution or changes policy. Keep service credentials and detailed reports outside Git. Use `python -B -m deploy.windows.windows_probe | python -B deploy/windows/readiness.py` for the post-installation inventory. Leave the signed installation unchanged.
+
+After validated installation and an idle adapter, run the following on Windows for a new pair only. Leave the test disabled if images, access, ownership or signatures are unresolved.
 
 ```powershell
 python -B -m deploy.windows.qualify_cuda

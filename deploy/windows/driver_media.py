@@ -77,11 +77,15 @@ def inspect_state(state, host, after=False):
             "idle": True, "signatures": len(signatures), "qualification": "pending"}
 
 
-def probe(script):
-    ps = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-    result = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-File", HERE / script],
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90, check=True)
-    return json.loads(result.stdout)
+def probe(kind):
+    """Read only fixed, local inventory fields. No PowerShell file execution."""
+    from . import windows_probe
+    checks = {"host": windows_probe.host, "driver": windows_probe.state, "stability": windows_probe.stability}
+    require(kind in checks, "unknown_probe")
+    try:
+        return checks[kind]()
+    except Exception:
+        raise ValueError("windows_" + kind + "_query_failed") from None
 
 
 def check(action, store):
@@ -91,8 +95,8 @@ def check(action, store):
         pilot_gates.check("K19")
         gpu_kit.inspect_local()
     verify_packages(store / "drivers")
-    host = probe("Get-KestrelHost.ps1")
-    state = probe("Get-KestrelDriverState.ps1")
+    host = probe("host")
+    state = probe("driver")
     summary = inspect_state(state, host, action == "after")
     destination = store / "evidence"
     require(destination.is_dir() and destination.resolve() == destination, "external_evidence")

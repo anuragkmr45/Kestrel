@@ -95,7 +95,7 @@ class DeviceQualification(unittest.TestCase):
               patch.object(cuda.pilot_gates, "check") as gate,
               patch.object(cuda.driver_media, "check"),
               patch.object(cuda.driver_media, "probe", side_effect=lambda script:
-                           inventory() if "Host" in script else copy.deepcopy(state)),
+                           inventory() if script == "host" else copy.deepcopy(state)),
               patch.object(cuda, "run_device", return_value=device()) as run):
             store = Path(folder).resolve()
             (store / "evidence").mkdir()
