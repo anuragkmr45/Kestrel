@@ -133,6 +133,6 @@
   },
   "K24": {
     "state": "blocked",
-    "note": "mac-graph-02. Real LangGraph + PG17. Child died after warehouse commit. One lookup, INR 180 with exclusion and summary. All R10 cases passed. R08, K23, R09 and live interruption still open."
+    "note": "5c1fdb1 and mac-slot-03. PG17 fenced one generation globally, old lease, revoked actor, late reply and retired run. Synthetic receipt consumed once. R08 K23 R09 live proof and authenticated operator channel pending."
   }
 }

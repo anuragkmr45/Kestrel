@@ -11,6 +11,7 @@ from warehouse.sales import Receipt, Source, Warehouse
 from ..domain.analysis import Base, Evidence, Explicit, candidate, reduce
 from ..domain.plan import SalesPlan
 from . import deterministic, questions
+from .attempts import recover_model
 from .effects import Effects
 from .leases import Lease, Leases, Stopped, append, bound
 from .state import authorize, head, products
@@ -182,6 +183,9 @@ class Analysis:
             self.effects.defer(lease)
             return "deferred"
         if record is None:
+            inference = recover_model(self.jobs, lease)
+            if inference is not None:
+                return inference
             result = self.jobs.recover_empty(lease)
             return "deferred" if result == "reconcile" else result
         self.op, status, self.source = record
