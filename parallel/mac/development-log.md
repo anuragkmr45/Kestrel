@@ -65,3 +65,11 @@ K04 commit `4c23212`.
 - arm64, Python 3.12.12, uv 0.9.18, Node 24.12.0, npm 11.6.2, Next 16.5.3. The generator initially expected required fields on the empty topic command. Fixed optional fields and forward references. A guard match on the word Task-Tracker was a false positive, fixed with token boundaries and regression coverage.
 - Exported the staged source with `git checkout-index`. First offline run refused a missing psycopg binary wheel. Populated a separate environment with `uv sync --locked --no-build` using the development source. Repeated `KESTREL_PG17_BIN=… sh checks/offline.sh` on the isolated copy using cached dependencies. All 22 Python tests, 4 TypeScript contract tests, 15 operations, baseline, capacity, client regeneration, invalid turn denial, Next compilation and PG17 checks passed. Also ran `python -B -m apps.mock_inference` on loopback with an ephemeral identity. Health without auth returned 401. Authenticated T4 returned the exact fixed proposal. Stopped the server. `python -B checks/source_guard.py --history` passed.
 - This is a warm package-cache build, separate from K12 and R05. No public CI or deployment. See plan.md for rollback. Unblocks R02 and the K05 leg of R03, K06, K07, K09 and K12. Next R02 and K06.
+
+K05 commit `07912b2`. Confirmed a second clean local clone of that commit passed the same offline suite including PG17. No tracked changes remained.
+
+## K03 Joint inventory review
+
+- Both OPS, no predecessors. Mac `33090b1` and GPU `19d9c04` with `7b5b2d4` reviewed by Codex (Mac). See parallel/gpu/handoffs/K03.md at that peer commit and parallel/mac/handoffs/R03.md at Mac `73e579b`. Updated Mac records only.
+- Ran restricted Git fetch, checked ancestry from `8398115`, diff paths, status and handoff. Windows confirmed fetch through `07912b2`. Expected both inventories and staging proof. Windows 11, 31.11 GiB, 325.37 GiB free, RTX 4000 Ada 20,475 MiB, driver 536.96, WSL2 2.7.10 and CPU Docker checked by the GPU lane. Windows reports a Linux 3.12 offline validation pass and native 3.14 policy denial. Approved local staging tested. No peer code executed on Mac.
+- The driver, approved CUDA image and passthrough remain K19 gates. No policy change needed for CPU checks. Withdraw acceptance if transfer or staging evidence changes. R03 and K12 can proceed. Next R02.
