@@ -57,7 +57,7 @@
   },
   "K36": {
     "state": "blocked",
-    "note": "K32 and K33 pending. win-sdk-outage-01 interrupted four CPU Compose workers and verified replacements. win-mixed-01 matched 400 clean and 400 mixed calls, four holds, 80 unsent. Need GPU saturation and paired application outages."
+    "note": "K29 and R07 verified. MAC-K36-001 reviewed. GPU-K36-004 requests original warehouse receipt comparison. Windows 400 clean, 400 mixed and 4 CPU worker losses retained. K32, K33 and joint GPU drill pending."
   },
   "K30": {
     "state": "verified",
@@ -81,7 +81,7 @@
   },
   "K32": {
     "state": "blocked",
-    "note": "MAC-K32-003 source review at 6875e3e passed. 20 signed-out CPU contexts on Mac. Original 15 operations and 125 bar checks retained. A separate test build input needs confirmation. K25 and live replay pending."
+    "note": "MAC-K32-004 at ecaa205 reviewed. Serialized list and branch reads improved Mac CPU switches from 5/20 to 20/20. Prior 15 operations and 125 bar checks retained. Need K25 and live replay."
   },
   "K34": {
     "state": "blocked",
@@ -93,6 +93,6 @@
   },
   "R14": {
     "state": "blocked",
-    "note": "K36 pending. win-stage-coverage-01 and win-mixed-01 separate missing observations, failed service costs and unattempted stages. Need browser, application, warehouse and GPU measurements by class for D10."
+    "note": "win-positions-01 confirmed 72 simple and 144 standard CPU positions, 36 simulated. Latest Mac 20-user p95 4850 and 6777 ms, prior 5051 breach retained. Need K36 and paired stage VRAM, queue, concurrency and full traces."
   }
 }

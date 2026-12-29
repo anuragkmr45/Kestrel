@@ -4,17 +4,17 @@ Continue the Kestrel synthetic pilot on `dev/gpu`. Windows owns local GPU qualif
 
 ## Current state
 
-- Last verified implementation `0b61642`. Mac reviewed through `9b0c895`. [Status](status.json), [log](development-log.md), [case references](cases.csv) and [plan](plan.md) are local to this branch.
+- Last verified implementation `7117ccb`. Mac reviewed through `6e345f7`. [Status](status.json), [log](development-log.md), [case references](cases.csv) and [plan](plan.md) are local to this branch.
 - Jointly verified K03, R03, K12, R05, K22, K27, K28, R12, K30 and R13. Mac CPU BI approved for synthetic development. Keep the lexical baseline, frozen cases and the 400, 350, 180 and independent 270 checks.
 - **K19 is blocked on a later clean Windows restart.** The pre-upgrade OCI NVIDIA hook failed before Python. After the driver installation and restart, `win-cuda-before-01` passed once on this same boot. The signed 621.47 driver, WSL2, Linux AMD64 container, CUDA API 13050, runtime 13000 and PyTorch 2.14.0+cu130 passed the exact 512 by 512 BF16 device check. RTX 4000 Ada, 20,475 MiB total and 20,169 MiB idle free. The earlier boot was orderly, before the test. Keep the one original pair and `cuda_smoke.py` intact. No new first probe or driver installation. Retain 536.96 and both driver packages.
 - `ae13f87` added `qualify_cuda --restart-review`. `9ec3180` verified the GPU Compose limits and healthy to withdrawn transition without weights. See [K19](handoffs/K19.md). Neither this nor the two earlier runtime supplements is the after result. Leave the device idle for the actual repeat.
 - **R08 is held.** `b9618db` checks the entire proposed request before any claim. One original scoped request verified, four extensions, one of five service inputs. Effective inbound policy showed no applicable allow. No issuance or paired operation. Use only the original MAC-R08-004 scope. Never replace the key or choose the unsubmitted alternative. MAC-R08-009 reviewed. The owner-provided temporary status channel was authenticated with its pinned host. No permission to renew, replace or use after the original cutoff. See [transport agreement](handoffs/inference-contract.md).
 - **K21 is held.** `0b61642` added MAC-K21-003 to `deploy/windows/live_endpoint.py` and `tests/windows/test_live_endpoint.py`. The dedicated paired trial requires an unattributed denial followed by authenticated health and one MAC-K21-002 generation on one turn. Nine incorrect sequences held locally. An extra arrival kept one simulated dispatch with no visible model reply. No live identity, model or generation. K24 recovery needs a different worker and independent reservation.
-- R11, K23, R09, K25, K26, K32, K33, K34, K35, K36 and R14 have preparatory checks only. Recheck all dependencies. No 9B approval. No holdout tuning. `e30bc14` reviewed MAC-K32-003 and MAC-K35-004. The older Mac browser is retired. GPU-K35-008 asks Mac to confirm one separate test image input. Both hosts still need authenticated live evidence.
+- R11, K23, R09, K25, K26, K32, K33, K34, K35, K36 and R14 have preparatory checks only. Recheck all dependencies. No 9B approval. No holdout tuning. `win-positions-01` verified the 216 CPU positions by class. GPU-K36-004 requests an original warehouse result match through recovery. MAC-K32-004 acknowledged. Mac confirmed the previous test script mismatch. Its new MAC-K35-006 descriptor awaits source comparison. Both hosts still need authenticated live evidence.
 
 ## Independent metadata check
 
-On `ee50e28` plus `deploy/windows/cache_profile.py`, `engine_probe.py` and `tests/windows/test_cache_profile.py`, `win-cache-plan-01` passed. Both backend preferences are required. The SDK accepted 330 MiB hypothetical cache and rejected one byte less. The prior input control still passed at 6,144 tokens plus 2,048 reserved. No weights, engine, live capacity or active service. No reason to repeat on unchanged hardware. Peer `ecaa205` requested review of K32, K35, K36 and R14.
+On `ee50e28` plus `deploy/windows/cache_profile.py`, `engine_probe.py` and `tests/windows/test_cache_profile.py`, `win-cache-plan-01` passed. Both backend preferences are required. The SDK accepted 330 MiB hypothetical cache and rejected one byte less. The prior input control still passed at 6,144 tokens plus 2,048 reserved. No weights, engine, live capacity or active service. No reason to repeat on unchanged hardware. Keep the earlier kit separate from the new diagnostic.
 
 ## Next executable action
 
@@ -28,7 +28,7 @@ git log -5 --oneline
 if ((git branch --show-current) -ne 'dev/gpu' -or (git remote get-url --push origin) -ne 'DISABLED') { throw 'Review Git settings' }
 git fetch --no-tags mac refs/heads/dev/mac:refs/remotes/peer/dev/mac
 if ($LASTEXITCODE) { throw 'Keep the last verified peer snapshot and work offline' }
-git log --oneline 9b0c895..refs/remotes/peer/dev/mac
+git log --oneline 6e345f7..refs/remotes/peer/dev/mac
 git show refs/remotes/peer/dev/mac:parallel/mac/status.json
 python -B checks/queue.py gpu --peer refs/remotes/peer/dev/mac
 nvidia-smi
