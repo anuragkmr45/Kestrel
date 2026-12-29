@@ -1,0 +1,27 @@
+{
+  "platform": "windows-amd64",
+  "product": "NVIDIA RTX 4000 Ada Generation",
+  "mode": "WDDM",
+  "license": "NVIDIA Driver License Agreement, interactive owner review",
+  "release": {
+    "version": "621.47",
+    "windows_version": "32.0.16.2147",
+    "page": "https://www.nvidia.com/download/driverResults.aspx/289247/en-us/1000/",
+    "source": "https://us.download.nvidia.com/Windows/Quadro_Certified/621.47/621.47-quadro-rtx-desktop-notebook-win10-win11-64bit-international-dch-whql.exe",
+    "sha256": "f6e4b45bd47826b3fce06bc0a59d80f984340cbf291610993a86030418a1bea7",
+    "bytes": 815398496,
+    "extracted_sha256": "3591bf4661278e00d6c0730c36017d65e84ce1066bfb48162994666c9d19bf7f",
+    "setup_sha256": "4049326349cb220f9e3c261d6437b0ce928ac96abf1999458e271bc006e78e0c",
+    "eula_sha256": "6f4e08ec937078cc811428370f32d9a6509a1d1d6894de8a4c700d2ac4030e2b"
+  },
+  "rollback": {
+    "version": "536.96",
+    "windows_version": "31.0.15.3696",
+    "page": "https://www.nvidia.com/download/driverResults.aspx/210450/en-us/1000/",
+    "source": "https://us.download.nvidia.com/Windows/Quadro_Certified/536.96/536.96-quadro-rtx-desktop-notebook-win10-win11-64bit-international-dch-whql.exe",
+    "sha256": "bee26b819d48c9fb5ff91bfed34a4e88d39a41ae280d23c4070f8deca4ba27de",
+    "bytes": 519481048,
+    "review_sha256": "d077e2f4f6d2128d963980294b54fede8e0d702d6704e3c9166e448e033cebb2",
+    "export_sha256": "8188e7e2df5fa4c5643cdad8f16c86bd638fb5744b847e37d7348fa1ee5fc03d"
+  }
+}

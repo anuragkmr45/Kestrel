@@ -19,7 +19,7 @@ foreach ($folder in 'Kestrel', 'Kestrel\development') {
     }
 }
 $store = $path
-foreach ($folder in 'images', 'models', 'evidence', 'handoffs', 'checks', 'checks\wheels') {
+foreach ($folder in 'images', 'models', 'evidence', 'handoffs', 'checks', 'checks\wheels', 'drivers') {
     $path = Join-Path $store $folder
     [void][IO.Directory]::CreateDirectory($path)
     if (([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint)) {

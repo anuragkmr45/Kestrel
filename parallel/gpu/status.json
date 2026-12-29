@@ -15,6 +15,14 @@
     "state": "working",
     "note": "First 34-file receiver rehearsal passed. Same-prefix wrong digest and single-byte wheel and archive changes stopped before use. Verified four plus six layer references, then clean CPU install. Refresh regression suite pending."
   },
+  "K19": {
+    "state": "blocked",
+    "note": "K03 and K12 accepted. R05 required from both hosts. Six driver signatures and exact INF matches passed. 536.96 remains installed. 621.47 and rollback staged. See handoffs/gpu-staging-status.md for measured transfers, interactive setup and manual restart."
+  },
+  "K21": {
+    "state": "blocked",
+    "note": "Requires K19, R08 and R05. Approved vLLM 0.33.0 and Qwen3.5-4B transfers started. No serving, model measurements or 9B download."
+  },
   "R08": {
     "state": "blocked",
     "note": "P1 dependency K19. Agreed eight disabled MAC-R08-001 cases with 7fb4db8. R03 accepted. No endpoint activated. Windows owns stub verdicts and Mac owns client checks after K19."

@@ -4,3 +4,4 @@ K03,win-cpu-01,,0.3,synthetic,,,,,,1,1,development,checks_image.py test,checks/v
 R03,win-r03-01,,0.3,synthetic,,,,,,1,1,development,deploy.windows.trace_probe,MAC-R03-001,parallel/gpu/handoffs/R03.md,,,,0,,,,,,,PASS Windows synthetic trace only,,
 K12,win-gpu-media-01,,0.3,synthetic,,,,,,1,1,development,tests/windows/test_gpu_kit.py,docs/windows/gpu-media.md,parallel/gpu/development-log.md#k12--gpu-media-preparation,,,,0,,,,,,,PASS 11 media tests and CPU control only,,
 K12,win-kit-01,,514c0f5,synthetic,,,,,,1,1,offline,deploy.windows.offline_checks rehearse,docs/windows/offline-checks.md,parallel/gpu/handoffs/K12.md,,,,0,,,,,,,PASS Windows CPU starter rebuild and missing dependency only,,
+K19,win-driver-prep-01,,0.3,synthetic,,,,,,1,1,development,Prepare-KestrelDriver.ps1 without -Download,docs/windows/driver.md,parallel/gpu/handoffs/gpu-staging-status.md,,,,0,,,,,,,"PASS preflight only, K19 held by R05",,

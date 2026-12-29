@@ -23,3 +23,9 @@ MAC-K12-001 scopes the starter kit to the [CPU rebuild](../../docs/windows/offli
 The Mac accepted K03 at `ad2b18a`. Test the MAC-R03-001 fixture in an ephemeral process bound only to loopback with isolated test mutual TLS and a rotating bearer. The restricted UUID and labels exclude all untrusted payloads. Mac owns integration. R08 will qualify the private route once R03 and K19 have passed. The additional Windows coordination work indexed at `7b5b2d4` is preserved. Use explicit file lists for simultaneous changes.
 
 Anurag Kumar separately approved staging the pinned official vLLM 0.33.0 image and Qwen3.5-4B snapshot and preparing the Windows driver upgrade with authenticated rollback media. Driver installation is conditional on compatibility, no active workload, administrator UAC and the K19 gates. Never initiate a restart. The GPU hardware session owns these downloads and the driver procedure. The 9B challenger remains out of scope for downloads.
+
+## D03 staging boundary
+
+Windows hardware session owns the [staging report](handoffs/gpu-staging-status.md), both driver packages, K19 probes, R08 Windows service and synthetic fault harness, live runtime and K21 GPU manifest refresh. Windows coordination owns the R05 CPU starter, review intake and paired handoff index. Mac `7fb4db8` defined the eight disabled R08 cases. To keep the work separate, leave endpoint and device execution with the hardware session. No R08 acceptance before K19. Keep the disabled template and client cases available to the Mac.
+
+The 621.47 agreement differs from the older package. The owner chose interactive acceptance in the installer. Preserve both signed packages and the original exported OEM driver. Use [operator procedure](../../docs/windows/driver.md) with manual UAC, manual restart and rollback. Staging never releases a backlog gate.

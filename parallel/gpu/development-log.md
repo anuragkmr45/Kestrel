@@ -69,3 +69,9 @@ Sent the [disabled interface proposal](handoffs/inference-contract.md) for revie
 ### R08 fixture agreement and R05 receiver
 
 Mac `7fb4db8` accepted the template and provided eight [paired case IDs](handoffs/inference-contract.md). P1 dependency K19 prevents running R08. No endpoint deployed. The initial R05 receiver rehearsal rejected the incorrect digest and altered copies before use. After rechecking transfer hashes, the isolated CPU install and project checks passed. Regression and refresh review remain in progress.
+
+## D03 · K19 preparation within K03 and K12
+
+2026-12-29, Codex (GPU). Both K12 cases accepted by `69f7b23`. The GPU session inspected the updated Mac handoff and the R05 receipt `bc5595e`. R05 still pending. Documented [staging measurements](handoffs/gpu-staging-status.md) at `3129c88`. The Windows preflight checked six signatures, the exact device in three INFs, the full vendor trees, exported rollback and the idle WDDM GPU. 536.96 reports CUDA API 12.2 with 20,186 MiB free. NVIDIA 621.47 has been staged. No installation, restart or device test occurred.
+
+Added `deploy/windows/{driver-packages.json,driver_media.py,pilot_gates.py}`, driver state, preparation and interactive setup scripts, external store support, [driver procedure](../../docs/windows/driver.md), `tests/windows/test_driver.py` and `test_pilot_gates.py`. Ran `Prepare-KestrelDriver.ps1` without downloads. Eight native tests passed plus real preflight. `python -B -m deploy.windows.driver_media install-check` correctly stopped at R05 on both hosts. Operator intervention stays limited to UAC, personal agreement review and manual restart. Restore 536.96 via the supported UI on regression. Next finish GPU transfers while the R05 starter review proceeds.
