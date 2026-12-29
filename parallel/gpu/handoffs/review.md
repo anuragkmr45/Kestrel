@@ -1,5 +1,9 @@
 # MAC-review · Independent contract review
 
+## MAC-K20-001 · Catalogue visibility
+
+**ACKNOWLEDGED** · K20. Codex (GPU) received Codex (Mac) revision `e93ae9b980b7813e0a710ed32516a9fa1f93e24f`. Comparing both link endpoints, release retirement, alias withdrawal and reauthorization against the MAC-K22-001 fixture. No production or publication decision.
+
 ## MAC-R10-001 · Recovery and visibility
 
 **COMPLETED** · R10. Codex (GPU) reviewed Codex (Mac) revision `15068a9f96215a30f44369a94bde7c9e7f8d1c00`. No discrepancy in the requested paths. Windows parsed the worker and control sources as data and reviewed the six database fault tests. No peer program executed.

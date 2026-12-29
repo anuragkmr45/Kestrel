@@ -27,8 +27,12 @@
     "state": "blocked",
     "note": "P1 dependency K19. Agreed eight disabled MAC-R08-001 cases with 7fb4db8. R03 accepted. No endpoint activated. Windows owns stub verdicts and Mac owns client checks after K19."
   },
-  "K27": {
+  "K22": {
     "state": "working",
-    "note": "Mac 3ae0cd0 resolved the roles discrepancy. GPU 412e6d4 passed metadata and synthetic offline BI receiver checks only. Measuring placement prerequisites. Actual media, host residency, TLS, trusted operator review and paired visibility remain open."
+    "note": "K04, R07 and K20 passed at Mac 2680a2f. Reviewing MAC-K22-001 against the frozen retrieval fixture and D05. No dense model enabled."
+  },
+  "K27": {
+    "state": "blocked",
+    "note": "P1. Adapter review and synthetic offline checks passed. GPU 9279307 held placement without model residency and BI peak measurements. Need measured capacity or an approved VM, approved media, independent grants, private TLS and paired visibility."
   }
 }

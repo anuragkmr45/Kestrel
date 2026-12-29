@@ -13,12 +13,19 @@
     "response": "K12.md",
     "status": "COMPLETED"
   },
+  "K22.md": {
+    "blob": "8baf36a4c190d0b496355b01e66a468c48906f49",
+    "reviewed_commit": "2680a2f1959c860bebb6ea29275e83141a669e12",
+    "task": "K22",
+    "response": "K22.md",
+    "status": "ACKNOWLEDGED"
+  },
   "K27.md": {
     "blob": "e3489ed27d80791c70e68047e23e7a3cab9a2eed",
     "reviewed_commit": "3ae0cd0ddfafb98f402a25a96ea68994793d71fc",
     "task": "K27",
     "response": "K27.md",
-    "status": "IN_PROGRESS"
+    "status": "BLOCKED"
   },
   "R03.md": {
     "blob": "b3e29fe53ed3d19956b2f8ba8f875abf155b5c35",
@@ -42,10 +49,10 @@
     "status": "ACKNOWLEDGED"
   },
   "review.md": {
-    "blob": "399e44236dfde49fb1575291c668db0fb64bc153",
-    "reviewed_commit": "15068a9f96215a30f44369a94bde7c9e7f8d1c00",
-    "task": "R10",
+    "blob": "404582450d65f59574fde407242260de12f2c47a",
+    "reviewed_commit": "e93ae9b980b7813e0a710ed32516a9fa1f93e24f",
+    "task": "K20",
     "response": "review.md",
-    "status": "COMPLETED"
+    "status": "ACKNOWLEDGED"
   }
 }
