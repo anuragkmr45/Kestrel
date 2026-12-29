@@ -22,6 +22,26 @@ class Counter:
 
 
 class TokenBoundaries(unittest.TestCase):
+    def test_generated_ids_match_text_without_requiring_canonical_segmentation(self):
+        class Pieces:
+            eos_token_id = 8
+            all_special_ids = [8, 9]
+
+            def convert_ids_to_tokens(self, ids, *, skip_special_tokens):
+                assert not skip_special_tokens
+                return [{1: "{", 2: "}", 3: "{}"}.get(i) for i in ids]
+
+            def decode(self, ids, *, skip_special_tokens, clean_up_tokenization_spaces):
+                assert not skip_special_tokens and not clean_up_tokenization_spaces
+                return "".join(self.convert_ids_to_tokens(ids, skip_special_tokens=False))
+
+        for ids in ([1, 2], [3], [3, 8], [1, 2, 8]):
+            budget.check_decoding(Pieces(), "{}", ids)
+        for ids in ([], [8], [1, 2, 8, 8], [1, 9, 2], [8, 3], [3, 99], [2, 1],
+                    [3.0], [True, 2], [-1, 3], [1] * 2049):
+            with self.assertRaises(fixture.Rejected):
+                budget.check_decoding(Pieces(), "{}", ids)
+
     def test_template_overhead_and_every_limit(self):
         counter = Counter()
         ids = budget.rendered(counter, "a", "b" * 6136, 2048)

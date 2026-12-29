@@ -21,7 +21,7 @@
   },
   "K21": {
     "state": "blocked",
-    "note": "K19 and R08 pending. win-engine-profile-01 resolves CUDA BF16 and xgrammar with no weights. The SDK preserves 400 and 6144 exact IDs and 2048 output reserve. No engine, real proposal or paired model credential."
+    "note": "K19 and R08 pending. win-engine-profile-01 resolved CUDA BF16 and xgrammar. win-sdk-output-01 passed all 13 synthetic cases using the pinned iterator and three real SDK detokenizations, 400 and 6144 inputs, 2048 reserve. No weights, generation, benchmark or paired identity."
   },
   "R08": {
     "state": "blocked",

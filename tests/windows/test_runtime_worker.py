@@ -17,6 +17,14 @@ KEY = "b" * 32
 
 class Counter:
     all_special_tokens = ()
+    all_special_ids = (8, 9)
+    eos_token_id = 9
+
+    def convert_ids_to_tokens(self, ids, *, skip_special_tokens):
+        return ["piece" if item == 1 else None for item in ids]
+
+    def decode(self, ids, **kwargs):
+        return "{}" if ids == [1] * 8 else "invalid"
 
     def encode(self, text, **kwargs):
         return [1] * (len(text) // 3 + 1)
@@ -27,7 +35,8 @@ class Counter:
 
 def step(*, final=True, count=8, **kwargs):
     output = Row(index=0, token_ids=[1] * count, text="{}", finish_reason="stop" if final else None)
-    metrics = Row(is_corrupted=False, num_preemptions=0, queued_ts=1.0, scheduled_ts=1.1,
+    metrics = Row(is_corrupted=False, num_preemptions=0, num_generation_tokens=count,
+                  queued_ts=1.0, scheduled_ts=1.1,
                   first_token_ts=1.2, last_token_ts=1.5)
     sample = dict(request_id=KEY, prompt_token_ids=[3, 4, 5], outputs=[output], finished=final, metrics=metrics)
     return Row(**{**sample, **kwargs})
@@ -76,7 +85,8 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
                     schema_probe.run(stream=True, **{field: True})
             inspect.assert_not_called()
         known = dict(fixture_tokens=400, boundary_tokens=6144, completion_tokens=65,
-                     valid=2, invalid=2, protocol_failures=3, cancelled=1)
+                     valid=3, invalid=5, protocol_failures=4, cancelled=1,
+                     processed=3, stopped_tokens=66)
         self.assertEqual(stream_probe.report(known), known)
         for field in known:
             with self.assertRaisesRegex(ValueError, "stream_report"):
@@ -125,7 +135,8 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
             setattr(final.outputs[0], field, value)
             with self.assertRaises(RuntimeError):
                 await worker.collect(sequence(step(final=False, count=2), final), self.job, KEY, monotonic_ns())
-        for field, value in (("is_corrupted", 0), ("num_preemptions", False), ("num_preemptions", -1)):
+        for field, value in (("is_corrupted", 0), ("num_preemptions", False), ("num_preemptions", -1),
+                             ("num_generation_tokens", 7), ("num_generation_tokens", 8.0)):
             final = step()
             setattr(final.metrics, field, value)
             with self.assertRaises(RuntimeError):
@@ -147,6 +158,18 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         for prompt, _, settings in self.engine.calls:
             self.assertEqual(prompt, {"type": "token", "prompt_token_ids": [3, 4, 5]})
             self.assertEqual(settings, {"reasoning_ended": True})
+
+    async def test_contradictory_text_or_hidden_token_never_reaches_the_proposal_parser(self):
+        for token_ids in ([1] * 7, [1] * 7 + [8], [1, 9, 1], [1, 2]):
+            sample = step(count=len(token_ids))
+            sample.outputs[0].token_ids = token_ids
+            self.engine.generate = lambda *a, **kw: sequence(sample)
+            with (patch.object(worker, "sampling", return_value=object()),
+                  patch.object(proposal, "validate_output") as validate):
+                reply = await self.model.generate(KEY, self.request)
+            validate.assert_not_called()
+            self.assertEqual(reply["status"], "invalid_output")
+            self.assertNotIn("completion", reply)
 
     async def test_busy_invalid_or_unsupported_never_reaches_engine(self):
         bad = await self.model.generate(KEY, {})

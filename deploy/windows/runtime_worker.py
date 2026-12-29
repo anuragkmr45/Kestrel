@@ -145,7 +145,8 @@ async def collect(stream, job, key, start):
     details = {"input_tokens": len(job.ids), "output_tokens": len(tokens), "first_ns": first - start,
                "total_ns": end - start, "engine_queue_ns": None, "prefill_ns": None, "decode_ns": None}
     if m is not None:
-        require(m.is_corrupted is False and type(m.num_preemptions) is int and m.num_preemptions >= 0)
+        require(m.is_corrupted is False and type(m.num_preemptions) is int and m.num_preemptions >= 0
+                and type(m.num_generation_tokens) is int and m.num_generation_tokens == len(tokens))
         if not m.num_preemptions:
             details.update(engine_queue_ns=delta_ns(m.scheduled_ts, m.queued_ts),
                            prefill_ns=delta_ns(m.first_token_ts, m.scheduled_ts),
@@ -198,6 +199,7 @@ class Worker:
             self.active = False
         await self.ready()
         try:
+            token_budget.check_decoding(self.tokenizer, output.text, output.token_ids)
             value = proposal.validate_output(job, self.tokenizer, output.text,
                                              len(output.token_ids), output.finish_reason)
             response = proposal.completion(key, value)

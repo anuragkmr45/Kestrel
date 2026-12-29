@@ -1,6 +1,7 @@
 """CPU-only SDK contract check. No AsyncLLM instance, model weights, network, GPU or performance claims."""
 import asyncio
 from pathlib import Path
+from time import monotonic
 
 from . import context_limit, fixture, proposal, qualification_case, runtime_worker
 from .gpu_kit import require
@@ -8,10 +9,37 @@ from .gpu_kit import require
 
 def report(row):
     expected = dict(fixture_tokens=400, boundary_tokens=6144, completion_tokens=65,
-                    valid=2, invalid=2, protocol_failures=3, cancelled=1)
+                    valid=3, invalid=5, protocol_failures=4, cancelled=1,
+                    processed=3, stopped_tokens=66)
     require(type(row) is dict and all(type(v) is int for v in row.values()) and row == expected,
             "stream_report")
     return row
+
+
+def process(tokenizer, key, prompt, sampling, collector, ids):
+    """Feed deterministic token events through the pinned SDK. No engine instance or logits."""
+    from vllm.v1.engine import (EngineCoreEvent, EngineCoreEventType, EngineCoreOutput,
+                                EngineCoreRequest, FinishReason)
+    from vllm.v1.engine.output_processor import OutputProcessor
+    from vllm.v1.metrics.stats import IterationStats
+
+    core = EngineCoreRequest(request_id=key + "-internal", external_req_id=key,
+                             prompt_token_ids=prompt["prompt_token_ids"], mm_features=None,
+                             sampling_params=sampling, pooling_params=None, arrival_time=monotonic(),
+                             lora_request=None, cache_salt=None, data_parallel_rank=None, reasoning_ended=True)
+    processor = OutputProcessor(tokenizer, log_stats=True)
+    processor.add_request(core, None, queue=collector)
+    require(processor.get_num_unfinished_requests() == 1, "missing_core_request")
+    events = [EngineCoreEvent(EngineCoreEventType.QUEUED, 1.0),
+              EngineCoreEvent(EngineCoreEventType.SCHEDULED, 1.25)]
+    for index, tokens in enumerate((ids[:1], ids[1:])):
+        packet = EngineCoreOutput(request_id=core.request_id, new_token_ids=tokens,
+                                  events=None if index else events,
+                                  finish_reason=FinishReason.STOP if index else None)
+        result = processor.process_outputs([packet], 1.5 + index * 0.25, IterationStats())
+        require(not result.reqs_to_abort and not result.request_outputs, "unexpected_core_output")
+    require(not processor.get_num_unfinished_requests() and not processor.get_num_queued_tokens(),
+            "unsettled_core_output")
 
 
 async def measure(tokenizer, control):
@@ -28,6 +56,9 @@ async def measure(tokenizer, control):
     reference = dict(fixture.FIXTURES["fixture:t4"], dimensions=[], source=None, population="all_permitted")
     text = fixture.encode(reference).decode()
     ids = tokenizer.encode(text, add_special_tokens=False)
+    eos = [tokenizer.eos_token_id]
+    processed = {"sdk_stop": ids + eos, "sdk_malformed": ids[:-1] + eos,
+                 "sdk_hidden": ids[:3] + [tokenizer.pad_token_id] + ids[3:] + eos}
     key = "b" * 32
 
     class Synthetic:
@@ -58,14 +89,18 @@ async def measure(tokenizer, control):
 
         async def add_request(self, request_id, prompt, sampling, **options):
             self.calls += 1
-            job = full if self.mode == "combined" else short
+            job = full if self.mode in ("combined", "sdk_stop") else short
             require(request_id == key and prompt == tokens_input(job.ids) and prompt["prompt_token_ids"] is not job.ids
                     and options["reasoning_ended"] is True and sampling.n == 1
                     and sampling.output_kind == RequestOutputKind.CUMULATIVE
                     and sampling.max_tokens == job.output and sampling.structured_outputs.json == job.schema,
                     "sdk_input")
             collector = RequestOutputCollector(sampling.output_kind, key)
+            if self.mode in processed:
+                process(tokenizer, key, prompt, sampling, collector, processed[self.mode])
+                return collector
             timing = RequestStateStats(queued_ts=1.0, scheduled_ts=1.25, first_token_ts=1.5,
+                                       num_generation_tokens=len(ids) + int(self.mode == "wrong_count"),
                                        last_token_ts=1.75, is_corrupted=self.mode == "corrupted")
 
             def packet(tokens, content, finish=None):
@@ -84,6 +119,8 @@ async def measure(tokenizer, control):
                 tokens = list(ids)
                 if self.mode == "rewrite":
                     tokens[0] += 1
+                if self.mode == "wrong_tokens":
+                    tokens[-1] = tokens[0]
                 final = packet(tokens, "{}" if self.mode == "bad_shape" else text,
                                "length" if self.mode == "truncated" else "stop")
                 if self.mode == "combined":
@@ -93,11 +130,13 @@ async def measure(tokenizer, control):
             return collector
 
     results = dict(fixture_tokens=len(short.ids), boundary_tokens=len(full.ids), completion_tokens=len(ids),
-                   valid=0, invalid=0, protocol_failures=0, cancelled=0)
-    for mode in ("split", "combined", "truncated", "bad_shape", "changed_input", "rewrite", "corrupted", "cancelled"):
+                   valid=0, invalid=0, protocol_failures=0, cancelled=0, processed=0, stopped_tokens=0)
+    for mode in ("split", "combined", "truncated", "bad_shape", "changed_input", "rewrite",
+                 "corrupted", "cancelled", "wrong_tokens", "wrong_count", *processed):
         source = Synthetic(mode)
         worker = runtime_worker.Worker(source, tokenizer, source)
-        task = asyncio.create_task(worker.generate(key, control, boundary=mode == "combined"))
+        boundary = mode in ("combined", "sdk_stop")
+        task = asyncio.create_task(worker.generate(key, control, boundary=boundary))
         if mode == "cancelled":
             await asyncio.wait_for(source.started.wait(), 3)
             task.cancel()
@@ -108,21 +147,26 @@ async def measure(tokenizer, control):
                     and False in source.aborted, "cancellation")
             results["cancelled"] += 1
         except RuntimeError as error:
-            require(mode in ("changed_input", "rewrite", "corrupted") and str(error) == "unavailable"
+            require(mode in ("changed_input", "rewrite", "corrupted", "wrong_count") and str(error) == "unavailable"
                     and False in source.aborted, "protocol_failure")
             results["protocol_failures"] += 1
         else:
             require(not source.aborted and reply["id"] == key, "unexpected_abort")
             stats = reply["stats"]
-            require(stats["input_tokens"] == (len(full.ids) if mode == "combined" else len(short.ids))
-                    and stats["output_tokens"] == len(ids) and all(stats[k] == 250_000_000
+            require(stats["input_tokens"] == (len(full.ids) if boundary else len(short.ids))
+                    and stats["output_tokens"] == len(processed.get(mode, ids)) and all(stats[k] == 250_000_000
                     for k in ("engine_queue_ns", "prefill_ns", "decode_ns")), "time_accounting")
-            if mode in ("split", "combined"):
+            if mode in processed:
+                results["processed"] += 1
+            if mode == "sdk_stop":
+                results["stopped_tokens"] = stats["output_tokens"]
+            if mode in ("split", "combined", "sdk_stop"):
                 require(reply["status"] == "ok" and qualification_case.assess(
                     proposal.verify(control, reply["completion"])), "stream_validation")
                 results["valid"] += 1
             else:
-                require(mode in ("truncated", "bad_shape") and reply["status"] == "invalid_output"
+                require(mode in ("truncated", "bad_shape", "sdk_malformed", "sdk_hidden", "wrong_tokens")
+                        and reply["status"] == "invalid_output"
                         and "completion" not in reply, "invalid_visible")
                 results["invalid"] += 1
         require(source.calls == 1 and not worker.active, "dispatch_count")

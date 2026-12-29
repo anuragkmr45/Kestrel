@@ -62,10 +62,26 @@ def rendered(tokenizer, system, user, output):
     return ids
 
 
+def check_decoding(tokenizer, text, token_ids):
+    """Bind visible text to this generation, allowing a single terminal Qwen EOS."""
+    ids = list(token_ids)
+    if not 1 <= len(ids) <= PROFILE["output_cap"] or any(type(i) is not int or i < 0 for i in ids):
+        raise Rejected("output_budget")
+    if ids[-1] == tokenizer.eos_token_id:
+        ids.pop()
+    if not ids or not set(tokenizer.all_special_ids).isdisjoint(ids):
+        raise Rejected("invalid_fields")
+    # BPE can encode the same text in more than one way. Decode the actual sequence.
+    pieces = tokenizer.convert_ids_to_tokens(ids, skip_special_tokens=False)
+    if (len(pieces) != len(ids) or any(type(p) is not str or not p for p in pieces)
+            or tokenizer.decode(ids, skip_special_tokens=False, clean_up_tokenization_spaces=False) != text):
+        raise Rejected("invalid_fields")
+
+
 def check_completion(tokenizer, text, output, generated):
     check_text(tokenizer, text)
     encoded = tokenizer.encode(text, add_special_tokens=False, truncation=False)
-    # The engine can count a stop token or hidden tokens in addition to visible text.
+    # The engine may include a terminal stop token. Both counts must fit.
     if (type(output) is not int or not 1 <= output <= PROFILE["output_cap"]
             or type(generated) is not int or not 1 <= generated <= output
             or not 1 <= len(encoded) <= output):
