@@ -89,3 +89,11 @@ R02 commit `c1fcaf6`.
 - Mac, OPS. K03 joint and K05 passed. Added src/kestrel/telemetry.py, integrated http/routes.py, added checks/trace_case.py and tests/contract/test_trace.py and updated Mac records and handoff. API, queue worker and response share one server ID.
 - Python 3.12.12. Ran `python -B -m checks.trace_case`, `python -B -m unittest discover -s tests/contract` and `python -B checks/verify.py`. Expected two safe fixture spans, two redacted error paths, malformed and extra fields rejected and unique IDs under concurrency. All matched. 44 tests and baseline passed.
 - Synthetic worker only. See plan.md for rollback. GPU stub still needed for joint K07/K11/R08/K33 handoff. Next K06.
+
+R03 Mac commit `1c93999`. Separately authored monitoring work at `ce4c4e2` preserved.
+
+## K06 Install two PostgreSQL 17 databases
+
+- Mac, DATA. K02 K05 R01 and D11 confirmed. Added checks/install.py, db/{003_runtime.sql,Synthetic.md}, warehouse/002_runtime.sql and tests/db/test_install.py. Updated checks/isolated_pg.py and Mac records. Kept existing 001 and 002 control migrations unchanged.
+- Python 3.12.12, PG17.12. The first installer probe reached smoke and reported no application tests before cases were added. Ran `python -B checks/isolated_pg.py`, `python -B checks/verify.py` and `python -B -m unittest discover -s tests/contract`. Expected separate migrations and owner-only visibility. Baseline suites, 44 contract tests, reference PG checks and four new database tests passed. Verified migration digests, active ownership, disabled/missing identity, denied cross-connections, receipt scope, two warehouse logins accepted and a third denied, plus reuse.
+- Deployment is isolated and synthetic. See db/Synthetic.md for ledger and rollback. R04, K07, K10 and K20 inherit the role matrix. Next R04 and K10.

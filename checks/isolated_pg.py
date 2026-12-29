@@ -1,11 +1,15 @@
 """Run the reference suites on a new socket-only PostgreSQL 17 test cluster."""
+
 import argparse
 import os
-from pathlib import Path
+import pwd
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GIB = 1024**3
@@ -21,12 +25,33 @@ def check_disk(free: int) -> None:
 def isolated_env(socket: Path) -> dict[str, str]:
     # In particular exclude PGSERVICE, PGHOSTADDR, PGOPTIONS and credentials.
     return {k: v for k, v in os.environ.items() if not k.startswith("PG")} | {
-        "PGHOST": str(socket), "PGPORT": "54717", "PGDATABASE": "postgres",
-        "PGPASSFILE": str(socket / "unused.pgpass"), "PGCONNECT_TIMEOUT": "5", "LC_ALL": "C",
+        "PGHOST": str(socket),
+        "PGPORT": "54717",
+        "PGDATABASE": "postgres",
+        "PGPASSFILE": str(socket / "unused.pgpass"),
+        "PGCONNECT_TIMEOUT": "5",
+        "LC_ALL": "C",
     }
 
 
-def run(bin_dir: Path, scale: bool) -> None:
+def init_peer_roles(cluster: Path) -> None:
+    # Private socket inside a newly initialized, mode-0700 cluster only.
+    owner = pwd.getpwuid(os.getuid()).pw_name
+    if not re.fullmatch("[A-Za-z_][A-Za-z0-9._-]*", owner):
+        raise RuntimeError("Local peer name cannot be represented safely")
+    hba = cluster / "pg_hba.conf"
+    roles = ("k_api", "k_worker", "k_reader", "k_executor")
+    hba.write_text(
+        "local kestrel_control k_api,k_worker peer map=synthetic\n"
+        "local kestrel_warehouse k_reader,k_executor peer map=synthetic\n" + hba.read_text()
+    )
+    with (cluster / "pg_ident.conf").open("a") as ident:
+        for role in roles:
+            ident.write(f"\nsynthetic {owner} {role}\n")
+
+
+@contextmanager
+def disposable(bin_dir: Path):
     binaries = bin_dir.resolve(strict=True)
     pg_ctl = binaries / "pg_ctl"
     version = subprocess.check_output([pg_ctl, "--version"], text=True).strip()
@@ -44,20 +69,25 @@ def run(bin_dir: Path, scale: bool) -> None:
         subprocess.run(args, cwd=ROOT, env=env, check=True)
 
     try:
-        invoke(binaries / "initdb", "-D", cluster, "--no-instructions", "--locale=C", "-E", "UTF8",
-               "--auth-local=peer", "--auth-host=reject")
-        options = (f"-k {work} -p {env['PGPORT']} -c listen_addresses='' -c max_connections=12 "
-                   "-c shared_buffers=128MB -c work_mem=4MB -c maintenance_work_mem=64MB "
-                   "-c temp_file_limit=256MB -c max_wal_size=512MB -c jit=off")
+        invoke(
+            binaries / "initdb",
+            "-D",
+            cluster,
+            "--no-instructions",
+            "--locale=C",
+            "-E",
+            "UTF8",
+            "--auth-local=peer",
+            "--auth-host=reject",
+        )
+        init_peer_roles(cluster)
+        options = (
+            f"-k {work} -p {env['PGPORT']} -c listen_addresses='' -c max_connections=18 "
+            "-c shared_buffers=128MB -c work_mem=4MB -c maintenance_work_mem=64MB "
+            "-c temp_file_limit=256MB -c max_wal_size=512MB -c jit=off"
+        )
         invoke(pg_ctl, "-D", cluster, "-o", options, "-l", work / "postgres.log", "-w", "start")
-        for suite in ("postgres", "warehouse", "pg_cancel"):
-            invoke(sys.executable, "-I", "-B", f"checks/{suite}.py")
-        invoke(binaries / "createdb", "kestrel_discovery")
-        invoke(sys.executable, "-I", "-B", "checks/discovery.py")
-        if scale:
-            invoke(binaries / "createdb", "kestrel_scale")
-            env["PGDATABASE"] = "kestrel_scale"
-            invoke(sys.executable, "-I", "-B", "checks/scale.py")
+        yield env, invoke
     finally:
         # Never remove a cluster if a failed stop left the postmaster running.
         if (cluster / "postmaster.pid").exists():
@@ -65,9 +95,27 @@ def run(bin_dir: Path, scale: bool) -> None:
         shutil.rmtree(work)
 
 
+def run(bin_dir: Path, scale: bool, app_only: bool = False, pattern: str = "test*.py") -> None:
+    binaries = bin_dir.resolve()
+    with disposable(binaries) as (env, invoke):
+        if not app_only:
+            for suite in ("postgres", "warehouse", "pg_cancel"):
+                invoke(sys.executable, "-I", "-B", f"checks/{suite}.py")
+            invoke(binaries / "createdb", "kestrel_discovery")
+            invoke(sys.executable, "-I", "-B", "checks/discovery.py")
+        invoke(sys.executable, "-B", "-m", "checks.install")
+        invoke(sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests/db", "-p", pattern, "-v")
+        if scale:
+            invoke(binaries / "createdb", "kestrel_scale")
+            env["PGDATABASE"] = "kestrel_scale"
+            invoke(sys.executable, "-I", "-B", "checks/scale.py")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bin", type=Path, default=ROOT / ".private/pg17/bin")
     parser.add_argument("--scale", action="store_true")
+    parser.add_argument("--app-only", action="store_true")
+    parser.add_argument("--pattern", default="test*.py")
     args = parser.parse_args()
-    run(args.bin, args.scale)
+    run(args.bin, args.scale, args.app_only, args.pattern)

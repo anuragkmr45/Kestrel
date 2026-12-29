@@ -53,3 +53,7 @@ The Mac reference scripts named checks/queue.py and checks/warehouse.py shadow s
 ## R03 local tracing
 
 A fresh server UUID travels to the worker in the trusted job. No inbound trace context, headers, SQL, data, exception strings, user or object IDs enter the four-field sink. The HTTP stage covers the response lifetime. Disable access logging on synthetic service launchers. Use only local span sinks and count dropped spans separately. [Replay evidence](handoffs/R03.md) covers the synthetic queue. K07 persists the correlation across admission, K08 retrieves it after restart. K21 and K33 still need live spans. Roll back by disabling the local sink and reverting the middleware with its callers. Keep redaction and payload logging disabled.
+
+## K06 provisioning
+
+[Role matrix, migration log and rollback](../../db/Synthetic.md). The synthetic test cluster accepts only local peers with access to the private socket. Fresh databases and four distinct non-owner service logins exercise actual grants. The warehouse cap is enforced across reader and executor. Dedicated administration and control connections fit in the 18 connection test ceiling. Retain the existing 128 MiB shared buffers and 4 MiB work memory. The new numbered scripts are additive to the reviewed migrations. R04 supplies the verified identity and K10 adds the read-only sales projection.
