@@ -29,7 +29,7 @@
   },
   "K22": {
     "state": "verified",
-    "note": "Windows portion only. D05 generation profile has no approved dense model. Documented skip in win-retrieval-01. Mac 221b5b0 measurements reviewed. Independently matched 10 expected paths and 145 stub bytes maximum. Mac owns joint acceptance."
+    "note": "Joint K22 accepted at Mac 322caad. Windows 29a93ed matched all ten paths. Dense skipped under D05. Mac b36d830 accepted CPU token counts from GPU 1de883d including the 6144 boundary. K21 still owns engine parity."
   },
   "K27": {
     "state": "blocked",

@@ -14,8 +14,8 @@
     "status": "COMPLETED"
   },
   "K22.md": {
-    "blob": "42a05243133375feab6ac7080fad88f183362527",
-    "reviewed_commit": "221b5b06a669b7d8199e0c8b0ef0813ad5945590",
+    "blob": "9cc9b0510823fafc1339a19a88116f2661671c6e",
+    "reviewed_commit": "b36d830c4a1b38a13683f7cff9bd4497ae8fac43",
     "task": "K22",
     "response": "K22.md",
     "status": "COMPLETED"
@@ -53,6 +53,6 @@
     "reviewed_commit": "275d66bdfd96fa5b15283c85744cc1daec482fec",
     "task": "K18",
     "response": "review.md",
-    "status": "ACKNOWLEDGED"
+    "status": "COMPLETED"
   }
 }

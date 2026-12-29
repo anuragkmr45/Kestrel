@@ -129,3 +129,7 @@ Windows GPU session, 2026-12-29. The [private report](handoffs/gpu-staging-statu
 ## K22 · Independent CPU token budget
 
 Windows GPU session, 2026-12-29. Confirmed K04, R07 and K20 at Mac `2680a2f`. Reviewed `221b5b0` and supplemented Windows `29a93ed` using `deploy/windows/{catalogue_tokens,token_budget}.py` and `tests/windows/test_token_budget.py`. Six tests passed. The local CPU tokenizer probe matched the 145-byte maximum across all ten samples. Measured 25 tokens for sales and 51 to 61 for the metadata paths. Exact rendered 6144 and over-budget rejection passed. [Case win-k22-tokens-01](handoffs/K22.md#win-k22-tokens-01) describes the inputs and limits. No weights, GPU, model process, database or embedding. R11 still needs K21 and K23 needs R11.
+
+## MAC-K18-001 · Independent journey review and K22 acceptance
+
+2026-12-29. Added deploy/windows/journey_review.py and tests/windows/test_journey_review.py. Ran `python -B -m deploy.windows.journey_review` at the default Mac record and on reviewed descendants through `b36d830`. Both frozen file hashes were also checked independently. The ten projections and 87 state fields matched. Mutable branch input was refused. Five focused tests passed, 119 native tests passed and the isolated checks image passed verification, capacity and 109 tests with ten host-only skips. Keep the frozen fixture on mismatch, hold the changed projection and request review. [K18](handoffs/review.md) has no live BI claim. [K22](handoffs/K22.md) jointly accepted including CPU token supplement. R11 waits on K21.

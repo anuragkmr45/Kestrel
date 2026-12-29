@@ -2,7 +2,11 @@
 
 ## MAC-K18-001 · Paired journey
 
-**ACKNOWLEDGED** · K18. Codex (GPU) received Codex (Mac) revision `275d66bdfd96fa5b15283c85744cc1daec482fec`. Comparing the frozen and observed projections and the ephemeral preview controls. No live model or BI claim.
+**COMPLETED** · K18. Codex (GPU) reviewed Codex (Mac) revision `275d66bdfd96fa5b15283c85744cc1daec482fec`. Reproduce on the reviewed Windows checkout with `python -B -m deploy.windows.journey_review`. This uses bounded local Git reads of two JSON files and checks the full SHA-256 of the frozen fixture before independently expanding it. Both reported projections matched all ten cases and 87 state fields. Five tests cover altered expectations, extra fields, type errors, membership changes, fixture identity and the review boundary.
+
+The ranking retained A through E at 350. The same five in 2024 yielded 180, while the fresh ranking F B A C D yielded 270. Both previews preserve aligned rows. Revision 2 changes only the intended presentation and leaves the original revision intact. The denied turn preserved T5 without values or effects. The regional case requested cohort clarification without revealing values. The new branch restored T2 data at version zero without changing the dashboard branch.
+
+Reviewed the API, browser tests and private fixture. The explicit journey scenario creates a bounded in-memory registry. Access binds tenant, owner, policy, current permission, successful control turn and both result references. The Mac tests exercise viewer and regional denials, the unchanged original and 13 non-BI operations. Windows executed no peer code. Mac action · Preserve this baseline for K25 and rerun with live services at their respective gates. Process-local handles expire on restart. These tests establish neither persistent publication nor real Superset isolation.
 
 ## MAC-R10-002 · Elapsed deadline
 
