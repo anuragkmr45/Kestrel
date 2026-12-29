@@ -21,8 +21,14 @@ async def exercise(wire):
     await asyncio.get_running_loop().connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin.buffer)
     async with asyncio.timeout(45):
         hello = await reader.readline()
-        require(hello in (b'{"op":"cpu_fixture"}\n', b'{"op":"cpu_guard"}\n'), "fixture_only")
-        review = hello == b'{"op":"cpu_guard"}\n'
+        modes = {"cpu_fixture": 4, "cpu_guard": 6, "cpu_eof": 2, "cpu_stop": 2, "cpu_recovered": 1}
+        accepted = {fixture.encode({"op": mode}) + b"\n": mode for mode in modes}
+        require(hello in accepted, "fixture_only")
+        mode = accepted[hello]
+        stalled = mode in ("cpu_eof", "cpu_stop", "cpu_fixture")
+        if mode == "cpu_stop":
+            # This disposable PID 1 must exit on the targeted Docker stop. An OOM kill is not evidence.
+            signal.signal(signal.SIGTERM, lambda number, _: os._exit(128 + number))
     directory = Path("/work/tokenizer")
     require({f.name for f in directory.iterdir()} == set(stage_model.TOKENIZER_FILES)
             and all(version(name) == pin for name, pin in worker.VERSIONS.items()), "tokenizer_scope")
@@ -59,14 +65,14 @@ async def exercise(wire):
         async def add_request(self, key, prompt, params, **options):
             self.counts.append(len(prompt["prompt_token_ids"]))
             require(options["reasoning_ended"] is True and params.n == 1 and params.max_tokens == 2048
-                    and len(self.counts) <= (6 if review else 4), "fixture_profile")
+                    and len(self.counts) <= modes[mode], "fixture_profile")
             queue = RequestOutputCollector(params.output_kind, key)
-            if not review and len(self.counts) == 4:
+            if stalled and len(self.counts) == modes[mode]:
                 self.blocked = key
                 worker_health.publish(False)  # Signal this single test outage through Docker health.
             else:
                 tokens = list(ids)
-                if not review and len(self.counts) == 3:
+                if mode == "cpu_fixture" and len(self.counts) == 3:
                     tokens.insert(3, tokenizer.pad_token_id)
                 stream_probe.process(tokenizer, key, prompt, params, queue, tokens + [tokenizer.eos_token_id])
             return queue
@@ -80,16 +86,21 @@ async def exercise(wire):
     events = Events()
     stub = worker.Worker(events, tokenizer, budget)
     await stub.ready()
-    worker.send(wire, {"synthetic": True, "op": "cpu_guard" if review else "cpu_fixture"})
+    worker.send(wire, {"synthetic": True, "op": mode})
     try:
         await budget.supervise(lambda: worker.loop(stub, reader, wire))
     finally:
         worker_health.publish(False)
-    if review:
+    if mode == "cpu_guard":
         require(len(events.counts) == 6 and not events.aborts, "review_counts")
-    else:
+    elif mode == "cpu_fixture":
         # A clean child exit witnesses cancellation inside both the iterator and wrapper.
         require(events.counts == [400, context_limit.CAP, 400, 400] and events.aborts == [True, False], "aborts")
+    elif mode == "cpu_recovered":
+        require(events.counts == [400] and not events.aborts, "fresh_probe")
+    else:
+        require(mode == "cpu_eof" and events.counts in ([400, 420], [400, 470])
+                and events.aborts == [True, False], "drain")
     require(not events.get_num_unfinished_requests() and not stub.active
             and not budget.failed, "unsettled_fixture")
 

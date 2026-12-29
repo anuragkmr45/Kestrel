@@ -1,6 +1,7 @@
 """Exercise the Windows loopback to Docker pipe with CPU token events. No model startup frame."""
 import argparse
 import asyncio
+from contextlib import asynccontextmanager
 import json
 from pathlib import Path
 import secrets
@@ -37,9 +38,6 @@ class FixturePipe(worker_pipe.Backend):
 
 
 async def exercise(backend, control, cid, contexts, *, deadline):
-    await backend.start()
-    await backend.check()
-    await lifecycle.observe(cid, "healthy")
     token = secrets.token_hex(32)
     target = gateway.Gateway(gateway.ServiceIdentity(token), backend, timeout_ms=20_000)
     events = observations.Window(target, 10)
@@ -109,8 +107,10 @@ async def exercise(backend, control, cid, contexts, *, deadline):
                 hold=report["reconciliation_required"], inputs=[400, 6144], output_with_stop=66)
 
 
-async def run(folder, control, *, deadline, review=False):
-    require(not (review and deadline), "fixture_mode")
+@asynccontextmanager
+async def fixture_worker(folder, opcode):
+    require(opcode in ("cpu_fixture", "cpu_guard", "cpu_eof", "cpu_stop", "cpu_recovered"), "fixture_mode")
+    require(not resident.pending(resident.store()) and not resident.existing(), "slot_busy")
     require(not folder.is_relative_to(fixture.ROOT), "external_scratch")
     name, label = "kestrel-sdk-check-" + uuid4().hex, uuid4().hex
     work = folder / "work"
@@ -120,7 +120,6 @@ async def run(folder, control, *, deadline, review=False):
     source = resident.store() / "models" / stage_model.PIN["revision"]
     catalogue_tokens.copy_checked(source, work / "tokenizer")
     cmd, env, service = lifecycle.setup(folder, name, label, protocol=True)
-    contexts = r08_probe.credentials()
     with patch.object(resident, "NAME", name):
         require(not resident.existing(), "slot_busy")
         child = await asyncio.create_subprocess_exec(*cmd, env=env, stdin=asyncio.subprocess.PIPE,
@@ -134,18 +133,11 @@ async def run(folder, control, *, deadline, review=False):
             resident.identity(cid, label)
             data, = json.loads(resident.docker("container", "inspect", cid))
             compose.validate_running(data, service, name, label)
-            if review:
-                backend.opcode = "cpu_guard"
-                await backend.start()
-                await backend.check()
-                await lifecycle.observe(cid, "healthy")
-                result = await guard_replay.evaluate(backend, control, contexts)
-                # Timing of injected SDK events must never be reported as model performance.
-                for field in ("engine", "service_ms", "queue_ms"):
-                    result.pop(field)
-                result.update(kind="cpu_fixture", synthetic=True, model_loaded=False, guest=backend.memory)
-            else:
-                result = await exercise(backend, control, cid, contexts, deadline=deadline)
+            backend.opcode = opcode
+            await backend.start()
+            await backend.check()
+            await lifecycle.observe(cid, "healthy")
+            yield backend, cid, label
         finally:
             backend.withdraw()
             try:
@@ -154,8 +146,25 @@ async def run(folder, control, *, deadline, review=False):
                 await asyncio.to_thread(resident.retire, label, cid)
                 await asyncio.wait_for(child.wait(), 20)
                 raise RuntimeError("pipe_shutdown_timeout") from None
-        require(child.returncode == 0 and not resident.existing(), "child_exit")
+            finally:
+                require(not resident.existing(), "test_worker_still_present")
+        expected_exit = 143 if opcode == "cpu_stop" else 0
+        require(child.returncode == expected_exit, "child_exit")
         require(await asyncio.wait_for(child.stdout.read(1), 1) == b"", "unexpected_frame")
+
+
+async def run(folder, control, *, deadline, review=False):
+    require(not (review and deadline), "fixture_mode")
+    contexts = r08_probe.credentials()
+    async with fixture_worker(folder, "cpu_guard" if review else "cpu_fixture") as (backend, cid, _):
+        if review:
+            result = await guard_replay.evaluate(backend, control, contexts)
+            # Timing of injected SDK events must never be reported as model performance.
+            for field in ("engine", "service_ms", "queue_ms"):
+                result.pop(field)
+            result.update(kind="cpu_fixture", synthetic=True, model_loaded=False, guest=backend.memory)
+        else:
+            result = await exercise(backend, control, cid, contexts, deadline=deadline)
     if not review:
         result["guest_abort_confirmed"] = True
     return dict(result, retired=True)

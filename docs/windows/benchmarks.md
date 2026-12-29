@@ -127,3 +127,23 @@ The Windows observer is opt-in and lives only in the service process. A window h
 Windows and offline Docker each observed seven terminal calls over two trusted turns plus an untrusted denial. One timeout, one capacity refusal, one busy and one withdrawn readiness probe, two successful health or readiness replies. No generation was visible. The service limit was 250 ms. On Windows the measured interval until failure was 260.032 ms and local operation exit took 307.758 ms from execution start. Docker measured 250.544 and 295.850 ms. The slot stayed occupied through cleanup. These single observations have no percentile claim.
 
 The same checks ran on twelve Compose CPU outage trials. They distinguished 96 waiting failures, 12 running failures, 12 pre-queue capacity refusals and separate sets of 12 busy and 12 offline readiness probes. Eight outcomes required explicit child exit reconciliation. All twelve replacement probes passed without replay. Four 100-call CPU stages matched all spans at 1, 5, 10 and 20 clients. Local success p95 was 2.017, 8.818, 16.503 and 32.959 ms. One active operation throughout. No model speed, cross-host availability or D10 capacity claim.
+
+## K36 · Docker worker interruption while the queue is full
+
+Use `python -B -m tests.windows.probe_worker_outage` in a reviewed idle Windows checkout with the verified pinned image, original tokenizer and the agreed K21 data. The tool uses the existing CPU-only Compose test fixture. It will stop only a test child it created. Each instance must match the disposable name, run label, bound Docker ID, offline image and isolated profile. An occupied slot, pending resident record or identity mismatch holds the procedure. No live worker, model weights, volume removal or external endpoint. The child uses real vLLM SDK processing with synthetic events.
+
+1. Require an authenticated known-good control and Docker health. Fill one generation and the remaining waiting slots. Check Docker withdrawal of health, a separate 429 overflow and a busy readiness denial.
+2. Close the pipe at loads 1 and 10. Check both SDK aborts before a clean exit. At loads 5 and 20 send the scoped Docker stop to the test child. Its test-only process exits on termination with status 143. A memory kill cannot pass as that result.
+3. Account for every client and every locally timed interval. Require all affected results unavailable. Require the post-failure readiness denial, transport closure, host hold and independent container exit before creating a replacement. On any discrepancy stop the sequence, inspect the private record and do not retry an uncertain turn.
+4. Reject the previous bearer before a fresh authenticated readiness check and a distinct approved diagnostic. The four interrupted positions are never retried. The diagnostic uses the separate original control. Local retirement confirms only the disposable worker lifecycle.
+
+### win-sdk-outage-01 · 2026-12-29 UTC
+
+| Concurrent clients | Fault | Peak waiting | Unavailable | Exit | Withdrawal ms | Recovery ms |
+|---:|---|---:|---:|---:|---:|---:|
+| 1 | Pipe closed | 0 | 1 | 0 | 2364.411 | 9769.321 |
+| 5 | Docker stop | 4 | 5 | 143 | 1163.914 | 8578.594 |
+| 10 | Pipe closed | 9 | 10 | 0 | 1785.833 | 9181.341 |
+| 20 | Docker stop | 19 | 20 | 143 | 1165.080 | 8513.835 |
+
+One observation per stage. The clock starts before the stop identity checks. Withdrawal ends after the responses, application drain, child exit and Docker absence check. Recovery includes staging the next disposable container, loading the tokenizer, rejecting the retired bearer and completing fresh authenticated health and diagnostic checks. The 20-client stage had a failed-call p95 of 1984.358 ms and a queue p95 of 1966.112 ms. Both include deliberate waiting for the fault. No p99, recovery percentile or comparison across fault types. This does not measure GPU saturation, real model reload, warehouse effects, full chat or production recovery.

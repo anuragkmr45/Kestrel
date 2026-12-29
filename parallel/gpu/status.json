@@ -57,7 +57,7 @@
   },
   "K36": {
     "state": "blocked",
-    "note": "K32 and K33 pending. win-cpu-outage-01 and win-receipts-01 covered 600 interrupted and 1600 successful CPU calls. win-stage-coverage-01 now requires fresh host samples and complete engine evidence. Need full chat, GPU saturation and live interruption."
+    "note": "K32 and K33 pending. win-sdk-outage-01 interrupted four CPU Compose workers under 1, 5, 10 and 20 clients. 36 unavailable, four overflow, no replay. Each replacement denied the old bearer. Need GPU saturation and paired full chat."
   },
   "K30": {
     "state": "verified",
