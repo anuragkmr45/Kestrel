@@ -5,11 +5,30 @@ from psycopg import Connection
 from ..http.routes import Problem
 from .pages import instant
 
+# Each scalar follows a unique key. A free join across all of a thread's turns
+# and results can do quadratic work under RLS, even for one cited result.
+_ORIGIN = """
+    (SELECT origin.status='succeeded' AND origin.external_ref=cited.result_id::text
+        AND (origin.turn_id=t.turn_id OR
+            (SELECT basis.status='succeeded'
+                 AND basis.admitted_scope=t.admitted_scope
+                 AND basis.admitted_policy=t.admitted_policy
+                 AND kestrel.sales_evidence(basis.catalogue_id)
+             FROM turns basis
+             WHERE (basis.tenant_id,basis.thread_id,basis.turn_id)
+                =(origin.tenant_id,origin.thread_id,origin.turn_id)))
+     FROM operations origin
+     WHERE (origin.tenant_id,origin.thread_id,origin.operation_id)
+        =(cited.tenant_id,cited.thread_id,cited.operation_id))
+"""
+
 # The same predicate is used by history, replay, branch forks and command replays.
 # Current scope and policy are taken from the server, never the request body.
-VISIBLE = """
+VISIBLE = f"""
     t.admitted_scope = current_setting('kestrel.scope_ref')
     AND t.admitted_policy = current_setting('kestrel.policy_revision')
+    AND (t.status='denied' OR t.catalogue_id IS NULL AND t.status<>'succeeded'
+         OR kestrel.sales_evidence(t.catalogue_id))
     AND EXISTS (SELECT FROM threads h WHERE h.tenant_id=t.tenant_id AND h.thread_id=t.thread_id
                 AND h.archived_at IS NULL)
     AND (t.dashboard_id IS NULL OR (current_setting('kestrel.view_dashboard')='true'
@@ -20,16 +39,18 @@ VISIBLE = """
             UNION ALL SELECT (t.checkpoint->>'verified_result_id')::uuid
             UNION ALL SELECT unnest(ARRAY[s.result_id,s.cohort_result_id]) FROM analysis_states s
                     WHERE s.tenant_id=t.tenant_id AND s.turn_id=t.turn_id) refs
-        WHERE refs.id IS NOT NULL AND NOT EXISTS (
-            SELECT FROM results r WHERE r.tenant_id=t.tenant_id AND r.thread_id=t.thread_id
-            AND r.result_id=refs.id AND r.scope_ref=t.admitted_scope
-            AND r.expires_at > statement_timestamp() AND r.revoked_at IS NULL))
+        WHERE refs.id IS NOT NULL AND (
+            SELECT cited.scope_ref=t.admitted_scope AND cited.expires_at > statement_timestamp()
+               AND cited.revoked_at IS NULL AND {_ORIGIN}
+            FROM results cited WHERE (cited.tenant_id,cited.thread_id,cited.result_id)
+               =(t.tenant_id,t.thread_id,refs.id)) IS NOT TRUE)
 """
 
 # An external effect can commit after cancellation or before control settlement.
 # Only the final state or an explicitly published verified checkpoint is readable.
-READABLE_RESULT = """
+READABLE_RESULT = f"""
     o.status='succeeded' AND o.external_ref=r.result_id::text
+    AND kestrel.sales_evidence(t.catalogue_id)
     AND t.admitted_scope=r.scope_ref AND t.admitted_policy=current_setting('kestrel.policy_revision')
     AND (
         (t.status='succeeded' AND EXISTS (
@@ -37,11 +58,11 @@ READABLE_RESULT = """
                AND s.turn_id=t.turn_id AND s.result_id=r.result_id))
         OR (t.status='failed' AND t.checkpoint->>'verified_result_id'=r.result_id::text)
     )
-    AND (r.manifest#>>'{analysis,population}' IS DISTINCT FROM 'fixed'
-         OR EXISTS (SELECT 1 FROM results parent WHERE parent.tenant_id=r.tenant_id
-           AND parent.result_id=(r.manifest#>>'{analysis,cohort,result_id}')::uuid
-           AND parent.thread_id=r.thread_id AND parent.scope_ref=r.scope_ref
-           AND parent.revoked_at IS NULL AND parent.expires_at>clock_timestamp()))
+    AND (r.manifest#>>'{{analysis,population}}' IS DISTINCT FROM 'fixed' OR (
+        SELECT cited.scope_ref=r.scope_ref AND cited.expires_at>clock_timestamp()
+           AND cited.revoked_at IS NULL AND {_ORIGIN}
+        FROM results cited WHERE (cited.tenant_id,cited.thread_id,cited.result_id)
+           =(r.tenant_id,r.thread_id,(r.manifest#>>'{{analysis,cohort,result_id}}')::uuid)))
 """
 
 
@@ -121,7 +142,8 @@ def parent(c: Connection, thread_id, turn_id):
                                    t.referenced_result_id,t.dashboard_id
         FROM turns t LEFT JOIN analysis_states s USING(tenant_id,thread_id,turn_id)
         WHERE t.thread_id=%s AND t.turn_id=%s AND t.admitted_scope=current_setting('kestrel.scope_ref')
-        AND t.admitted_policy=current_setting('kestrel.policy_revision')""",
+        AND t.admitted_policy=current_setting('kestrel.policy_revision')
+        AND (t.status<>'succeeded' OR kestrel.sales_evidence(t.catalogue_id))""",
             (thread_id, turn_id),
         ).fetchone()
     )

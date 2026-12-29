@@ -12,6 +12,7 @@ from src.kestrel.control.service import Control
 from src.kestrel.http.contract import validate
 from src.kestrel.http.routes import Call, Problem
 from src.kestrel.store import scoped
+from src.kestrel.worker.catalogue import require_sales
 from src.kestrel.worker.pilot import PilotWorker
 from src.kestrel.worker.questions import words
 from src.kestrel.worker.state import authorize, document, head
@@ -128,6 +129,7 @@ class FixtureWorker(PilotWorker):
         if not p.allows("edit_dashboard") or not p.allows("view_dashboard"):
             raise PermissionError
         with self.jobs.locked(lease) as (c, row):
+            release = require_sales(c, row, pin=True)
             base = head(c, row)
             if (
                 not base.result
@@ -142,8 +144,9 @@ class FixtureWorker(PilotWorker):
             ).fetchone()[0]
         # Never hold a control lock across a warehouse call.
         authorize(self.warehouse, lease, base)
-        self.jobs.checkpoint(lease, "render")
+        self.jobs.checkpoint(lease, "render", catalogue_id=str(release), evidence_revision=5)
         with self.jobs.locked(lease) as (c, row), self.drafts.lock:
+            require_sales(c, row)
             if head(c, row) != base or len(self.drafts.turns) >= 64:
                 raise PermissionError
             prior = self.drafts.turns.get(previous)

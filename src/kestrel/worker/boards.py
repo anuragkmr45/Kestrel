@@ -12,6 +12,7 @@ from ..domain.dashboard import STEPS, Binding, Conflict, Intent, Pending, Receip
 from ..domain.identity import Principal
 from ..domain.plan import SalesPlan
 from ..http.routes import Problem
+from .catalogue import require_sales
 from .leases import Lease, Leases, Stopped, bound
 from .questions import statement
 from .revisions import Journal, Revisions
@@ -120,6 +121,7 @@ class Boards:
                     p.allows(k) for k in ("read_result", "view_dashboard", "edit_dashboard")
                 ) or not bound(row, lease):
                     raise PermissionError
+                require_sales(c, row, pin=True)
                 self.thread = row["thread_id"]
                 base = self.base = head(c, row)
                 if (

@@ -23,6 +23,7 @@ class Fallback(DatabaseCase):
         self.assertEqual((observed["abstained"], observed["prohibited"]), (4, 4))
 
     async def test_withdraw_alias_in_repair(self):
+        self.addCleanup(refresh, self.admin)
         original = self.index.search
 
         def revoke(actor, term, **kwargs):

@@ -39,6 +39,7 @@ class Evidence(DatabaseCase):
             self.assertLessEqual(bundle.tokens, 2048)
 
     async def test_bridge_withdrawn(self):
+        self.addCleanup(refresh, self.admin)
         self.assertFalse(self.get().clarify)
         with publisher(self.admin):
             self.admin.execute(

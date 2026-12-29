@@ -5,6 +5,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
+from psycopg.types.json import Jsonb
+
 from checks.identities import TENANT
 from checks.isolated_pg import disposable
 
@@ -27,7 +29,7 @@ def refresh(c, *, count=0, tenant=TENANT):
         c.execute(
             """INSERT INTO catalogue_releases(tenant_id,catalogue_id,domain,source_revision,status)
                 VALUES(%s,%s,%s,%s,'building')""",
-            (tenant, release, domain, f"synthetic-{domain}-v1"),
+            (tenant, release, domain, "synthetic-r07-v1" if count else "synthetic-sales-v2"),
         )
         if count:
             index_scale(c, tenant, release, count)
@@ -46,37 +48,117 @@ def refresh(c, *, count=0, tenant=TENANT):
     return release
 
 
+LEGACY = (
+    ("net_revenue", "metric", 5, "Net revenue in INR after eligible deductions", "india:v1"),
+    ("certified.daily_sales", "dataset", 1, "Daily synthetic sales", "india:v1"),
+    ("product_id", "column", 1, "Product identifier", "india:v1"),
+    ("business_day", "column", 1, "Invoice date in Asia/Kolkata", "india:v1"),
+    ("regional_sales", "dataset", 1, "Regional net revenue", "regional:v1"),
+)
+REGION = (
+    (
+        "regional_net_revenue",
+        "metric",
+        5,
+        "Regional net revenue in INR after eligible deductions",
+        "regional:v1",
+    ),
+    ("regional_product", "column", 1, "Regional product identifier", "regional:v1"),
+    ("regional_day", "column", 1, "Regional invoice date in Asia/Kolkata", "regional:v1"),
+)
+INDIA_LINKS = (
+    ("net_revenue", "certified.daily_sales", "requires"),
+    ("certified.daily_sales", "business_day", "contains"),
+    ("certified.daily_sales", "product_id", "contains"),
+)
+METRIC = {
+    "id": "net_revenue@5",
+    "dataset": "certified.daily_sales",
+    "currency": "INR",
+    "timezone": "Asia/Kolkata",
+    "calendar": "gregorian",
+    "grain": ["snapshot_id", "country", "business_day", "product_id"],
+    "late_refund": "original_business_day_new_snapshot",
+    "data_class": "synthetic_only",
+}
+
+
 def index_sales(c, tenant, release):
     ids = {}
-    for key, kind, revision, description, scope in [
-        ("net_revenue", "metric", 5, "Net revenue in INR after eligible deductions", "india:v1"),
-        ("certified.daily_sales", "dataset", 1, "Daily synthetic sales", "india:v1"),
-        ("product_id", "column", 1, "Product identifier", "india:v1"),
-        ("business_day", "column", 1, "Invoice date in Asia/Kolkata", "india:v1"),
-        ("regional_sales", "dataset", 1, "Regional net revenue", "regional:v1"),
-    ]:
+    for key, kind, revision, description, scope in LEGACY + REGION:
         ids[key] = uuid4()
         c.execute(
             """INSERT INTO catalogue_items
             (tenant_id,catalogue_id,item_id,kind,item_key,revision,description,definition,access_key)
-            VALUES(%s,%s,%s,%s,%s,%s,%s,'{}',%s)""",
-            (tenant, release, ids[key], kind, key, revision, description, scope),
+            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+            (
+                tenant,
+                release,
+                ids[key],
+                kind,
+                key,
+                revision,
+                description,
+                Jsonb(METRIC if kind == "metric" else {}),
+                scope,
+            ),
         )
     for key in ("net_revenue", "regional_sales"):
         c.execute(
             "INSERT INTO catalogue_aliases VALUES(%s,%s,'sales amount',%s,NULL)",
             (tenant, release, ids[key]),
         )
-    for source, target, relation in [
-        ("net_revenue", "certified.daily_sales", "requires"),
-        ("certified.daily_sales", "business_day", "contains"),
-        ("certified.daily_sales", "product_id", "contains"),
-        ("regional_sales", "product_id", "contains"),
-    ]:
+    for source, target, relation in INDIA_LINKS + (
+        ("regional_net_revenue", "regional_sales", "requires"),
+        ("regional_sales", "regional_day", "contains"),
+        ("regional_sales", "regional_product", "contains"),
+    ):
         c.execute(
             "INSERT INTO catalogue_links VALUES(%s,%s,%s,%s,%s,'{}')",
             (tenant, release, ids[source], ids[target], relation),
         )
+
+
+def upgrade_sales(c):
+    """Only replace the unmodified v1 fixture. Never undo a withdrawal on restart."""
+    with publisher(c):
+        row = c.execute(
+            """SELECT catalogue_id,source_revision='synthetic-sales-v1' AND encoder_revision IS NULL FROM catalogue_releases
+            WHERE tenant_id=%s AND domain='sales' AND status='active' FOR UPDATE""",
+            (TENANT,),
+        ).fetchone()
+        if not row or not row[1]:
+            return False
+        args = (TENANT, row[0])
+        items = c.execute(
+            """SELECT left(item_key,128),kind,revision,left(description,256),left(access_key,128),
+                   definition='{}' AND revoked_at IS NULL
+            FROM catalogue_items WHERE tenant_id=%s AND catalogue_id=%s LIMIT 6""",
+            args,
+        ).fetchall()
+        links = c.execute(
+            """SELECT left(s.item_key,128),left(t.item_key,128),l.relation,l.rule='{}'
+            FROM catalogue_links l JOIN catalogue_items s
+            ON (s.tenant_id,s.catalogue_id,s.item_id)=(l.tenant_id,l.catalogue_id,l.source_id)
+            JOIN catalogue_items t ON (t.tenant_id,t.catalogue_id,t.item_id)=(l.tenant_id,l.catalogue_id,l.target_id)
+            WHERE l.tenant_id=%s AND l.catalogue_id=%s LIMIT 5""",
+            args,
+        ).fetchall()
+        aliases = c.execute(
+            """SELECT left(i.item_key,128),a.alias,a.revoked_at IS NULL
+            FROM catalogue_aliases a JOIN catalogue_items i USING(tenant_id,catalogue_id,item_id)
+            WHERE a.tenant_id=%s AND a.catalogue_id=%s LIMIT 3""",
+            args,
+        ).fetchall()
+        if (
+            set(items) != {(*item, True) for item in LEGACY}
+            or set(links)
+            != {(*edge, True) for edge in (*INDIA_LINKS, ("regional_sales", "product_id", "contains"))}
+            or set(aliases) != {(key, "sales amount", True) for key in ("net_revenue", "regional_sales")}
+        ):
+            return False
+        refresh(c)
+        return True
 
 
 def index_scale(c, tenant, release, count):

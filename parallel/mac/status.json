@@ -109,7 +109,7 @@
   },
   "K20": {
     "state": "verified",
-    "note": "Three PG17 role, revocation and refresh tests. Separate 510000-item catalogue and 9999 joins verified. K22 evidence checks next."
+    "note": "Original e93ae9b. mac-sales-guard-01 binds deterministic sales, R11, model and dashboard work to active D02 evidence. Revocation covers retained ranks, history and forks. Independent supplemental review requested in MAC-K22-002."
   },
   "K22": {
     "state": "verified",

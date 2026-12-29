@@ -62,6 +62,7 @@ class Guard(PilotCase):
         self.no_effect(lease)
 
     async def test_changed_catalogue_and_withdrawn_evidence(self):
+        self.addCleanup(refresh, self.admin)
         for case in ("retired", "product_id", "business_day", "net_revenue", "certified.daily_sales"):
             with self.subTest(case=case):
                 self.release = refresh(self.admin)

@@ -223,3 +223,7 @@ Thread creation retains a single retry key for an unchanged title after an inter
 ## K33 · Keep diagnostics outside the application interface
 
 Mac OPS. Leave R03's four-field contract unchanged and avoid another service on the development host. Opt in to one in-process observation window per container with a private same-user reader. Report only fixed stage, operation, class, aggregate and alert fields. The authorized control ledger remains authoritative across eviction and process replacement. Never use an absent span as evidence of a failed dispatch. GPU-K36-001 and d96eff4 require dedicated completeness accounting for the staged measurements. Treat partial scope, stale counters and mismatched turn sets as missing evidence.
+
+## K20, K22 and K25 · Bind local execution to D02 metadata
+
+The deterministic path could plan a valid fixed query even after the approved metric disappeared. Retain its typed compiler and add a bounded authorization check over the actual published definition. Avoid a separate index or a model call. Use the same pin for deterministic, fallback, remote and draft dispatch. Keep the historical answer readable after compatible retirement, withdraw it on explicit revocation, recheck at the read boundary and require a current release for new effects. See [catalogue](catalogue.md) and MAC-K22-002. An isolated PostgreSQL plan showed the cost of an unrestricted origin join under row security. Follow the unique operation and result identities and test actual page work on the 100-turn fixture.

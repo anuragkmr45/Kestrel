@@ -41,6 +41,9 @@ class Search(DatabaseCase):
             )
 
     async def test_revoke_alias_and_target(self):
+        # This test owns its withdrawn release. Later CPU workflows also
+        # require a current catalogue in the shared disposable cluster.
+        self.addCleanup(refresh, self.admin)
         (alias,) = self.index.search(self.actor, "sales amount")
         self.assertEqual(self.index.resolve(self.actor, alias.ref), alias)
         with publisher(self.admin):

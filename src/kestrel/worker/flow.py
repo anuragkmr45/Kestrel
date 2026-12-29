@@ -14,6 +14,7 @@ from ..domain.plan import SalesPlan
 from ..http.contract import decode
 from . import deterministic, questions
 from .attempts import recover_model
+from .catalogue import require_sales
 from .effects import Effects
 from .leases import Lease, Leases, Stopped, append, bound
 from .model import AwaitingTermination, ModelRoute, Proposed
@@ -122,7 +123,13 @@ class Analysis:
         return questions.pause(self.jobs, self.lease, self.question)
 
     def _retrieve(self):
-        self.jobs.checkpoint(self.lease, "retrieve")
+        with self.jobs.tracer.component("checkpoint").worker(self.lease.correlation, "retrieve"):
+            with self.jobs.locked(self.lease) as (c, row):
+                release = require_sales(c, row, pin=True)
+                self.jobs.record(
+                    c, row, self.lease, "retrieve", catalogue_id=str(release), evidence_revision=5
+                )
+                append(c, self.lease)
         evidence = authorize(self.warehouse, self.lease, self.base)
         self.evidence = products(self.warehouse, self.lease, evidence, self.request)
         return "plan"
@@ -164,8 +171,8 @@ class Analysis:
             raise PermissionError("stale_binding")
         self.op = self.effects.dispatch(lease, self.source)
         try:
-            with self.jobs.locked(lease):
-                pass
+            with self.jobs.locked(lease) as (c, row):
+                require_sales(c, row)
             with self.jobs.tracer.component("warehouse").worker(lease.correlation, "execute"):
                 self.receipt = self.warehouse.receipt(
                     lease.actor,

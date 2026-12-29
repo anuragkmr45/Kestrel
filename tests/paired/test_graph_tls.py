@@ -179,6 +179,20 @@ class Integrated(PilotCase):
         self.assertEqual(self.attempts()[-1], ("analysis", "not_sent"))
         self.no_effect()
 
+    async def test_catalogue_changes_during_reservation_do_not_send_model_input(self):
+        def replace_after_registration(challenge):
+            self.peer.challenges.append(challenge)
+            refresh(self.admin)
+            return True
+
+        self.worker.model = replace(self.route, reserve=replace_after_registration)
+        self.assertEqual(await self.worker.once(), "denied")
+        self.assertEqual(self.attempts(), [("health", "probe"), ("analysis", "not_sent")])
+        self.assertEqual(
+            (len(self.peer.challenges), len(self.peer.calls), self.peer.admitted), (1, 1, 0)
+        )
+        self.no_effect()
+
     async def test_missing_or_unqualified_observation_never_probes(self):
         self.runtime = replace(self.runtime, run_id=None)
         self.assertEqual(await self.worker.once(), "failed")

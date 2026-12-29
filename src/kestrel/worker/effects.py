@@ -11,6 +11,7 @@ from warehouse.sales import Receipt, Source
 
 from ..control.pages import instant
 from ..http.contract import encode
+from .catalogue import require_sales
 from .leases import LIMITS, Lease, Leases, Stopped, append, bound
 from .state import document, head
 
@@ -38,6 +39,7 @@ class Effects:
     def dispatch(self, lease: Lease, source: Source) -> UUID:
         key = uuid4()
         with self.jobs.locked(lease) as (c, row):
+            release = require_sales(c, row, pin=True)
             head(c, row)
             # Leave room to verify, compose and commit after dispatch. A lost
             # response may require additional inspections outside this budget.
@@ -63,7 +65,16 @@ class Effects:
             ).fetchone()
             if not issued:
                 raise Stopped("lost_reservation")
-            self.jobs.record(c, row, lease, "execute", operation_id=str(key), plan_ref=str(key))
+            self.jobs.record(
+                c,
+                row,
+                lease,
+                "execute",
+                operation_id=str(key),
+                plan_ref=str(key),
+                catalogue_id=str(release),
+                evidence_revision=source.plan.revision,
+            )
             append(c, lease)
         return key
 
@@ -207,6 +218,7 @@ class Effects:
 
     def complete(self, lease: Lease, source: Source, receipt: Receipt, answer: str, *, cohort=None):
         with self.jobs.locked(lease) as (c, row):
+            require_sales(c, row)
             if (
                 source.expires_at <= datetime.now(UTC)
                 or not c.execute(

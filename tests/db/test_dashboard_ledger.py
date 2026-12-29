@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import psycopg
 
+from checks.catalogue import publisher, refresh
 from src.kestrel.control.service import Control
 from src.kestrel.domain.dashboard import STEPS, Binding, Conflict, Pending, Receipt
 from src.kestrel.http.routes import create_api
@@ -129,6 +130,38 @@ class BoardCase(PilotCase):
 
 
 class DashboardLedger(BoardCase):
+    async def test_catalogue_change_between_preview_and_first_native_write(self):
+        def rotate(intent):
+            if intent.step == "preview_table":
+                refresh(self.admin)
+
+        self.bi.after = rotate
+        turn = await self.submit()
+        self.assertEqual(await self.worker.once(), "denied")
+        self.assertEqual(len(self.bi.sent), 2)
+        self.assertEqual(self.revisions(), [])
+        self.assertEqual(
+            self.scalar(
+                "SELECT count(*) FROM kestrel.operations WHERE turn_id=%s AND kind<>'preview'", turn
+            ),
+            0,
+        )
+
+    async def test_withdrawal_hides_completed_dashboard_and_blocks_copy(self):
+        board = await self.created()
+        self.addCleanup(refresh, self.admin)
+        with publisher(self.admin):
+            self.assertEqual(
+                self.admin.execute("""UPDATE catalogue_items SET revoked_at=now()
+               WHERE item_key='product_id' AND catalogue_id=(SELECT catalogue_id FROM catalogue_releases
+                    WHERE status='active' AND domain='sales')""").rowcount,
+                1,
+            )
+        await self.rejected(self.api.getDashboard(dashboard_id=board), 404)
+        await self.rejected(self.api.reviseDashboard(**self.edit(board)), 404)
+        self.assertEqual(len(self.bi.sent), 6)
+        self.assertEqual(len(self.revisions()), 1)
+
     async def test_create_once(self):
         board = await self.created()
         saved = await self.api.getDashboard(dashboard_id=board)

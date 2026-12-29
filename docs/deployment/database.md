@@ -17,3 +17,7 @@ The installer takes no endpoint or password arguments. It checks socket ownershi
 ## Limits and recovery
 
 A new install grants the HTTP process read-only result access. Only the worker may write scoped warehouse receipts. One short-lived connection per process and the warehouse database limit of two protect the synthetic host. No connection is retained while waiting for an external model. Health checks use the local maintenance database. Stop consumers before planned maintenance and retain all unresolved receipts. Do not reuse a native data directory or remove persistent volumes. An incompatible major version requires logical export to a new, verified project.
+
+## Sales metadata
+
+The control installer applies migration 012 and seeds the synthetic sales v2 catalogue on new projects. Existing pristine sales v1 metadata has a guarded forward upgrade. Withdrawn or unexpected metadata stays untouched and blocks work that lacks a valid current definition. The PostgreSQL major, warehouse schema and model contract are unchanged. Review the [read, recovery and rollback rules](../../parallel/mac/catalogue.md#cpu-operation-binding-and-historical-reads) before starting a previous release. Do not change a ledger digest to install older software.

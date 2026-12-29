@@ -6,6 +6,7 @@ from ..domain.proposal import Binding, Meter, Prompt, prepare, validate_reply
 from ..evidence import retrieve
 from ..http.contract import decode, encode
 from . import deterministic, questions
+from .catalogue import require_sales
 from .leases import Fenced, Lease, Leases
 from .memory import Summaries
 from .state import authorize, head, products
@@ -75,12 +76,7 @@ class ProposalGuard:
                 or current["input_text"] != text
             ):
                 raise Fenced("stale_base")
-            if current["catalogue_id"] is None:
-                c.execute(
-                    "UPDATE turns SET catalogue_id=%s WHERE tenant_id=%s AND turn_id=%s",
-                    (catalogue, lease.actor.tenant_id, lease.turn_id),
-                )
-            elif current["catalogue_id"] != catalogue:
+            if require_sales(c, current, pin=True) != catalogue:
                 raise PermissionError("changed_catalogue")
         return Binding(
             lease.actor,

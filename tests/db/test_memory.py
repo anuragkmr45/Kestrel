@@ -16,7 +16,7 @@ from src.kestrel.http.routes import Problem
 from src.kestrel.store import scoped, service_pool
 from src.kestrel.worker.guard import ProposalGuard
 from src.kestrel.worker.leases import Leases
-from src.kestrel.worker.memory import Summaries
+from src.kestrel.worker.memory import Summaries, window
 from tests.db.support import key
 from tests.db.test_edits import EXCLUDE
 from tests.db.test_pilot import PilotCase
@@ -245,6 +245,32 @@ class Memory(PilotCase):
                         ).fetchone()[0]
                         self.assertEqual(stored["analysis"], checked.analysis())
                         self.assertEqual(stored["snapshot_id"], oracle["source_snapshot"])
+
+        # Budget actual work under the restricted role. Wall time alone can
+        # hide a scan over the entire conversation for each citation.
+        class Observed:
+            def execute(self, query, args):
+                self.plan = c.execute(
+                    "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON, TIMING OFF) " + query, args
+                ).fetchone()[0][0]["Plan"]
+                return c.execute(query, args)
+
+        probe = Observed()
+        with scoped(self.workers, self.actor, "createTurn") as c:
+            self.assertEqual(len(window(probe, self.actor, self.branch_id, 100, 3).ids), 3)
+        pending = [probe.plan]
+        scans = []
+        while pending:
+            node = pending.pop()
+            pending.extend(node.get("Plans", ()))
+            if node.get("Relation Name") in {"turns", "results", "operations"}:
+                scans.append(
+                    node["Actual Loops"] * (node["Actual Rows"] + node.get("Rows Removed by Filter", 0))
+                )
+        blocks = probe.plan["Shared Hit Blocks"] + probe.plan["Shared Read Blocks"]
+        print("K20 recent 3 at 100, maximum scan rows", max(scans), "shared blocks", blocks)
+        self.assertLess(max(scans), 300)
+        self.assertLess(blocks, 20_000)
         undo = await self.ask("Remove my product exclusion.", 100)
         self.assertEqual(undo["analysis"]["filters"], oracle["after_undo"]["filters"])
         self.assertTrue(undo["answer"].endswith(oracle["after_undo"]["total"] + "."))

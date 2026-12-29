@@ -9,6 +9,7 @@ from ..adapters.layout import Completed, History, request
 from ..domain.dashboard import STEPS, Conflict, Intent, Receipt, Spec
 from ..http.contract import encode
 from ..store import scoped
+from .catalogue import require_sales
 from .leases import LIMITS, Lease, Leases, Stopped, append, bound, context
 from .state import document, head
 
@@ -97,6 +98,7 @@ class Revisions:
     def dispatch(self, previous: Journal, intent: Intent, base):
         lease = self.lease
         with self.jobs.locked(lease) as (c, row):
+            release = require_sales(c, row)
             if (
                 previous.pending
                 or Journal.read(c, lease.turn_id) != previous
@@ -140,6 +142,8 @@ class Revisions:
                 "render",
                 operation_id=str(intent.marker),
                 plan_ref=str(intent.spec.dashboard),
+                catalogue_id=str(release),
+                evidence_revision=5,
             )
             append(c, lease)
 
@@ -233,6 +237,7 @@ class Revisions:
         with scoped(self.jobs.pool, p, "reviseDashboard", lease=lease.token) as c:
             check_pointer(pointer(c, thread, spec.dashboard, lock=True), spec)
             row = context(c, lease)
+            require_sales(c, row)
             if row["thread_id"] != thread or not bound(row, lease):
                 raise Stopped("stale_turn")
             c.execute("SELECT 1 FROM branches WHERE branch_id=%s FOR UPDATE", (row["branch_id"],))

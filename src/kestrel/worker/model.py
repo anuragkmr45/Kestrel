@@ -16,6 +16,7 @@ from ..adapters.inference.projection import year_decoder
 from ..domain.analysis import Base, Explicit
 from ..domain.proposal import Prompt
 from .attempts import Attempts
+from .catalogue import require_sales
 from .guard import ProposalGuard
 from .leases import Lease, Leases, Stopped
 
@@ -49,7 +50,8 @@ class _Journal:
             return None
         lease = self.log.lease
         try:
-            with self.log.jobs.locked(lease) as (_, row):
+            with self.log.jobs.locked(lease) as (c, row):
+                require_sales(c, row)
                 ordinal = row["checkpoint"]["attempts"]["transport"]
             # Transfer no user data. This is not an HTTP header. The trusted
             # reservation acknowledgement precedes transmission on this run.
@@ -59,7 +61,8 @@ class _Journal:
             if self.reserve(challenge) is not True:
                 raise Unavailable("unbound_attempt")
             self.client.require_runtime(self.runtime)
-            with self.log.jobs.locked(lease) as (_, row):
+            with self.log.jobs.locked(lease) as (c, row):
+                require_sales(c, row)
                 if row["checkpoint"].get("proposal_ref") != str(key):
                     raise Stopped("stale_attempt")
         except BaseException:

@@ -125,10 +125,13 @@ class Workers(DatabaseCase):
         for _ in range(100):
             if self.streams.listener and self.scalar(
                 "SELECT count(*) FROM pg_stat_activity "
-                "WHERE application_name='kestrel-notify' AND state='idle'"
+                "WHERE application_name='kestrel-notify' AND state='idle' "
+                "AND query='LISTEN kestrel_progress'"
             ):
                 break
             await asyncio.sleep(0.02)
+        else:
+            self.fail("Listener did not finish subscribing before event production")
         self.assertIsNotNone(self.streams.listener)
         lease = self.jobs.claim()
         self.jobs.checkpoint(lease, "resolve")

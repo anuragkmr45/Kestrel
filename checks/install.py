@@ -8,6 +8,7 @@ from pathlib import Path
 import psycopg
 from psycopg import sql
 
+from checks.catalogue import refresh
 from checks.identities import seed
 from src.kestrel.domain.sales import SyntheticSales
 
@@ -27,6 +28,7 @@ MIGRATIONS = {
         "db/009_summaries.sql",
         "db/010_inference.sql",
         "db/011_dashboard.sql",
+        "db/012_sales_evidence.sql",
     ),
     WAREHOUSE: (
         "warehouse/001_receipts.sql",
@@ -151,6 +153,8 @@ def install(*, dataset="synthetic_only", environment="development"):
                 c.execute((ROOT / "db/smoke.sql").read_text())
                 print("PASS K06 rollback-only owner smoke", flush=True)
                 seed(c)
+                c.execute("RESET ROLE")
+                refresh(c)
 
 
 if __name__ == "__main__":

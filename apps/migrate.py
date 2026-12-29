@@ -7,7 +7,7 @@ from hashlib import sha256
 import psycopg
 from psycopg import sql
 
-from checks.catalogue import refresh
+from checks.catalogue import refresh, upgrade_sales
 from checks.identities import seed
 from checks.install import CONTROL, MIGRATIONS, OWNERS, ROOT, WAREHOUSE, migrate
 from src.kestrel.deployment import PORT, volume
@@ -152,6 +152,9 @@ def install_schema(db, service):
                 seed(db)
                 db.execute("RESET ROLE")
                 refresh(db)
+            else:
+                db.execute("RESET ROLE")
+                upgrade_sales(db)
     db.execute("RESET ROLE")
 
 

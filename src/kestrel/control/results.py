@@ -85,6 +85,16 @@ class Results:
             return set()
         permitted = self.warehouse.visible(call.principal, keys)
         with scoped(self.pool, call.principal, call.operation) as c:
+            # The grant or a cited catalogue item can change during the
+            # warehouse round trip, including the ranking behind a fixed cohort.
+            visible = {
+                str(row[0])
+                for row in c.execute(
+                    f"""SELECT t.turn_id FROM turns t
+                         WHERE t.turn_id=ANY(%s::uuid[]) AND {access.VISIBLE} LIMIT 100""",
+                    (turn_ids,),
+                )
+            }
             active = {
                 row[0]
                 for row in c.execute(
@@ -94,7 +104,9 @@ class Results:
                     (list(permitted), call.principal.scope_ref),
                 )
             }
-        return {str(row[0]) for row in records if any(x and x not in active for x in row[1:])}
+        return (set(turn_ids) - visible) | {
+            str(row[0]) for row in records if any(x and x not in active for x in row[1:])
+        }
 
     def check(self, call: Call, turn_id: str):
         if self.hidden(call, [turn_id]):
