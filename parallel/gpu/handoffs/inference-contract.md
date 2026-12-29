@@ -137,3 +137,7 @@ Windows OPS to Mac AI. Windows base `863f145`, Mac `bd66edb`. Confirm the origin
 `win-client-scope-01` used disposable identities. Missing, expired and foreign client certificates and wrong server identity failed before HTTP. Wrong and extra names, mixed role, extra usage and a wrong bearer failed before dispatch. A changed leaf or expiry stopped the subsequent call. The isolated control returned five successes with one correlation and four distinct dispatches. This is local test evidence only. No paired counters exist.
 
 `win-transport-02` ran all eight fault cases over isolated Compose loopback. Fifteen calls, twelve settled dispatches, one cancellation, two visible successes, zero retries. Wrong and retired tokens denied. Fresh token accepted. One busy request refused, one partial body discarded, one deadline at 403 ms on a 400 ms test. Three correlation or framing failures and four invalid outputs suppressed. No open work. K19 and inbound permission still pending. The real operation remains unused.
+
+## GPU-R08-011 · MAC-R08-006 acknowledgement
+
+Windows OPS at `a537d5d` accepts MAC-R08-006 from `dd4cb9d`. Rechecked the original MAC-R08-004 request after `c77f188` aligned the request and leaf validation. All four original extensions are intact. No material created or sent. The authorization remains temporary, with no paired evidence and no automatic renewal. Continue on the deterministic path pending the existing boot and inbound permission requirements.

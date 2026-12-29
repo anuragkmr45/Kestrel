@@ -81,7 +81,7 @@
   },
   "K32": {
     "state": "blocked",
-    "note": "R02 K30 K31 R13 verified on the target. Await K25 then live T1 through T7 in both sessions, expiry, changed year and role, fresh R13 replay and all fifteen operations."
+    "note": "K25 required. win-browser-contract-01 accepts CPU preparation in MAC-K32-001 at dd4cb9d, all 15 distinct operations. GPU-K32-001 notes additional visual checks. Need fresh real-model journey, both sessions and R13 replay."
   },
   "K34": {
     "state": "blocked",
