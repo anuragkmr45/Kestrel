@@ -13,6 +13,13 @@
     "response": "K12.md",
     "status": "COMPLETED"
   },
+  "K21.md": {
+    "blob": "c058e44333f2e0d4885bafcbe77ce1001fdfaac3",
+    "reviewed_commit": "8ce282093faa13bb9e56c6be584d45f11774a744",
+    "task": "K21",
+    "response": "K21-projection-response.md",
+    "status": "BLOCKED"
+  },
   "K22.md": {
     "blob": "9cc9b0510823fafc1339a19a88116f2661671c6e",
     "reviewed_commit": "b36d830c4a1b38a13683f7cff9bd4497ae8fac43",

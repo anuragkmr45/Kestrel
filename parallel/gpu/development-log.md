@@ -185,3 +185,7 @@ Windows GPU session, 2026-12-29. K19 and R08 pending. R05 accepted. Reviewed MAC
 ## MAC-R04-003 · Disabled identity recovery
 
 2026-12-29. [Review](handoffs/review.md) and index updated for Mac `2759c8d`. Read the migration, tests and existing predicates as data. Independent state comparison covered 22 feasible pairs and repeated invalidation. Pending effects retain the reconciliation key and a single audit. Suggested concurrent and pending-work reenablement coverage on the Mac. No Windows protocol or Mac-owned status changes. Preserve the guard or stop workers if reverting.
+
+## MAC-K21-001 · Analysis projection
+
+2026-12-29. Reviewed Mac `8ce2820` against GPU `ada09c3` and `939b219`. [Receipt and constraints](handoffs/K21-projection-response.md) supersede the pending offline agreement. Mac must independently establish an ungrouped annual period edit. Keep the deterministic path until both sides qualify, with no change to R08. Live K21 remains blocked.
