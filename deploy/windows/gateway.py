@@ -1,0 +1,287 @@
+"""Private service hop. Loopback only, mutual TLS and bearer required on every route."""
+import asyncio
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+import re
+import secrets
+import ssl
+from time import monotonic, monotonic_ns
+from uuid import uuid4
+
+from . import fixture, trace
+from .admission import GenerationGate
+
+HEADER_LIMIT = 8192
+ROUTES = {"GET /health", "GET /ready", "POST /v1/chat/completions"}
+ALLOWED = {"host", "authorization", trace.HEADER.lower(), "content-length", "content-type",
+           "connection", "accept", "accept-encoding", "user-agent"}
+TOKEN = re.compile("[a-f0-9]{64}")
+STATUS = {200: "OK", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found",
+          413: "Payload Too Large", 415: "Unsupported Media Type", 422: "Unprocessable Content",
+          429: "Too Many Requests", 503: "Service Unavailable", 504: "Gateway Timeout"}
+OUTCOME = {401: "denied", 429: "capacity", 503: "unavailable", 504: "timeout"}
+PUBLIC = {
+    400: {"invalid_request", "malformed_json", "duplicate_key", "invalid_number", "invalid_correlation"},
+    401: {"unauthenticated"}, 404: {"not_found"}, 413: {"payload_too_large"}, 415: {"media_type"},
+    422: {"invalid_fields", "invalid_text", "input_budget", "output_budget", "unknown_fixture"},
+    429: {"capacity"}, 503: {"unavailable"}, 504: {"deadline"},
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Request:
+    route: str
+    key: str
+    length: int
+    epoch: int
+
+
+class ServiceIdentity:
+    """Read an independent service secret from protected configuration. Never log it."""
+
+    def __init__(self, token, worker="worker.test", *, lifetime=3600):
+        if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,126}", worker):
+            raise ValueError("worker_identity")
+        self.worker = worker
+        self.epoch = 0
+        self.rotate(token, lifetime=lifetime)
+
+    def rotate(self, token, *, lifetime=3600):
+        if (type(token) is not str or not TOKEN.fullmatch(token)
+                or type(lifetime) is not int or not 1 <= lifetime <= 3600
+                or (self.epoch and secrets.compare_digest(token, self._token))):
+            raise ValueError("new_service_secret")
+        self._token = token
+        self._expiry = monotonic() + lifetime
+        self.epoch += 1
+
+    def check(self, epoch):
+        if self.epoch != epoch or monotonic() >= self._expiry:
+            raise fixture.Rejected("unauthenticated", 401)
+
+    def authenticate(self, authorization, sans):
+        self.check(self.epoch)
+        if (("DNS", self.worker) not in sans or not authorization.isascii()
+                or not secrets.compare_digest(authorization, "Bearer " + self._token)):
+            raise fixture.Rejected("unauthenticated", 401)
+        return self.epoch
+
+
+def headers(raw, identity, sans):
+    """One HTTP/1.1 exchange per connection. No alternate framing, compression or upgrades."""
+    bad = fixture.Rejected("invalid_request", 400)
+    if len(raw) > HEADER_LIMIT or not raw.endswith(b"\r\n\r\n"):
+        raise bad
+    try:
+        request, *lines = raw[:-4].decode("ascii").split("\r\n")
+    except UnicodeDecodeError:
+        raise bad from None
+    if not 1 <= len(lines) <= 32:
+        raise bad
+    fields = {}
+    for line in lines:
+        name, sep, value = line.partition(":")
+        name = name.lower()
+        if (not sep or not re.fullmatch("[a-z0-9-]{1,64}", name) or name in fields
+                or not re.fullmatch(r"[ -~]{0,2048}", value)):
+            raise bad
+        fields[name] = value.strip()
+    epoch = identity.authenticate(fields.get("authorization", ""), sans)
+    try:
+        key = trace.correlation(fields.get(trace.HEADER.lower(), ""))
+    except ValueError:
+        raise fixture.Rejected("invalid_correlation", 400) from None
+    route, _, version = request.rpartition(" ")
+    if version != "HTTP/1.1" or route not in ROUTES:
+        raise fixture.Rejected("not_found", 404)
+    if (not fields.get("host") or not fields.keys() <= ALLOWED
+            or fields.get("connection", "close").lower() not in ("close", "keep-alive")):
+        raise bad
+    text = fields.get("content-length", "" if route.startswith("POST") else "0")
+    if not re.fullmatch(r"0|[1-9][0-9]{0,8}", text):
+        raise bad
+    length = int(text)
+    if length > fixture.MAX_BODY:
+        raise fixture.Rejected("payload_too_large", 413)
+    if route.startswith("GET") and length:
+        raise bad
+    if route.startswith("POST"):
+        if length == 0:
+            raise bad
+        if not re.fullmatch(r"application/json(?: *; *charset=utf-8)?",
+                            fields.get("content-type", "").lower()):
+            raise fixture.Rejected("media_type", 415)
+    return Request(route, key, length, epoch)
+
+
+def response(status, body, key):
+    """The caller must pass a validated service response or a constant error."""
+    content = fixture.encode(body)
+    if len(content) > (16_384 if status == 200 else 1024):
+        raise fixture.Rejected("unavailable", 503)
+    challenge = "WWW-Authenticate: Bearer\r\n" if status == 401 else ""
+    prefix = (f"HTTP/1.1 {status} {STATUS[status]}\r\nContent-Type: application/json\r\n"
+              f"Content-Length: {len(content)}\r\n{trace.HEADER}: {trace.correlation(key)}\r\n"
+              f"Cache-Control: private, no-store\r\n{challenge}Connection: close\r\n\r\n")
+    return prefix.encode("ascii") + content
+
+
+class Synthetic:
+    """K05 test fixtures. Never issue a model or tool request."""
+
+    def health(self):
+        return {"model": fixture.ALIAS, "fixtures": len(fixture.FIXTURES), "synthetic": True}
+
+    def validate(self, payload, result):
+        fixture.verify(payload, fixture.encode(result))
+
+    def prepare(self, payload):
+        # Validate before admission. For this fixed mock the response is deterministic.
+        result = fixture.complete(payload)
+
+        async def generate():
+            return result
+
+        return generate
+
+
+class Gateway:
+    def __init__(self, identity, backend, *, waiting=0, timeout_ms=3000):
+        if type(timeout_ms) is not int or not 1 <= timeout_ms <= trace.MAX_DURATION_MS:
+            raise ValueError("deadline_bound")
+        if isinstance(backend, Synthetic) and timeout_ms > 3000:
+            raise ValueError("fixture_deadline")
+        self.identity = identity
+        self.backend = backend
+        self.gate = GenerationGate(waiting)
+        self.traces = trace.Collector()
+        self.timeout = timeout_ms / 1000
+        self.connections = set()
+        self.accepted = 0
+        self.responses = 0
+
+    async def execute(self, request, reader, deadline):
+        self.identity.check(request.epoch)
+        if not self.gate.ready:
+            raise fixture.Rejected("unavailable", 503)
+        if request.route.startswith("GET"):
+            health = self.backend.health()
+            if len(fixture.encode(health)) > 1024:
+                raise fixture.Rejected("unavailable", 503)
+            return health
+        raw = await reader.readexactly(request.length)
+        self.identity.check(request.epoch)
+        payload = fixture.decode(raw)
+        operation = self.backend.prepare(payload)
+
+        async def dispatch():
+            self.identity.check(request.epoch)
+            result = await operation()
+            try:
+                self.backend.validate(payload, result)
+                if len(fixture.encode(result)) > 16_384:
+                    raise ValueError("too_large")
+            except MemoryError:
+                raise
+            except Exception:
+                raise fixture.Rejected("unavailable", 503) from None
+            return result
+
+        # EOF cancels the admitted work. The gate owns its slot until backend cleanup.
+        disconnected = asyncio.create_task(reader.read(1))
+        generation = asyncio.create_task(self.gate.run(dispatch, deadline))
+        try:
+            done, _ = await asyncio.wait((disconnected, generation), return_when=asyncio.FIRST_COMPLETED)
+            if disconnected in done:
+                raise ConnectionAbortedError
+            return generation.result().value
+        finally:
+            for job in (disconnected, generation):
+                if not job.done():
+                    job.cancel()
+            await asyncio.gather(disconnected, generation, return_exceptions=True)
+
+    async def send(self, writer, status, data, key):
+        writer.write(response(status, data, key))
+        await writer.drain()
+
+    async def handle(self, reader, writer):
+        task = asyncio.current_task()
+        if len(self.connections) >= 24:
+            writer.close()
+            return
+        self.connections.add(task)
+        loop = asyncio.get_running_loop()
+        start = monotonic_ns()
+        deadline = loop.time() + self.timeout
+        key, stage, outcome = str(uuid4()), "execute", "unavailable"
+        self.accepted += 1
+        started_reply = False
+        try:
+            session = writer.get_extra_info("ssl_object")
+            if session is None:
+                return
+            sans = (session.getpeercert() or {}).get("subjectAltName", ())
+            try:
+                async with asyncio.timeout_at(deadline):
+                    raw = await reader.readuntil(b"\r\n\r\n")
+                    request = headers(raw, self.identity, sans)
+                    key = request.key
+                    stage = "health" if request.route.startswith("GET") else "execute"
+                    result = await self.execute(request, reader, deadline)
+                    self.identity.check(request.epoch)
+                    if loop.time() >= deadline:
+                        raise TimeoutError
+                    started_reply = True
+                    await self.send(writer, 200, result, key)
+                    outcome = "ok"
+                    self.responses += 1
+                    return
+            except fixture.Rejected as exc:
+                status, reason = exc.status, exc.code
+                if type(status) is not int or type(reason) is not str or reason not in PUBLIC.get(status, ()):
+                    status, reason = 503, "unavailable"
+            except asyncio.LimitOverrunError:
+                status, reason = 413, "payload_too_large"
+            except TimeoutError:
+                status, reason = 504, "deadline"
+            except (ConnectionError, asyncio.IncompleteReadError, ssl.SSLError):
+                outcome = "cancelled"
+                return
+            except MemoryError:
+                self.gate.available(False)
+                status, reason = 503, "unavailable"
+            except Exception:
+                status, reason = 503, "unavailable"
+            outcome = OUTCOME.get(status, "invalid")
+            # Never append a second HTTP reply to a partial success.
+            if started_reply:
+                return
+            async with asyncio.timeout(0.1):
+                await self.send(writer, status, {"error": reason}, key)
+        except (ConnectionError, ssl.SSLError, TimeoutError):
+            pass
+        finally:
+            elapsed = min(trace.MAX_DURATION_MS, (monotonic_ns() - start) // 1_000_000)
+            self.traces.emit(trace.Span(key, stage, outcome, elapsed))
+            self.connections.discard(task)
+            writer.close()
+
+    @asynccontextmanager
+    async def loopback(self, tls):
+        if (tls.verify_mode != ssl.CERT_REQUIRED or tls.minimum_version < ssl.TLSVersion.TLSv1_2
+                or tls.protocol != ssl.PROTOCOL_TLS_SERVER):
+            raise ValueError("mutual_tls_required")
+        server = await asyncio.start_server(self.handle, "127.0.0.1", 0, ssl=tls, backlog=24,
+                                            ssl_handshake_timeout=1, ssl_shutdown_timeout=1,
+                                            limit=HEADER_LIMIT)
+        try:
+            yield server.sockets[0].getsockname()[:2]
+        finally:
+            server.close()
+            self.gate.stop()
+            for task in tuple(self.connections):
+                task.cancel()
+            await asyncio.gather(*tuple(self.connections), return_exceptions=True)
+            await server.wait_closed()
+            await self.gate.drain()

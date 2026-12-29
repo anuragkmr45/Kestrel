@@ -33,3 +33,7 @@ The 621.47 agreement differs from the older package. The owner chose interactive
 ## K27 · Private BI
 
 Windows coordination owns the [K27 response](handoffs/K27.md), artifact inventory and CPU placement checks. Mac owns synthetic identity mapping and the read-only adapter. Validate the release and connector metadata offline, then remeasure available host and guest memory with one resident 4B model before deciding placement. Use a separate approved VM if co-location fails. No BI acquisition, deployment, writes or credentials in this step. On rollback discard the candidate selection, keep the accepted CPU and GPU inventories separate, retire any disposable sessions and restore the previous approved image.
+
+## R08 and K21 · Preparation while K19 is open
+
+Reuse one authenticated gateway, the agreed K05 fixtures and an independent single-attempt loopback probe. Keep malformed-wire controls outside the service. Extend the service with an approved private bind and source check independently from the synthetic loopback tests. Validate bounded proposal fields, token counts, service lifecycle and benchmark instrumentation on CPU before any GPU operation. Preserve formal gates in the CLI and require fresh identity and runtime evidence for a live service. The Mac implements turn budgets, durable state, business semantics and client retry decisions. Return one redacted Windows result per agreed case. Roll back to the deterministic route on unresolved work.
