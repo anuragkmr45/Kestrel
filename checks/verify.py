@@ -5,13 +5,19 @@ from pathlib import Path
 import csv
 import json
 import re
+import sys
+
+# Direct invocation must not expose checks/queue.py as the standard library
+# queue module to optional HTTP transports used by the OpenAPI validator.
+ROOT = Path(__file__).resolve().parents[1]
+if __name__ == "__main__" and not __package__:
+    if sys.path and Path(sys.path[0]).resolve() == ROOT / "checks":
+        sys.path.pop(0)
+    sys.path.insert(0, str(ROOT))
 
 from jsonschema import Draft202012Validator, FormatChecker
 from openapi_spec_validator import validate
 import yaml
-
-ROOT = Path(__file__).resolve().parents[1]
-
 
 def unique(pairs):
     obj = {}
@@ -215,7 +221,7 @@ def verify_agent(page):
 
 
 def verify_plan():
-    from plan60 import verify
+    from checks.plan60 import verify
     verify(ROOT)
 
 

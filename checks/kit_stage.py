@@ -13,8 +13,14 @@ import tomllib
 import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from email.parser import BytesParser, Parser
 from pathlib import Path
 from urllib.parse import urlsplit
+
+from packaging.requirements import Requirement
+from packaging.tags import parse_tag, sys_tags
+from packaging.utils import canonicalize_name, parse_wheel_filename
+from packaging.version import Version
 
 ROOT = Path(__file__).resolve().parents[1]
 PG = "postgresql-17.12.tar.bz2"
@@ -41,9 +47,82 @@ def item(folder, path, name, version, origin, license_name):
     }
 
 
+def active_packages(packages, exported):
+    """Require a complete lock projection before evaluating target platform markers."""
+    available = {}
+    for pkg in packages:
+        name = canonicalize_name(pkg["name"])
+        if name == "kestrel-analytics" and pkg.get("source") == {"virtual": "."}:
+            continue
+        key = name, pkg["version"]
+        if key in available:
+            raise ValueError("ambiguous package " + name)
+        available[key] = pkg
+    selected = []
+    for line in exported.splitlines():
+        req = Requirement(line)
+        if req.url or len(req.specifier) != 1:
+            raise ValueError("exact pins required")
+        version = next(iter(req.specifier))
+        if version.operator != "==" or "*" in version.version:
+            raise ValueError("exact pins required")
+        key = canonicalize_name(req.name), version.version
+        pkg = available.pop(key, None)
+        if pkg is None:
+            raise ValueError("export differs from lock")
+        if req.marker is None or req.marker.evaluate():
+            selected.append(pkg)
+    if available or not selected:
+        raise ValueError("incomplete dependency export")
+    return selected
+
+
+def select_wheel(pkg, metadata, supported):
+    # Use standard WHEEL tags, including compressed universal filenames. A cache
+    # directory may contain hashed keys or multiple builds of the same package.
+    installed = set()
+    for value in Parser().parsestr(metadata or "").get_all("Tag", []):
+        installed.update(parse_tag(value))
+    candidates = []
+    for w in pkg["wheels"]:
+        parts = urlsplit(w["url"])
+        filename = Path(parts.path).name
+        if (
+            parts.scheme != "https"
+            or parts.netloc != "files.pythonhosted.org"
+            or parts.query
+            or parts.fragment
+            or not filename.endswith(".whl")
+        ):
+            raise ValueError("unexpected origin")
+        name, version, _, tags = parse_wheel_filename(filename)
+        if name != pkg["name"] or version != Version(pkg["version"]):
+            raise ValueError("wheel identity mismatch")
+        if tags & installed & supported:
+            candidates.append((w, filename))
+    if len(candidates) != 1:
+        raise ValueError("select exactly one installed wheel for " + pkg["name"])
+    return candidates[0]
+
+
 def wheels(folder, fetch):
     lock = tomllib.loads((ROOT / "uv.lock").read_text())
-    cache = Path(subprocess.check_output(["uv", "cache", "dir"], text=True).strip()) / "wheels-v5/pypi"
+    exported = subprocess.check_output(
+        [
+            "uv",
+            "export",
+            "--locked",
+            "--offline",
+            "--no-header",
+            "--no-annotate",
+            "--no-hashes",
+            "--no-emit-project",
+        ],
+        cwd=ROOT,
+        text=True,
+    )
+    packages = active_packages(lock["package"], exported)
+    supported = set(sys_tags())
 
     def stage(pkg):
         name = pkg["name"]
@@ -52,25 +131,7 @@ def wheels(folder, fetch):
         dist = importlib.metadata.distribution(name)
         if dist.version != pkg["version"]:
             raise ValueError("wrong installed version for " + name)
-        candidates = []
-        for w in pkg["wheels"]:
-            parts = urlsplit(w["url"])
-            filename = Path(parts.path).name
-            if (
-                parts.scheme != "https"
-                or parts.netloc != "files.pythonhosted.org"
-                or parts.query
-                or not filename.endswith(".whl")
-            ):
-                raise ValueError("unexpected origin")
-            tag = filename.split("-", 1)[1][:-4]
-            if (cache / name / tag).is_symlink() and (
-                "-any" in tag or "arm64" in tag or "universal2" in tag
-            ):
-                candidates.append((w, filename))
-        if len(candidates) != 1:
-            raise ValueError("select exactly one cached wheel for " + name)
-        w, filename = candidates[0]
+        w, filename = select_wheel(pkg, dist.read_text("WHEEL"), supported)
         target = folder / "wheels" / filename
         if not target.is_file() and fetch:
             if not 0 < w["size"] <= 32 * 1024 * 1024:
@@ -84,11 +145,13 @@ def wheels(folder, fetch):
         if "sha256:" + digest(target) != w["hash"]:
             raise ValueError("wrong wheel for " + name)
         with zipfile.ZipFile(target) as wheel:
-            from email.parser import BytesParser
-
             headers = BytesParser().parsebytes(
                 wheel.read(next(p for p in wheel.namelist() if p.endswith(".dist-info/METADATA")))
             )
+            if canonicalize_name(headers["Name"]) != name or Version(headers["Version"]) != Version(
+                dist.version
+            ):
+                raise ValueError("wrong wheel metadata for " + name)
             license_name = (
                 headers.get("License-Expression")
                 or headers.get("License")
@@ -104,7 +167,7 @@ def wheels(folder, fetch):
         return item(folder, target, name, dist.version, w["url"], license_name)
 
     with ThreadPoolExecutor(max_workers=4) as pool:
-        return list(pool.map(stage, [p for p in lock["package"] if p["name"] != "kestrel-analytics"]))
+        return list(pool.map(stage, packages))
 
 
 def stage(folder, fetch=False):

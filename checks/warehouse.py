@@ -1,4 +1,13 @@
 """Run with python -B checks/warehouse.py on the disposable PG17 cluster."""
+from pathlib import Path
+import sys
+
+# Keep the sibling queue command out of standard library imports.
+ROOT = Path(__file__).resolve().parents[1]
+if sys.path and Path(sys.path[0]).resolve() == ROOT / "checks":
+    sys.path.pop(0)
+sys.path.insert(0, str(ROOT))
+
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import replace
@@ -6,15 +15,11 @@ from queue import Queue
 from threading import Barrier
 from datetime import date, datetime, timedelta, timezone
 import json
-from pathlib import Path
-import sys
 from unittest import TestCase
 from uuid import uuid4
 
 import psycopg
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
 from warehouse.adapter import Comparison, Identity, receipt, result_page, json_size
 
 test = TestCase()

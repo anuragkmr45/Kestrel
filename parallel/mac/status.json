@@ -130,5 +130,9 @@
   "R09": {
     "state": "blocked",
     "note": "mac-memory-01. Eight PG17 cases. Twelve cited summaries over 100 alternating turns. Delayed, revoked, expired and foreign inputs rejected. Await K23 and live paired replay."
+  },
+  "K24": {
+    "state": "blocked",
+    "note": "mac-graph-kit-01. LangGraph 1.3.6 pinned and Mac artifacts verified. R08 K23 R09 live dependencies still open. Scheduler and durable inference recovery in development."
   }
 }
