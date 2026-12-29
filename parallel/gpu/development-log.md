@@ -395,3 +395,7 @@ K28 K29 confirmed. Reviewed Mac `6f08ed2` against `017d815`. `deploy/windows/rev
 ## R13 and K32 · Prepare private viewer checks
 
 Mac `6f08ed2`, Windows `2975c72`. The queue still requires K30 peer confirmation and K31. Source review found forced chart data and separate direct reader paths. GPU-R13-001 asks the site operator for active owner, excluded and revoked tests across both revisions including warm access. No cache, browser or authenticated denial claim from this review. Updated `status.json` for K26, R13, K32, K34, K35 and R14 from the authoritative dependencies. Preserve the normal sealed reader. Next test the Windows comparison and package independently.
+
+## R13 · Native access review controls
+
+Windows BI and QA. K30 peer and K31 outstanding at Mac `6f08ed2`. `deploy/windows/viewer_review.py` checks two revisions and cached vs ordinary data for four phases. Five `test_viewer_review.py` tests include 160 single-surface mutations, same-total substitutions, duplicate coverage and incomplete evidence. `win-viewer-controls-01` passed on Python. No real cache, role change, browser or service timing claim. See `docs/windows/bi-placement.md` and GPU-R13-002. The offline coordination diagnostic intentionally returns stale with exit 2. Rechecking over restricted Git gave no unconfirmed receipts. Retain the sealed reader while blocked. Next review Mac evidence and validate the portable host checks.
