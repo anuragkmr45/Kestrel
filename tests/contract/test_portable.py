@@ -10,23 +10,27 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from scripts.portable import images as kit
+from scripts.portable.teststage import COPIES, SOURCES
 from scripts.validation.oci import inspect_image
 from tests.contract.test_oci import packed
+from tests.contract.test_stage_inputs import source_layer, source_pins
 
 
 class Release(unittest.TestCase):
-    def test_all_three_web_sources_are_pinned_before_import(self):
+    def test_all_web_and_testing_sources_are_pinned_before_import(self):
         doc = kit.release()
         expected = ("apps/web/app/page.tsx", "apps/web/next.config.ts", "deploy/docker/web/server.mjs")
         self.assertEqual(tuple(doc["web_overlay"]), expected)
         original = kit.digest
-        for name in expected:
+        for name in (*expected, *SOURCES, *doc["api_overlay"]):
             with (
                 self.subTest(name=name),
                 patch.object(
                     kit,
                     "digest",
-                    side_effect=lambda path: "0" * 64 if path == kit.ROOT / name else original(path),
+                    side_effect=lambda path, target=name: (
+                        "0" * 64 if path == kit.ROOT / target else original(path)
+                    ),
                 ),
                 self.assertRaisesRegex(ValueError, "deployment input"),
             ):
@@ -84,7 +88,8 @@ class Receive(unittest.TestCase):
         images, components, records = {}, {}, {}
         for name, user in kit.USERS.items():
             path = self.path / (name + ".tar")
-            pin = packed(path, user=user, sample=name)
+            copies = tuple(map(source_layer, COPIES)) if name == "tests" else ()
+            pin = packed(path, user=user, sample=name, copies=copies)
             path.chmod(0o400)
             observed = inspect_image(path, pin, "arm64")
             entry = {"index": "sha256:" + pin, "manifest": observed["manifest"]}
@@ -98,7 +103,8 @@ class Receive(unittest.TestCase):
                 "build_dependencies": [1],
             }
             records[name] = dict(bytes=path.stat().st_size, sha256=pin, **observed)
-        doc = {"images": images}
+        self.inputs = source_pins()
+        doc = {"images": images, "inputs": self.inputs}
         self.enterContext(patch.object(kit, "release", return_value=doc))
         for key in kit.VARIANTS:
             kit.save(self.path / f"compose.{key}.yaml", kit.profile(doc, key))
@@ -142,6 +148,10 @@ class Receive(unittest.TestCase):
         self.summary["images"]["tests"]["platform"] = "linux/amd64"
         (self.path / kit.INDEX).unlink()
         self.rejected(kit.save(self.path / kit.INDEX, kit.encoded(self.summary))["sha256"])
+
+    def test_reject_old_script_even_in_a_fully_pinned_image(self):
+        self.inputs["scripts/validation/compose_core.py"] = "0" * 64
+        self.rejected()
 
     def test_reject_named_import_or_substituted_role_even_with_new_digest(self):
         for kw in ({"tagged": True}, {"user": "root"}, {"user": "node", "sample": "substitute"}):

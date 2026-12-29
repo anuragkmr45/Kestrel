@@ -3,16 +3,16 @@
   "scope": "synthetic_only",
   "platform": "linux/arm64",
   "release": "0.3.0",
-  "source": "9d8c8e012f3e40f03adec4d29e36c35e6caf7093",
+  "source": "ecaa205aa2ee1431c3c64c5864584d178fe54b66",
   "previous": "95a9c3bf188abde1ab4686cafac5b77d697b0e3d",
   "images": {
     "api": {
-      "index": "sha256:1921f62d0ace0fca3a86cc1ef92f710a32dc160aaaea116e270408a4ce1cc952",
-      "manifest": "sha256:3cf7415e5c1211dff6764664529a42a0f84a0def903e8831b46bc7d44ff56af3"
+      "index": "sha256:62e668640b1d94635efb50022f206ddc7dc963099cd196633d00f93f263658fe",
+      "manifest": "sha256:0c357fdbe39bea8e3613899d079ec4c676937da5f9e143038cc0595c1bd5b4c4"
     },
     "tests": {
-      "index": "sha256:8e854c5f5771c13c8ff06403c996ffe87231eb078cb62ea6a4d378d7dc944a35",
-      "manifest": "sha256:300a738e680c96f4788eddfec81cb138077125e6f7d0a87c2d1c885f1579a0d2"
+      "index": "sha256:dc3173c96bbd02ecc6b073ea62454a64fe7d4e2d588856f39e22ab50fb6d59a3",
+      "manifest": "sha256:412d8c2bd432436bd3d2a40a526f549bb83a820e50358c90a8f24158050d2bc6"
     },
     "web": {
       "index": "sha256:106b954e253f93b9a9e15a2b73b71cb4e53fe82cec38a128de45eb8eb9256003",
@@ -50,6 +50,7 @@
     "apps/web/package-lock.json": "290916ef1918e32639117049a22e0bb4bface61853211c23a102575a49af337d",
     "apps/web/package.json": "90d39a9407356cca91fc751ba5c1a7e2bb94222da26bf85b7510a2ae2d780498",
     "checks/install.py": "70c5fe39de38d6daf2956af2bffd793566cb48af9d506317367677b504d9d4cc",
+    "checks/journey.py": "d994399d5ce1feb22da80f81f8d14aa241a72599115ed4f48f2df5ae2587af9e",
     "compose.boards.yaml": "1db482f862eca904d12f652939c312a7ad1e2e83607fd153909122f69f250dd5",
     "compose.drafts.yaml": "ee8b4d40a3772499b4d82b6cee9b7daadf1b70c708507be54dd9d1f5471be7ea",
     "compose.monitoring.yaml": "4e2d0fd8806d8bd69ba88b65281b8c3508897d11dd0c530f86b0ffda0bfc0205",
@@ -72,7 +73,7 @@
     "db/012_sales_evidence.sql": "141171815901e079598535fad980236e43dec5b1207a442386cd5b5f2b68934d",
     "db/013_draft_release.sql": "fc22668be79c7ac949edd76ab62b9b05f202625dcc021f54aac150964f2123d8",
     "db/014_summary_work.sql": "78ff5c1be1253d6a375b10f0077bc9efbd1163d57660cbd83606bf9148cb17b4",
-    "deploy/docker/api/Dockerfile": "0412108d21a821e2f85bc5bba5e174a64258138bfc2e3b5eac68d9d81b63e0bf",
+    "deploy/docker/api/Dockerfile": "cdc5e7d5e278fe3d1e89c5f0cb953d0ad5287356d5000819b1472dccd6512d18",
     "deploy/docker/images.lock.json": "94afa7be2f2f0958389c8edcb7f99ee723cc88500a3e8f488de737ee7e853838",
     "deploy/docker/postgres/Dockerfile": "4e1b8adfd144a15d1e6f13f0847c0e07b80da4799490a850a042080d609933a9",
     "deploy/docker/postgres/pg_hba.conf": "fa1793d6cde71c9e1759e399c104b8d3da0dd56032fee527c6e7def576732bc4",
@@ -88,7 +89,13 @@
     "deploy/docker/superset/write_profile.py": "aeacb5b8170648c781de97e6010471bb35913bca1d063f324bc9b86fefce22df",
     "deploy/docker/web/Dockerfile": "d2121933d82ecb0a5aebbb1112f3bb05d7e7ff7a89c81c09210c77e70c073eda",
     "deploy/docker/web/server.mjs": "c8a5f566cd99c9173b4dab65e24ff37f095fd54c64ed79b1bc50ecd36548af20",
+    "eval/sales/v1/SHA256SUMS": "0df316cb1abbe008b6f3d8614144ad588dc46363182e1d85d58897ee47bb1220",
+    "eval/sales/v1/critical.json": "5ead7df263c1ae0d3f21b7ede309418d22eac8a9a9e99d435eb0a6dce478b235",
+    "eval/sales/v1/families.json": "33ecfb5582f4b8a316253a5da6659dc07b0e15ad03b8621193f9faa1f2bb1eb1",
     "pyproject.toml": "61de573752c3acc4da8df2be64f8fea817c4a91430516bbf4b7462f1113d36cb",
+    "scripts/validation/compose_core.py": "67c7e10d2c91379d7622a3817b48de523e35a72e62cf31dc4e2ab83e7be6eafc",
+    "scripts/validation/project.py": "031e18f02eb49f1275c889c26836e23a0846604b19cff4b10c781c124cb40fa0",
+    "scripts/validation/service.py": "ac3c7f7f047004e2ebd7b072484421db0c73edfe3dba24a3d84826b29ae76733",
     "src/kestrel/adapters/bi_query.py": "95b8e52f7f9d0e7373c74f3f1737c7ab2fe83a565141ff10062c2e2bc41e99f8",
     "uv.lock": "ab927ec00ac7817aa9a1e091ad21927999601f0dc27ca47909565d983a33b57f",
     "warehouse/001_receipts.sql": "f1152f7c6b6953198d00e160a5998a99aa28c92a77e2c5ed2b144daf220fc25e",
@@ -132,5 +139,8 @@
     "apps/web/app/page.tsx",
     "apps/web/next.config.ts",
     "deploy/docker/web/server.mjs"
+  ],
+  "api_overlay": [
+    "deploy/docker/api/Dockerfile"
   ]
 }

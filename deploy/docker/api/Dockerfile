@@ -18,7 +18,10 @@ COPY --chmod=u=rwX,go=rX contracts/ contracts/
 COPY --chmod=u=rwX,go=rX examples/agent.json examples/
 COPY --chmod=u=rwX,go=rX apps/*.py apps/
 COPY --chmod=u=rwX,go=rX apps/bi/*.sql apps/bi/
-COPY --chmod=u=rwX,go=rX checks/ checks/
+# Keep the journey in the tests stage. Its three final COPY layers are
+# compared to the pinned inputs before accepting an offline image.
+COPY --chmod=u=rwX,go=rX checks/identities.py checks/install.py checks/catalogue.py \
+    checks/isolated_pg.py checks/bi_visibility.py checks/lab_tls.py checks/bi_grants.py checks/
 COPY --chmod=u=rwX,go=rX db/ db/
 COPY --chmod=u=rwX,go=rX analytics/ analytics/
 RUN install -d -m 0755 -o 11001 -g 11001 /run/kestrel/http

@@ -12,7 +12,7 @@ from pathlib import Path
 from scripts.validation.oci import PREFIX, digest, inspect_image
 
 
-def packed(path, *, duplicate=False, tagged=False, extra=False, user="pilot", sample=1):
+def packed(path, *, duplicate=False, tagged=False, extra=False, user="pilot", sample=1, copies=()):
     with tarfile.open(path, "w") as t:
 
         def store(key, doc):
@@ -23,19 +23,23 @@ def packed(path, *, duplicate=False, tagged=False, extra=False, user="pilot", sa
             t.addfile(info, io.BytesIO(payload))
             return {"digest": "sha256:" + pin, "size": info.size}
 
-        raw = json.dumps({"sample": sample}).encode()
+        sources = (json.dumps({"sample": sample}).encode(), *copies)
         config = store(
             None,
             {
                 "os": "linux",
                 "architecture": "arm64",
-                "rootfs": {"type": "layers", "diff_ids": ["sha256:" + hashlib.sha256(raw).hexdigest()]},
+                "rootfs": {
+                    "type": "layers",
+                    "diff_ids": ["sha256:" + hashlib.sha256(raw).hexdigest() for raw in sources],
+                },
                 "config": {"User": user},
             },
         )
-        layer = store(None, gzip.compress(raw, mtime=0))
-        layer["mediaType"] = "application/vnd.oci.image.layer.v1.tar+gzip"
-        manifest = store(None, {"schemaVersion": 2, "config": config, "layers": [layer]})
+        layers = [store(None, gzip.compress(raw, mtime=0)) for raw in sources]
+        for layer in layers:
+            layer["mediaType"] = "application/vnd.oci.image.layer.v1.tar+gzip"
+        manifest = store(None, {"schemaVersion": 2, "config": config, "layers": layers})
         manifest["platform"] = {"os": "linux", "architecture": "arm64"}
         store("oci-layout", {"imageLayoutVersion": "1.0.0"})
         store("index.json", {"schemaVersion": 2, "manifests": [manifest]})
@@ -45,7 +49,7 @@ def packed(path, *, duplicate=False, tagged=False, extra=False, user="pilot", sa
                 {
                     "Config": PREFIX + config["digest"][7:],
                     "RepoTags": ["would:replace"] if tagged else None,
-                    "Layers": [PREFIX + layer["digest"][7:]],
+                    "Layers": [PREFIX + layer["digest"][7:] for layer in layers],
                 }
             ],
         )

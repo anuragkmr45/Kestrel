@@ -16,13 +16,14 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from scripts.portable.sealed import exact_entries, private_writer, reader, seal
+from scripts.portable.teststage import SOURCES, verify_tests
 from scripts.validation.layers import Layers
 from scripts.validation.oci import digest, inspect_open, unique
 from scripts.validation.project import ROOT, docker
 from scripts.validation.software import inventory, system_inventory
 
 LOCK = "deploy/docker/releases/mac-0.3.0-arm64.json"
-LOCK_PIN = "8eb61ebf3ed226a150fde09d88a8e089bb0a8da6edc37ec0ae404410b0c66561"
+LOCK_PIN = "b2500cde02bf6f91f7677d19d746b8d8f47f70c99208ea7ec2fbc606aeaba127"
 USERS = {
     "api": "11001:11001",
     "tests": "11001:11001",
@@ -91,7 +92,8 @@ def release(root=ROOT):
         and doc["version"] == 1
         and doc["web_overlay"]
         == ["apps/web/app/page.tsx", "apps/web/next.config.ts", "deploy/docker/web/server.mjs"]
-        and set(doc["web_overlay"]) <= doc["inputs"].keys()
+        and doc["api_overlay"] == ["deploy/docker/api/Dockerfile"]
+        and SOURCES | set(doc["web_overlay"]) | set(doc["api_overlay"]) <= doc["inputs"].keys()
         and set(doc["images"]) == set(USERS),
         "release",
     )
@@ -176,10 +178,15 @@ def save(path, data):
     return {"bytes": len(data), "sha256": sha(data)}
 
 
-def inspect(file, name, record, pin, *, layers=None):
+def inspect(file, name, record, pin, *, inputs, layers=None):
+    def verify(tar, doc, manifest, paths):
+        if name == "tests":
+            verify_tests(tar, manifest, paths, inputs)
+        return layers.capture(name)(tar, doc, manifest, paths) if layers else {}
+
     expected = os.fstat(file.fileno()).st_size
     check(0 < expected <= MAX_IMAGE, "archive size")
-    image = inspect_open(file, pin, "arm64", extra=layers.capture(name) if layers else None)
+    image = inspect_open(file, pin, "arm64", extra=verify)
     check(
         image["user"] == USERS[name]
         and image["manifest"] == record["manifest"]
@@ -255,7 +262,7 @@ def stage(folder, draft):
             seal(output)
         with reader(path, MAX_IMAGE) as file:
             pin = hashlib.file_digest(file, "sha256").hexdigest()
-            images[name] = inspect(file, name, item, pin)
+            images[name] = inspect(file, name, item, pin, inputs=doc["inputs"])
         check(sum(entry["bytes"] for entry in images.values()) <= MAX_TOTAL, "total media")
         print("Verified", name, images[name]["bytes"], "bytes", flush=True)
     notice = save(folder / NOTICES, encoded(components(doc["images"])))
@@ -332,7 +339,8 @@ def verified(folder, pin, *, layers=None):
             size += os.fstat(file.fileno()).st_size
             check(size <= MAX_TOTAL, "total media")
             record = info["images"][name]
-            check(record == inspect(file, name, item, record["sha256"], layers=layers), "image receipt")
+            actual = inspect(file, name, item, record["sha256"], inputs=doc["inputs"], layers=layers)
+            check(record == actual, "image receipt")
             files[name] = file
         yield info, files
 

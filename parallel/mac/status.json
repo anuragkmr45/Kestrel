@@ -177,7 +177,7 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "mac-entry-media-01 offline interrupted restore passed. GPU-K35-008 correctly identified a base tests image input. Seven ARM64 archives held for refresh with the current browser and test checks. K32 K33 clean host, egress and live recovery open."
+    "note": "MAC-K35-006 pinned 68 inputs. Rebuilt tests image matches all seven final copies, host and container checks passed. Retain retired media. Need replacement full media, K32 K33 clean host, egress and combined recovery."
   },
   "K36": {
     "state": "blocked",
