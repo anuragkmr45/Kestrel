@@ -13,7 +13,9 @@ def profile():
     mm = Row(language_model_only=True, enable_mm_embeds=False, mm_processor_cache_gb=0,
              get_limit_per_prompt=lambda _: 0)
     return Row(
+        use_v2_model_runner=True, speculative_config=None, watermark_config=None,
         model_config=Row(dtype="bf16", hf_config=Row(model_type="qwen3_5"), max_model_len=8192,
+                         logits_processors=None, enable_trace_replay=False, return_sampling_mask=False,
                          multimodal_config=mm, supports_multimodal_inputs=False, enable_prompt_embeds=False,
                          enforce_eager=True, trust_remote_code=False),
         device_config=Row(device_type="cuda"), load_config=Row(load_format="safetensors"),
@@ -26,6 +28,22 @@ def profile():
 
 
 class Profile(unittest.TestCase):
+    def test_core_codec_rejects_unsafe_modes(self):
+        flags = dict(VLLM_ALLOW_INSECURE_SERIALIZATION=False, VLLM_DISABLE_REQUEST_ID_RANDOMIZATION=False)
+        worker.check_codec(Row(**flags))
+        for key in flags:
+            with self.subTest(key=key), self.assertRaises(RuntimeError):
+                worker.check_codec(Row(**(flags | {key: True})))
+
+    def test_only_the_measured_filter_pipeline_can_run(self):
+        worker.check_profile(profile(), "bf16")
+        for field, value in (("use_v2_model_runner", False), ("use_v2_model_runner", 1),
+                             ("speculative_config", object()), ("watermark_config", object())):
+            config = profile()
+            setattr(config, field, value)
+            with self.subTest(field=field), self.assertRaises(RuntimeError):
+                worker.check_profile(config, "bf16")
+
     def test_exclude_only_padding_after_sdk_stop_expansion(self):
         sampling = dict(bad_words_token_ids=[[9]], all_stop_token_ids={8, 9}, eos_token_id=8, ignore_eos=False)
         with patch.object(worker.token_budget, "check_stops", return_value=(9, 8)):
@@ -42,6 +60,8 @@ class Profile(unittest.TestCase):
             "device_config.device_type": "cpu", "model_config.dtype": "fp16",
             "model_config.hf_config.model_type": "different", "model_config.trust_remote_code": True,
             "model_config.max_model_len": 8193, "model_config.enforce_eager": False,
+            "model_config.logits_processors": ["extra"], "model_config.enable_trace_replay": True,
+            "model_config.return_sampling_mask": True,
             "model_config.supports_multimodal_inputs": True, "model_config.enable_prompt_embeds": True,
             "model_config.multimodal_config": None,
             "model_config.multimodal_config.enable_mm_embeds": True,

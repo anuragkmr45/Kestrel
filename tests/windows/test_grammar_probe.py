@@ -6,6 +6,16 @@ from deploy.windows import compose, engine_probe as engine, gpu_kit, grammar_pro
 
 
 class GrammarProbe(TestCase):
+    def test_earlier_runner_and_missing_wire_evidence_cannot_qualify(self):
+        status = dict(probe.EXPECTED, peak_allocated_bytes=3 << 20, free_mib=19100,
+                      total_mib=20475, operation_ns=300_000_000)
+        legacy = {k: v for k, v in status.items() if k not in {"runner", "core_roundtrip"}}
+        with self.assertRaises(RuntimeError):
+            probe.validate(legacy)
+        for bad in (dict(runner="v1"), dict(core_roundtrip=False), dict(core_roundtrip=1)):
+            with self.subTest(bad=bad), self.assertRaises(RuntimeError):
+                probe.validate(status | bad)
+
     def test_score_and_stop_accounting(self):
         status = dict(probe.EXPECTED, peak_allocated_bytes=1 << 20, free_mib=19100,
                       total_mib=20475, operation_ns=300_000_000)

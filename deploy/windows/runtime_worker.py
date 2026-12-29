@@ -56,6 +56,10 @@ def check_profile(config, dtype):
     """Enforce effective vLLM settings before allocating model weights and again before readiness."""
     model, schedule = config.model_config, config.scheduler_config
     media = model.multimodal_config
+    # The fixed-score device check exercises only this single-row filter path.
+    require(config.use_v2_model_runner is True and config.speculative_config is None
+            and config.watermark_config is None and not model.logits_processors
+            and not model.enable_trace_replay and not model.return_sampling_mask)
     require(config.device_config.device_type == "cuda" and model.dtype == dtype
             and model.hf_config.model_type == "qwen3_5" and model.max_model_len == 8192
             and model.trust_remote_code is False and model.enforce_eager is True
@@ -74,10 +78,16 @@ def check_profile(config, dtype):
             and config.observability_config.otlp_traces_endpoint is None)
 
 
+def check_codec(envs):
+    require(not envs.VLLM_ALLOW_INSECURE_SERIALIZATION and not envs.VLLM_DISABLE_REQUEST_ID_RANDOMIZATION)
+
+
 def resolve_profile(args):
     import torch
+    from vllm import envs
     from vllm.usage.usage_lib import UsageContext
 
+    check_codec(envs)
     require(args.enable_log_requests is False and args.disable_log_stats is False)
     config = args.create_engine_config(UsageContext.ENGINE_CONTEXT)
     check_profile(config, torch.bfloat16)
