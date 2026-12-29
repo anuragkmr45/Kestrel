@@ -43,3 +43,20 @@ R14 separately needs complete paired chat traces including application, browser 
 | 20 | 29.007 | 34.104 | 34.696 | 4.101 | 19 |
 
 Wall time including Compose was 2,508 ms. Each p99 uses only 100 observations. No hardware sampler ran inside this isolated job. No LAN, GPU inference, database, full-chat throughput or service level was measured. Keep the one-generation limit.
+
+## Isolated outage control
+
+Windows QA, 2026-12-29. Ran `python -B -m deploy.windows.compose outage` five times in the pinned Linux AMD64 checks container. Each run used 1, 5, 10 and 20 simultaneous loopback clients. Each stage began with one occupied slot, a full queue sized to the remaining clients and an additional overflow request. Tested shutdown of admission, termination of a dedicated CPU child process and simulated pressure withdrawal separately. No physical memory exhaustion or GPU interruption.
+
+| Clients | Trials | Peak waiting | Median to withdraw (ms) | Median to replacement probe (ms) | Maximum to probe (ms) |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 15 | 0 | 3.676 | 14.281 | 15.433 |
+| 5 | 15 | 4 | 3.874 | 14.354 | 15.509 |
+| 10 | 15 | 9 | 4.094 | 14.551 | 16.223 |
+| 20 | 15 | 19 | 5.456 | 16.171 | 17.936 |
+
+Across 60 trials, 600 unique request IDs were accounted for in memory. All 540 in-flight or waiting requests received 503. All 60 overflow requests received 429. One dispatch per trial, zero successful original replies and zero retries. The original child exited and a readiness probe returned 503 before retirement. A fresh process and gateway refused the old bearer, accepted the new one and executed no generation. Interrupted and pressure cases retained the uncertain state. These observations cannot settle a Mac reservation.
+
+Times start at the injected event. Withdrawal includes waiting for responses, process exit, local ID checks, negative health and shutdown. Recovery ends at the successful authenticated probe of the fresh CPU process. Across the balanced sample the combined p50 and p95 were 4.056 and 5.954 ms to withdraw, 14.583 and 17.174 ms to the probe. No per-load p95 or overall p99 from this small set. No model initialization, database restore, GPU saturation, service availability target or R14 result.
+
+A separate `compose benchmark` regression issued 100 successful synthetic calls per stage with zero timeouts or errors. End-to-end p50, p95 and p99 in milliseconds were 1.925/2.386/2.585, 7.966/9.234/9.708, 14.986/16.296/17.215 and 30.574/33.517/33.852 at the respective loads. The eight transport controls also passed. Keep one active generation.

@@ -54,5 +54,9 @@
   "R12": {
     "state": "verified",
     "note": "Windows win-draft-loss-02 accepts Mac d20e48e mac-draft-loss-01 and matches 49f23b2. One disposable effect, no blind retry, empty 404 and 403, owner and drift checks. Unknown retained. Mac to consolidate. K29 gates persistence."
+  },
+  "K36": {
+    "state": "blocked",
+    "note": "Requires K29 K32 K33 R07. win-cpu-outage-01 verified 60 synthetic fault cases in Docker, 600 requests accounted, 0 visible or repeated. No live termination, GPU load or warehouse evidence."
   }
 }

@@ -70,6 +70,10 @@ services:
     <<: *cpu
     profiles: [monitoring]
     command: ["-m", "deploy.windows.benchmark", "--stub", "--samples", "100"]
+  outage:
+    <<: *cpu
+    profiles: [monitoring]
+    command: ["-m", "deploy.windows.outage"]
   device:
     <<: *device
     profiles: [device]

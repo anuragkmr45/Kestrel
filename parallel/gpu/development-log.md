@@ -343,3 +343,7 @@ Ran eight focused suites, 73 tests, plus ten repeats of the 21 admission, interr
 ## R12 · win-draft-loss-02
 
 Windows BI and QA, 2026-12-29. Reviewed `d20e48e` using the existing restricted Git path after joint K27 and K28. [GPU-R12-002](handoffs/R12.md) accepts the two external sandbox runs and the independent observer evidence for ephemeral charts only. Updated `draft_review.py`, its tests, handoff index and Windows status. Matched a single reviewed case and retained source. All thirteen focused tests passed. No BI benchmark on Windows. On drift withdraw the lab profile and preserve unknown receipts. Await Mac consolidation and K29 before K30.
+
+## K33 and K36 preparation · win-cpu-outage-01
+
+Windows OPS, 2026-12-29. Added `outage.py`, a Compose monitoring job, strict report validation, bounded log action and outage and Compose tests. Corrected Windows CRLF in the synthetic child's startup frame with explicit binary writes. Five Docker outage runs accounted for every ID, including the active interruption and overflow in each trial. [Counters and timings](../../docs/windows/benchmarks.md#isolated-outage-control). Ran 17 focused native tests plus Compose validate, transport, benchmark and tests. 335 tests, 26 host skips, no failures. Recheck missing, malformed and duplicate IDs on any incident. Keep original operations unknown. The test stops only its own CPU child. Revert to the normal isolated control if it fails. No live K33, K36 or R14 acceptance. Continue independent resource checks while K19, K24 and K29 are pending.

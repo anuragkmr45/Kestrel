@@ -17,3 +17,9 @@ Compose validated and four disposable profiles executed. Host controls retain th
 ## GPU-K21-DOCKER-003 · Supervision
 
 Windows base `3d2ebe2`. Both CPU lifecycle paths passed against Compose. [Runtime checks and shutdown](../../../docs/windows/containerization.md#supervised-lifecycle) retain the private pipe, exclusive receipt, exact container ID and no host ports. The gated resident adapter now carries a separate private run identity for operator correlation. The Docker ID is never a Mac challenge or proof. K19 still needs a later Windows boot. R08 and the one-generation interruption drill require independent paired evidence. Neither an isolated health marker nor a test exit settles an admitted generation. No Mac code or interface change requested.
+
+## GPU-K36-DOCKER-004 · CPU overload and outage observations
+
+Windows OPS to Mac OPS through `d20e48e`, local base `60165b3`. Five [Compose runs](../../../docs/windows/benchmarks.md#isolated-outage-control), twelve injected faults per run. One slot and no retries. Local ID comparisons accounted for 540 unavailable calls and 60 overflow denials. A separate healthy control returned 400 validated replies. No changes to the Mac admission contract. CPU timings exclude GPU loading and database work.
+
+Please keep the same four stages and report full-chat request classes, authoritative attempts, warehouse session count, spills, queue/service split, effects and reconciliation separately after K29, K32, K33 and R07. The live run needs correlation comparison over the private operator channel and contemporaneous GPU samples. Do not clear a reservation from the CPU controls or use their timings for R14. The normal service remains disabled.

@@ -103,7 +103,9 @@ class Policies(unittest.TestCase):
         with self.assertRaises(fixture.Rejected):
             fixture.decode(raw)
         for change in (dict(peak_waiting=55), dict(users=2), dict(prompt="x"), dict(passed=False),
-                       dict(outcomes={"ok": 99}), dict(resources={"device": "unknown"})):
+                       dict(outcomes={"ok": 99}), dict(resources={"device": "unknown"}), dict(users=True),
+                       dict(generation_limit=True), dict(failure_pct=False), dict(failed_ms=dict(n=False)),
+                       dict(resources=dict(fault=0, samples=0))):
             wrong = deepcopy(sample)
             wrong["stages"][0].update(change)
             with self.assertRaises(ValueError):
@@ -115,11 +117,16 @@ class Policies(unittest.TestCase):
     def test_untrusted_transport_fields_are_never_exported(self):
         sample = dict(kind="synthetic_loopback", paired=False, cases=[])
         for case, items in compose.r08_probe.CASES.items():
-            sample["cases"].append(dict(case=case, observations=list(items), requests=len(items), dispatches=1,
-                                        first_admission_ms=2, last_admission_ms=3, finished=1, interrupted=0,
-                                        elapsed_ms=4, verified_echoes=1, visible=0, clean=True, retries=0))
+            calls = len(items) - items.count("denied") - items.count("capacity")
+            echoes = items.count("ok") + items.count("shape") + items.count("capacity")
+            sample["cases"].append(dict(case=case, observations=list(items), requests=len(items), dispatches=calls,
+                                        first_admission_ms=2 if calls else None, last_admission_ms=2 if calls else None,
+                                        finished=calls, interrupted=items.count("cancelled"), elapsed_ms=4,
+                                        verified_echoes=echoes, visible=items.count("ok"), clean=True, retries=0))
         self.assertEqual(compose.transport_report(fixture.encode(sample)), sample)
-        for change in (dict(visible="private"), dict(prompt="private"), dict(clean=False), dict(retries=1)):
+        for change in (dict(visible="private"), dict(prompt="private"), dict(clean=False), dict(retries=1),
+                       dict(visible=1), dict(dispatches=1, finished=1), dict(verified_echoes=1),
+                       dict(first_admission_ms=1, last_admission_ms=1)):
             wrong = deepcopy(sample)
             wrong["cases"][0].update(change)
             with self.assertRaises(ValueError):

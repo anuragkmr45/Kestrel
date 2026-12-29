@@ -27,15 +27,17 @@ python -B -m deploy.windows.compose validate
 python -B -m deploy.windows.compose tests
 python -B -m deploy.windows.compose transport
 python -B -m deploy.windows.compose benchmark
+python -B -m deploy.windows.compose outage
 python -B -m deploy.windows.compose device
 ```
 
 | Job and profile | Observed on this host with Compose 5.3.1 |
 |---|---|
 | validate | Five profiles rendered and both platform image IDs inspected. Zero launches. |
-| tests · test | Python 3.12.16 imports, 60-task verification, capacity self-test, queue and 250 discovered Windows tests, including 24 skips. Three native Compose configuration tests also passed. |
+| tests · test | Python 3.12.16 imports, 60-task verification, capacity self-test, queue and 335 discovered Windows tests, including 26 skips. Twelve focused native Compose tests passed. |
 | transport · mock | Eight synthetic mTLS cases in the isolated container. 15 calls, 12 dispatches finished, one interruption and zero retries. Pairing remains open. |
 | benchmark · monitoring | Authenticated synthetic CPU service with one slot. See the table below. |
+| outage · monitoring | Twelve CPU interruption and pressure scenarios under loopback mTLS. [Observed results](benchmarks.md#isolated-outage-control). |
 | device · device | No weights. One NVIDIA reservation, device 0. Exact BF16, 19,243 of 20,474 MiB free and 11,404,800 peak tensor bytes. 274.631750 ms for this diagnostic. Same boot as the first K19 record. |
 | resident · gpu | Configuration validation only. One-model supervised pipe with a separate read-only snapshot and volatile caches. Model launch remains blocked on K19 and R08. |
 

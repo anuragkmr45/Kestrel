@@ -17,8 +17,9 @@ from .gpu_kit import require
 
 FILE = kit.HERE / "compose.gpu.yaml"
 PROJECT = "kestrel-windows"
-PROFILES = dict(tests="test", transport="mock", benchmark="monitoring", device="device", resident="gpu")
-CPU = {"tests", "transport", "benchmark"}
+PROFILES = dict(tests="test", transport="mock", benchmark="monitoring", outage="monitoring",
+                device="device", resident="gpu")
+CPU = {"tests", "transport", "benchmark", "outage"}
 RESIDENT = "kestrel-qwen-dev"
 LABEL = "org.kestrel.resident"
 DEVICES = [{"driver": "nvidia", "capabilities": ["gpu"], "device_ids": ["0"]}]
@@ -29,6 +30,7 @@ COMMANDS = {
     "tests": ["-m", "deploy.windows.container_checks"],
     "transport": ["-m", "deploy.windows.container_checks", "transport"],
     "benchmark": ["-m", "deploy.windows.benchmark", "--stub", "--samples", "100"],
+    "outage": ["-m", "deploy.windows.outage"],
     "device": ["/work/deploy/windows/cuda_smoke.py"],
     "resident": [],
 }
@@ -216,6 +218,35 @@ def device_preflight():
     return host, qualify_cuda.check_stability(driver_media.probe("stability"))
 
 
+def timing(values, count):
+    fields = ["min", *(key for key, size in (("p50", 2), ("p95", 20), ("p99", 100)) if count >= size), "max"]
+    require(type(values) is dict and set(values) == {"n", *fields}
+            and type(values["n"]) is int and values["n"] == count, "stage_samples")
+    points = [values[k] for k in fields]
+    require(all(type(v) in (float, int) and isfinite(v) and 0 <= v <= 3000 for v in points)
+            and points == sorted(points), "stage_timing")
+
+
+def outage_report(data):
+    """Exact allowlist. Never export operator evidence, child output or request IDs."""
+    doc = gpu_kit.parse(data)
+    require(type(doc) is dict and set(doc) == {"kind", "synthetic", "full_chat", "generation_limit", "stages"}
+            and doc["kind"] == "cpu_outage" and doc["synthetic"] is True and doc["full_chat"] is False
+            and type(doc["generation_limit"]) is int and doc["generation_limit"] == 1
+            and type(doc["stages"]) is list and len(doc["stages"]) == 12, "outage_scope")
+    cases = [(n, f) for n in (1, 5, 10, 20) for f in ("shutdown", "worker_exit", "pressure")]
+    for row, (size, fault) in zip(doc["stages"], cases):
+        expected = dict(users=size, fault=fault, held=size, peak_waiting=size - 1, dispatches=1, overflow_429=1,
+                        unavailable_503=size, accounted=size + 1, visible=0, old_exit_confirmed=True,
+                        quarantined=fault != "shutdown", replacement_probe=True, retry_count=0)
+        require(type(row) is dict and set(row) == set(expected) | {"withdrawal_us", "recovery_us", "failed_ms"}
+                and all(type(row[k]) is type(v) and row[k] == v for k, v in expected.items()), "outage_result")
+        require(type(row["withdrawal_us"]) is type(row["recovery_us"]) is int
+                and 0 < row["withdrawal_us"] <= row["recovery_us"] < 20_000_000, "outage_clock")
+        timing(row["failed_ms"], size)
+    return doc
+
+
 def benchmark_report(data):
     """The measurement format permits finite decimals. The inference contract remains integer-only."""
     row = gpu_kit.parse(data)
@@ -237,16 +268,18 @@ def benchmark_report(data):
                 and sample["resources"] == {"fault": False, "samples": 0}
                 and type(sample["peak_waiting"]) is int and 0 <= sample["peak_waiting"] < sample["users"],
                 "stage_failed")
+        require(all(type(sample[key]) is int for key in ("dispatches", "requested", "requests", "users",
+                                                          "generation_limit"))
+                and all(type(sample[key]) in (int, float) for key in ("failure_pct", "structured_success_pct",
+                                                                     "timeout_pct"))
+                and type(sample["failed_ms"]["n"]) is type(sample["outcomes"]["ok"]) is int
+                and type(sample["resources"]["samples"]) is int and sample["resources"]["fault"] is False,
+                "stage_types")
         for key in ("wall_seconds", "successful_per_second"):
             value = sample[key]
             require(type(value) in (int, float) and isfinite(value) and value > 0, "stage_timing")
         for key in series:
-            fields = ("min", "p50", "p95", "p99", "max")
-            values = sample[key]
-            require(set(values) == {"n", *fields} and values["n"] == 100, "stage_samples")
-            points = [values[k] for k in fields]
-            require(all(type(v) in (float, int) and isfinite(v) and 0 <= v <= 3000 for v in points)
-                    and points == sorted(points), "stage_timing")
+            timing(sample[key], 100)
     return row
 
 
@@ -265,6 +298,17 @@ def transport_report(data):
         require(all((v is None and k in ("first_admission_ms", "last_admission_ms"))
                     or (type(v) is int and 0 <= v <= 240000)
                     for k, v in row.items() if k not in ("clean", "case", "observations")), "transport_counter")
+        items = r08_probe.CASES[row["case"]]
+        first, last = row["first_admission_ms"], row["last_admission_ms"]
+        expected = sum(v not in ("denied", "capacity") for v in items)
+        require(row["dispatches"] == expected and row["visible"] == items.count("ok")
+                and row["verified_echoes"] == sum(v in ("ok", "shape", "capacity") for v in items)
+                and row["interrupted"] == items.count("cancelled"), "transport_result")
+        if expected:
+            require(first is not None and last is not None and first <= last <= row["elapsed_ms"]
+                    and (expected > 1 or first == last), "transport_clock")
+        else:
+            require(first is last is None, "transport_clock")
     return record
 
 
@@ -291,7 +335,7 @@ def run(job):
         if job == "validate":
             runtime_image(offline_checks.CHECKS)
             runtime_image(gpu_kit.DIGEST)
-            return {"kind": "compose_config", "profiles": sorted(PROFILES.values()), "started": 0}
+            return {"kind": "compose_config", "profiles": sorted(set(PROFILES.values())), "started": 0}
         runtime_image(offline_checks.CHECKS if job in CPU else gpu_kit.DIGEST)
         if job == "device":
             host, boot = device_preflight()
@@ -315,6 +359,8 @@ def run(job):
             require(report and b"PASS 60 tasks" in data.stdout and b"Capacity example" in data.stdout, "missing_tests")
             return {"kind": "isolated_checks", "tests": int(report[1]), "skipped": int(report[2] or b"0"),
                     "verified": True}
+        if job == "outage":
+            return outage_report(data.stdout)
         return transport_report(data.stdout) if job == "transport" else benchmark_report(data.stdout)
 
 
