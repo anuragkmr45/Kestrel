@@ -50,6 +50,7 @@ class Admission(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(seen, list(range(clients)))
             self.assertTrue(all(r.queue_ms >= 0 and r.service_ms >= 0 for r in results))
             self.assertEqual((gate.active, gate.depth, gate.peak_waiting), (0, 0, clients - 1))
+            self.assertEqual((gate.running, gate.peak_running, gate.finished), (0, 1, clients))
             self.assertTrue(gate.has_capacity)
             self.assertEqual(gate.overflows, 1)
 
@@ -68,6 +69,7 @@ class Admission(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(caught.exception.status, 504)
         self.assertEqual(gate.depth, 0)
         self.assertEqual(gate.dispatched, 1)
+        self.assertEqual((gate.running, gate.peak_running, gate.finished), (1, 1, 0))
         summary = metrics.incidents(gate)
         self.assertTrue(summary["queue_alert"])
         self.assertEqual(summary["failed_wait_ms"]["n"], 2)
@@ -75,6 +77,7 @@ class Admission(unittest.IsolatedAsyncioTestCase):
         stop.set()
         await active
         self.assertEqual((await gate.run(value, limit())).value, 7)
+        self.assertEqual((gate.running, gate.finished), (0, 2))
 
     async def test_queue_threshold_and_failure_history_bound(self):
         gate = GenerationGate()

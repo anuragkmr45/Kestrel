@@ -32,6 +32,7 @@ class GenerationGate:
         self._uncertain = False
         self._closed = False
         self.dispatched = self.peak_waiting = self.rejected = 0
+        self.running = self.peak_running = self.finished = 0
         self.timeouts = self.cancelled = self.failed = 0
         self.overflows = self.timing_drops = 0
         self.failure_times = deque(maxlen=4096)
@@ -113,6 +114,19 @@ class GenerationGate:
                 self._uncertain = True
         self._release(ticket)
 
+    async def _measure(self, operation):
+        """Count actual service executions, excluding a slot reserved for a waking waiter."""
+        self.running += 1
+        self.peak_running = max(self.peak_running, self.running)
+        try:
+            if self.running != 1:
+                self._uncertain = True
+                raise Uncertain("concurrent_dispatch")
+            return await operation()
+        finally:
+            self.running -= 1
+            self.finished += 1
+
     async def run(self, operation, deadline):
         loop = asyncio.get_running_loop()
         arrival = loop.time()
@@ -144,7 +158,7 @@ class GenerationGate:
                     raise TimeoutError
                 start = dispatch
                 self.dispatched += 1
-                task = asyncio.create_task(operation())
+                task = asyncio.create_task(self._measure(operation))
                 self._running = task
                 task.add_done_callback(lambda done: self._finish(ticket, done))
                 # Wait without propagating client cancellation to cleanup. The gate

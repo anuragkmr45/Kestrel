@@ -87,3 +87,22 @@ Ran `python -B -m deploy.windows.compose benchmark` with 100 calls per stage. K0
 | 20 | 29.066 | 31.702 | 32.444 | 4.199 |
 
 Then `python -B -m deploy.windows.compose outage` raised twelve queue alerts and recorded twelve authenticated busy refusals. Across the four loads and three faults, 108 held requests got 503, 12 excess got 429. All 108 had wait timings, only the 12 dispatched had service timings. No successful answer or repeated dispatch. At 20 clients, failed wait p95 was 4.109 ms for shutdown, 4.765 ms for child loss and 3.871 ms for pressure, each from 20 samples. Do not apply percentiles to one active generation. The transport profile also passed all eight independent cases.
+
+## Per-request reconciliation on 2026-12-29
+
+`win-receipts-01` repeated `python -B -m deploy.windows.benchmark --stub --samples 300` on Windows and `python -B -m deploy.windows.compose benchmark` on Linux AMD64 with the revised collector. These are CPU K05 mutual TLS results in milliseconds. The readiness check has its own trace. Each stage matched one execution span to every issued request. All 1,600 calls succeeded. No dropped, duplicate, unexpected or missing spans. The measured peak was one running operation in every stage. The Windows control intentionally crosses the default 256-entry buffer at each stage.
+
+| Runtime | Clients | Matched | p50 | p95 | p99 | Queue p95 | Service p95 | Peak waiting |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Windows | 1 | 300 | 1.973 | 2.081 | 2.226 | 0.005 | 0.056 | 0 |
+| Windows | 5 | 300 | 8.845 | 9.463 | 10.108 | 1.332 | 2.548 | 3 |
+| Windows | 10 | 300 | 17.656 | 18.81 | 19.289 | 5.277 | 4.026 | 6 |
+| Windows | 20 | 300 | 35.677 | 39.291 | 40.828 | 15.452 | 4.391 | 13 |
+| Compose | 1 | 100 | 1.881 | 2.011 | 2.066 | 0.006 | 0.068 | 0 |
+| Compose | 5 | 100 | 7.743 | 8.352 | 9.629 | 0.527 | 0.286 | 4 |
+| Compose | 10 | 100 | 15.063 | 15.982 | 16.686 | 1.941 | 0.379 | 9 |
+| Compose | 20 | 100 | 29.421 | 32.757 | 33.464 | 4.41 | 0.375 | 19 |
+
+Four whole-host observations per native stage. Maxima across stages were 16.87% CPU, 10,268 MiB RAM, 306 MiB GPU memory and 0% GPU utilization. The largest gap was 301.939 ms. Compose CPU jobs have no device or host sampler. These counters describe local operations through completion or cancellation. They cannot establish retirement on a separate device. No live model, warehouse or combined chat timing.
+
+Keep only aggregate counts. An unmatched call, span eviction, extra dispatch, missing engine statistic or unfinished service operation invalidates the stage. Reconcile interrupted work before retrying. Preserve separate failure and deadline latency distributions. Keep production and full-chat evaluation independent.

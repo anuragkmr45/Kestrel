@@ -103,3 +103,9 @@ The 0.33.0 input processor sends an untyped prompt to a separate preprocessing p
 ## R05 and K35 · Offline synthetic CPU controls
 
 A Git-free receiver could validate nine grammar controls but needed the Mac object store for four paired CPU probes. Include precisely two reviewed synthetic data files in the private carrier. Keep their existing byte pins and check the decoder against the generated contract on both sides. Retain the original Git checks for every live caller. Do not transfer any peer code, approval state or secrets.
+
+## R08, K33 and K36 · Recover interruptions and account for individual attempts
+
+Use the owner's one-use operator flow only after the unchanged gates. Preserve a protected local intent before each dispatch. After interruption, reconcile only the original files after the listener closes. An uncertain exchange cannot be repeated. Gate a private window on a single authenticated client certificate and check expiry again at reply.
+
+The 256-span collector can lose early evidence during a longer benchmark. Use a bounded collector sized to the current stage and a separate readiness observation. Require a one-to-one match between issued calls and service spans. Count peak simultaneous operations independently of the configured limit and queue. Keep identifiers local. No change to the R03 event contract or the acceptance criteria.

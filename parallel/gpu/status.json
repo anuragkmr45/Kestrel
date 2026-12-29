@@ -57,7 +57,7 @@
   },
   "K36": {
     "state": "blocked",
-    "note": "Requires K29 K32 K33 R07. win-cpu-outage-01 verified 60 synthetic fault cases in Docker, 600 requests accounted, 0 visible or repeated. No live termination, GPU load or warehouse evidence."
+    "note": "Await K32 K33 after K29 and R07. win-cpu-outage-01 and win-receipts-01 exercised 600 interrupted and 1600 successful CPU control calls. No full chat, GPU saturation, warehouse or live worker interruption evidence."
   },
   "K30": {
     "state": "verified",
@@ -93,6 +93,6 @@
   },
   "R14": {
     "state": "blocked",
-    "note": "K36 pending. Only isolated CPU transport measurements available. Need full chat with Windows queue, GPU, service, concurrency and Mac operation evidence per agreed stage."
+    "note": "K36 pending. win-receipts-01 measured one peak running operation and checked every local CPU call. Require linked chat, failed attempts, browser, warehouse and GPU evidence per stage before comparing D10."
   }
 }

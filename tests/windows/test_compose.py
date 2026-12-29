@@ -18,6 +18,8 @@ def benchmark():
     rows = [dict(**shapes, users=users, passed=True, gateway_idle=True, failure_pct=0, timeout_pct=0,
                  structured_success_pct=100, dispatches=100, generation_limit=1, outcomes=dict(ok=100),
                  failed_ms={"n": 0}, peak_waiting=users - 1, requested=100, requests=100, wall_seconds=1.2,
+                 peak_running=1, finished=100,
+                 receipts=dict(matched=100, missing=0, unexpected=0, duplicates=0, dropped=0),
                  successful_per_second=83.3, resources={"fault": False, "samples": 0},
                  admission=dict(overflows=0, timeouts=0, cancelled=0, timing_drops=0, failed_wait_ms={"n": 0},
                                 failed_service_ms={"n": 0}, queue_alert=False))
@@ -105,6 +107,10 @@ class Policies(unittest.TestCase):
         with self.assertRaises(fixture.Rejected):
             fixture.decode(raw)
         for change in (dict(peak_waiting=55), dict(users=2), dict(prompt="x"), dict(passed=False),
+                       dict(peak_running=True), dict(peak_running=2), dict(finished=99),
+                       dict(receipts=dict(sample["stages"][0]["receipts"], unexpected=False)),
+                       dict(receipts=dict(sample["stages"][0]["receipts"], duplicates=1)),
+                       dict(receipts=dict(sample["stages"][0]["receipts"], label="unexpected")),
                        dict(outcomes={"ok": 99}), dict(resources={"device": "unknown"}), dict(users=True),
                        dict(generation_limit=True), dict(failure_pct=False), dict(failed_ms=dict(n=False)),
                          dict(resources=dict(fault=0, samples=0)),

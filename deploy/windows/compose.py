@@ -265,7 +265,12 @@ def benchmark_report(data):
         require(set(sample) == series | {"dispatches", "failed_ms", "failure_pct", "gateway_idle",
                 "generation_limit", "outcomes", "passed", "peak_waiting", "requested", "requests",
                 "resources", "structured_success_pct", "successful_per_second", "timeout_pct", "users",
-                "wall_seconds", "admission"}, "stage_fields")
+                "wall_seconds", "admission", "peak_running", "finished", "receipts"}, "stage_fields")
+        receipts = sample["receipts"]
+        require(type(receipts) is dict and all(type(n) is int for n in receipts.values())
+                and receipts == dict(matched=100, missing=0, unexpected=0, duplicates=0, dropped=0)
+                and type(sample["peak_running"]) is type(sample["finished"]) is int
+                and sample["peak_running"] == 1 and sample["finished"] == 100, "stage_receipts")
         for key in series:
             timing(sample[key], 100)
         counts = sample["admission"]

@@ -8,7 +8,7 @@ from time import monotonic_ns
 from uuid import uuid4
 
 from . import (fixture, gateway, loopback_client as client, metrics, model_service, pilot_gates, proposal,
-               qualification_case, r08_probe, resident)
+               qualification_case, r08_probe, resident, trace)
 from .gpu_kit import require
 
 LOADS = (1, 5, 10, 20)
@@ -33,22 +33,39 @@ def record(outcomes, completed, elapsed, dispatched):
             "service_ms": metrics.quantiles(ms for _, ms in completed)}
 
 
-async def attempt(address, tls, token, payload, live):
+def receipts(keys, outcomes, collector):
+    """Reconcile local spans without disclosing or persisting request identifiers."""
+    require(0 < len(keys) == len(outcomes) <= 4096, "missing_attempts")
+    expected = {trace.correlation(k): name for k, (name, _) in zip(keys, outcomes, strict=True)}
+    require(len(expected) == len(keys), "repeated_attempt")
+    rows = collector.export()
+    observed = Counter(row["correlation_id"] for row in rows)
+    matches = {"ok": "ok", "input": "invalid", "invalid": "invalid", "denied": "denied",
+               "interrupted": "cancelled", "capacity": "capacity", "unavailable": "unavailable",
+               "timeout": "timeout"}
+    accepted = sum(row["stage"] == "execute" and observed[row["correlation_id"]] == 1
+                   and row["outcome"] == matches.get(expected.get(row["correlation_id"])) for row in rows)
+    return dict(matched=accepted, missing=len(expected.keys() - observed.keys()),
+                unexpected=sum(n for k, n in observed.items() if k not in expected),
+                duplicates=sum(n - 1 for n in observed.values()), dropped=collector.evicted)
+
+
+async def attempt(address, tls, token, payload, live, key):
     before = monotonic_ns()
     seconds = 15 if live else 3
     outcome = "invalid"
     try:
-        reply = await client.exchange(address, tls, token, payload, remaining=seconds)
+        reply = await client.exchange(address, tls, token, payload, remaining=seconds, key=key)
         if reply.status != 200:
             outcome = ERRORS.get(reply.status, "invalid")
         else:
             if live:
                 value = proposal.verify(payload, fixture.decode(reply.body))
-                if not qualification_case.assess(value):
-                    return "invalid", (monotonic_ns() - before) / 1e6
+                if qualification_case.assess(value):
+                    outcome = "ok"
             else:
                 fixture.verify(payload, reply.body)
-            outcome = "ok"
+                outcome = "ok"
     except client.Discard as error:
         outcome = "timeout" if str(error) == "deadline" else "interrupted"
     except (fixture.Rejected, ValueError):
@@ -68,12 +85,20 @@ async def stage(users, requests, contexts, *, backend=None, control=None, monito
                               waiting=19, timeout_ms=15_000 if live else 3000)
     server, tls = contexts
     responses = []
+    keys = [str(uuid4()) for _ in range(requests)]
+    require(len(set(keys)) == requests, "repeated_attempt")
     first_stat = len(backend.stats) if live else 0
     async with service.loopback(server) as address:
         key = str(uuid4())
+        require(key not in keys, "readiness_identity")
         ready = await client.exchange(address, tls, token, ready=True, key=key)
         require(ready.status == 200 and ready.echoed and fixture.decode(ready.body) == service.backend.health(),
                 "readiness")
+        # A full stage can exceed the ordinary collector. Separate its health call before timing.
+        warm, = service.traces.export()
+        require(warm["correlation_id"] == key and warm["stage"] == "health" and warm["outcome"] == "ok"
+                and not service.traces.evicted and not service.connections, "readiness_trace")
+        service.traces = trace.Collector(requests)
         resources = monitor.interval() if live else metrics.monitor(
             required=False, active=lambda: service.gate.available(False))
         async with resources as peaks:
@@ -82,7 +107,7 @@ async def stage(users, requests, contexts, *, backend=None, control=None, monito
                 wave = []
                 for index in range(offset, offset + users):
                     data = control if live else fixture.request(tuple(fixture.FIXTURES)[index % len(fixture.FIXTURES)])
-                    wave.append(attempt(address, tls, token, data, live))
+                    wave.append(attempt(address, tls, token, data, live, keys[index]))
                 outcomes = await asyncio.gather(*wave)
                 responses.extend(outcomes)
                 if (not service.gate.ready or any(name != "ok" for name, _ in outcomes)
@@ -93,7 +118,9 @@ async def stage(users, requests, contexts, *, backend=None, control=None, monito
                 while service.gate.active or service.gate.depth or service.connections:
                     await asyncio.sleep(0.001)
     row = record(responses, service.completed_ms, elapsed, service.gate.dispatched)
+    ledger = receipts(keys[:len(responses)], responses, service.traces)
     row.update(users=users, requested=requests, peak_waiting=service.gate.peak_waiting,
+               peak_running=service.gate.peak_running, finished=service.gate.finished, receipts=ledger,
                generation_limit=1, resources=peaks.public(), gateway_idle=True,
                admission=metrics.incidents(service.gate))
     if live:
@@ -102,7 +129,11 @@ async def stage(users, requests, contexts, *, backend=None, control=None, monito
         if not backend.retired:
             await backend.check()
             row["guest_memory_cumulative"] = backend.memory
-    row["passed"] = (row["outcomes"] == {"ok": requests} and service.gate.dispatched == requests
+    row["passed"] = (row["outcomes"] == {"ok": requests}
+                     and service.gate.dispatched == service.gate.finished == requests
+                     and service.gate.peak_running == 1 and not service.gate.running
+                     and ledger == dict(matched=requests, missing=0, unexpected=0, duplicates=0, dropped=0)
+                     and (not live or row["engine"]["observed"] == row["engine"]["validated"] == requests)
                      and len(service.completed_ms) == requests and not peaks.pressure and not peaks.fault
                      and not service.gate.timing_drops)
     return row

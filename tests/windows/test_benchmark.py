@@ -1,8 +1,9 @@
 from contextlib import asynccontextmanager
 from unittest.mock import patch
 import unittest
+from uuid import uuid4
 
-from deploy.windows import benchmark as bench, fixture, metrics, r08_probe
+from deploy.windows import benchmark as bench, fixture, metrics, r08_probe, trace
 
 
 @asynccontextmanager
@@ -11,6 +12,28 @@ async def counters(**kwargs):
 
 
 class ResourceMeasurements(unittest.TestCase):
+    def test_receipts_reject_wrong_stage_or_outcome_duplicate_substitute_and_lost_spans(self):
+        keys = [str(uuid4()) for _ in range(300)]
+        results = [("ok", 1)] * len(keys)
+
+        def compare(ids, size=300, stage="execute", last="ok"):
+            collector = trace.Collector(size)
+            for k in ids:
+                collector.emit(trace.Span(k, stage, last if k == keys[-1] else "ok", 1))
+            return bench.receipts(keys, results, collector)
+
+        self.assertEqual(compare(keys[::-1]),
+                         dict(matched=300, missing=0, unexpected=0, duplicates=0, dropped=0))
+        self.assertEqual(compare(keys, size=256)["dropped"], 44)
+        self.assertEqual(compare(keys, stage="health")["matched"], 0)
+        self.assertEqual(compare(keys, last="unavailable")["matched"], 299)
+        self.assertEqual(compare(keys[:-1] + [keys[0]]),
+                         dict(matched=298, missing=1, unexpected=0, duplicates=1, dropped=0))
+        self.assertEqual(compare(keys[:-1] + [str(uuid4())]),
+                         dict(matched=299, missing=1, unexpected=1, duplicates=0, dropped=0))
+        with self.assertRaisesRegex(ValueError, "repeated_attempt"):
+            bench.receipts([keys[0], keys[0]], results[:2], trace.Collector())
+
     def test_upper_tail_support_and_failure_proportions(self):
         self.assertEqual(metrics.quantiles([]), {"n": 0})
         self.assertNotIn("p50", metrics.quantiles([1]))
@@ -71,6 +94,7 @@ class LoadChecks(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(data["passed"])
         self.assertEqual((data["dispatches"], data["requests"], data["generation_limit"]), (5, 5, 1))
         self.assertTrue(data["gateway_idle"])
+        self.assertEqual((data["peak_running"], data["finished"], data["receipts"]["matched"]), (1, 5, 5))
         self.assertNotIn("engine", data)
         self.assertNotIn("p95", data["service_ms"])
         for target in ("token", "model", "credential", "fixture:", "correlation", "prompt", "content"):
@@ -83,6 +107,24 @@ class LoadChecks(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(data["passed"])
         self.assertEqual(data["timeout_pct"], 100)
         self.assertEqual((data["requests"], attempt.await_count, data["dispatches"]), (5, 5, 0))
+        self.assertEqual((data["peak_running"], data["finished"], data["receipts"]["missing"]), (0, 0, 5))
+
+    async def test_missing_span_and_repeated_request_keys_cannot_pass(self):
+        emit = trace.Collector.emit
+
+        def lose(collector, span):
+            if span.stage == "health":
+                emit(collector, span)
+
+        with patch.object(metrics, "monitor", counters), patch.object(trace.Collector, "emit", lose):
+            data = await bench.stage(1, 1, self.contexts)
+        self.assertEqual(data["outcomes"], {"ok": 1})
+        self.assertFalse(data["passed"])
+        self.assertEqual(data["receipts"]["missing"], 1)
+        with (patch.object(bench, "uuid4", return_value=uuid4()), patch.object(bench, "attempt") as send,
+              self.assertRaisesRegex(ValueError, "repeated_attempt")):
+            await bench.stage(5, 5, self.contexts)
+        send.assert_not_called()
 
     async def test_live_benchmark_blocked_before_worker_start(self):
         with (patch.object(bench.pilot_gates, "check", side_effect=ValueError("dependency")) as gate,
