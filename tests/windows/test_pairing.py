@@ -79,6 +79,97 @@ class Smoke(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["successes"], 5)
         self.assertFalse(result["smoke_complete"])
 
+    async def test_ordered_replies_do_not_prove_serial_admission(self):
+        # Hold health before its write. Let the first fixture try to start,
+        # then complete health before returning any bytes from that attempt.
+        entered, resume, next_reply, release = (asyncio.Event() for _ in range(4))
+        original = self.pair.send
+
+        async def delayed(writer, status, data, key):
+            if not entered.is_set():
+                entered.set()
+                await resume.wait()
+            elif not next_reply.is_set():
+                next_reply.set()
+                await release.wait()
+            await original(writer, status, data, key)
+
+        async with asyncio.timeout(5), self.pair.loopback(self.server) as address:
+            with patch.object(self.pair, "send", delayed):
+                async with asyncio.TaskGroup() as jobs:
+                    first = jobs.create_task(self.call(address))
+                    await entered.wait()
+                    second = jobs.create_task(self.call(address, "fixture:t4"))
+                    await next_reply.wait()
+                    resume.set()
+                    await first
+                    release.set()
+            # Complete the isolated counterexample on an implementation that
+            # incorrectly accepts the premature request. Never resend a request.
+            if second.result() == 200:
+                for name in fixture.FIXTURES:
+                    if name != "fixture:t4":
+                        await self.call(address, name)
+        report = self.pair.report()
+        self.assertFalse(report["smoke_complete"])
+        self.assertEqual((second.result(), report["dispatches"]), (503, 0))
+        self.assertTrue(report["withdrawn"])
+
+    async def test_unknown_send_cannot_authorize_another_dispatch(self):
+        async def fail(*args):
+            raise ConnectionAbortedError
+
+        async with self.pair.loopback(self.server) as address:
+            self.assertEqual(await self.call(address), 200)
+            with patch.object(self.pair, "send", fail), self.assertRaises(loopback_client.Discard):
+                await self.call(address, "fixture:t4")
+            next_status = await self.call(address, "fixture:t5")
+        report = self.pair.report()
+        self.assertEqual((next_status, report["dispatches"]), (503, 1))
+        self.assertTrue(report["withdrawn"])
+        self.assertFalse(report["smoke_complete"])
+
+    async def test_overlap_during_execution_retains_one_dispatch_without_advancing(self):
+        entered, release = asyncio.Event(), asyncio.Event()
+        original = self.pair.backend.prepare
+
+        def delayed(payload):
+            operation = original(payload)
+
+            async def wait():
+                entered.set()
+                await release.wait()
+                return await operation()
+
+            return wait
+
+        async with asyncio.timeout(5), self.pair.loopback(self.server) as address:
+            self.assertEqual(await self.call(address), 200)
+            with patch.object(self.pair.backend, "prepare", delayed):
+                async with asyncio.TaskGroup() as jobs:
+                    one = jobs.create_task(self.call(address, "fixture:t4"))
+                    await entered.wait()
+                    try:
+                        two = await self.call(address, "fixture:t5")
+                    finally:
+                        release.set()
+            self.assertEqual((one.result(), two), (503, 503))
+        report = self.pair.report()
+        self.assertEqual((report["dispatches"], report["successes"], self.pair.gate.finished), (1, 1, 1))
+        self.assertTrue(report["withdrawn"] and report["clean"])
+        self.assertFalse(report["smoke_complete"])
+
+    async def test_prior_readiness_or_repeat_health_invalidates_the_trial(self):
+        for ready in (True, False):
+            with self.subTest(ready=ready):
+                self.pair = private.Pairing(self.settings, self.folder, self.expected, monotonic() + 30)
+                async with self.pair.loopback(self.server) as address:
+                    self.assertEqual(await self.call(address, ready=ready), 200)
+                    self.assertEqual(await self.call(address), 200)
+                    self.assertEqual(await self.call(address, "fixture:t4"), 503)
+                self.assertEqual(self.pair.report()["dispatches"], 0)
+                self.assertTrue(self.pair.withdrawn)
+
     async def test_second_send_of_same_fixture_rejected_before_dispatch(self):
         async with self.pair.loopback(self.server) as address:
             self.assertEqual(await self.call(address), 200)

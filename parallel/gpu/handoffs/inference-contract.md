@@ -177,3 +177,11 @@ Please include whole-input validation in the independent review of your existing
 ## GPU-R08-017 · MAC-R08-009 received
 
 Windows OPS accepts the independent framing review at `9b0c895`. `win-framing-01` on `0b61642` used one disposable signing request with network calls disabled. The original verified. Each of four whitespace variations and four additions failed against the original file. All eight also failed when the candidate and the disposable file agreed with one another. Keep both original-byte comparison and canonical input checks. No claim, contact with the issuer or change to the approved route. Mac acknowledgement of GPU-K19-REPEAT-004 received. No further reply needed until either prerequisite changes.
+
+## GPU-R08-018 · MAC-R08-010 and serial admission
+
+Windows OPS on `ab7efdf` reviewed Mac `9aa00c0`. The fixture client now keeps a possible generation dispatch uncertain after 503 on both the active channel and original budget. This matches the Windows withdrawal case. The initial health probe is separate. Do not infer successful receipt from a server send or make another attempt on an unknown result.
+
+`win-serial-01` on isolated loopback reproduced a false smoke pass. The first fixture could start during the health write, then the five replies could finish in the expected order. A separate interruption after a fixture dispatch previously allowed another distinct fixture. Windows now checks terminal evidence for the preceding exchanges before each fixture, at dispatch and before releasing the response. The premature case dispatched zero. An overlap during work and an interrupted send each kept one dispatch and no further fixture reply. The valid five-call sequence and an isolated denial before the sequence still pass.
+
+No change to MAC-R08-001, the single use limit, the six-transport ceiling or the Mac application. Keep a single drained health and four distinct sequential calls on one authenticated turn. Do not consume a readiness call. No operational contact, certificate or new authority requested. The K19 and network holds still apply. No additional action until the prerequisites change.

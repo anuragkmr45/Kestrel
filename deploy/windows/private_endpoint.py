@@ -240,6 +240,10 @@ class Pairing(gateway.Gateway):
     def finished(self):
         return len(self.sent) == len(fixture.FIXTURES)
 
+    def withdraw(self):
+        self.withdrawn = True
+        self.gate.available(False)
+
     def open(self):
         try:
             self.identity.check(self.epoch)
@@ -248,13 +252,32 @@ class Pairing(gateway.Gateway):
                     and not (self.folder / "stop").exists() and stamp(self.folder) == self.expected,
                     "withdrawn")
         except (OSError, ValueError):
-            self.withdrawn = True
-            self.gate.available(False)
+            self.withdraw()
         return not self.withdrawn
+
+    def serial_fixture(self, request):
+        """An ordered list of replies alone cannot establish that the calls were serial."""
+        rows = self.observations.rows
+        if (self.first is None or self.observations.dropped or self.accepted != len(rows)
+                or not rows or rows[-1] is not request.observation or request.key != self.turn):
+            return False
+        # The only allowed prefix before health consists of unattributed denials.
+        for row in rows[:self.first - 1]:
+            if row.turn is not None or not row.valid() or row.span.outcome != "denied":
+                return False
+        prior = rows[self.first - 1:-1]
+        return (1 <= len(prior) <= len(fixture.FIXTURES)
+                and all(row.turn == self.turn and row.route == ("execute" if i else "health")
+                        and row.valid() and row.span.outcome == "ok" for i, row in enumerate(prior)))
 
     def current(self, request):
         super().current(request)
         if not self.open():
+            raise fixture.Rejected("unavailable", 503)
+        # Recheck at the header, body, dispatch and response boundaries. A span
+        # is terminal only after sending finishes. Never advance on a failed write.
+        if request.route == "POST /v1/chat/completions" and not self.serial_fixture(request):
+            self.withdraw()
             raise fixture.Rejected("unavailable", 503)
 
     async def execute(self, request, reader, deadline):
@@ -264,8 +287,7 @@ class Pairing(gateway.Gateway):
             self.first = self.accepted
             self.end = min(self.end, monotonic() + 15)
         if self.turn is not None and (request.key != self.turn or self.accepted - self.first >= 6):
-            self.withdrawn = True
-            self.gate.available(False)
+            self.withdraw()
             raise fixture.Rejected("unavailable", 503)
         return await super().execute(request, reader, deadline)
 

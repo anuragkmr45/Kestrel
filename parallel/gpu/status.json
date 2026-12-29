@@ -21,11 +21,11 @@
   },
   "K21": {
     "state": "blocked",
-    "note": "MAC-K21-003 win-turn-01 requires one authenticated turn, nine invalid sequences held. win-cache-plan-01 accepted 330 MiB hypothetical cache and refused one byte less. Input path passed 6144 plus 2048. No weights or generation. R05 verified. Need K19, paired R08 and real measurements."
+    "note": "MAC-K21-004 matches win-turn-01. win-denial-01 matched 401, six headers, body and 474 request bytes. 330 MiB hypothetical cache, 6144 plus 2048 input check. No weights or generation. Need K19, R08 and live measurements. R05 verified."
   },
   "R08": {
     "state": "blocked",
-    "note": "MAC-R08-009 reviewed. win-framing-01 held eight changed send buffers and eight matching file variants. Original enrollment verified in place. No issuance. Need K19, effective private permission, one paired operation and retirement."
+    "note": "MAC-R08-010 reviewed. win-serial-01 closed false pass on overlap and advancement after response loss. 74 focused checks on each platform plus 11 isolated helper checks passed. Original scoped request intact. Need K19, private permission, paired proof and retirement."
   },
   "K22": {
     "state": "verified",
