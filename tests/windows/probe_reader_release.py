@@ -1,6 +1,7 @@
-"""MAC-K32-007/008 and MAC-R08-011 release comparison. No peer execution or archive access."""
+"""MAC-K32-007 through 009 and MAC-R08-011 source checks. No peer execution or image access."""
 from hashlib import sha256
 import json
+import sys
 
 from deploy.windows import coordination as peer
 from deploy.windows.coordination import require
@@ -14,10 +15,14 @@ BROWSER = "3051ccf25ec5e8e2d963c2d785bf628f89d56c91"
 BROWSER_PIN = "e59afc6db019cd7f5003135a003a994cd163a4d40970479e2a41c2fa0e72b537"
 CURRENT = "69e81683ba3a25aabb45627a99b437ee7b666661"
 CURRENT_PIN = "35934fcf05280a4eec28bb0286904192f4babdecb190d7af2b967aa5e7b2fdb4"
+PILOT = "a1a618cf954f22ca4d11ada48f510d8f4765d4e9"
+REPAIRED = "65618e0a3c1403ade5457ed55e92531e9966e9f9"
+REPAIRED_PIN = "0c6c3ab6c3856e610f4343b0ca86bbf826664de65fe9377f3713597f5246fa86"
 WINDOW = "apps/web/lib/turn-window.ts"
 TRANSPORT = "src/kestrel/adapters/inference/private.py"
 MIGRATION = "db/015_turn_order.sql"
 BOTH = ["checks/install.py", MIGRATION]
+BACKPORT = [*BOTH, "src/kestrel/control/history.py", TRANSPORT]
 # Historical snapshots include three browser-only inputs. Only the other four enter the API.
 OLD_BYTES = {
     "apps/web/app/page.tsx": "e102317db1717a67bf40498772c47958f1410d7a021e28c83323aef56a3199b6",
@@ -78,14 +83,17 @@ def refresh(start, browser, latest):
             "refresh_recipe")
 
 
-def verify_pair(doc, current, previous):
+def verify_pair(doc, current, previous, *, repaired=False):
+    overlay = BACKPORT if repaired else BOTH
+    require(doc["rollback_overlay"] == overlay, "overlay")
+    differences = {k: v for k, v in ROLLBACK.items() if k not in overlay}
     require(current.keys() == doc["inputs"].keys() | media.RECOVERY.keys()
             and previous.keys() == current.keys() - {WINDOW}, "inventory")
-    require({k for k in previous if current[k] != previous[k]} == ROLLBACK.keys(), "reader_scope")
-    require(all(sha256(previous[k]).hexdigest() == pin for k, pin in ROLLBACK.items()), "rollback_source")
+    require({k for k in previous if current[k] != previous[k]} == differences.keys(), "reader_scope")
+    require(all(sha256(previous[k]).hexdigest() == pin for k, pin in differences.items()), "rollback_source")
     history.contract(previous[history.browser_review.SPEC], current[history.browser_review.SPEC])
     migrations = media.inventory(doc, current, control_count=15)
-    prior = doc["inputs"] | ROLLBACK
+    prior = doc["inputs"] | differences
     del prior[WINDOW]
     rollback = doc | {"inputs": prior}
     require(media.inventory(rollback, previous, control_count=15) == migrations, "reader_migrations")
@@ -95,6 +103,54 @@ def verify_pair(doc, current, previous):
 def changed(start, end, paths):
     return set(peer.git("diff", "--name-only", "--no-ext-diff", "--no-renames",
                         start, end, "--", *paths).decode().splitlines())
+
+
+def corrected():
+    """Compare both builds independently to the intended sources in MAC-K35-007."""
+    peer.require_reviewed(REPAIRED, CURRENT)
+    peer.git("merge-base", "--is-ancestor", CURRENT, PILOT)
+    peer.git("merge-base", "--is-ancestor", PILOT, REPAIRED)
+    peer.git("merge-base", "--is-ancestor", OLDER, CURRENT)
+    before = descriptor(CURRENT, CURRENT_PIN)
+    doc = descriptor(REPAIRED, REPAIRED_PIN)
+    files = before["inputs"].keys() | media.RECOVERY.keys()
+    page = media.WEB[0]
+    require(doc == before | {"source": PILOT, "rollback_overlay": BACKPORT, "images": doc["images"],
+                             "inputs": before["inputs"] | {page: doc["inputs"][page]}}, "overlay_recipe")
+    check_images(doc["images"], before["images"], {"web", "previous"})
+    require(not changed(CURRENT, PILOT, files) and changed(PILOT, REPAIRED, files) == {page}
+            and changed(OLDER, REPAIRED, files) == ROLLBACK.keys() | set(BOTH) | {WINDOW}
+            and not peer.git("ls-tree", OLDER, "--", WINDOW), "changes")
+
+    def blob(rev, name):
+        return peer.git("cat-file", "blob", rev + ":" + name)
+
+    new = {k: blob(REPAIRED, k) for k in files}
+    old = {k: blob(REPAIRED if k in BACKPORT else OLDER, k) for k in files - {WINDOW}}
+    old_page = blob(PILOT, page)
+    condition = b"if (previous?.legacy && !page.historical)"
+    require(old_page.count(condition) == 1
+            and new[page] == old_page.replace(condition, b"if (page.legacy && !page.historical)"), "legacy_page")
+    migrations = verify_pair(doc, new, old, repaired=True)
+    media.receiver_inputs(blob(REPAIRED, "scripts/portable/inputs.py"), new)
+    media.pinned_copies(new, blob(REPAIRED, "scripts/portable/teststage.py"))
+    # A previous-only change or a change hidden in both readers must be detected.
+    held = 0
+    for key in BACKPORT:
+        wrong = blob(OLDER, key) if key != MIGRATION else b""
+        for trial in (new, new | {key: wrong}):
+            try:
+                verify_pair(doc, trial, old | {key: wrong}, repaired=True)
+            except peer.Invalid as error:
+                require(str(error) == ("reader_scope" if trial is new else "input_digest"), "wrong_control")
+                held += 1
+            else:
+                raise peer.Invalid("stale_backport")
+    differences = [k for k in old if old[k] != new[k]]
+    return dict(inputs=len(doc["inputs"]), distinct_sources=len(files), migrations=migrations,
+                rollback_overlay=len(BACKPORT), prior_differences=len(differences), legacy_condition=True,
+                api_differences=sum(not k.startswith("apps/web/") for k in differences),
+                held=held, images_opened=0, peer_executed=False)
 
 
 def review():
@@ -146,6 +202,8 @@ def review():
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(review(), sort_keys=True))
+        if sys.argv[1:] not in ([], ["--backport"]):
+            raise SystemExit("Use --backport for MAC-K35-007 or no arguments for the historical selection.")
+        print(json.dumps(corrected() if sys.argv[1:] else review(), sort_keys=True))
     except (KeyError, OSError, IndexError, SyntaxError, TypeError, ValueError):
         raise SystemExit("Reader review held. Check both release pins, reader sources and migration order.") from None

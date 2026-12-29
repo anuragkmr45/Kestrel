@@ -27,6 +27,30 @@ def releases():
 
 
 class ReaderRelease(TestCase):
+    def test_exact_overlay_and_retained_differences_are_distinct(self):
+        previous = {k: b"prior" for k in (*check.ROLLBACK, *check.BOTH, *check.media.RECOVERY)}
+        current = previous | {k: b"now" for k in (*check.ROLLBACK, *check.BOTH, check.WINDOW)}
+        fallback = previous | {k: current[k] for k in check.BACKPORT}
+        doc = dict(inputs={k: sha256(v).hexdigest() for k, v in current.items()}, rollback_overlay=check.BACKPORT)
+        pins = {k: sha256(previous[k]).hexdigest() for k in check.ROLLBACK}
+        with (patch.object(check, "ROLLBACK", pins), patch.object(check.history, "contract"),
+              patch.object(check.media, "inventory", return_value=[]) as inventory):
+            self.assertEqual(check.verify_pair(doc, current, fallback, repaired=True), 0)
+            selected = inventory.call_args.args[0]["inputs"]
+            self.assertEqual(selected, {k: sha256(v).hexdigest() for k, v in fallback.items()})
+            with self.assertRaisesRegex(check.peer.Invalid, "overlay"):
+                check.verify_pair(doc, current, fallback)
+            for key in check.BACKPORT:
+                with self.subTest(key=key), self.assertRaisesRegex(check.peer.Invalid, "reader_scope"):
+                    check.verify_pair(doc, current, fallback | {key: previous[key]}, repaired=True)
+                partial = doc | {"rollback_overlay": [k for k in check.BACKPORT if k != key]}
+                with self.assertRaisesRegex(check.peer.Invalid, "overlay"):
+                    check.verify_pair(partial, current, fallback, repaired=True)
+            for key in pins.keys() - set(check.BACKPORT):
+                with self.subTest(key=key), self.assertRaisesRegex(check.peer.Invalid, "reader_scope"):
+                    check.verify_pair(doc, current, fallback | {key: current[key]}, repaired=True)
+            self.assertEqual(inventory.call_count, 2)
+
     def test_only_browser_then_both_api_consumers_change(self):
         before, web, latest = releases()
         check.refresh(before, web, latest)
@@ -53,7 +77,7 @@ class ReaderRelease(TestCase):
     def test_digest_substitutions_are_rejected_even_when_paths_differ_as_expected(self):
         previous = {k: b"old" for k in (*check.ROLLBACK, *check.BOTH, *check.media.RECOVERY)}
         current = previous | {k: b"new" for k in (*check.ROLLBACK, check.WINDOW)}
-        doc = dict(inputs={k: sha256(v).hexdigest() for k, v in current.items()})
+        doc = dict(inputs={k: sha256(v).hexdigest() for k, v in current.items()}, rollback_overlay=check.BOTH)
         pins = {k: sha256(previous[k]).hexdigest() for k in check.ROLLBACK}
         with (patch.object(check, "ROLLBACK", pins),
               patch.object(check.history, "contract") as contract,
