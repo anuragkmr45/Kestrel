@@ -125,7 +125,7 @@
   },
   "K23": {
     "state": "blocked",
-    "note": "11761bb, 3c38352 and mac-memory-01. 100 PG17 turns, 900/900 fields. Undo 280. Mock proposals only. K21, R11, pinned model and paired evidence outstanding."
+    "note": "11761bb, 3c38352, 8ce2820 and MAC-K21-002. Period-only adapter verified over loopback TLS. K21, R11, live tokenizer and paired model evidence outstanding."
   },
   "R09": {
     "state": "blocked",

@@ -18,6 +18,7 @@ from uuid import uuid4
 import httpx
 
 from checks.inference_smoke import configured, smoke
+from src.kestrel.adapters.inference.analysis import BASELINE, AnalysisClient, Runtime
 from src.kestrel.adapters.inference.fixture import ALIAS, FIXTURES, Chat, complete, read_fixture
 from src.kestrel.adapters.inference.private import (
     HEALTH,
@@ -27,8 +28,10 @@ from src.kestrel.adapters.inference.private import (
     TurnBudget,
     Unavailable,
 )
-from src.kestrel.http.contract import decode, encode
+from src.kestrel.domain.proposal import BYTE_FIXTURE
+from src.kestrel.http.contract import ROOT, decode, encode
 from src.kestrel.telemetry import Tracer
+from tests.contract.test_projection import completion, second
 
 
 def issue(directory):
@@ -197,6 +200,18 @@ class PrivateInference(unittest.IsolatedAsyncioTestCase):
             response = encode(
                 HEALTH if fault != "live" else dict(model="kestrel-4b", synthetic=False, ready=True)
             )
+        elif fault in ("live", "changed_runtime", "extra_change"):
+            self.assertEqual(raw + b"\n", (ROOT / "eval/memory/v1/adapter.json").read_bytes())
+            self.admitted += 1
+            reply = completion()
+            if fault == "changed_runtime":
+                self.runtime = replace(self.runtime, engine="unreviewed")
+            if fault == "extra_change":
+                message = reply["choices"][0]["message"]
+                doc = decode(message["content"].encode())
+                doc["changes"] = [dict(field="e6", operation="set", values=["e7"])]
+                message["content"] = encode(doc).decode()
+            response = encode(reply)
         else:
             self.assertEqual(head[0], "POST /v1/chat/completions HTTP/1.1")
             chat = Chat.model_validate(decode(raw, 6144))
@@ -456,6 +471,40 @@ class PrivateInference(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.client._exchange.await_count, 2)
         self.assertEqual(turn.attempts, 5)
         self.assertIsNone(self.client.unsettled)
+
+    async def test_live_shape_loopback_only_with_independent_runtime_observation(self):
+        self.runtime = Runtime(*BASELINE, datetime.now(UTC) + timedelta(minutes=1))
+        client = AnalysisClient(self.client, lambda: self.runtime, BYTE_FIXTURE)
+        prompt = second()
+        with self.assertRaisesRegex(Unavailable, "probe_required"):
+            await client.propose(budget(), prompt)
+        with self.assertRaisesRegex(Unavailable, "invalid_health"):
+            await client.probe(budget())
+        self.fault = "live"
+        await client.probe(budget())
+        reply = await client.propose(budget(), prompt)
+        self.assertEqual(decode(reply)["period"]["start"], "2024-01-01")
+        self.fault = "changed_runtime"
+        with self.assertRaisesRegex(Unavailable, "probe_required"):
+            await client.propose(budget(), prompt)
+        with self.assertRaisesRegex(Unavailable, "unqualified_runtime"):
+            await client.probe(budget())
+        self.assertEqual((len(self.calls), self.admitted), (4, 2))
+
+    async def test_decoder_copy_is_checked_locally_and_health_expires(self):
+        self.runtime = Runtime(*BASELINE, datetime.now(UTC) + timedelta(minutes=1))
+        client = AnalysisClient(self.client, lambda: self.runtime, BYTE_FIXTURE)
+        self.fault = "live"
+        await client.probe(budget())
+        self.fault = "extra_change"
+        with self.assertRaisesRegex(Unavailable, "invalid_completion"):
+            await client.propose(budget(), second())
+        with self.assertRaisesRegex(Unavailable, "probe_required"):
+            await client.propose(budget(), second())
+        self.runtime = replace(self.runtime, expires_at=datetime.now(UTC))
+        with self.assertRaisesRegex(Unavailable, "unqualified_runtime"):
+            await client.probe(budget())
+        self.assertEqual((len(self.calls), self.admitted), (2, 1))
 
     async def test_preflight_before_any_call(self):
         for address in ("0.0.0.0", "localhost", "127.0.0.1:80", "192.0.2.1", "::1"):
