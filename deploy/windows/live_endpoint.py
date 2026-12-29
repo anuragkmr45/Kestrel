@@ -47,7 +47,6 @@ class Qualification(gateway.Gateway):
         self.generation_key = None
         self.baseline = len(backend.stats)
         self._challenge = None
-        self._drained = 0
         self._health_turn = None
 
     @staticmethod
@@ -67,12 +66,6 @@ class Qualification(gateway.Gateway):
         if self._challenge is not None and self._challenge != self._leaf(session):
             self._challenge = None
         return request
-
-    async def send(self, writer, status, data, key):
-        await super().send(writer, status, data, key)
-        # A failed send or an overlapping request cannot prove the sequential control.
-        if self.accepted == self._drained + 1:
-            self._drained += 1
 
     def check(self):
         self.window.verify()

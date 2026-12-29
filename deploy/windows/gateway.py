@@ -194,6 +194,7 @@ class Gateway:
         self.connections = set()
         self.accepted = 0
         self.responses = 0
+        self._drained = 0  # Length of the locally drained serial prefix, including denials.
         self.completed_ms = deque(maxlen=4096)
 
     def current(self, request):
@@ -285,7 +286,7 @@ class Gateway:
         self.accepted += 1
         window = self.observations
         observation = window.begin() if window is not None else None
-        started_reply = False
+        started_reply = drained = False
         try:
             session = writer.get_extra_info("ssl_object")
             if session is None:
@@ -307,6 +308,16 @@ class Gateway:
                         raise TimeoutError
                     started_reply = True
                     await self.send(writer, 200, result, key)
+                    # Bytes may already have reached the peer. A changed identity or
+                    # expired window cannot confirm delivery or justify a second reply.
+                    try:
+                        self.current(request)
+                    except fixture.Rejected:
+                        outcome = "unavailable"
+                        return
+                    if loop.time() >= deadline:
+                        raise TimeoutError
+                    drained = True
                     outcome = "ok"
                     self.responses += 1
                     return
@@ -332,12 +343,15 @@ class Gateway:
                 return
             async with asyncio.timeout(0.1):
                 await self.send(writer, status, {"error": reason}, key)
+                drained = loop.time() < deadline
         except asyncio.CancelledError:
             outcome = "cancelled"
             raise
         except (ConnectionError, ssl.SSLError, TimeoutError):
             pass
         finally:
+            if drained and self.accepted == self._drained + 1:
+                self._drained += 1
             elapsed = min(trace.MAX_DURATION_MS, (monotonic_ns() - start) // 1_000_000)
             span = trace.Span(key, stage, outcome, elapsed)
             self.traces.emit(span)

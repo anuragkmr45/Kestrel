@@ -70,6 +70,25 @@ class Smoke(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result["smoke_complete"])
         self.assertEqual(result["dispatches"], 0)
 
+    async def test_withdrawal_during_final_write_cannot_complete_pairing(self):
+        original = self.pair.send
+
+        async def withdraw(writer, status, data, key):
+            await original(writer, status, data, key)
+            if self.pair.finished:
+                (self.folder / "stop").touch()
+
+        async with self.pair.loopback(self.server) as address, asyncio.timeout(5):
+            with patch.object(self.pair, "send", withdraw):
+                # The peer may already have the complete response. Never append a second status.
+                await self.valid(address)
+        report = self.pair.report()
+        self.assertFalse(report["smoke_complete"])
+        self.assertTrue(report["withdrawn"])
+        self.assertEqual((report["successes"], report["dispatches"], report["distinct_fixtures"]), (4, 4, 4))
+        self.assertEqual(self.pair.traces.export()[-1]["outcome"], "unavailable")
+        self.assertEqual(self.pair.observations.report(self.pair)["failed_dispatch"], 1)
+
     async def test_successful_fixture_counts_cannot_mask_a_missing_service_observation(self):
         async with self.pair.loopback(self.server) as address:
             await self.valid(address)

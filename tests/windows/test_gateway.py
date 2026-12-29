@@ -283,6 +283,19 @@ class ServiceBoundary(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(fixture.decode(reply), {"error": "unavailable"})
         self.assertNotIn(b"private_backend_diagnostic", service.traces.encode())
 
+    async def test_rotation_while_draining_is_neither_confirmation_nor_a_wire_denial(self):
+        class Retiring(gateway.Gateway):
+            async def send(self, writer, status, data, key):
+                await super().send(writer, status, data, key)
+                self.identity.rotate(secrets.token_hex(32))
+
+        service = Retiring(self.identity, gateway.Synthetic())
+        async with service.loopback(self.server) as addr:
+            raw = packet(self.key, self.token, fixture.encode(fixture.request()))
+            self.assertEqual((await call(addr, self.client, raw))[0], 200)
+        self.assertEqual((service.gate.dispatched, service.responses), (1, 0))
+        self.assertEqual([row["outcome"] for row in service.traces.export()], ["unavailable"])
+
     async def test_interrupted_reply_never_appends_another_http_status(self):
         class Interrupted(gateway.Gateway):
             async def send(self, writer, status, data, key):

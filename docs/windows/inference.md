@@ -130,3 +130,11 @@ The verifier takes one bounded in-memory copy of the original request. It requir
 **Only the original scoped `server.csr` is eligible under MAC-R08-004.** It contains a private address. Keep exchange on hold until the approved private encrypted operator channel is available. Never submit the extension-free alternative, a whole directory, the private key or a fingerprint. Do not regenerate or swap keys. After receiving `server.crt` and the approved `root.crt`, use the normal private endpoint checks with the independently provisioned bearer and explicit configuration. Preserve the key when installing the certificate. MAC-R08-003 uses a 15-minute bearer within the one-hour limit. No signer, client certificate, host trust, firewall rule, bearer, endpoint configuration or K21 identity is created by enrollment.
 
 To withdraw an unissued request, keep the listener disabled, preserve the files under operator control and advise the issuer to reject that request. A replacement requires a reviewed new secure location or operator-managed rotation. Never overwrite a private key.
+
+## Withdrawal while draining a response
+
+The Windows gateway rechecks the authenticated identity, local window and request deadline after the success write drains. It records a successful span and advances the serial prefix only when the checks still pass. A change before writing can suppress the body. A change during delivery can leave a complete body on the client. The server must never append an error response to those bytes.
+
+In that race, hold acceptance, preserve the original dispatch and compare both independent observations. A local `unavailable` outcome after sending cannot prove denial before execution. A caller that saw a valid response alone cannot close a paired trial. Require retirement and reconciliation. Do not resend the request, spend another reservation or use a new turn to reconstruct a pass.
+
+Run `python -B -m unittest tests.windows.test_gateway tests.windows.test_pairing tests.windows.test_live_endpoint` and `python -B -m deploy.windows.compose transport`. The isolated cases use local mutual TLS, synthetic copies and a simulated model adapter. No private deployment or real identity is needed. Preserve existing pairing receipts on rollback and leave new admissions closed if a prior gateway cannot enforce the same checks.

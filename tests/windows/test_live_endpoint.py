@@ -230,6 +230,27 @@ class LiveControls(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.engine.calls, ["start", "generate"])
         self.assertNotIn(self.turn, str(result))
 
+    async def test_withdrawal_during_success_write_retains_dispatch_and_holds_trial(self):
+        service = live.PairedTrial(self.window, self.backend, self.peaks, self.control)
+        original = service.send
+
+        async def retire(writer, status, data, key):
+            await original(writer, status, data, key)
+            if service.consumed:
+                (self.folder / "stop").touch()
+
+        async with service.loopback(self.server) as addr, asyncio.timeout(5):
+            with patch.object(service, "send", retire):
+                self.assertEqual((await self.send(addr, denied=True)).status, 401)
+                self.assertEqual((await self.send(addr)).status, 200)
+                self.assertEqual((await self.send(addr, self.control)).status, 200)
+        report = service.report()
+        self.assertFalse(report["control_sequence"])
+        self.assertEqual((report["dispatches"], report["replies"], report["denied"]), (1, 0, 1))
+        self.assertEqual(self.engine.calls, ["start", "generate"])
+        self.assertEqual(report["service_ms"]["n"], 1)
+        self.assertEqual(service.traces.export()[-1]["outcome"], "unavailable")
+
     async def test_missing_bearer_receives_same_public_denial_but_is_not_the_negative_control(self):
         async with self.service.loopback(self.server) as addr:
             raw = test_gateway.packet(str(uuid4()), "")
