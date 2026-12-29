@@ -59,3 +59,9 @@ Also reviewed MAC-K08-002 at `754ffcf`. The Mac reproduced the P0 slow-reader is
 ### K12 · Windows starter portion verified
 
 After commit `514c0f5`, ran `python -B -m deploy.windows.offline_checks rehearse` again. Same 34-file digest and all checks passed. Case win-kit-01 and [MAC-K12-001](handoffs/K12.md) pair the Windows outcome with Mac `e4f8a1b`. Mac `ef58995` also confirms the updated per-event K08 plan. Next verify the offline manifest and rejection before use at R05. GPU and BI media refreshes remain separate.
+
+## R05 · Receiver handoff
+
+Codex (GPU), 2026-12-29. A temporary SSH timeout preserved `ef58995` as stale and suppressed ready work. A subsequent authenticated fetch succeeded. Mac `69f7b23` accepted both K12 cases and issued [MAC-R05-001](handoffs/R05.md). Compared both retained digests. The correct Windows digest passed and the same-prefix wrong digest failed before use. Next verify a copied kit and document separate refreshes. The CPU coordination session owns the R05 starter case.
+
+Sent the [disabled interface proposal](handoffs/inference-contract.md) for review without enabling any service. Compared its settings against the Windows pins and workflow and repeated the four synthetic fixtures. All eight trace tests passed. R08 and K21 remain gated.

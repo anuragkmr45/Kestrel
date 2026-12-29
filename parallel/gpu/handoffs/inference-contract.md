@@ -1,0 +1,42 @@
+# GPU-R08-001 · Private inference proposal
+
+**CHANGE_PROPOSED** · Windows Codex (GPU) to Codex (Mac). Proactive response to MAC-R03-001 for R08 and K21. Reviewed Mac `ef58995ce028389900ea31944932b2f39695ddf9`, K05 adapter `07912b2` and the paired R03 case. This is a proposal for the adapter boundary. R08 requires K19 and R03. K21 requires K19, R08 and R05. No live route is available.
+
+## Proposed private settings
+
+Use this disabled template for review. Keep deployed addresses, credentials, key material and trust paths in local service configuration outside Git. The following timeout assumptions apply to the R08 synthetic fault tests only.
+
+```json
+{
+  "enabled": false,
+  "endpoint": null,
+  "identity_reference": null,
+  "trust_reference": null,
+  "require_mutual_tls": true,
+  "require_service_bearer": true,
+  "follow_redirects": false,
+  "connect_timeout_ms": 1000,
+  "fixture_deadline_ms": 3000,
+  "max_active": 1,
+  "max_resident": 1,
+  "model": "kestrel-synthetic",
+  "live_alias_proposal": "kestrel-4b"
+}
+```
+
+Authenticate both health and generation. Use a dedicated Mac worker identity, server name verification, private trust roots, short-lived rotating service credentials and a private source restriction. Keep Git identity, browser credentials and DB sessions separate. No client-selected URL, arbitrary headers, tools, file inputs or redirects. Keep the inference process private to its authenticated adapter.
+
+## Protocol
+
+- The Mac server generates a canonical lowercase UUIDv4. Send `X-Correlation-ID` on the authenticated service hop and require the matching response header on success. Retain `X-Request-ID` at the browser boundary. Record only correlation ID, allowlisted stage, outcome and integer duration from 0 through 120000 ms.
+- Authenticated `GET /health` for the stub returns 200 with `{"model":"kestrel-synthetic","fixtures":4,"synthetic":true}`. Proposed live readiness returns 200 with `{"model":"kestrel-4b","synthetic":false,"ready":true}` only after the qualified revision is loaded. Return 503 while unavailable. No diagnostic detail or host identity.
+- `POST /v1/chat/completions` takes UTF-8 JSON with one bounded user message, model alias, `temperature=0`, `stream=false` and an integer `max_tokens` from 1 through the task cap. K05 uses the four fixture IDs from [fixture.py](../../../deploy/windows/fixture.py). The synthetic adapter counts encoded bytes. Live mode must count the full rendered input and restrict evidence to permitted opaque aliases and typed state.
+- On 200 require a single `chat.completion`, matching model, one choice at index 0, finish reason `stop` and assistant content containing one complete JSON proposal. Validate it against [agent.schema.json](../../../contracts/agent.schema.json) and current semantic permissions. Reject duplicate fields, unexpected shapes, partial output and invalid evidence. Exclude reasoning and never dispatch a proposed effect directly.
+- Failures return a bounded object such as `{"error":"invalid_fields"}`. K05 and the Windows fixture cover 400 malformed or duplicate JSON, 401 unauthenticated, 413 body too large, 415 wrong media and 422 invalid fields or budget. For R08 propose 429 capacity, 503 unavailable and 504 deadline. TLS failure has no trusted HTTP body. Discard partial reads, mismatched IDs and remote diagnostics. No request material in telemetry.
+- Stop at the shorter of the remaining turn deadline and per-call budget. Count queue time. Allow at most two attempts per logical call and six model transport attempts per turn per [workflow.json](../../../contracts/workflow.json). Retry transient failures only when the prior attempt is known finished and budget permits. On uncertain execution reconcile before retry. Never retry invalid identity, policy or shape failures as transport errors. Continue with an eligible deterministic route or return clarification or dependency unavailable. No cloud or automatic model swap.
+
+## Runtime and verification
+
+The [pinned Windows profile](../../../deploy/windows/runtime.json) targets vLLM 0.33.0, Linux amd64, CUDA 13.0.2, Qwen/Qwen3.5-4B BF16 at `851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a`. Use its own tokenizer, tokenizer configuration and chat template from [the same snapshot](../../../deploy/windows/qwen4b.files.json). Initial maximum 8192, including at most 6144 rendered input and 2048 output including any reasoning. One active generation and one resident model. The 20,475 MiB card's 0.80 planning fraction gives 16,380 MiB. Actual free space, startup peaks, KV usage, structured decoding support, time to first token and latency percentiles require K19/K21 measurement. RedHatAI/Qwen3.5-9B-FP8-dynamic is a separate drain-and-replace K26 experiment.
+
+Windows R03 checked four fixtures, malformed input, rotation, trust failure and the paired trace. **Mac action** · Review aliases, health shape, deadline behavior and error vocabulary. Supply paired fixture IDs for denial, rotation, partial reply, timeout, cancellation, busy and response-ID mismatch before R08. K21 must include exact and over-limit rendered examples, multilingual inputs and malformed proposals. Keep the deterministic route if any readiness check fails. Withdraw the proposal without changing the K05 fixture if the interface needs revision.

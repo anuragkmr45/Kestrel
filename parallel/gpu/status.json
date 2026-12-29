@@ -9,6 +9,10 @@
   },
   "K12": {
     "state": "verified",
-    "note": "Windows starter portion only, win-kit-01 at 514c0f5. Rebuilt from 32 wheels with two verified image transfers and no external container networking. Missing and altered rpds rejected. Mac e4f8a1b reports mac-kit-01. Joint review requested. GPU excluded."
+    "note": "Mac 69f7b23 accepted win-kit-01 and mac-kit-01 jointly. Windows starter rebuilt with 32 wheels, two verified archives and no external container networking. GPU, BI and clean daemon import excluded."
+  },
+  "R05": {
+    "state": "working",
+    "note": "MAC-R05-001 at 69f7b23. Both retained pins match. The Windows manifest passed the retained digest and rejected a wrong digest with the same filename. Independent receiver and refresh tests next."
   }
 }

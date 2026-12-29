@@ -20,6 +20,13 @@
     "response": "R03.md",
     "status": "COMPLETED"
   },
+  "R05.md": {
+    "blob": "6024024305fbf59c79e9e47a7d0ff717f170a66b",
+    "reviewed_commit": "69f7b23827f5962d5a5bf0273ca8f2dfe6c51c5d",
+    "task": "R05",
+    "response": "R05.md",
+    "status": "IN_PROGRESS"
+  },
   "review.md": {
     "blob": "4a896bf063f9710f1e29fe80cfc88084a756fa10",
     "reviewed_commit": "754ffcfd2b1572a0b728d1730d6b56576a2fa552",
