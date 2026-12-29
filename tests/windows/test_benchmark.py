@@ -1,0 +1,99 @@
+from contextlib import asynccontextmanager
+from unittest.mock import patch
+import unittest
+
+from deploy.windows import benchmark as bench, fixture, metrics, r08_probe
+
+
+@asynccontextmanager
+async def counters(**kwargs):
+    yield metrics.ResourcePeaks()
+
+
+class ResourceMeasurements(unittest.TestCase):
+    def test_upper_tail_support_and_failure_proportions(self):
+        self.assertEqual(metrics.quantiles([]), {"n": 0})
+        self.assertNotIn("p50", metrics.quantiles([1]))
+        self.assertNotIn("p95", metrics.quantiles(range(19)))
+        self.assertNotIn("p99", metrics.quantiles(range(99)))
+        row = metrics.quantiles(range(1, 101))
+        self.assertEqual([row["p50"], row["p95"], row["p99"]], [50, 95, 99])
+        for sample in ([1] * 4097, [float("nan")], [-1], [True]):
+            with self.assertRaises(ValueError):
+                metrics.quantiles(sample)
+        counts = bench.record([("ok", 10), ("capacity", 1), ("timeout", 30), ("invalid", 8)],
+                              [(2, 5)], 10**9, 3)
+        self.assertEqual(counts["failure_pct"], 75)
+        self.assertEqual(counts["timeout_pct"], 25)
+        self.assertEqual(counts["structured_success_pct"], 25)
+        self.assertEqual(counts["end_to_end_ms"]["n"], 1)
+        self.assertEqual(counts["failed_ms"]["n"], 3)
+        with self.assertRaises(ValueError):
+            bench.record([("bad-label", 0)], [], 1, 0)
+
+    def test_engine_rates_are_measured_intervals_only(self):
+        stats = {"valid": True, "input_tokens": 400, "output_tokens": 65, "first_ns": 150000000,
+                 "total_ns": 510000000, "engine_queue_ns": None, "prefill_ns": 100000000,
+                 "decode_ns": 320000000}
+        rows = metrics.engine([stats, dict(stats, valid=False, decode_ns=None, prefill_ns=None)])
+        self.assertEqual(rows["observed"], 2)
+        self.assertEqual(rows["validated"], 1)
+        self.assertEqual(rows["first_ms"]["p50"], 150)
+        self.assertEqual(rows["engine_queue_ms"], {"n": 0})
+        self.assertEqual(rows["prefill_tokens_per_second"]["max"], 4000)
+        self.assertEqual(rows["decode_tokens_per_second"]["max"], 200)
+        with self.assertRaises(RuntimeError):
+            metrics.engine([dict(stats, content="unsafe")])
+
+    def test_peaks_and_hold_on_pressure(self):
+        monitor = metrics.ResourcePeaks()
+        total = 16 * 1024 * metrics.MIB
+        monitor.add((0, 16, 100, 30, total, total // 2), (20475, 20000, 10), 100)
+        self.assertIsNone(monitor.public()["peak_cpu_pct"])
+        monitor.add((1, 16, 200, 110, total, total // 8), (20475, 2047, 90), 250000100)
+        result = monitor.public()
+        self.assertEqual((result["peak_cpu_pct"], result["max_sample_gap_ms"]), (20.0, 250))
+        self.assertEqual((result["peak_gpu_pct"], result["peak_vram_mib"]), (90, 18428))
+        self.assertEqual(result["peak_ram_mib"], 14 * 1024)
+        self.assertTrue(result["pressure"])
+        with self.assertRaises(ValueError):
+            monitor.add((2, 16, 220, 140, total, total), (20475, 20000, 10), 500000100)
+
+
+class LoadChecks(unittest.IsolatedAsyncioTestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.contexts = r08_probe.credentials()
+
+    async def test_authenticated_fixture_and_aggregate_only(self):
+        with patch.object(metrics, "monitor", counters):
+            data = await bench.stage(5, 5, self.contexts)
+        self.assertTrue(data["passed"])
+        self.assertEqual((data["dispatches"], data["requests"], data["generation_limit"]), (5, 5, 1))
+        self.assertTrue(data["gateway_idle"])
+        self.assertNotIn("engine", data)
+        self.assertNotIn("p95", data["service_ms"])
+        for target in ("token", "model", "credential", "fixture:", "correlation", "prompt", "content"):
+            self.assertNotIn(target, str(data))
+
+    async def test_failed_wave_stops_load_without_repeat(self):
+        with (patch.object(metrics, "monitor", counters),
+              patch.object(bench, "attempt", return_value=("timeout", 100.0)) as attempt):
+            data = await bench.stage(5, 20, self.contexts)
+        self.assertFalse(data["passed"])
+        self.assertEqual(data["timeout_pct"], 100)
+        self.assertEqual((data["requests"], attempt.await_count, data["dispatches"]), (5, 5, 0))
+
+    async def test_live_benchmark_blocked_before_worker_start(self):
+        with (patch.object(bench.pilot_gates, "check", side_effect=ValueError("dependency")) as gate,
+              patch.object(bench.resident, "resident") as launch):
+            with self.assertRaisesRegex(ValueError, "dependency"):
+                await bench.live(100)
+            launch.assert_not_called()
+            gate.assert_called_once_with("K36")
+        for size in (True, 0, 10, 101, 1020):
+            with self.assertRaises(ValueError):
+                await bench.stages(size)
+        for users, size in ((2, 20), (5, 7), (20, 10)):
+            with self.assertRaises(ValueError):
+                await bench.stage(users, size, self.contexts)

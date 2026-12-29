@@ -1,5 +1,6 @@
 """Mutual TLS and bearer on every route. Loopback by default, one peer per listener."""
 import asyncio
+from collections import deque
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from ipaddress import IPv4Address
@@ -172,6 +173,7 @@ class Gateway:
         self.connections = set()
         self.accepted = 0
         self.responses = 0
+        self.completed_ms = deque(maxlen=4096)
 
     async def execute(self, request, reader, deadline):
         self.identity.check(request.epoch)
@@ -207,7 +209,9 @@ class Gateway:
             done, _ = await asyncio.wait((disconnected, generation), return_when=asyncio.FIRST_COMPLETED)
             if disconnected in done:
                 raise ConnectionAbortedError
-            return generation.result().value
+            result = generation.result()
+            self.completed_ms.append((result.queue_ms, result.service_ms))
+            return result.value
         finally:
             for job in (disconnected, generation):
                 if not job.done():
