@@ -24,3 +24,13 @@ sandbox-exec -p '(version 1)(allow default)(deny network-outbound (remote ip "*:
 The harness verifies that outbound IP connections are denied while allowing the private Unix database socket. It exports the current committed dev/mac tree into fresh temporary storage. It rebuilds PostgreSQL, creates empty uv and npm caches, installs local wheels without dependencies and checks dependency consistency. It remaps web archive URLs only inside the disposable copy, retaining npm integrity checks. The private build runs Python, SQL and client checks. The production-mode web build does not deploy a service. An OS-wide air gap is not asserted. On failure preserve the redacted reason, use the prior matched kit and source revision, and rerun with a fresh workspace. No persistent database is modified.
 
 Use `.venv/bin/python -B -m unittest discover -s tests/contract -p test_kit.py` to test rejection without installing anything. R05 needs a separate Windows image-transfer review. Refresh pins for changes to source dependencies, the K21 model and the K27 dashboard stack. Recheck at K35.
+
+## R05 independent receiver
+
+Use the retained Mac pin from the independently reviewed R05 handoff. After each approved dependency change, stage a new named directory with checks/kit_stage.py, compare its origins, licenses, versions, architectures and digests with the previous inventory, then retain the new pin separately. Re-run the following against that directory. The receiver copies all files, rejects wrong pins and substitutions before use and rebuilds only after a fresh verification. Preserve the old pin, source and payload together.
+
+```sh
+sandbox-exec -p '(version 1)(allow default)(deny network-outbound (remote ip "*:*"))' .venv/bin/python -B -m checks.kit_receiver .private/pilot-k12 "$KIT_PIN"
+```
+
+At K21 refresh the separately approved Windows model, tokenizer, templates and image records. At K27 add BI images and plugin records. Never treat the starter kit as evidence for either. K35 must repeat the full restore.

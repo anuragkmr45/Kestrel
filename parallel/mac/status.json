@@ -70,5 +70,9 @@
   "K15": {
     "state": "verified",
     "note": "Ordered receipt-backed membership verified. PG17 replay and denial tests passed. Use warehouse.cohorts.resolve inside an authorized transaction."
+  },
+  "R05": {
+    "state": "verified",
+    "note": "Mac only. Independent 90-file receiver rejected substituted digest, modified wheel and missing wheel before installation. Pending Windows receiver review."
   }
 }
