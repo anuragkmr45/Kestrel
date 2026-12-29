@@ -89,7 +89,7 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "K32 and K33 pending. R05 starter accepted. win-portable-03 at 8b807df retained. win-export-01 selected one revision from two disposable releases. Clean offline rebuild, role restore and rollback outstanding."
+    "note": "K32 and K33 pending. R05 accepted. win-portable-04 at 7fd2964 exported and verified 55 media, 191 source files and one receipt. 423 Docker checks passed, 26 skips. Need clean offline rebuild, restored role and rollback proof."
   },
   "R14": {
     "state": "blocked",
