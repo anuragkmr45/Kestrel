@@ -60,11 +60,23 @@ class RankPlan(SalesPlan):
         return dict(super().analysis(), population="rank", dimensions=["product_id"], top_n=self.top_n)
 
     def columns(self):
-        return [{"name": "product_id", "type": "text"}, *super().columns()]
+        return [
+            {"name": "product_id", "type": "text"},
+            {"name": self.metric, "type": "decimal", "unit": self.currency},
+        ]
 
 
 class RankSource(Source):
     plan: RankPlan
+
+
+def unfiltered_rank(plan: RankPlan) -> bool:
+    # This reference only handles the unfiltered D02 ranking. K16 owns filtering.
+    return not (
+        getattr(plan, "products", ())
+        or getattr(plan, "excluded", ())
+        or getattr(plan, "comparison", "none") != "none"
+    )
 
 
 class RankedWarehouse(Warehouse):
@@ -80,6 +92,8 @@ class RankedWarehouse(Warehouse):
         if not isinstance(source, RankSource):
             raise TypeError("rank_source_required")
         plan = source.plan
+        if not unfiltered_rank(plan):
+            raise ValueError("unsupported_rank_filter")
         period = plan.analysis()["period"]
         query = """SELECT product_id, sum(net_amount) AS revenue
           FROM certified.daily_sales

@@ -44,6 +44,7 @@ class Members(unittest.TestCase):
             return resolve(c, actor, key, snapshot, "India")
 
     def test_lost_reply_and_changed_facts(self):
+        self.assertEqual([v["name"] for v in self.source.plan.columns()], ["product_id", "net_revenue"])
         original = self.submit()
         self.assertEqual(
             original.rows,
