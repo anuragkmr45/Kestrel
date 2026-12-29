@@ -7,7 +7,7 @@ import sys
 import tempfile
 
 from . import (catalogue_tokens, checks_image, development_cases, fixture,
-               gpu_kit, proposal, runtime_worker, stage_model, token_budget)
+               gpu_kit, proposal, qualification_case, runtime_worker, stage_model, token_budget)
 from .gpu_kit import require
 
 EXPECTED = {"t4", "t5", "clarify", "lookup", "edit", "retention", "exclude", "rank", "monthly"}
@@ -56,7 +56,7 @@ def verify_controls(tokenizer, compiler):
     return counts
 
 
-def measure(tokenizer):
+def measure(tokenizer, paired=False):
     import xgrammar as xgr
 
     args = runtime_worker.args_for(Path("/tokenizer"))
@@ -67,6 +67,8 @@ def measure(tokenizer):
             and not args.enable_log_requests and not args.enable_prefix_caching, "engine_profile")
     info = xgr.TokenizerInfo.from_huggingface(tokenizer)
     compiler = xgr.GrammarCompiler(info, max_threads=2, cache_enabled=False)
+    if paired:
+        return qualification_case.measure(tokenizer, compiler, Path("/work/control.json").read_bytes())
     return verify_controls(tokenizer, compiler)
 
 
@@ -79,7 +81,7 @@ def report(data):
     return data
 
 
-def run():
+def run(paired=False):
     gpu_kit.inspect_local()
     folder = Path(os.environ["LOCALAPPDATA"]) / "Kestrel/development/models" / stage_model.PIN["revision"]
     with tempfile.TemporaryDirectory(prefix="kestrel-grammar-") as temporary:
@@ -91,7 +93,7 @@ def run():
                   "examples/agent.json", "deploy/windows/Dockerfile.checks", "deploy/windows/checks.lock",
                   "deploy/windows/runtime.json", "deploy/windows/qwen4b.files.json")
         modules = ("catalogue_tokens", "checks_image", "coordination", "development_cases",
-                   "fixture", "gpu_kit", "proposal", "runtime_worker",
+                   "fixture", "gpu_kit", "proposal", "qualification_case", "runtime_worker",
                    "pilot_gates", "readiness", "schema_probe", "stage_model", "token_budget")
         checks_image.copy_inputs(work, inputs + tuple(f"deploy/windows/{name}.py" for name in modules))
         cmd = ["docker", "run", "--rm", "--network=none", "--pull=never", "--read-only", "--user=65534:65534",
@@ -102,6 +104,9 @@ def run():
                "--env=HF_HUB_DISABLE_TELEMETRY=1", "--env=VLLM_NO_USAGE_STATS=1", "--env=VLLM_LOGGING_LEVEL=ERROR",
                checks_image.mount(root / "tokenizer", "/tokenizer"), checks_image.mount(work, "/work"),
                "--entrypoint=python3", gpu_kit.DIGEST, "-B", "-m", "deploy.windows.schema_probe", "--receiver"]
+        if paired:
+            (work / "control.json").write_bytes(fixture.encode(qualification_case.read()) + b"\n")
+            cmd.append("--projection")
         result = subprocess.run(cmd, capture_output=True, timeout=180)
         if result.returncode:
             # Report only exception types and fixed check names. Do not copy logs or vector content.
@@ -115,21 +120,24 @@ def run():
                         reason = detail
                     raise ValueError("grammar_probe_" + reason)
             raise ValueError("grammar_receiver")
-        return report(fixture.decode(result.stdout.splitlines()[-1], 4096))
+        reporting = qualification_case.report if paired else report
+        return reporting(fixture.decode(result.stdout.splitlines()[-1], 4096))
 
 
 if __name__ == "__main__":
     try:
-        if sys.argv[1:] == ["--receiver"]:
+        if sys.argv[1:] in (["--receiver"], ["--receiver", "--projection"]):
             require({p.name for p in Path("/sys/class/net").iterdir()} == {"lo"}, "network")
             require(not Path("/dev/dxg").exists() and not Path("/dev/nvidia0").exists(), "unexpected_device")
             require({p.name for p in Path("/tokenizer").iterdir()} == set(catalogue_tokens.FILES), "unexpected_file")
-            print(json.dumps(report(measure(token_budget.load_local("/tokenizer"))), sort_keys=True))
-        elif not sys.argv[1:]:
-            print(json.dumps(run(), sort_keys=True))
+            paired = "--projection" in sys.argv
+            reporting = qualification_case.report if paired else report
+            print(json.dumps(reporting(measure(token_budget.load_local("/tokenizer"), paired)), sort_keys=True))
+        elif sys.argv[1:] in ([], ["--projection"]):
+            print(json.dumps(run("--projection" in sys.argv), sort_keys=True))
         else:
             sys.exit("No additional host arguments")
     except (OSError, ValueError, IndexError, subprocess.SubprocessError) as error:
-        if sys.argv[1:]:
+        if "--receiver" in sys.argv:
             raise
         sys.exit(str(error) if type(error) is ValueError else "Offline schema check failed")

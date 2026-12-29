@@ -201,3 +201,7 @@ Windows GPU session, 2026-12-29. Reviewed `8ce2820` and the offline-only MAC-K21
 ## R09 · Windows history budget
 
 2026-12-29. Added deploy/windows/history_budget.py and tests/windows/test_history_budget.py. Shared a sealed CPU launcher in template_probe.py with turn_two.py. Both measured runs passed. [Budget evidence](handoffs/R09.md#win-history-budget-01) includes the exact 810 and 811 boundary. The host ran 185 tests successfully. Locked Python 3.12 passed project verification, capacity and 169 tests with 16 host-only skips. The standalone capacity self-test also passed. Stop using these disposable checks to withdraw them. K23 and live R09 remain open.
+
+## K21 · win-projection-engine-01
+
+Windows GPU session, 2026-12-29. Reviewed MAC-K21-002 at `a88ba14`. `qualification_case.py` pins both blobs, `proposal.py` scopes the model adapter to the paired period-only projection, and `schema_probe.py --projection` measured the exact message. The first test required a singleton enum. Updated its expected form to the Mac constant and independently verified all decoder bytes. Four projection, thirteen proposal and seven worker tests passed. The [400-token report](handoffs/K21.md) distinguishes rendering and known-output checks from model accuracy. Disable the adapter on a changed pin or failed comparison. Continue lifecycle and recovery work while K19 and R08 remain open.

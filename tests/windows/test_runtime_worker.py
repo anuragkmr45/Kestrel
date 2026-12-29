@@ -57,7 +57,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.engine = Engine()
         self.model = worker.Worker(self.engine, Counter())
-        self.request = proposal.request(development_cases.context())
+        self.request = proposal.request(development_cases.exclusion())
         self.job = proposal.prepare(self.model.tokenizer, self.request)
 
     def test_host_or_missing_model_fails_before_import_or_lookup(self):
@@ -97,7 +97,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(stats["decode_ns"])
 
     async def test_validated_success_and_hidden_errors(self):
-        value = fixture.FIXTURES["fixture:t4"]
+        value = dict(fixture.FIXTURES["fixture:t4"], dimensions=[], population="all_permitted", source=None)
         with patch.object(worker, "sampling", return_value=object()), \
                 patch.object(proposal, "validate_output", return_value=value) as validate:
             ok = await self.model.generate(KEY, self.request)

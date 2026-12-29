@@ -19,7 +19,8 @@ class ProposalGuard(unittest.TestCase):
         for family, context, expected in cases.controls():
             with self.subTest(family=family):
                 profile = p.guided(context)
-                self.assertEqual(profile["properties"]["action"], {"enum": [expected["action"]]})
+                target = {"const": "analysis"} if family == "retention" else {"enum": [expected["action"]]}
+                self.assertEqual(profile["properties"]["action"], target)
                 self.assertEqual(verify(context, expected), expected)
         self.assertEqual(raw, fixture.encode(p.SPEC))
 
@@ -124,7 +125,16 @@ class ProposalGuard(unittest.TestCase):
         with self.assertRaisesRegex(fixture.Rejected, "unavailable"):
             p.servable(p.request(many))
         many["aliases"].remove("e9")
-        self.assertEqual(p.servable(p.request(many)), many)
+        with self.assertRaisesRegex(fixture.Rejected, "unavailable"):
+            p.servable(p.request(many))
+        for context in (self.context, dict(many, editable=["comparison"]),
+                        dict(many, editable=["period", "products"]),
+                        dict(many, editable=["period"], aliases=["e1", "e2", "e8"])):
+            with self.assertRaisesRegex(fixture.Rejected, "unavailable"):
+                p.servable(p.request(context))
+        year = cases.exclusion()
+        self.assertEqual(p.servable(p.request(year)), year)
+        self.assertNotIn("2024", str(p.guided(year)))
 
     def test_product_alias_exclusion_reversal_requires_direct_permission(self):
         base = cases.exclusion()

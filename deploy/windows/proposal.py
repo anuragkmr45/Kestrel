@@ -128,11 +128,20 @@ def request(context, limit=2048):
             "temperature": 0, "stream": False, "max_tokens": limit}
 
 
+def year_only(context):
+    """Mac must also establish the absence of grouping and independently bind the edit."""
+    state = context["state"]
+    return (context["action"] == "analysis" and context["editable"] == ["period"]
+            and state["population"] == "all_permitted" and state["comparison"] == "none"
+            and "e3" not in context["aliases"])
+
+
 def servable(payload):
-    """Keep design controls separate from the agreed analysis-only model boundary."""
+    """Expose only the first paired decoder from MAC-K21-002."""
     context, _ = parse(payload)
-    if (context["action"] != "analysis"
-            or ("products" in context["editable"] and len(set(context["aliases"]) & set(PRODUCTS)) > 1)):
+    if not year_only(context) or not {"e6", "e7"} <= set(context["aliases"]):
+        raise Rejected("unavailable", 503)
+    if (context["state"]["products"] or context["state"]["excluded"]) and "e2" not in context["aliases"]:
         raise Rejected("unavailable", 503)
     return context
 
@@ -142,6 +151,11 @@ def guided(context):
     action = context["action"]
     spec = deepcopy(SPEC["$defs"][ACTIONS[action]])
     fields = spec["properties"]
+    if year_only(context):
+        # Same decoder as the worker's reviewed MAC-K21-002 vector. No expected dates.
+        fields.update(metric={"const": "e1"}, source={"enum": [None]},
+                      dimensions={"const": []}, changes={"const": []})
+        return spec
     fields["action"] = {"enum": [action]}
     aliases = context["aliases"]
 
@@ -161,10 +175,6 @@ def guided(context):
         fields["metric"] = choices(["e1"])
         fields["source"] = choices(["e3", None])
         fields["dimensions"] = {"enum": [[]] + [[item] for item in ("e2", "e5") if item in aliases]}
-        state = context["state"]
-        if (context["editable"] == ["period"] and state["population"] == "all_permitted"
-                and state["comparison"] == "none"):
-            fields["dimensions"] = {"const": []}
         dates = fields["period"]["properties"]
         dates["start"] = {"enum": ["2024-01-01", "2025-01-01"]}
         dates["end_exclusive"] = {"enum": ["2025-01-01", "2026-01-01"]}
@@ -198,14 +208,19 @@ class Job:
     sections: dict
 
 
-def prepare(tokenizer, payload):
-    context, output = parse(payload)
-    schema = guided(context)
+def sections(context, schema):
     binding = {alias: EVIDENCE[alias] for alias in context["aliases"]}
     policy = {"rules": RULES, "action": context["action"], "state": context["state"],
               "editable": context["editable"]}
     evidence = {"aliases": binding, "schema": schema}
     recent = {"request": context["request"], "summary": context["summary"]}
+    return policy, evidence, recent
+
+
+def prepare(tokenizer, payload):
+    context, output = parse(payload)
+    schema = guided(context)
+    policy, evidence, recent = sections(context, schema)
     sizes = {name: token_budget.section_size(tokenizer, name, data)
              for name, data in (("instructions_and_state", policy), ("schema", evidence),
                                 ("recent_and_summary", recent))}
