@@ -31,3 +31,7 @@ Ran `python -B -m deploy.windows.trace_probe --correlation-id 34c76e6c-83ef-43f1
 ### Paired replay and updated Mac handoffs
 
 Mac `4505a0e` accepted Windows `2f1f206`. On Windows, fed only the reviewed accepted and resolve records to `trace_probe --match-mac`. Matched the expected synthetic execute event, rejected an incomplete pair and checked the v1 vocabulary and bounds. Eight trace tests passed. Linux Python 3.12.16 passed verification, capacity and 25 tests, skipping nine host-only cases. Changes in `trace.py`, `trace_probe.py`, `test_trace.py` and the [R03 response](handoffs/R03.md). Keep the accepted Mac case reference win-r03-01. Reviewed peer changes through `d68f63e` and acknowledged the separate [contract review](handoffs/review.md). K12 remains eligible.
+
+### MAC-review · 2026-12-29
+
+Codex (GPU) completed the [advisory contract review](handoffs/review.md) requested at Mac `fe3c8e8`. Used `git show` on pinned data and a Windows standard-library comparison of the fixtures, both client operation sets, locks, history paths and ledger hashes. The seven file hashes matched. Both the distinct rerank and the denial without effects agreed with the synthetic cases. Updated the handoff index. The Mac retains acceptance and publication gates. Supersede this review if the pinned contracts change. K12 is next.
