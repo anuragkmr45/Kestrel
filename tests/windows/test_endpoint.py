@@ -48,6 +48,22 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 endpoint.parse(self.config, {**self.secret, **delta}, self.now)
 
+    def test_bearer_and_certificate_both_bound_the_active_window(self):
+        cutoff = self.now + timedelta(minutes=2)
+        with patch.object(gateway, "monotonic", return_value=100):
+            identity, expiry = endpoint.parse(self.config, self.secret, self.now, valid_until=cutoff)
+        self.assertEqual(expiry, cutoff)
+        with patch.object(gateway, "monotonic", return_value=220), self.assertRaises(fixture.Rejected):
+            identity.check(identity.epoch)
+        _, expiry = endpoint.parse(self.config, self.secret, self.now,
+                                   valid_until=self.now + timedelta(days=1))
+        self.assertEqual(expiry.isoformat(), self.secret["expires_at"])
+        with self.assertRaisesRegex(ValueError, "certificate_expiry"):
+            endpoint.parse(self.config, self.secret, self.now, valid_until=self.now)
+        overlong = dict(self.secret, expires_at=(self.now + timedelta(hours=2)).isoformat())
+        with self.assertRaisesRegex(ValueError, "expiry_or_worker"):
+            endpoint.parse(self.config, overlong, self.now, valid_until=cutoff)
+
     def issuer(self):
         if Path(tempfile.gettempdir()).resolve().is_relative_to(fixture.ROOT):
             self.fail("isolated_temp_required")
@@ -83,7 +99,7 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
 
     async def test_scoped_server_completes_mutual_tls(self):
         folder, openssl, client = await asyncio.to_thread(self.issuer)
-        tls = endpoint.context(folder, "127.0.0.1", openssl)
+        tls = await asyncio.to_thread(endpoint.context, folder, "127.0.0.1", openssl)
         service = gateway.Gateway(gateway.ServiceIdentity(self.token), gateway.Synthetic())
         async with service.loopback(tls) as target:
             denied = await loopback_client.exchange(target, client, secrets.token_hex(32))
@@ -99,6 +115,55 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
             f.write((other / "ca.crt").read_bytes())
         with self.assertRaisesRegex(ValueError, "issuer_scope"):
             endpoint.context(folder, "127.0.0.1", openssl)
+
+    def test_two_real_lifetimes_use_the_first_expiration(self):
+        folder, openssl, _ = self.issuer()
+
+        def issue(*args):
+            subprocess.run([openssl, "x509", *args], cwd=folder, stdin=subprocess.DEVNULL,
+                           capture_output=True, check=True, timeout=5)
+
+        # Reissue the disposable leaf for two days, first beneath a one-day issuer
+        # and then the same issuer key and subject with a four-day validity period.
+        (folder / "profile").write_text(
+            "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n"
+            "extendedKeyUsage=serverAuth\nsubjectAltName=IP:127.0.0.1\n", encoding="ascii")
+        issue("-req", "-in", "server.csr", "-CA", "ca.crt", "-CAkey", "ca.key", "-CAcreateserial",
+              "-days", "2", "-extfile", "profile", "-out", "server.crt")
+        tls, cutoff = endpoint.server_material(folder, "127.0.0.1", openssl)
+        self.assertEqual(cutoff.timestamp(), ssl.cert_time_to_seconds(tls.get_ca_certs()[0]["notAfter"]))
+        issue("-in", "ca.crt", "-signkey", "ca.key", "-days", "4", "-out", "root.crt")
+        tls, later = endpoint.server_material(folder, "127.0.0.1", openssl)
+        self.assertAlmostEqual((later - cutoff).total_seconds(), 86400, delta=20)
+        self.assertLess(later.timestamp(), ssl.cert_time_to_seconds(tls.get_ca_certs()[0]["notAfter"]))
+
+    def test_duplicate_issuer_or_bundled_leaf_never_starts(self):
+        folder, openssl, _ = self.issuer()
+        for name, reason in (("root.crt", "issuer_scope"), ("server.crt", "server_scope")):
+            original = (folder / name).read_bytes()
+            (folder / name).write_bytes(original + original)
+            with self.assertRaisesRegex(ValueError, reason):
+                endpoint.context(folder, "127.0.0.1", openssl)
+            (folder / name).write_bytes(original)
+
+    def test_both_services_use_the_verified_chain_cutoff(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.assertFalse(folder.is_relative_to(fixture.ROOT))
+        cutoff = self.now + timedelta(minutes=2)
+        for model in (False, True):
+            names = endpoint.identity_store.MODEL_FILES if model else endpoint.FILES
+            config = dict(self.config, protocol="MAC-K21-002") if model else self.config
+            (folder / names[0]).write_bytes(fixture.encode(config))
+            (folder / names[1]).write_bytes(fixture.encode(self.secret))
+            for name in names[2:]:
+                (folder / name).write_bytes(b"disposable")
+            with (patch.dict(os.environ, {"ProgramFiles": str(folder)}),
+                  patch.object(endpoint.identity_store, "verify", return_value=folder),
+                  patch.object(endpoint.identity_store, "network"),
+                  patch.object(endpoint, "server_material", return_value=(object(), cutoff)) as material):
+                settings, selected, stamps = endpoint.configured(model=model)
+            material.assert_called_once_with(folder, config["address"], unittest.mock.ANY, model=model)
+            self.assertEqual((settings.expires_at, selected, len(stamps)), (cutoff, folder, 5))
 
     def test_matching_ip_does_not_permit_other_names_or_dual_role(self):
         folder, openssl, _ = self.issuer()

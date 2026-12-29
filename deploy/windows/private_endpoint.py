@@ -96,14 +96,19 @@ def check_config(config, model):
     gateway.private_pair(config["address"], config["source"], config["port"])
 
 
-def parse(config, secret, now, *, model=False):
+def parse(config, secret, now, *, model=False, valid_until=None):
     check_config(config, model)
     require(set(secret) == {"token", "expires_at"} and type(secret["expires_at"]) is str,
             "credential")
     expires = datetime.fromisoformat(secret["expires_at"])
     require(expires.utcoffset() is not None, "expiry")
+    require(1 <= (expires - now).total_seconds() <= 3600 and type(config["worker"]) is str,
+            "expiry_or_worker")
+    # A shorter certificate cannot make an overlong bearer acceptable.
+    if valid_until is not None:
+        expires = min(expires, valid_until)
     lifetime = (expires - now).total_seconds()
-    require(1 <= lifetime <= 3600 and type(config["worker"]) is str, "expiry_or_worker")
+    require(lifetime >= 1, "certificate_expiry")
     return gateway.ServiceIdentity(secret["token"], config["worker"], lifetime=int(lifetime)), expires
 
 
@@ -119,14 +124,26 @@ def stamp(folder, *, model=False):
     return result
 
 
-def context(folder, address, openssl, *, model=False):
-    """Require one isolated development issuer and exactly one server address and role."""
+def server_material(folder, address, openssl, *, model=False):
+    """Require one isolated issuer and one direct server leaf. Never outlive either."""
     _, _, root, cert, key = identity_store.MODEL_FILES if model else FILES
+
     def run(*args):
         return subprocess.run([str(openssl), *args], cwd=folder, capture_output=True,
                               timeout=5, check=True).stdout
 
-    run("verify", "-x509_strict", "-trusted", root, "-purpose", "sslserver", "-verify_ip", address, cert)
+    def expiry(name, error):
+        # Loading a PEM bundle can admit additional trust or send unrelated certificates.
+        # Compare the entire file against the one certificate parsed by OpenSSL.
+        canonical = run("x509", "-in", name, "-outform", "PEM")
+        require((folder / name).read_bytes().split() == canonical.split(), error)
+        label, _, value = run("x509", "-in", name, "-noout", "-enddate").strip().partition(b"=")
+        require(label == b"notAfter" and value.endswith(b" GMT"), "certificate_time")
+        return datetime.fromtimestamp(ssl.cert_time_to_seconds(value.decode("ascii")), timezone.utc)
+
+    run("verify", "-x509_strict", "-check_ss_sig", "-verify_depth", "0", "-trusted", root,
+        "-purpose", "sslserver", "-verify_ip", address, cert)
+    valid_until = min(expiry(root, "issuer_scope"), expiry(cert, "server_scope"))
     # Chain verification checks permitted use and a matching SAN. Restrict additional roles and names too.
     server_extensions(run("x509", "-in", cert, "-noout", "-ext", EXTENSIONS), address)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -136,7 +153,12 @@ def context(folder, address, openssl, *, model=False):
     tls.load_verify_locations(cafile=str(folder / root))
     require(tls.cert_store_stats() == {"x509": 1, "x509_ca": 1, "crl": 0}, "issuer_scope")
     tls.load_cert_chain(folder / cert, folder / key, password=lambda: "")
-    return tls
+    return tls, valid_until
+
+
+def context(folder, address, openssl, *, model=False):
+    """For enrollment verification only. Active services also need the certificate deadline."""
+    return server_material(folder, address, openssl, model=model)[0]
 
 
 def configured(*, model=False):
@@ -147,9 +169,9 @@ def configured(*, model=False):
     check_config(config, model)
     identity_store.network(config["address"])
     secret = fixture.decode((folder / names[1]).read_bytes(), 2048)
-    identity, expires = parse(config, secret, datetime.now(timezone.utc), model=model)
     openssl = Path(os.environ["ProgramFiles"]) / "Git/usr/bin/openssl.exe"
-    tls = context(folder, config["address"], openssl, model=model)
+    tls, deadline = server_material(folder, config["address"], openssl, model=model)
+    identity, expires = parse(config, secret, datetime.now(timezone.utc), model=model, valid_until=deadline)
     require(stamp(folder, model=model) == before, "store_changed")
     scope = ClientScope(openssl, identity.worker)
     return Settings(config["address"], config["source"], config["port"], identity, expires, tls, scope), folder, before

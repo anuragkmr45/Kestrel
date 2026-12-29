@@ -65,7 +65,7 @@ class WindowsStore(unittest.TestCase):
             (folder / "endpoint.json").write_bytes(fixture.encode(config))
             with (patch.object(store, "verify", return_value=folder),
                   patch.object(store, "network", side_effect=ValueError("public")) as network,
-                  patch.object(endpoint, "context") as tls):
+                  patch.object(endpoint, "server_material") as tls):
                 with self.assertRaisesRegex(ValueError, "public"):
                     endpoint.configured()
                 (folder / "endpoint.json").write_bytes(fixture.encode(dict(config, enabled=False)))

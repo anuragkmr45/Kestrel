@@ -25,7 +25,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "MAC-R08-005. Isolated scope and interruption controls passed in win-client-scope-01 and win-transport-02. Pinned status and original request checked. Waiting for K19 and effective inbound permission before any issue or smoke. Require paired evidence, idle and retirement."
+    "note": "MAC-R08-006. Isolated client, issuer, expiry and interruption checks passed in win-client-scope-01, win-chain-cutoff-01 and win-transport-02. Verified original request. No issue or smoke. Waiting for K19 and effective inbound permission, then paired evidence and retirement."
   },
   "K22": {
     "state": "verified",

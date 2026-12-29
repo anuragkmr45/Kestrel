@@ -84,6 +84,32 @@ class WorkerScope(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(report["smoke_complete"] and report["same_correlation"] and report["clean"])
         self.assertEqual((report["successes"], report["dispatches"], report["distinct_fixtures"]), (5, 4, 4))
 
+    async def test_window_expiring_during_an_admitted_request_suppresses_reply(self):
+        service = self.window()
+        original = service.backend.prepare
+
+        def expire(payload):
+            operation = original(payload)
+
+            async def admitted():
+                result = await operation()
+                service.expires = datetime.now(timezone.utc)
+                return result
+
+            return admitted
+
+        async with service.loopback(self.server) as address:
+            ready = await loopback_client.exchange(address, self.primary, self.token, key=self.key)
+            self.assertEqual(ready.status, 200)
+            with patch.object(service.backend, "prepare", side_effect=expire):
+                late = await loopback_client.exchange(address, self.primary, self.token,
+                                                      fixture.request(), key=self.key)
+            self.assertEqual((late.status, fixture.decode(late.body)), (503, {"error": "unavailable"}))
+        report = service.report()
+        self.assertTrue(report["withdrawn"] and report["clean"])
+        self.assertFalse(report["smoke_complete"])
+        self.assertEqual((report["dispatches"], report["successes"]), (1, 1))
+
     async def test_wrong_name_extra_name_mixed_role_and_extra_usage_fail_before_dispatch(self):
         service = self.window()
         async with service.loopback(self.server) as address:
