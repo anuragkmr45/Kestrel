@@ -213,3 +213,7 @@ Ran uv lock --check, uv pip check, checks/kit_verify.py with the retained new pi
 ## K17 mac-provenance-02
 
 Mac web lane. apps/web/app/page.tsx and tests/workspace.spec.ts on 45cc24a. Kept the server expiry check and added an open-page clock and visibility listener. An expired result now clears possibly dependent cards, the result and the active stream. The user can reopen the branch through fresh permissions. A client cannot retract information already seen. Clean offline npm ci, build, nine contract and recovery tests, seven Chrome cases including a one-day clock advance, checks/verify.py, Python contracts and 21 monitor tests passed. Roll back by disabling the result view on regression.
+
+## K27 revised projection
+
+Mac addressed 25469ff in checks/bi_visibility.py and tests/contract/test_bi_visibility.py. Ten mock cases and all 74 Python contract tests passed, plus checks/verify.py and targeted Ruff. Missing grants, group membership, obsolete deployment, mismatched account and outer ID fail closed. See handoffs/K27.md. Leave the adapter disconnected pending placement and operator evidence. GPU reviewer closed K13 archive review at 25469ff.

@@ -34,6 +34,7 @@ class Fixture:
     chart: int
     table: str
     schema: str
+    deployment: str
 
     def __post_init__(self):
         url = urlsplit(self.origin)
@@ -49,7 +50,39 @@ class Fixture:
         )
         for value in (self.database, self.dataset, self.chart):
             require(type(value) is int and value > 0, "object_id")
-        require(self.table and self.schema, "dataset_mapping")
+        require(self.deployment and self.table and self.schema, "dataset_mapping")
+
+
+@dataclass(frozen=True, repr=False)
+class GrantReview:
+    """Trusted, short-lived operator input independent of both HTTP responses."""
+
+    fixture: Fixture
+    username: str
+    uid: int
+    policy: str
+    expires: datetime
+    groups: tuple[str, ...]
+    direct_and_inherited_approved: bool
+    roles: dict
+    permissions: dict
+
+
+def approved(review, fixture, uid, name, revision, remote):
+    require(
+        isinstance(review, GrantReview)
+        and review.fixture == fixture
+        and review.username == name
+        and same_id(review.uid, uid)
+        and review.policy == revision
+        and review.expires > datetime.now(UTC)
+        and review.groups == ()
+        and review.direct_and_inherited_approved is True
+        and review.roles == remote.get("roles")
+        and type(review.permissions) is dict
+        and review.permissions == remote.get("permissions"),
+        "grant_review",
+    )
 
 
 def binding(p: Principal, expected, revision):
@@ -76,7 +109,7 @@ def distinct(pairs):
     return result
 
 
-def read(client, path, denied=False):
+def read(client, path, denied=False, *, outer_id=None):
     with client.stream("GET", "/api/v1/" + path) as response:
         if denied:
             require(response.status_code in (403, 404), "viewer_access_unverified")
@@ -100,6 +133,8 @@ def read(client, path, denied=False):
             )
             return response.status_code
         require(type(doc) is dict and type(doc.get("result")) is dict, "shape")
+        if outer_id is not None:
+            require(same_id(doc.get("id"), outer_id), "outer_id")
         return doc["result"]
 
 
@@ -107,7 +142,7 @@ def same_id(value, expected):
     return type(value) is int and value == expected
 
 
-def check(fixture, resolve, revisions, tokens, *, transport=None):
+def check(fixture, resolve, revisions, tokens, *, operator_review, transport=None):
     """Use server-selected fixture, current principal resolver and independently issued tokens."""
     require(tokens[INDIA] and tokens[VIEWER] and tokens[INDIA] != tokens[VIEWER], "session_pair")
     ids = {}
@@ -140,18 +175,33 @@ def check(fixture, resolve, revisions, tokens, *, transport=None):
                     and me.get("username") == name
                     and me.get("is_active") is True
                     and me.get("is_anonymous") is False
-                    and me.get("groups") == [],
+                    and ("groups" not in me or me["groups"] == []),
                     "identity",
                 )
                 require(
                     ids.setdefault(who, uid) == uid and len(set(ids.values())) == len(ids),
                     "session_pair",
                 )
-                roles = read(client, "me/roles/").get("roles")
+                remote = read(client, "me/roles/")
+                require(
+                    same_id(remote.get("userId"), uid)
+                    and remote.get("username") == name
+                    and remote.get("isActive") is True
+                    and remote.get("isAnonymous") is False
+                    and ("groups" not in remote or remote["groups"] == []),
+                    "role_identity",
+                )
+                roles = remote.get("roles")
                 require(type(roles) is dict and set(roles) == {"Gamma", role}, "roles")
                 for kind, key in (("dataset", fixture.dataset), ("chart", fixture.chart)):
                     current()
-                    row = read(client, f"{kind}/{key}", who == VIEWER)
+                    approved(operator_review(who), fixture, uid, name, revisions[who], remote)
+                    row = read(
+                        client,
+                        f"{kind}/{key}",
+                        who == VIEWER,
+                        outer_id=key if kind == "dataset" else None,
+                    )
                     if who == VIEWER:
                         denials.append(row)
                         continue
@@ -172,6 +222,7 @@ def check(fixture, resolve, revisions, tokens, *, transport=None):
                             "chart_mapping",
                         )
                 current()
+                approved(operator_review(who), fixture, uid, name, revisions[who], remote)
     except (httpx.HTTPError, ValueError, KeyError, TypeError, RecursionError):
         raise Unverified("unusable_response") from None
     return tuple(denials)

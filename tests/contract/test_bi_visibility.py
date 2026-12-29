@@ -6,13 +6,13 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 
-from checks.bi_visibility import INDIA, TENANT, VIEWER, Fixture, Unverified, check
+from checks.bi_visibility import INDIA, TENANT, VIEWER, Fixture, GrantReview, Unverified, check
 from src.kestrel.domain.identity import Principal
 
 
 class Visibility(unittest.TestCase):
     def setUp(self):
-        self.fixture = Fixture("https://bi.invalid", 7, 8, 9, "sales", "pilot")
+        self.fixture = Fixture("https://bi.invalid", 7, 8, 9, "sales", "pilot", "deployment-v1")
         self.tokens = {INDIA: "synthetic-a", VIEWER: "synthetic-b"}
         self.revisions = {INDIA: "a", VIEWER: "b"}
         self.calls = []
@@ -30,6 +30,22 @@ class Visibility(unittest.TestCase):
                 datetime.now(UTC) + timedelta(minutes=1),
                 frozenset({"view_dashboard"}),
             )
+        self.reviews = {}
+        for key, name, uid, role in (
+            (INDIA, "kestrel_india", 1, "KestrelIndia"),
+            (VIEWER, "kestrel_viewer", 2, "KestrelViewer"),
+        ):
+            self.reviews[key] = GrantReview(
+                self.fixture,
+                name,
+                uid,
+                self.revisions[key],
+                datetime.now(UTC) + timedelta(minutes=1),
+                (),
+                True,
+                {"Gamma": [], role: []},
+                {},
+            )
         self.override = {}
 
     def reply(self, request):
@@ -46,10 +62,16 @@ class Visibility(unittest.TestCase):
                 "username": "kestrel_viewer" if viewer else "kestrel_india",
                 "is_active": True,
                 "is_anonymous": False,
-                "groups": [],
             }
         elif name == "me/roles/":
-            data = {"roles": {"Gamma": [], ("KestrelViewer" if viewer else "KestrelIndia"): []}}
+            data = {
+                "userId": 2 if viewer else 1,
+                "username": "kestrel_viewer" if viewer else "kestrel_india",
+                "isActive": True,
+                "isAnonymous": False,
+                "permissions": {},
+                "roles": {"Gamma": [], ("KestrelViewer" if viewer else "KestrelIndia"): []},
+            }
         elif viewer:
             return httpx.Response(403 if name == "dataset/8" else 404)
         elif name == "dataset/8":
@@ -63,7 +85,7 @@ class Visibility(unittest.TestCase):
         else:
             self.assertEqual(name, "chart/9")
             data = {"id": 9, "datasource_type": "table", "datasource_id": 8}
-        return httpx.Response(200, json={"result": data})
+        return httpx.Response(200, json={"result": data, "id": data.get("id")})
 
     def probe(self):
         return check(
@@ -71,8 +93,48 @@ class Visibility(unittest.TestCase):
             self.actors.__getitem__,
             self.revisions,
             self.tokens,
+            operator_review=self.reviews.get,
             transport=httpx.MockTransport(self.reply),
         )
+
+    def test_independent_operator_evidence(self):
+        original = self.reviews[INDIA]
+        for proof in [
+            None,
+            replace(original, groups=("unexpected",)),
+            replace(original, uid=7),
+            replace(original, fixture=replace(self.fixture, deployment="previous")),
+            replace(original, direct_and_inherited_approved=False),
+            replace(original, expires=datetime.now(UTC)),
+            replace(original, permissions={"data": ["other"]}),
+        ]:
+            self.reviews[INDIA] = proof
+            with self.assertRaisesRegex(Unverified, "grant_review"):
+                self.probe()
+
+    def test_roles_must_match_account(self):
+        role = {
+            "userId": 1,
+            "username": "kestrel_india",
+            "isActive": True,
+            "isAnonymous": False,
+            "roles": self.reviews[INDIA].roles,
+            "permissions": {},
+        }
+        for change in [
+            {"userId": 2},
+            {"username": "kestrel_viewer"},
+            {"groups": ["extra"]},
+            {"isAnonymous": True},
+        ]:
+            self.override = {(False, "me/roles/"): httpx.Response(200, json={"result": role | change})}
+            with self.assertRaisesRegex(Unverified, "role_identity"):
+                self.probe()
+
+    def test_conflicting_dataset_id(self):
+        self.override = {(False, "dataset/8"): httpx.Response(200, json={"id": 99, "result": {"id": 8}})}
+        with self.assertRaisesRegex(Unverified, "outer_id"):
+            self.probe()
 
     def test_owner_viewer_owner(self):
         self.assertEqual(self.probe(), (403, 404))
@@ -138,7 +200,9 @@ class Visibility(unittest.TestCase):
                 },
             ),
         ]:
-            self.override = {(False, key): httpx.Response(200, json={"result": data})}
+            self.override = {
+                (False, key): httpx.Response(200, json={"id": data.get("id"), "result": data})
+            }
             with self.assertRaises(Unverified):
                 self.probe()
 
