@@ -79,6 +79,66 @@ services:
       - control-socket:/run/kestrel/control:ro
       - warehouse-socket:/run/kestrel/warehouse:ro
 
+  api:
+    <<: *app
+    user: "11001:11001"
+    command: ["apps.runtime", "api"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    volumes:
+      - control-socket:/run/kestrel/control:ro
+      - warehouse-socket:/run/kestrel/warehouse:ro
+      - api-socket:/run/kestrel/http
+    healthcheck:
+      test: ["CMD", "python", "-B", "-m", "apps.health", "api"]
+      interval: 10s
+      timeout: 4s
+      retries: 4
+      start_period: 20s
+  worker:
+    <<: *app
+    user: "11002:11002"
+    command: ["apps.runtime", "worker"]
+    mem_limit: 768m
+    cpus: 1.5
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    volumes:
+      - control-socket:/run/kestrel/control:ro
+      - warehouse-socket:/run/kestrel/warehouse:ro
+    healthcheck:
+      test: ["CMD", "python", "-B", "-m", "apps.health", "worker"]
+      interval: 10s
+      timeout: 3s
+      retries: 4
+      start_period: 25s
+  web:
+    <<: *limited
+    profiles: [core]
+    image: kestrel-local/web:0.3.0
+    build:
+      context: .
+      dockerfile: deploy/docker/web/Dockerfile
+    user: "1000:1000"
+    init: true
+    mem_limit: 256m
+    cpus: 1
+    environment:
+      KESTREL_ENVIRONMENT: development
+      KESTREL_WEB_PORT: ${KESTREL_WEB_PORT:-3080}
+    depends_on:
+      api: {condition: service_healthy}
+    ports:
+      - "127.0.0.1:${KESTREL_WEB_PORT:-3080}:3080"
+    networks: [ingress]
+    volumes:
+      - api-socket:/run/kestrel/http:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get({host:'127.0.0.1',port:3080,path:'/healthz',headers:{host:'127.0.0.1:'+process.env.KESTREL_WEB_PORT}},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 4
+      start_period: 10s
   bi-db:
     <<: *pg
     profiles: [bi]
@@ -151,7 +211,18 @@ volumes:
   warehouse-data:
   control-socket:
   warehouse-socket:
+  api-socket:
   bi-data:
   bi-socket:
   bi-private:
   bi-client:
+
+networks:
+  ingress:
+    # An internal-only bridge suppresses Desktop's published loopback port.
+    # Only web joins this bridge. All backends have networking disabled.
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+      com.docker.network.bridge.host_binding_ipv4: "127.0.0.1"
+      com.docker.network.bridge.enable_icc: "false"

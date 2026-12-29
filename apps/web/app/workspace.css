@@ -37,6 +37,15 @@ header span {
   max-width: 480px;
   margin: 10vh auto;
 }
+.entry details {
+  margin: 1rem 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.entry summary {
+  cursor: pointer;
+  font-weight: 600;
+}
 .shell {
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr);

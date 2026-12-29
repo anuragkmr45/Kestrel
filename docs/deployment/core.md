@@ -1,0 +1,74 @@
+# Kestrel CPU development stack
+
+The default project is `kestrel-mac`. This isolated development profile uses the D01 synthetic data and D04 local identities. It cannot log into an organization or publish dashboards. PostgreSQL performs the calculations. The deterministic planner can run without a model or a GPU. The UI labels simulated model behavior. Keep the [native checks](../../CONTRIBUTING.md) available for comparison.
+
+## Build and start
+
+Use a compatible Docker Engine with Compose, a clean reviewed checkout, the [pinned Linux image indexes](../../deploy/docker/images.lock.json) and approved dependency sources. Run in the repository root. ARM64 on Docker Desktop 29.5.3 and Compose 5.1.4 was exercised on the Mac. Validate other platforms separately. The commands that build images can use network access to approved package repositories. Starting the local images uses a never-pull policy.
+
+```sh
+docker compose --profile core config --quiet
+docker compose --profile core build control migrate web
+docker compose --profile core up -d --wait
+docker compose --profile core ps -a
+curl --noproxy '*' -fsS http://127.0.0.1:3080/readyz
+```
+
+Open [the local workspace](http://127.0.0.1:3080/) in a private browser tab. The only published port binds IPv4 loopback. To change it, set KESTREL_WEB_PORT to an unused unprivileged port before running Compose and use that port in this URL. The hostname and Origin must match the loopback address. The gateway rejects cross-origin requests. It sends only the approved headers to the private API, streams server events and never receives a database or issuer socket.
+
+In a private terminal obtain a short-lived credential. Paste the output into the masked field. Do not save or forward it. Keep shell tracing off and exclude the credential from terminal recordings and shared logs.
+
+```sh
+docker compose --profile core exec -T api python -B -m apps.session analyst
+```
+
+The choices are analyst, regional, viewer, administrator and steward. Access to objects is independently checked. An administrator does not inherit another user's private workspace. The test issuer rotates when the API restarts. Sign in again after recreation or after 15 minutes. Results, state and thread history are read from the [persistent stores](database.md). The process does not persist browser credentials.
+
+Try the following questions in one thread, then fork from the ranking for the final question.
+
+1. Show India revenue in 2025.
+2. By month, versus 2024.
+3. Top five products in 2025.
+4. How did those five do in 2024?
+5. On the fork ask “Rank the top five products again in 2024.”
+
+The total is INR 400. The monthly comparison distinguishes unavailable from zero. The 2025 ranking totals INR 350 and the same ordered products in 2024 total INR 180. The independent 2024 ranking totals INR 270.
+
+## Check, restart and stop
+
+The one-shot installer should exit successfully. PostgreSQL, the separate FastAPI process, leased worker and web gateway should stay healthy. The data volumes and private sockets survive normal shutdown. A new API requires a new session. Changes to schema history or database major cause startup refusal. Preserve volumes and use compatible images during investigation.
+
+```sh
+docker compose --profile core down --timeout 30
+docker compose --profile core up -d --wait
+```
+
+Do not remove volumes when switching versions. A core shutdown does not shut down a separately enabled optional service. Stop all profiles used by that project together. Do not start duplicate projects on the same host port.
+
+## Frontend iteration
+
+```sh
+docker compose -f compose.yaml -f compose.mac.yaml --profile core build web
+docker compose -f compose.yaml -f compose.mac.yaml --profile core up -d --wait web
+```
+
+Only `apps/web/app` is mounted read-only. Rebuild after changes to generated clients or dependencies. Fast Refresh uses a same-origin WebSocket. Its generated files live in container memory. Chrome may report that React cannot reconstruct development stacks with eval disabled. Fast Refresh, state retention and the application itself were tested with this restriction. The normal runtime uses a production Next.js static export and a script hash policy. To switch back run `docker compose --profile core up -d --wait web` without the overlay.
+
+## Isolated verification
+
+Build the optional test image once. The Python wrapper for this test uses only the standard library and the Docker CLI. It supplies a fresh random QA project, refuses pre-existing volumes and runs the test image against the API and worker. It removes only its own checked test resources. Never apply the test overlay to an existing deployment. The temporary operator socket is shared only by the two QA processes and no database is mounted in the runner.
+
+```sh
+docker compose -f compose.yaml -f compose.test.yaml --profile test build tests
+python3 -B -m scripts.validation.compose_test
+```
+
+With the optional native development dependencies, Chrome and the web test packages installed, use these further checks. Run them sequentially on the 16 GiB Mac. Keep a reserve of at least 20 GiB and an additional 10 GiB for native synthetic database tests.
+
+```sh
+.venv/bin/python -B -m scripts.validation.context
+.venv/bin/python -B -m scripts.validation.compose_core
+.venv/bin/python -B -m scripts.validation.compose_hot
+```
+
+The browser test checks real result pages, persistence, authorization, event replay, idempotency, a stopped worker and cold restart. The hot reload test modifies a temporary source copy and verifies that Chrome preserved an unsent field. See [Superset checks](bi.md) for the independent CPU reader. No Windows credentials or model files are needed.

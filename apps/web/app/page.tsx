@@ -51,7 +51,7 @@ export default function Home() {
     <main>
       <header>
         <strong>◩ &nbsp; Kestrel</strong>
-        <span>Sales analysis</span>
+        <span>Synthetic sales · Deterministic analysis</span>
         {api && <button onClick={logout}>Sign out</button>}
       </header>
       {api ? (
@@ -69,7 +69,12 @@ export default function Home() {
         >
           <small>DEVELOPMENT WORKSPACE</small>
           <h1>Explore synthetic sales</h1>
-          <p>Use a temporary test session for this tab. Only synthetic data is supported.</p>
+          <p>Use a temporary test session for this tab. Model behavior is simulated. Calculations run on synthetic sales in PostgreSQL.</p>
+          <details>
+            <summary>Get a local Docker session</summary>
+            <p>Run this command in your private development terminal. Paste the result below and keep it out of logs and shared files.</p>
+            <code>docker compose --profile core exec -T api python -B -m apps.session analyst</code>
+          </details>
           <label>
             Test session token
             <input name="session" type="password" required autoComplete="off" />

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs"
 const [origin, scenario] = process.argv.slice(2)
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin) || !["t1","journey"].includes(scenario)) throw Error("Local pilot only")
 const input = readFileSync(0, "ascii")
-const [token, regional, viewer] = scenario === "journey" ? JSON.parse(input) : [input]
+const [token, regional, viewer] = scenario === "journey" ? JSON.parse(input) : [input.trim()]
 const browser = await chromium.launch({ channel: "chrome", headless: true })
 try {
   const context = await browser.newContext({ serviceWorkers: "block" })
@@ -34,7 +34,8 @@ try {
   await button("View results").click()
   await expect(page.getByRole("cell", {name:"400.00",exact:true})).toBeVisible()
   await open()
-  await button("Sales analysis").click()
+  // Thread list is ordered newest first. Repeated runs may keep prior saved threads.
+  await button("Sales analysis").first().click()
   await expect(answer).toHaveCount(1)
   await expect(page.getByText("Show India revenue in 2025.",{exact:true})).toHaveCount(1)
   await button("View results").click()

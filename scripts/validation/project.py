@@ -3,12 +3,19 @@
 import json
 import os
 import re
+import socket
 import subprocess
 from contextlib import contextmanager
 from pathlib import Path
 from secrets import token_hex
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def loopback():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return str(sock.getsockname()[1])
 
 
 def docker(*args, stdin=None, timeout=120, check=True, env=None):

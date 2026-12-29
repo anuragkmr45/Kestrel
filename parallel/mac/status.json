@@ -57,7 +57,7 @@
   },
   "K11": {
     "state": "verified",
-    "note": "K08 K09 K10 R03. Real Chrome to FastAPI, worker and PG17 with inference off. INR 400.00 survives reload and API replacement. Original receipt recovered after response loss. Withdrawal hides answer and result. See apps/pilot.py."
+    "note": "K08 K09 K10 R03. Native plus mac-compose-core-01. Chrome to loopback web, FastAPI, leased worker and PG17. INR 400 after cold restart, state and role isolation, comparison 350/180 and independent 270. Hot reload and isolated test profile verified."
   },
   "K12": {
     "state": "verified",

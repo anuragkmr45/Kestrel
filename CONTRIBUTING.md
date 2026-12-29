@@ -2,6 +2,10 @@
 
 Read [the task instructions](AGENTS.md), the [parallel workflow](parallel/README.md) and [current owner decisions](parallel/mac/decisions/development.md) first. Keep main unchanged. Work on the assigned local branch and commit by stable K or R ID. A local commit makes a handoff fetchable by the peer. It does not authorize a push. Both push URLs must stay disabled. GitHub, pull requests, merges and production are on hold.
 
+## Docker development
+
+Use the [CPU stack and test profiles](docs/deployment/core.md) for synthetic application development. The [deployment assessment](docs/deployment/assessment.md) records the initial inventory. Keep the native setup below for independent checks.
+
 ## Reproduce the Mac checks
 
 Use arm64 macOS, Python 3.12.12, uv 0.9.18, Node 24.12.0 and npm 11.6.2. The source workspace runs from the repository root. Packages use the reviewed public distribution names. The active versions and artifact integrity values are in uv.lock and apps/web/package-lock.json. Use approved mirrors or approved pre-staged caches for the actual host. No browser downloads or package lifecycle scripts are required.
