@@ -167,6 +167,13 @@
     "response": "R13.md",
     "status": "COMPLETED"
   },
+  "R15.md": {
+    "blob": "e8a63a59262e680f668cbb73b7c5af3c2d484e19",
+    "reviewed_commit": "21d3858ed7fe656e45ea44deb1574a335e371b14",
+    "task": "R15",
+    "response": "R15.md",
+    "status": "CHANGE_PROPOSED"
+  },
   "bi-archive.md": {
     "blob": "7ed27e1dd49fa87c90970637fdfb84e07706f477",
     "reviewed_commit": "467dc81e8dd7ff31000b330810f39cd0c95f4376",

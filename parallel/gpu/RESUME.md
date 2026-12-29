@@ -4,7 +4,7 @@ Continue the Kestrel synthetic pilot on `dev/gpu`. Windows owns local GPU qualif
 
 ## Current state
 
-- Last verified implementation `197cbfa`. MAC-K36-002 resolved the original recovery witness request. Mac reviewed through `21d3858`. [Status](status.json), [log](development-log.md), [case references](cases.csv) and [plan](plan.md) are local to this branch.
+- Last verified implementation `ad27e83`. MAC-K36-002 resolved the original recovery witness request. Mac reviewed through `21d3858`. [Status](status.json), [log](development-log.md), [case references](cases.csv) and [plan](plan.md) are local to this branch.
 - Jointly verified K03, R03, K12, R05, K22, K27, K28, R12, K30 and R13. Mac CPU BI approved for synthetic development. Keep the lexical baseline, frozen cases and the 400, 350, 180 and independent 270 checks.
 - **K19 is blocked on a later clean Windows restart.** The pre-upgrade OCI NVIDIA hook failed before Python. After the driver installation and restart, `win-cuda-before-01` passed once on this same boot. The signed 621.47 driver, WSL2, Linux AMD64 container, CUDA API 13050, runtime 13000 and PyTorch 2.14.0+cu130 passed the exact 512 by 512 BF16 device check. RTX 4000 Ada, 20,475 MiB total and 20,169 MiB idle free. The earlier boot was orderly, before the test. Keep the one original pair and `cuda_smoke.py` intact. No new first probe or driver installation. Retain 536.96 and both driver packages.
 - `ae13f87` added `qualify_cuda --restart-review`. `9ec3180` verified the GPU Compose limits and healthy to withdrawn transition without weights. See [K19](handoffs/K19.md). Neither this nor the two earlier runtime supplements is the after result. Leave the device idle for the actual repeat.
@@ -18,7 +18,7 @@ On `ee50e28` plus `deploy/windows/cache_profile.py`, `engine_probe.py` and `test
 
 ## CPU receipt review
 
-K25 and K36 are gated. Continue the isolated Windows transport checks without weights. A ten-position local control previously accepted a fixture arriving before health ended. The changes in `gateway.py`, `observations.py`, `positive_review.py`, `private_endpoint.py` and their Windows tests track the last concurrent arrival in memory. `win-positive-pipe-02` passed the ten-position Compose synthetic family with 170 changed records held and the CPU worker retired. The new `win-wave-01` concurrent CPU control passed 36 model positions, 72 transports, 147 changes held and one worker retired. Only the 20-user stage had a fresh host reading. Review MAC-R15-001 next. Do not use this control as real GPU or two-host acceptance.
+K25 and K36 are gated. Continue the isolated Windows transport checks without weights. A ten-position local control previously accepted a fixture arriving before health ended. The changes in `gateway.py`, `observations.py`, `positive_review.py`, `private_endpoint.py` and their Windows tests track the last concurrent arrival in memory. `win-positive-pipe-02` passed the ten-position Compose synthetic family with 170 changed records held and the CPU worker retired. The new `win-wave-01` concurrent CPU control passed 36 model positions, 72 transports, 147 changes held and one worker retired. Only the 20-user stage had a fresh host reading. GPU-R15-001 reviewed the Mac draft. Require intact serving pairs, with Q7 still open. Do not use this control as real GPU or two-host acceptance.
 
 ## Next executable action
 
