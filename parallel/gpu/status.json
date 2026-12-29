@@ -81,7 +81,7 @@
   },
   "K32": {
     "state": "blocked",
-    "note": "MAC-K32-004 at ecaa205 reviewed. Serialized list and branch reads improved Mac CPU switches from 5/20 to 20/20. Prior 15 operations and 125 bar checks retained. Need K25 and live replay."
+    "note": "MAC-K32-006 reviewed through b60d98b. win-focus-01 matched C at rank 3 and held 119 aligned permutations. Mac reported CPU Chrome 15 routes and 125 bars. K25 and live paired replay remain."
   },
   "K34": {
     "state": "blocked",

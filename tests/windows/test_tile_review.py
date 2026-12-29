@@ -1,5 +1,7 @@
 """Compare synthetic tile data and actual rendered geometry without a BI session."""
 from copy import deepcopy
+from decimal import Decimal
+from itertools import permutations
 from pathlib import Path
 import tempfile
 import unittest
@@ -49,6 +51,25 @@ class Tiles(unittest.TestCase):
                                ("dataset", "another"), ("raw", "unexpected")):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 review.check_rows(fixture.encode({**review.reference(), field: changed}))
+
+    def test_aligned_reorder_in_every_tile_cannot_change_the_inspected_rank(self):
+        """MAC-K32-006. Two mutually consistent views can still show the wrong cohort order."""
+        report = review.reference()
+        rows = report["tiles"][0]["rows"]
+        product, current, prior = rows[2]
+        self.assertEqual((product, current, prior, Decimal(current) - Decimal(prior)),
+                         ("C", "70.00", "40.00", Decimal("30.00")))
+        refused = 0
+        for order in permutations(rows):
+            for tile in report["tiles"]:
+                tile["rows"] = list(order)
+            if list(order) == rows:
+                review.check_rows(fixture.encode(report))
+            else:
+                with self.assertRaisesRegex(ValueError, "tile_mismatch"):
+                    review.check_rows(fixture.encode(report))
+                refused += 1
+        self.assertEqual(refused, 119)
 
     def test_equal_totals_do_not_allow_reordered_or_reassigned_values(self):
         for index in (0, 1):
