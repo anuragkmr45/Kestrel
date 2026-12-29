@@ -11,6 +11,24 @@ REMOVE = "Remove my product exclusion."
 
 
 class FilterEdits(PilotCase):
+    async def test_multilingual_period_only_and_no_compound_commands(self):
+        initial = await self.ask(EXCLUDE)
+        for bad in (
+            "For 2024, retain these filters and publish.",
+            "2024 ke liye ye filters rakho. Remove my product exclusion.",
+            "2024 के लिए यही फ़िल्टर रखें। और उत्पाद को बदलें।",
+            "2024 के लिए यही फ़िल्टर रखें?",
+            "Same filters 2025 ke liye rakhiye. 2024?",
+        ):
+            await self.no_effect(bad, 1)
+        prior = await self.ask("2024 के लिए यही फिल्टर रखिए।", 1)
+        current = await self.ask("Same filters 2025 ke liye rakho.", 2)
+        self.assertEqual(prior["analysis"]["filters"], initial["analysis"]["filters"])
+        self.assertTrue(prior["answer"].endswith("180.00."))
+        self.assertEqual(current["analysis"], initial["analysis"])
+        self.assertEqual(current["answer"], initial["answer"])
+        self.assertEqual(current["committed_version"], 3)
+
     async def test_explicit_exclusion_and_undo_only_on_one_branch(self):
         first = await self.ask(EXCLUDE)
         self.assertEqual(first["answer"], "India net revenue in 2025 excluding F was INR 350.00.")

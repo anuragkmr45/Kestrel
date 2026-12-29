@@ -24,7 +24,7 @@ from src.kestrel.adapters.inference.private import TurnBudget
 from src.kestrel.adapters.inference.projection import MODEL, PROFILE, _history
 from src.kestrel.adapters.inference.simulated import DIRECTORY, HEALTH, SOCKET, SimulatedClient
 from src.kestrel.deployment import require_runtime
-from src.kestrel.domain.plan import fixed_request, period
+from src.kestrel.domain.plan import fixed_request, period, retained_year
 from src.kestrel.http.body import body
 from src.kestrel.http.contract import decode, encode
 
@@ -101,10 +101,7 @@ def proposal(data):
     )
     text = msg["request"]
     require(type(text) is str)
-    if match := re.fullmatch(r"keep these filters for (2024|2025)\.?", text, re.ASCII | re.I):
-        year = int(match[1])
-    else:
-        year = fixed_request(text).year
+    year = retained_year(text) or fixed_request(text).year
     decision = dict(
         action="analysis",
         metric="e1",

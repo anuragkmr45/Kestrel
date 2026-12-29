@@ -227,3 +227,7 @@ Mac OPS. Leave R03's four-field contract unchanged and avoid another service on 
 ## K20, K22 and K25 · Bind local execution to D02 metadata
 
 The deterministic path could plan a valid fixed query even after the approved metric disappeared. Retain its typed compiler and add a bounded authorization check over the actual published definition. Avoid a separate index or a model call. Use the same pin for deterministic, fallback, remote and draft dispatch. Keep the historical answer readable after compatible retirement, withdraw it on explicit revocation, recheck at the read boundary and require a current release for new effects. See [catalogue](catalogue.md) and MAC-K22-002. An isolated PostgreSQL plan showed the cost of an unrestricted origin join under row security. Follow the unique operation and result identities and test actual page work on the 100-turn fixture.
+
+## K23 · Match the development family at the Mac boundary
+
+Reproduce GPU-K23-004 using actual bound state, prior summaries and independent synthetic application requests. Keep the projection bytes unchanged. Reuse one standalone, period-only parser for the deterministic path and simulator. A translated request does not authorize a filter edit. Test contextual variants against an independent D02 amount and the original Windows aggregate digest. Developer variants remain in one group, separate from K25 validation and frozen holdout.

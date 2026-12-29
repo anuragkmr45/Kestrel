@@ -1,5 +1,6 @@
 """Frozen sales intents. No SQL, permission or user-controlled identifiers."""
 
+import re
 from datetime import date
 from typing import Annotated, Literal, Self
 from uuid import UUID
@@ -102,6 +103,27 @@ class SalesPlan(BaseModel):
         if self.population != "all_permitted":
             return [dict(name="product_id", type="text"), money]
         return [money]
+
+
+_KEEP = r"(?:please )?(?:keep|retain|reuse|apply) (?:these|the same) filters"
+_PERIOD = tuple(
+    re.compile(pattern, re.ASCII | re.IGNORECASE)
+    for pattern in (
+        _KEEP + r" for (2024|2025)\.?",
+        r"for (2024|2025), " + _KEEP + r"\.?",
+        r"(2024|2025) ke liye (?:ye|yahi) filters (?:rakho|rakhiye)\.?",
+        r"same filters (2024|2025) ke liye (?:rakho|rakhiye)\.?",
+        r"(2024|2025) के लिए यही (?:फ़|फ|फ़)िल्टर (?:रखें|रखिए)[।.]?",
+    )
+)
+
+
+def retained_year(text: str) -> int | None:
+    """Recognize a standalone direction to keep the current filters for a period."""
+    for form in _PERIOD:
+        if match := form.fullmatch(text):
+            return int(match[1])
+    return None
 
 
 def fixed_request(text: str) -> SalesPlan:

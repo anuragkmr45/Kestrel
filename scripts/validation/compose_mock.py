@@ -6,6 +6,7 @@ from uuid import UUID
 
 import httpx
 
+from checks.period import VARIANTS
 from scripts.validation.compose_core import ask, client, key, require, session
 from scripts.validation.project import disposable, docker, loopback
 
@@ -37,7 +38,7 @@ def evidence(run, turn):
     return counts.stdout.strip().decode("ascii")
 
 
-async def fault_case(api, run, fault):
+async def fault_case(api, run, fault, *, phrase=KEEP):
     thread = await api.createThread(idempotency_key=key(), body={"title": "Synthetic period"})
     first = await ask(api, thread, 0, EXCLUDE)
     require(
@@ -46,7 +47,7 @@ async def fault_case(api, run, fault):
     args = dict(
         thread_id=thread["thread_id"],
         idempotency_key=key(),
-        body={"branch_id": thread["root_branch_id"], "expected_version": 1, "text": KEEP},
+        body={"branch_id": thread["root_branch_id"], "expected_version": 1, "text": phrase},
     )
     ticket = await api.createTurn(**args)
     async with asyncio.timeout(35):
@@ -71,6 +72,11 @@ async def fault_case(api, run, fault):
     if target == "succeeded":
         require(
             turn["answer"] == "India net revenue in 2024 excluding F was INR 180.00.", fault + " amount"
+        )
+        page = await api.getResult(result_id=turn["result_id"])
+        require(
+            page["rows"] == [["180.00"]] and turn["analysis"]["filters"] == first["analysis"]["filters"],
+            fault + " readback",
         )
     else:
         require("result_id" not in turn and "answer" not in turn, fault + " no effect")
@@ -111,6 +117,10 @@ async def verify(faults):
                     trial.env["KESTREL_MOCK_FAULT"] = fault
                     run("up", "-d", "--no-deps", "--force-recreate", "--wait", "mock")
                 await fault_case(api, run, fault)
+                if fault == "none":
+                    for _, phrase in VARIANTS[1:]:
+                        await fault_case(api, run, fault, phrase=phrase)
+                    print("PASS K23 Docker 10 language controls with independent seeds")
         if "unavailable" in faults:
             trial.env["INFERENCE_MODE"] = "remote"
             run("up", "-d", "--wait", "api", "worker", "web")
@@ -118,10 +128,17 @@ async def verify(faults):
                 require((await http.get("/readyz")).json()["inference"] == "remote-unavailable")
             async with client(origin, session(trial, "analyst")) as api:
                 await fault_case(api, run, "remote")
+        logs = run("logs", "mock", "worker", "api").stdout
         require(
             not any(
-                value in run("logs", "mock", "worker", "api").stdout
-                for value in (b"Bearer ", b"INR ", b"synthetic-india", KEEP.encode())
+                value in logs
+                for value in (
+                    b"Bearer ",
+                    b"INR ",
+                    b"synthetic-india",
+                    EXCLUDE.encode(),
+                    *(phrase.encode() for _, phrase in VARIANTS),
+                )
             ),
             "log policy",
         )

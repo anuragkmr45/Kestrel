@@ -3,7 +3,7 @@
 import re
 
 from ..domain.analysis import Base, Explicit, ProductEdit
-from ..domain.plan import SalesPlan, fixed_request
+from ..domain.plan import SalesPlan, fixed_request, retained_year
 from .questions import NET, SALES, statement, words
 
 
@@ -31,12 +31,11 @@ def request(base: Base, text: str, reply: tuple[str, str] | None) -> Explicit | 
         if edit == singular and len(previous.excluded) > 1 and reply != ("exclusions", all_filters):
             return "exclusions"
         return Explicit(edit=ProductEdit("remove", (), reverse_exclusion=True))
-    if (
-        edit in {"keep these filters for 2024", "keep these filters for 2025"}
-        and previous
-        and not previous.dimensions
-    ):
-        return Explicit(year=int(edit[-4:]))
+    # Match the original utterance without stripping quotes, question marks
+    # or invisible characters. These forms confer only a period change.
+    if previous and not previous.dimensions and not reply:
+        if year := retained_year(text):
+            return Explicit(year=year)
     ask = words(text)
     if ask in SALES:
         if not reply or reply[0] != "metric" or reply[1] not in NET:

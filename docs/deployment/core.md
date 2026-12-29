@@ -84,6 +84,8 @@ docker compose --profile core --profile mock ps -a
 
 Start a new analysis with “Show India net revenue in 2025 excluding product F.” Expect INR 350. Then ask “Keep these filters for 2024.” Expect INR 180 with the exclusion preserved. The first operation is deterministic. The second can call the simulator for a period-only structured proposal. Both use verified PostgreSQL results. The CPU fixture measures UTF-8 bytes and never claims model quality or tokenizer equivalence.
 
+With the same opening question, try “For 2024, keep these filters.”, “2024 ke liye ye filters rakho.” or “2024 के लिए यही फ़िल्टर रखें।” The deterministic planner and simulator accept a small set of complete instructions to change the year on an ungrouped analysis. They preserve exclusions, reject combined actions and leave ranking and dashboard operations on their own paths. These examples exercise one development family. They do not establish general language coverage.
+
 A private client directory carries an ephemeral certificate and bearer available only to the simulation and worker. Never back up, distribute or inspect its contents in shared logs. The service has no IP network or database mounts. Once idle with no pending inference, recreate the mock after 20 hours or 4,096 reservations. A stale socket or failed handshake can fail an individual follow-up. Stop the fixture cleanly before switching to plain deterministic mode. Do not equate a restart with a termination receipt.
 
 ```sh

@@ -9,6 +9,7 @@ import psycopg
 
 from checks.catalogue import refresh
 from checks.identities import INDIA, TENANT
+from checks.period import VARIANTS, PeriodReplay
 from src.kestrel.domain.plan import SalesPlan
 from src.kestrel.domain.proposal import BYTE_FIXTURE
 from src.kestrel.http.contract import ROOT, decode, encode
@@ -210,6 +211,7 @@ class Memory(PilotCase):
         max_citations = 0
         written = 0
         matched = 0
+        replay = PeriodReplay()
         for n in range(1, 101):
             year = 2025 if n % 2 else 2024
             expected = oracle["odd" if n % 2 else "even"]
@@ -217,6 +219,8 @@ class Memory(PilotCase):
             ticket = await self.api.createTurn(**self.command(text, n - 1))
             lease = self.worker.jobs.claim()
             prompt = await asyncio.to_thread(self.guard.prompt, lease)
+            if n > 1:
+                replay.observe(prompt)
             doc = proposal(year)
             if n == 1:
                 doc["changes"] = [dict(field="e2", operation="exclude", values=["e8"])]
@@ -279,6 +283,9 @@ class Memory(PilotCase):
         )
         self.assertEqual((written, max_citations), (12, 11))
         self.assertLessEqual(peak, 6144)
+        await self.language_controls(replay)
+        replay.verify()
+        print("K23 application projection matches 99 history and 10 language packets")
         print(
             "K23 checked",
             matched,
@@ -289,6 +296,33 @@ class Memory(PilotCase):
             "max cues",
             max_citations,
         )
+
+    async def language_controls(self, replay):
+        # Start with the same real seed on each independent branch. No
+        # paraphrase may inherit the preceding variant's answer or summary.
+        for _, phrase in VARIANTS:
+            thread = await self.new_thread()
+            self.thread, self.branch = thread["thread_id"], thread["root_branch_id"]
+            first = await self.ask(EXCLUDE)
+            self.assertEqual(first["committed_version"], 1)
+            ticket = await self.api.createTurn(**self.command(phrase, version=1))
+            lease = self.worker.jobs.claim()
+            prompt = await asyncio.to_thread(self.guard.prompt, lease)
+            replay.observe(prompt)
+            with self.assertRaises(ValueError):
+                await asyncio.to_thread(self.guard.check, lease, prompt, encode(proposal(2025)))
+            self.assertEqual(await asyncio.to_thread(self.worker.process, lease), "succeeded")
+            result = await self.api.getTurn(turn_id=ticket["turn_id"])
+            self.assertEqual(result["analysis"], SalesPlan(year=2024, excluded=("F",)).analysis())
+            page = await self.api.getResult(result_id=result["result_id"])
+            self.assertEqual(page["rows"], [["180.00"]])
+            self.assertEqual(
+                self.scalar(
+                    "SELECT count(*) FROM kestrel.operations WHERE turn_id=%s AND status='succeeded'",
+                    ticket["turn_id"],
+                ),
+                1,
+            )
 
     async def test_delayed_writer_rebinds_before_source_read(self):
         await self.seed()

@@ -125,7 +125,7 @@
   },
   "K23": {
     "state": "blocked",
-    "note": "11761bb, 3c38352, 8ce2820 and MAC-K21-002. Period-only adapter verified over loopback TLS. K21, R11, live tokenizer and paired model evidence outstanding."
+    "note": "mac-period-inputs-01 matched GPU-K23-004 across 99 actual history positions and ten translated controls. Guarded synthetic period-only follow-ups and the Docker simulator passed. Waiting for K21, R11 and live Windows evidence."
   },
   "R09": {
     "state": "blocked",
