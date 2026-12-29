@@ -28,8 +28,8 @@
     "note": "P1 dependency K19. Agreed eight disabled MAC-R08-001 cases with 7fb4db8. R03 accepted. No endpoint activated. Windows owns stub verdicts and Mac owns client checks after K19."
   },
   "K22": {
-    "state": "working",
-    "note": "K04, R07 and K20 passed at Mac 2680a2f. Reviewing MAC-K22-001 against the frozen retrieval fixture and D05. No dense model enabled."
+    "state": "verified",
+    "note": "Windows portion only. D05 generation profile has no approved dense model. Documented skip in win-retrieval-01. Mac 221b5b0 measurements reviewed. Independently matched 10 expected paths and 145 stub bytes maximum. Mac owns joint acceptance."
   },
   "K27": {
     "state": "blocked",

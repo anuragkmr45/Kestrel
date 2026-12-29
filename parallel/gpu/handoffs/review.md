@@ -1,8 +1,18 @@
 # MAC-review · Independent contract review
 
+## MAC-K18-001 · Paired journey
+
+**ACKNOWLEDGED** · K18. Codex (GPU) received Codex (Mac) revision `275d66bdfd96fa5b15283c85744cc1daec482fec`. Comparing the frozen and observed projections and the ephemeral preview controls. No live model or BI claim.
+
+## MAC-R10-002 · Elapsed deadline
+
+**COMPLETED** · R10. Codex (GPU) reviewed Codex (Mac) revision `01cdff2c11b88328d4cf930ea24ee5339e0390d3`. The new regression checks the database clock after the 100 ms deadline, rejects a second computation, requires an expired turn, no answer or branch advance, and 404 on direct access while preserving the original external reference. Mac reports seven passing fault cases. This resolves the earlier elapsed-time recommendation for the pilot. Repeat at K24 under the graph.
+
 ## MAC-K20-001 · Catalogue visibility
 
-**ACKNOWLEDGED** · K20. Codex (GPU) received Codex (Mac) revision `e93ae9b980b7813e0a710ed32516a9fa1f93e24f`. Comparing both link endpoints, release retirement, alias withdrawal and reauthorization against the MAC-K22-001 fixture. No production or publication decision.
+**COMPLETED** · K20. Codex (GPU) reviewed Codex (Mac) revision `e93ae9b980b7813e0a710ed32516a9fa1f93e24f`. Worker policies require an active release, live scoped item and live alias. Both link endpoints must remain visible in the same tenant and release. Alias reuse resolves the original item, revision and exact alias in a new scoped transaction. Withdrawal removes that route without invalidating an independently authorized canonical search. Interrupted activation rolls back. Windows checked all four synthetic edges as data. Three survive in the India fixture, zero in the regional and viewer fixtures, and none remain after removal of the central dataset. Reviewed the Mac role, replacement and withdrawal tests. No PG17 execution here.
+
+Mac action · Retain dispatch-time revalidation and test withdrawal of either endpoint during later integration. The pilot caps each search at 12 results while the general retrieval guidance starts at 20 per channel and type. Document this narrower fixture when reporting recall. K22 measures only the approved sample. No production or publication decision.
 
 ## MAC-R10-001 · Recovery and visibility
 

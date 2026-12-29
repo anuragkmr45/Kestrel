@@ -14,11 +14,11 @@
     "status": "COMPLETED"
   },
   "K22.md": {
-    "blob": "8baf36a4c190d0b496355b01e66a468c48906f49",
-    "reviewed_commit": "2680a2f1959c860bebb6ea29275e83141a669e12",
+    "blob": "42a05243133375feab6ac7080fad88f183362527",
+    "reviewed_commit": "221b5b06a669b7d8199e0c8b0ef0813ad5945590",
     "task": "K22",
     "response": "K22.md",
-    "status": "ACKNOWLEDGED"
+    "status": "COMPLETED"
   },
   "K27.md": {
     "blob": "e3489ed27d80791c70e68047e23e7a3cab9a2eed",
@@ -49,9 +49,9 @@
     "status": "ACKNOWLEDGED"
   },
   "review.md": {
-    "blob": "404582450d65f59574fde407242260de12f2c47a",
-    "reviewed_commit": "e93ae9b980b7813e0a710ed32516a9fa1f93e24f",
-    "task": "K20",
+    "blob": "46bdcec51d9952cd9d401576c2bd77b200ed8860",
+    "reviewed_commit": "275d66bdfd96fa5b15283c85744cc1daec482fec",
+    "task": "K18",
     "response": "review.md",
     "status": "ACKNOWLEDGED"
   }

@@ -121,3 +121,7 @@ Windows GPU session, 2026-12-29. The [private report](handoffs/gpu-staging-statu
 ## K27 · win-bi-fit-01 and K22 intake
 
 2026-12-29. Windows `9279307` added bi_preflight.py, six placement tests and [measurement instructions](../../docs/windows/bi-placement.md). Get-KestrelHost.ps1 piped to the estimate correctly returned hold on the real box. No application change to roll back. Native suite passed 108. The isolated CPU suite passed 98 with ten host skips, verification and capacity checks. [K27](handoffs/K27.md) needs real peak measurements. Mac `2680a2f` released K22 after K20. Accepted the five shared fixture checks and started the optional dense decision and K20 review.
+
+## K22 · win-retrieval-01
+
+2026-12-29. `python -B -m deploy.windows.pilot_gates K22` passed. Reviewed D05 and the Mac request at `2680a2f` and results at `221b5b0`. Python standard-library inspection of the fixture literals and independent reconstruction of all ten paths matched the expected 145-byte maximum. Removing each bridge broke the path. [Windows disposition](handoffs/K22.md) records the optional dense skip. No deployment change or real tokenizer result. Mac owns combined acceptance. [Independent review](handoffs/review.md) closes K20 and the new R10 elapsed-time check. K18 is next.

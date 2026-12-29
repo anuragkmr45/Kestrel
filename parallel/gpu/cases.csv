@@ -11,3 +11,4 @@ K27,win-bi-media-01,,412e6d4,synthetic,,,,,,1,1,offline,deploy.windows.offline_m
 R05,win-vllm-transfer-01,,0.3,synthetic,,,,,,1,1,development,gpu_transfer vllm,docs/windows/gpu-media.md,parallel/gpu/handoffs/gpu-staging-status.md,,,,0,,,,,,,PASS altered copy rejected before read-only verification,,
 K12,win-4b-source-01,,0.3,synthetic,,,,,,1,1,development,offline_manifest refresh 4b and Get-FileHash,deploy/windows/qwen4b.files.json,parallel/gpu/handoffs/gpu-staging-status.md,,,,0,,,,,,,"PASS all 14 files and 738 tensor layouts, no model load",,
 K27,win-bi-fit-01,,9279307,synthetic,,,,,,1,1,development,deploy.windows.bi_preflight,docs/windows/bi-placement.md,parallel/gpu/handoffs/K27.md,,,,0,,,,,,,PASS placement hold on missing peaks only,,
+K22,win-retrieval-01,,221b5b0,synthetic,,,,,synthetic-r07-v1,1,1,development,fixture comparison,MAC-K22-001,parallel/gpu/handoffs/K22.md,,,,0,,,,,,,PASS Windows fixture review only with optional dense retrieval skipped,,
