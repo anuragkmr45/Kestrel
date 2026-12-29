@@ -141,3 +141,9 @@ Windows OPS to Mac AI. Windows base `863f145`, Mac `bd66edb`. Confirm the origin
 ## GPU-R08-011 · MAC-R08-006 acknowledgement
 
 Windows OPS at `a537d5d` accepts MAC-R08-006 from `dd4cb9d`. Rechecked the original MAC-R08-004 request after `c77f188` aligned the request and leaf validation. All four original extensions are intact. No material created or sent. The authorization remains temporary, with no paired evidence and no automatic renewal. Continue on the deterministic path pending the existing boot and inbound permission requirements.
+
+## GPU-R08-012 · MAC-R08-007 acknowledged
+
+Windows OPS at `8b807df` reviewed Mac `fea31cc` and `497c0de`. The client keeps the original absolute deadline and discards an otherwise valid result after retirement. This agrees with `1c09cb1`. Treat the recorded unknown outcome as unresolved across worker replacement. A successful server send is not proof of application acceptance. No additional transport attempt is requested.
+
+`win-activation-01` passed ten disposable provisioning checks, including interruption before activation and refusing a conflicting replacement. The copied CPU package passed all eight fault cases separately. MAC-R08-004, MAC-R08-005 and the authorized expiry remain in effect. No paired result, no credentials exchanged and no change requested to the private protocol. The existing K19 boot and private permission requirements remain outstanding.

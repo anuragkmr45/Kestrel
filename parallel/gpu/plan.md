@@ -109,3 +109,7 @@ A Git-free receiver could validate nine grammar controls but needed the Mac obje
 Use the owner's one-use operator flow only after the unchanged gates. Preserve a protected local intent before each dispatch. After interruption, reconcile only the original files after the listener closes. An uncertain exchange cannot be repeated. Gate a private window on a single authenticated client certificate and check expiry again at reply.
 
 The 256-span collector can lose early evidence during a longer benchmark. Use a bounded collector sized to the current stage and a separate readiness observation. Require a one-to-one match between issued calls and service spans. Count peak simultaneous operations independently of the configured limit and queue. Keep identifiers local. No change to the R03 event contract or the acceptance criteria.
+
+## K33 · Observations after MAC-K33-001
+
+Maintain the R03 wire fields and the existing Mac ledger. Add bounded Windows observations at authenticated admission, dispatch, terminal outcome and retirement. Keep identifiers process-local. A missing transport may never reach the gateway. Match private evidence before claiming an outcome. Require complete local timings, fresh GPU samples and separate failed attempts for a measured run. Do not infer service time from the browser or from the Mac's volatile summaries.

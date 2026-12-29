@@ -25,7 +25,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "MAC-R08-006. Isolated client, issuer, expiry and interruption checks passed in win-client-scope-01, win-chain-cutoff-01 and win-transport-02. Verified original request. No issue or smoke. Waiting for K19 and effective inbound permission, then paired evidence and retirement."
+    "note": "MAC-R08-007 accepted at fea31cc. Earliest trust expiry and one-use activation tested offline, ten disposable controls passed. No issuance or paired run. Waiting for K19 and effective private permission, then matched evidence and retirement."
   },
   "K22": {
     "state": "verified",
@@ -65,7 +65,7 @@
   },
   "K33": {
     "state": "blocked",
-    "note": "K24/mac pending. win-guest-memory-01 and win-load-watch-01 passed. win-queue-alert-01 observed 12 saturated readiness denials and 12 queue alerts, 108 failed wait and 12 dispatched service samples. Still need the paired trace, real model and incident verification."
+    "note": "K24 pending. MAC-K33-001 reviewed at 497c0de. Separate Mac volatile diagnostics and durable receipts. Windows queue and fresh stage coverage controls passed. Need per-attempt reconciliation, paired trace, GPU health and genuine outage evidence."
   },
   "K25": {
     "state": "blocked",
@@ -89,7 +89,7 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "K32 and K33 pending. Joint R05 starter verified. Windows transfer media and receiver checks do not prove a clean serving host, isolated restore, role checks or application rollback."
+    "note": "K32 and K33 pending. R05 starter accepted. win-portable-03 verified 188 source and 55 AMD64 media files, Compose CPU checks and SDK output offline at 8b807df. Clean rebuild, restored roles and rollback unresolved."
   },
   "R14": {
     "state": "blocked",
