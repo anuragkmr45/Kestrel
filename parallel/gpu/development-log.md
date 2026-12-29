@@ -673,3 +673,9 @@ The full `portable.receive` run on the retained export took 137,105 ms with copy
 ## K35 · win-receiver-inputs-01 · 2026-12-29 UTC
 
 Responded to MAC-K35-003 in [GPU-K35-007](handoffs/K35.md#gpu-k35-007--mac-k35-003-receiver-review). `python -B -m tests.windows.probe_mac_release` now checks the six late receiver inputs and the bounded literal table as data. All 78 changes held. The previous two independently requested checks are resolved. No Windows runtime, model, database or freshly imported media involved. Reviewed source pin `f6b6312`. Preserve `7fd2964` and `64cd185`. Prepare a separate updated source receipt for the Windows rotation and import changes, then check K19 again. R05 remains verified. K32 and K33 remain open.
+
+## K35 and R05 · win-portable-06 · 2026-12-29 UTC
+
+Windows OPS at `69a2080`. Packed with `python -B -m deploy.windows.portable pack --carrier` into the existing private sender. Cross-checked each Git blob, verifier, both synthetic controls and the earlier media list. Verified the complete package before copying just the source to an isolated directory. Ran `python -E -S -B -m deploy.windows.compose` with `validate`, `tests` and `transport` individually and `python -E -S -B -m tests.windows.probe_worker_pipe --from-kit`. [GPU-R05-PORTABLE-006](handoffs/portable.md#gpu-r05-portable-006--windows-receiver-update) records the measured times and outcomes.
+
+The existing engine was idle before and after. No duplicate artifacts, new driver, boot, model or network route. R05 remains verified. K32, K33 and the clean-host work remain open. At 19:33 UTC the temporary status check still showed no issue or attempt. K19 needs the original pair resumed only on a later Windows boot. Keep the rollback releases and private evidence. Next review admission and retirement at the actual qualification boundary.

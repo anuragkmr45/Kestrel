@@ -13,7 +13,7 @@
   },
   "R05": {
     "state": "verified",
-    "note": "Joint starter at Mac b1e276c. Windows refreshed CPU, 4B, vLLM and Mac BI receipts. win-handle-01 verified 55 media files and 191 source files at 7fd2964. All three installed chains matched. No replacements. Distribution and K35 still open."
+    "note": "Joint starter at Mac b1e276c. Windows refreshed CPU, 4B, vLLM and Mac BI receipts. All three installed chains matched. win-portable-06 checked 215 sources at 69a2080 and 55 retained media files. Five Compose profiles validated. Distribution and K35 remain open."
   },
   "K19": {
     "state": "blocked",
