@@ -89,7 +89,7 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "MAC-K35-004 compared 61 inputs plus six late and 23 migrations. GPU-K35-008 requests the precise tests image source. Earlier Mac browser retired. Windows image and rollback controls retained. Need K32, K33, clean host, egress and qualified K21."
+    "note": "MAC-K35-006 at 6e345f7. win-mac-overlay-02 matched 68 inputs, 7 test copies in 3 groups, 6 receiver checks and 23 migrations. Historical script mismatch confirmed. Require refreshed media, K32, K33, clean site, egress and live restore."
   },
   "R14": {
     "state": "blocked",

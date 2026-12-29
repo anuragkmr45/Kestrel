@@ -1,4 +1,5 @@
-"""MAC-K35-004. Cross-check Git blobs only. No peer checkout, imports, media or execution."""
+"""MAC-K35-004 and MAC-K35-006. Cross-check Git blobs only. No peer checkout, imports, media or execution."""
+import argparse
 import ast
 from hashlib import sha256
 import json
@@ -14,6 +15,15 @@ PIN = "56c2f1aa1b21be7eba04ced3f24417b3d80007263d468bbd7423eb2a8e6bfec5"
 RETIRED = "31a8fefb2b8a2094f8488abc7659d3ed142c215493ea5da291f3fc0a0ef570e5"
 WEB = ["apps/web/app/page.tsx", "apps/web/next.config.ts", "deploy/docker/web/server.mjs"]
 CONTROL = "scripts/validation/compose_core.py"
+REFRESH = "6e345f7e13686d0eef8b78563fe2a0fea855c872"
+BASE = "ecaa205aa2ee1431c3c64c5864584d178fe54b66"
+REFRESH_PIN = "b2500cde02bf6f91f7677d19d746b8d8f47f70c99208ea7ec2fbc606aeaba127"
+BASE_PIN = "8eb61ebf3ed226a150fde09d88a8e089bb0a8da6edc37ec0ae404410b0c66561"
+API = "deploy/docker/api/Dockerfile"
+COPIES = (("checks/journey.py",),
+          ("eval/sales/v1/SHA256SUMS", "eval/sales/v1/critical.json", "eval/sales/v1/families.json"),
+          (CONTROL, "scripts/validation/project.py", "scripts/validation/service.py"))
+TESTS = frozenset(p for group in COPIES for p in group)
 BASES = {"api": ["uv", "python"], "web": ["node"], "postgres": ["postgres"], "superset": ["bi", "bi"]}
 # Independently pin all six host-side inputs in the original release, outside the media descriptor.
 RECOVERY = {
@@ -88,13 +98,60 @@ def test_stage(blobs, old, new):
     return sha256(new).hexdigest()
 
 
-def verify(raw, blobs):
-    peer.require(sha256(raw).hexdigest() == PIN, "descriptor")
+def pinned_copies(blobs, receiver):
+    """Compare the three literal COPY groups as data, including their final destinations."""
+    peer.require(len(receiver) <= 8192, "receiver_size")
+    values = [node.value for node in ast.parse(receiver).body if isinstance(node, ast.Assign)
+              and any(isinstance(t, ast.Name) and t.id == "COPIES" for t in node.targets)]
+    peer.require(len(values) == 1 and ast.literal_eval(values[0]) == COPIES, "receiver_copies")
+    recipe = blobs[API].decode()
+    app, separator, tail = recipe.partition("FROM application AS tests\n")
+    peer.require(separator and "WORKDIR /opt/kestrel\n" in app and " checks/ checks/" not in app
+                 and not any(path in app for path in TESTS), "test_isolation")
+    stage, end, runtime = tail.partition("FROM application AS runtime")
+    peer.require(end and not runtime.strip(), "runtime_stage")
+    expected = []
+    for group in COPIES:
+        destination = group[0].rsplit("/", 1)[0] + "/"
+        # Docker accepts the files within a single COPY in a different order.
+        expected.append(("COPY", "--chmod=u=rwX,go=rX", sorted(group), destination))
+    lines = [s for s in stage.strip().splitlines() if s]
+    peer.require(len(lines) == 4 and lines[-1] == 'CMD ["scripts.validation.service"]', "test_command")
+    for line, spec in zip(lines[:-1], expected, strict=True):
+        fields = line.split()
+        peer.require(len(fields) >= 4 and (*fields[:2], sorted(fields[2:-1]), fields[-1]) == spec,
+                     "test_group")
+    included = blobs[".dockerignore"].decode().splitlines()
+    peer.require(all(included.count("!" + k) == 1 for k in TESTS), "context")
+    checksums, *fixtures = COPIES[1]
+    expected = "".join(sha256(blobs[key]).hexdigest() + "  " + key.rsplit("/", 1)[-1] + "\n" for key in fixtures)
+    peer.require(blobs[checksums] == expected.encode(), "fixture_pair")
+
+
+def updated_release(current, prior):
+    old, new = prior["inputs"], current["inputs"]
+    peer.require(current["api_overlay"] == [API] and current["web_overlay"] == WEB
+                 and not old.keys() & TESTS and new.keys() == old.keys() | TESTS
+                 and {k for k in old if old[k] != new[k]} == {API}
+                 and current["migrations"] == prior["migrations"], "new_overlay")
+    before, after = prior["images"], current["images"]
+    changed = {"api", "tests"}
+    peer.require(before.keys() == after.keys() and {k for k in before if before[k] != after[k]} == changed,
+                 "image_delta")
+    retired = {before[role][key] for role in changed for key in ("index", "manifest")}
+    peer.require(retired.isdisjoint(value for image in after.values() for value in image.values()),
+                 "retired_image")
+
+
+def verify(raw, blobs, *, refreshed=False):
+    peer.require(sha256(raw).hexdigest() == (REFRESH_PIN if refreshed else PIN), "descriptor")
     doc = peer.document(raw)
     rows = doc["inputs"]
+    shared = {"eval/sales/v1/critical.json"} if refreshed else set()
     peer.require(doc["platform"] == "linux/arm64" and doc["scope"] == "synthetic_only"
-                 and doc["source"] == SOURCE and doc["previous"] == PREVIOUS
-                 and len(rows) == 61 and not rows.keys() & RECOVERY.keys(), "release")
+                 and doc["source"] == (BASE if refreshed else SOURCE) and doc["previous"] == PREVIOUS
+                 and len(rows) == (68 if refreshed else 61) and rows.keys() & RECOVERY.keys() == shared
+                 and all(rows[k] == RECOVERY[k] for k in shared), "release")
     roles = doc["images"]
     draft = bi_review.RUNTIME
     peer.require(set(roles) == {"draft", "superset", "api", "tests", "web", "postgres", "previous"}
@@ -115,33 +172,45 @@ def verify(raw, blobs):
     return migrations
 
 
-def review():
-    peer.require_reviewed(RECEIVER, SOURCE)
-    peer.git("merge-base", "--is-ancestor", PREVIOUS, SOURCE)
-    raw = peer.git("cat-file", "blob", RECEIVER + ":" + DESCRIPTOR)
-    peer.require(sha256(raw).hexdigest() == PIN, "descriptor")
+def review(*, refreshed=False):
+    receiver, base = (REFRESH, BASE) if refreshed else (RECEIVER, SOURCE)
+    peer.require_reviewed(receiver, base)
+    peer.git("merge-base", "--is-ancestor", PREVIOUS, base)
+
+    def blob(commit, name):
+        return peer.git("cat-file", "blob", commit + ":" + name)
+
+    raw = blob(receiver, DESCRIPTOR)
+    peer.require(sha256(raw).hexdigest() == (REFRESH_PIN if refreshed else PIN), "descriptor")
     doc = peer.document(raw)
-    prior = peer.git("cat-file", "blob", SOURCE + ":" + DESCRIPTOR)
-    peer.require(sha256(prior).hexdigest() == RETIRED, "retired_descriptor")
-    compare_releases(doc, peer.document(prior))
+    prior = blob(base, DESCRIPTOR)
+    peer.require(sha256(prior).hexdigest() == (BASE_PIN if refreshed else RETIRED), "prior_descriptor")
+    (updated_release if refreshed else compare_releases)(doc, peer.document(prior))
     pins = doc["inputs"] | RECOVERY
-    # Reconstruct the requested build inputs without checking out either commit.
-    blobs = {key: peer.git("cat-file", "blob", (RECEIVER if key in WEB else SOURCE) + ":" + key) for key in pins}
-    migrations = verify(raw, blobs)
+    overlay = [API] if refreshed else WEB
+    # Reconstruct the requested inputs without checking out either commit. In the refresh
+    # all three web paths are already identical at base and receiver.
+    blobs = {k: blob(receiver if k in overlay else base, k) for k in pins}
+    migrations = verify(raw, blobs, refreshed=refreshed)
     bases = upstream(blobs)
-    changed = peer.git("diff", "--name-only", "--no-ext-diff", "--no-renames", SOURCE, RECEIVER, "--", *pins)
-    peer.require(changed.decode().splitlines() == WEB, "overlay_mismatch")
-    stage = test_stage(blobs, *(peer.git("cat-file", "blob", sha + ":" + CONTROL) for sha in (SOURCE, RECEIVER)))
-    source = peer.git("cat-file", "blob", RECEIVER + ":scripts/portable/inputs.py")
+    changed = peer.git("diff", "--name-only", "--no-ext-diff", "--no-renames", base, receiver, "--", *pins)
+    peer.require(changed.decode().splitlines() == overlay, "overlay_mismatch")
+    if refreshed:
+        pinned_copies(blobs, blob(receiver, "scripts/portable/teststage.py"))
+        peer.require(blobs[CONTROL] == blob(RECEIVER, CONTROL) != blob(SOURCE, CONTROL), "stale_test_source")
+        stage = {"pinned_test_copies": len(TESTS), "test_groups": len(COPIES), "api_overlay": 1}
+    else:
+        stage = {"separate_test_source": test_stage(blobs, blob(SOURCE, CONTROL), blob(RECEIVER, CONTROL))}
+    source = blob(receiver, "scripts/portable/inputs.py")
     receiver_inputs(source, blobs)
-    peer.require(not peer.git("diff", "--name-only", "--no-ext-diff", "--no-renames", PREVIOUS, RECEIVER,
+    peer.require(not peer.git("diff", "--name-only", "--no-ext-diff", "--no-renames", PREVIOUS, receiver,
                               "--", "checks/install.py", *migrations), "changed_snapshot")
 
     # Perturb only private in-memory copies, never the fetched tree or the other machine.
     for item in (None, *pins):
         trial = blobs if item is None else blobs | {item: blobs[item] + b"\0"}
         try:
-            verify(raw + b" " if item is None else raw, trial)
+            verify(raw + b" " if item is None else raw, trial, refreshed=refreshed)
         except peer.Invalid as error:
             peer.require(str(error) == ("descriptor" if item is None else "input_digest"), "wrong_control")
         else:
@@ -156,13 +225,16 @@ def review():
                 peer.require(str(error) == "receiver_pins", "wrong_control")
             else:
                 raise peer.Invalid("missed_receiver_change")
-    return dict(receiver=RECEIVER, release_inputs=len(pins) - len(RECOVERY), recovery_inputs=len(RECOVERY),
-                web_overlay=len(WEB), new_image_roles=3, retained_image_roles=4, upstream_indexes=bases,
-                separate_test_source=stage,
+    changes = 2 if refreshed else 3
+    return dict(receiver=receiver, release_inputs=len(doc["inputs"]), recovery_inputs=len(RECOVERY),
+                web_overlay=len(WEB), new_image_roles=changes, retained_image_roles=7 - changes,
+                upstream_indexes=bases, **stage,
                 changed_pin_controls=2 * len(RECOVERY),
                 migrations=len(migrations), changed_controls=len(pins) + 1,
                 frontend_entries=81, draft_receipt_matched=True, mac_media_measured=False)
 
 
 if __name__ == "__main__":
-    print(json.dumps(review(), sort_keys=True))
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--test-copies", action="store_true", help="Review the replacement test sources")
+    print(json.dumps(review(refreshed=cli.parse_args().test_copies), sort_keys=True))
