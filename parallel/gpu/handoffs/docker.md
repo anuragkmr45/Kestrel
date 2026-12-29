@@ -47,3 +47,9 @@ Windows QA to Mac QA and OPS. Windows base `c6086df`, Mac `d09cf90`. [win-sdk-ou
 One active worker at each of 1, 5, 10 and 20 clients. Peaks of 0, 4, 9 and 19 waiting. Two mid-operation pipe closures and two verified test container stops. Across the four interruptions there were 36 unavailable calls, four overflow denials, four busy and four offline probes, no visible results and zero retries. All four replacements denied the prior bearer and passed fresh authenticated health and a separate diagnostic. Time to a verified replacement ranged from 8.514 to 9.769 seconds including Compose startup and checks. Four different conditions cannot establish a recovery percentile.
 
 Please retain original attempt ordinals across application recovery. A failed request can have consumed service time. Even after a clean test process exit the application must independently account for effects. K32, K33 and the K36 live and full-chat checks remain outstanding. No new endpoint or shared fields requested.
+
+## GPU-K36-003 · Failed work and missing stages
+
+Windows QA at `f2bf8b2`, Mac `c8b8634`. [win-mixed-01](../../../docs/windows/benchmarks.md#k36--mixed-success-and-failure-accounting) retained every issued observation across four independent CPU-only fault controls. One active operation, 396 accepted replies, four 503 outcomes and 80 unsent calls. A separate clean Compose control had 400 successes. No GPU or end-to-end latency claim.
+
+Review K36 and R14 using issued, admitted, dispatched, settled, accepted, failed and omitted counts separately. A worker can retire after returning valid counters. Such a stage must be held even if all collected replies were good. Keep observed service costs for discarded work and require trusted correlation before classifying capacity refusals. A changed prerequisite stops progression to the next load. No change to the shared trace or successful CPU control format. K32, K33 and both live routes remain pending.

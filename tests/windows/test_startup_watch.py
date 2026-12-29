@@ -144,13 +144,13 @@ class LoadWatch(unittest.IsolatedAsyncioTestCase):
             yield worker
             events.append("retire")
 
-        with (patch.object(benchmark.pilot_gates, "check") as gate,
+        with (patch.object(benchmark.pilot_gates, "check", return_value=("gpu", "reviewed")) as gate,
               patch.object(benchmark.metrics, "monitor", monitor),
               patch.object(benchmark.resident, "resident", fake),
-              patch.object(benchmark, "stages", AsyncMock(return_value={"stages": []})) as stages):
+              patch.object(benchmark, "stages", AsyncMock(return_value={"stages": [], "withdrawn": False})) as stages):
             result = await benchmark.live(20)
         gate.assert_called_once_with("K36")
-        stages.assert_awaited_once_with(20, backend=worker, monitor=peaks)
+        stages.assert_awaited_once_with(20, backend=worker, monitor=peaks, approval=("gpu", "reviewed"))
         self.assertEqual(events, ["start", "load", "retire", "closed"])
         self.assertTrue(result["withdrawn"])
         self.assertTrue(result["lifetime_resources"]["pressure"])

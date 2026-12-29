@@ -57,7 +57,7 @@
   },
   "K36": {
     "state": "blocked",
-    "note": "K32 and K33 pending. win-sdk-outage-01 interrupted four CPU Compose workers under 1, 5, 10 and 20 clients. 36 unavailable, four overflow, no replay. Each replacement denied the old bearer. Need GPU saturation and paired full chat."
+    "note": "K32 and K33 pending. win-sdk-outage-01 interrupted four CPU Compose workers and verified replacements. win-mixed-01 matched 400 clean and 400 mixed calls, four holds, 80 unsent. Need GPU saturation and paired application outages."
   },
   "K30": {
     "state": "verified",
@@ -93,6 +93,6 @@
   },
   "R14": {
     "state": "blocked",
-    "note": "K36 pending. win-receipts-01 measured single active work. win-stage-coverage-01 withheld incomplete stage measurements. Need linked browser, chat, warehouse, GPU and failure traces for D10."
+    "note": "K36 pending. win-stage-coverage-01 and win-mixed-01 separate missing observations, failed service costs and unattempted stages. Need browser, application, warehouse and GPU measurements by class for D10."
   }
 }

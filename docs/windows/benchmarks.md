@@ -147,3 +147,18 @@ Use `python -B -m tests.windows.probe_worker_outage` in a reviewed idle Windows 
 | 20 | Docker stop | 19 | 20 | 143 | 1165.080 | 8513.835 |
 
 One observation per stage. The clock starts before the stop identity checks. Withdrawal ends after the responses, application drain, child exit and Docker absence check. Recovery includes staging the next disposable container, loading the tokenizer, rejecting the retired bearer and completing fresh authenticated health and diagnostic checks. The 20-client stage had a failed-call p95 of 1984.358 ms and a queue p95 of 1966.112 ms. Both include deliberate waiting for the fault. No p99, recovery percentile or comparison across fault types. This does not measure GPU saturation, real model reload, warehouse effects, full chat or production recovery.
+
+## K36 · Mixed success and failure accounting
+
+On 2026-12-29 UTC we ran `python -B -m deploy.windows.compose benchmark` and `python -B -m tests.windows.probe_mixed` in the offline Linux AMD64 Python 3.12 CPU environment. Both used mutual TLS on loopback with a fresh connection per call and one active operation. No GPU, application, warehouse or network transfer between hosts. Each row compares two independent synthetic tests.
+
+| Clients | Clean p50 ms | Clean p95 ms | Clean p99 ms | Mixed p95 ms | Mixed p99 ms | Mixed queue p95 ms | Mixed service p95 ms | Peak waiting |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1.905 | 2.052 | 2.195 | 2.022 | 2.115 | 0.006 | 0.073 | 0 |
+| 5 | 8.099 | 8.944 | 10.242 | 9.064 | 9.323 | 0.646 | 0.358 | 4 |
+| 10 | 15.191 | 16.289 | 16.994 | 17.156 | 18.099 | 2.008 | 0.383 | 9 |
+| 20 | 29.484 | 33.574 | 34.449 | 32.858 | 33.693 | 4.51 | 0.397 | 19 |
+
+`win-mixed-01`. All 400 normal requests passed. Each independent fault trial planned 120 calls, withheld final review at dispatch 100, observed one safe 503 after 99 good replies, then left 20 unsent. Each trial recorded 100 client, queue, service and settlement intervals. Mixed percentiles include all 100 issued calls. Each successful subset contains only 99 samples, so it has no p99. Each failure subset has one sample and no percentile. No retry. No comparison to D10 full-chat targets.
+
+For live or unsuccessful stages inspect `attempts` for all issued intervals, missing coverage, omitted calls, refusals, failed waits, failed dispatches and required reconciliation. Counts of omitted work cannot create zero-time observations. The successful CPU Compose format is unchanged. An uncorrelated error cannot establish a capacity refusal. A retired or unhealthy worker invalidates a stage even after good usage counters. The live launcher rechecks the committed K36 prerequisites and revision before increasing load. A later hold retains earlier measurements with the remaining client counts under `pending_users`. Inspect the gate and local worker before a new trial. Do not replay unresolved work.

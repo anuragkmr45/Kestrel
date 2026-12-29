@@ -17,7 +17,8 @@ ERRORS = {401: "denied", 413: "input", 422: "input", 429: "capacity", 503: "unav
 
 def record(outcomes, completed, elapsed, dispatched):
     issued = len(outcomes)
-    require(0 < issued <= 4096 and 0 < elapsed and len(completed) <= dispatched <= issued, "missing_outcomes")
+    require(type(elapsed) is int and type(dispatched) is int and 0 < issued <= 4096 and 0 < elapsed
+            and len(completed) <= dispatched <= issued, "missing_outcomes")
     counts = Counter(name for name, _ in outcomes)
     valid = ("ok", "denied", "input", "capacity", "unavailable", "timeout", "invalid", "interrupted")
     require(all(key in valid for key in counts), "unknown_outcome")
@@ -56,22 +57,53 @@ async def attempt(address, tls, token, payload, live, key):
     outcome = "invalid"
     try:
         reply = await client.exchange(address, tls, token, payload, remaining=seconds, key=key)
-        if reply.status != 200:
+        if reply.echoed is not True:
+            # A public error without the admitted identity is not evidence of a queue outcome.
+            outcome = "interrupted"
+        elif reply.status != 200:
             outcome = ERRORS.get(reply.status, "invalid")
         else:
             if live:
                 value = proposal.verify(payload, fixture.decode(reply.body))
-                if qualification_case.assess(value):
+                if qualification_case.assess(value) is True:
                     outcome = "ok"
             else:
-                fixture.verify(payload, reply.body)
-                outcome = "ok"
+                value = fixture.verify(payload, reply.body)
+                if type(value) is dict and value:
+                    outcome = "ok"
     except client.Discard as error:
         outcome = "timeout" if str(error) == "deadline" else "interrupted"
     except (fixture.Rejected, ValueError):
         outcome = "invalid"
     duration = (monotonic_ns() - before) / 1e6
     return ("timeout" if duration >= seconds * 1000 else outcome), duration
+
+
+def ready_for_stage(reply, live):
+    if reply.status != 200 or reply.echoed is not True:
+        return False
+    try:
+        data = fixture.decode(reply.body, 1024)
+    except fixture.Rejected:
+        return False
+    if live:
+        return model_service.live_health(data)
+    return (type(data) is dict and set(data) == {"synthetic", "model", "fixtures"}
+            and data["synthetic"] is True and data["model"] == fixture.ALIAS
+            and type(data["fixtures"]) is int and data["fixtures"] == len(fixture.FIXTURES))
+
+
+async def worker_available(backend, monitor):
+    """A good earlier response cannot establish that the worker survived this wave."""
+    if backend.retired or monitor.pressure or monitor.fault:
+        return False
+    try:
+        await backend.check()
+        model_service.healthy(backend, monitor)
+    except (OSError, RuntimeError, ValueError, EOFError):
+        backend.withdraw()
+        return False
+    return not backend.retired
 
 
 async def stage(users, requests, contexts, *, backend=None, control=None, monitor=None):
@@ -92,8 +124,7 @@ async def stage(users, requests, contexts, *, backend=None, control=None, monito
         key = str(uuid4())
         require(key not in keys, "readiness_identity")
         ready = await client.exchange(address, tls, token, ready=True, key=key)
-        require(ready.status == 200 and ready.echoed and fixture.decode(ready.body) == service.backend.health(),
-                "readiness")
+        require(ready_for_stage(ready, live), "readiness")
         # A full stage can exceed the ordinary collector. Separate its health call before timing.
         warm, = service.traces.export()
         require(warm["correlation_id"] == key and warm["stage"] == "health" and warm["outcome"] == "ok"
@@ -111,7 +142,7 @@ async def stage(users, requests, contexts, *, backend=None, control=None, monito
                     wave.append(attempt(address, tls, token, data, live, keys[index]))
                 outcomes = await asyncio.gather(*wave)
                 responses.extend(outcomes)
-                if (not service.gate.ready or any(name != "ok" for name, _ in outcomes)
+                if (not service.gate.ready or (live and backend.retired) or any(name != "ok" for name, _ in outcomes)
                         or peaks.pressure or peaks.fault):
                     break
             end = monotonic_ns()
@@ -136,49 +167,82 @@ async def stage(users, requests, contexts, *, backend=None, control=None, monito
                                   and engine["input_tokens"].get("max") == model_service.CONTROL_TOKENS
                                   and all(engine[name]["n"] == requests for name in (
                                       "engine_queue_ms", "prefill_tokens_per_second", "decode_tokens_per_second")))
-        if not backend.retired:
-            await backend.check()
+        row["worker_healthy"] = await worker_available(backend, monitor)
+        if row["worker_healthy"]:
             row["guest_memory_cumulative"] = backend.memory
+    covered = (evidence["covered"] and not evidence["unattributed"] and not evidence["reconciliation_required"]
+               and ledger == dict(matched=len(responses), missing=0, unexpected=0, duplicates=0, dropped=0))
     row["passed"] = (row["outcomes"] == {"ok": requests}
-                     and evidence["covered"] and not evidence["reconciliation_required"]
+                     and covered
                      and events.matches({k: [("execute", "ok")] for k in keys})
                      and service.gate.dispatched == service.gate.finished == requests
                      and service.gate.peak_running == 1 and not service.gate.running
-                     and ledger == dict(matched=requests, missing=0, unexpected=0, duplicates=0, dropped=0)
-                     and (not live or (row["engine_complete"] and stage_resources["covered"]))
+                     and (not live or (row["worker_healthy"] and row["engine_complete"] and stage_resources["covered"]))
                      and len(service.completed_ms) == requests and not peaks.pressure and not peaks.fault
                      and not service.gate.timing_drops)
+    if live or not row["passed"]:
+        # Preserve the strict successful CPU Compose report. For real or interrupted work,
+        # include all observed intervals, even when an issued request produced no useful answer.
+        row["attempts"] = dict(covered=covered, omitted=requests - len(responses),
+                               client_ms=metrics.quantiles(ms for _, ms in responses),
+                               queue_ms=evidence["queue_ms"], service_ms=evidence["service_ms"],
+                               settlement_ms=evidence["local_settlement_ms"],
+                               failed_dispatch=evidence["failed_dispatch"],
+                               failed_wait=evidence["failed_wait"],
+                               refused_before_queue=evidence["refused_before_queue"],
+                               reconciliation_required=not covered or any(
+                                   name in {"interrupted", "timeout"} for name, _ in responses))
     return row
 
 
-async def stages(samples, *, backend=None, monitor=None):
+def check_size(samples):
     require(type(samples) is int and 20 <= samples <= 1000 and samples % 20 == 0, "sample_size")
+
+
+async def stages(samples, *, backend=None, monitor=None, approval=None):
+    check_size(samples)
+    require((backend is None) == (monitor is None), "missing_monitor")
+    withdrawn = False
     if backend is not None:
-        pilot_gates.check("K36")
+        verified = await asyncio.to_thread(pilot_gates.check, "K36")
+        require(approval is None or verified == approval, "changed_prerequisites")
     contexts = r08_probe.credentials()
     control = qualification_case.read() if backend is not None else None
     observations = []
-    for users in LOADS:
+    for index, users in enumerate(LOADS):
         if backend is not None:
-            await backend.check()
+            if index:
+                try:
+                    require(await asyncio.to_thread(pilot_gates.check, "K36") == verified, "changed_prerequisites")
+                except (OSError, ValueError):
+                    withdrawn = True
+                    break
+            if not await worker_available(backend, monitor):
+                withdrawn = True
+                break
         row = await stage(users, samples, contexts, backend=backend, control=control, monitor=monitor)
         observations.append(row)
         if not row["passed"]:
+            withdrawn = backend is not None and not row["worker_healthy"]
             break
-    return {"kind": "local_model_transport" if backend is not None else "cpu_k05_loopback",
-            "full_chat": False, "warehouse": False, "generation_limit": 1, "stages": observations}
+    result = {"kind": "local_model_transport" if backend is not None else "cpu_k05_loopback",
+              "full_chat": False, "warehouse": False, "generation_limit": 1, "stages": observations}
+    if backend is not None:
+        result.update(withdrawn=withdrawn, pending_users=list(LOADS[len(observations):]))
+    return result
 
 
 async def live(samples):
-    pilot_gates.check("K36")
+    check_size(samples)
+    approval = await asyncio.to_thread(pilot_gates.check, "K36")
     watch = model_service.Watch()
     async with metrics.monitor(required=True, active=watch.withdraw) as peaks:
         async with resident.resident(watch) as backend:
             require(not watch.held, "launch_pressure")
-            result = await stages(samples, backend=backend, monitor=peaks)
+            result = await stages(samples, backend=backend, monitor=peaks, approval=approval)
         watch.worker = None
     result["lifetime_resources"] = peaks.public()
-    result["withdrawn"] = watch.held or peaks.fault or peaks.pressure
+    result["withdrawn"] |= watch.held or peaks.fault or peaks.pressure
     return result
 
 
@@ -189,7 +253,6 @@ def main():
     mode.add_argument("--live", action="store_true")
     cli.add_argument("--samples", type=int, default=100)
     args = cli.parse_args()
-    require(20 <= args.samples <= 1000 and args.samples % 20 == 0, "sample_size")
     results = asyncio.run(live(args.samples) if args.live else stages(args.samples))
     print(json.dumps(results, sort_keys=True, allow_nan=False))
     if (results.get("withdrawn") or len(results["stages"]) != len(LOADS)
