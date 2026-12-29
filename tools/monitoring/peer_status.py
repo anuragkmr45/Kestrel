@@ -1,0 +1,82 @@
+"""Read Git data only. No checkout, remote script, merge or branch update."""
+
+import subprocess
+from pathlib import Path
+
+from dependency_tracker import cases, claims
+
+ROOT = Path(__file__).resolve().parents[2]
+REF = "refs/remotes/peer/dev/gpu"
+BRANCH = "refs/heads/dev/gpu"
+GPU = ("parallel/gpu/", "docs/windows/", "deploy/windows/", "tests/windows/")
+
+
+def git(*args):
+    return subprocess.run(
+        ["git", "-c", "core.hooksPath=/dev/null", "--no-pager", *args],
+        check=True,
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=35,
+    ).stdout.strip()
+
+
+def read(ref, path):
+    spec = ref + ":" + path
+    if int(git("cat-file", "-s", spec)) > 2_000_000:
+        raise ValueError("oversize evidence")
+    return git("cat-file", "blob", spec)
+
+
+def snapshot(ref, host, rows):
+    folder = "parallel/" + host + "/"
+    states = claims(read(ref, folder + "status.json"), rows, host)
+    runs = cases(read(ref, folder + "cases.csv"))
+    handoffs = git("ls-tree", "-r", ref, folder + "handoffs/").splitlines()
+    return {
+        "sha": ref,
+        "states": states,
+        "runs": runs,
+        "handoffs": handoffs,
+        "evidence_time": int(git("log", "-1", "--format=%ct", ref, "--", folder)),
+        "log": git("log", "-10", "--format=%h %ct", ref).splitlines(),
+    }
+
+
+def synchronize(previous, review, rows, run=git, inspect=snapshot):
+    step = "connection"
+    try:
+        if run("remote", "get-url", "gpu") != "kestrel-gpu:Kestrel":
+            raise ValueError("unexpected remote")
+        adv = run("ls-remote", "gpu", BRANCH).split()
+        if len(adv) != 2 or adv[1] != BRANCH:
+            raise ValueError("missing branch")
+        step = "fetch"
+        run(
+            "fetch",
+            "--no-tags",
+            "--no-write-fetch-head",
+            "--no-recurse-submodules",
+            "--no-auto-maintenance",
+            "gpu",
+            BRANCH + ":" + REF,
+        )
+        ref = run("rev-parse", REF)
+        if adv[0] != ref:
+            raise ValueError("peer advanced")
+        step = "ancestry or ownership"
+        run("merge-base", "--is-ancestor", previous.get("sha", review["peer"]), ref)
+        run("merge-base", "--is-ancestor", review["peer"], ref)
+        paths = run("diff", "--name-only", "--no-renames", review["base"], ref).splitlines()
+        if any(not p.startswith(GPU) for p in paths):
+            raise ValueError("scope deviation")
+        step = "evidence"
+        data = inspect(ref, "gpu", rows)
+        if not data["states"] and previous.get("states"):
+            raise ValueError("empty peer")
+        data["changes"] = run("diff", "--name-only", review["peer"], ref).splitlines()
+        data["new"] = run("log", "--format=%h", review["peer"] + ".." + ref).splitlines()
+        return data, None
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError):
+        return previous, step

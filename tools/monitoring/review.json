@@ -1,0 +1,48 @@
+{
+  "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
+  "peer": "7b5b2d42b0806c45793c413825024dcc75634a52",
+  "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
+  "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
+  "reviews": {
+    "R02": {
+      "mac": "mac-contract-02"
+    },
+    "K01": {
+      "mac": "mac-scope-02"
+    },
+    "K02": {
+      "mac": "mac-source-01"
+    },
+    "R01": {
+      "mac": "mac-restrict-01"
+    },
+    "K03": {
+      "mac": "mac-joint-03",
+      "gpu": "win-cpu-01",
+      "joint": "73e579b parallel/mac/handoffs/R03.md"
+    },
+    "K04": {
+      "mac": "mac-oracle-01"
+    },
+    "K05": {
+      "mac": "mac-workspace-01"
+    },
+    "R03": {
+      "mac": "mac-trace-01"
+    }
+  },
+  "holds": {
+    "K19": {
+      "severity": "P1",
+      "owner": "gpu",
+      "problem": "GPU runtime cannot start",
+      "cause": "536.96 excluded by both candidate image requirements",
+      "action": "Windows OPS driver approval, authorized offline image, then device and kernel tests",
+      "intervention": true
+    }
+  },
+  "environment": {
+    "gpu": "K03 CPU Docker checks passed. Native Python dependency gap. WSL2 available. CUDA qualification, model and benchmarks pending.",
+    "mac": "K03 disposable PostgreSQL 17 only. Preserve 20 GiB disk reserve. Two sessions and one model request for initial development."
+  }
+}
