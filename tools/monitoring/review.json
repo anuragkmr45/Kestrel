@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "7b5b2d42b0806c45793c413825024dcc75634a52",
+  "peer": "c5256e2df3e02ead53c8db4ed24ca26ca26989e1",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -28,7 +28,18 @@
       "mac": "mac-workspace-01"
     },
     "R03": {
-      "mac": "mac-trace-01"
+      "mac": "mac-joint-trace-01",
+      "gpu": "win-r03-01",
+      "joint": "4505a0e parallel/mac/handoffs/R03.md"
+    },
+    "K06": {
+      "mac": "mac-install-01"
+    },
+    "K09": {
+      "mac": "mac-browser-01"
+    },
+    "R04": {
+      "mac": "mac-auth-01"
     }
   },
   "holds": {
@@ -37,8 +48,8 @@
       "owner": "gpu",
       "problem": "GPU runtime cannot start",
       "cause": "536.96 excluded by both candidate image requirements",
-      "action": "Windows OPS driver approval, authorized offline image, then device and kernel tests",
-      "intervention": true
+      "action": "Windows reports staging and driver preparation approved separately. Verify rollback, UAC, image and device tests at K19.",
+      "intervention": false
     }
   },
   "environment": {
