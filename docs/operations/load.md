@@ -38,3 +38,5 @@ python -B -m scripts.validation.load_report "$RUN" --expected-sha256 "$PIN"
 ```
 
 The reviewer requires the 29 owner-only files for the whole four-stage series. It checks all 216 positions, distinct per-operation references, stage completeness, timing order, effect counts, sealed inputs and recomputed summaries. A candidate only establishes internal consistency. A trusted pin additionally detects replacement of the series. For partial stages keep the original observations and failed waits. Do not treat an incomplete stage as an empty successful one.
+
+The worker-loss drill also captures the sole ready warehouse result before starting the replacement. It binds the owner and operation in memory, requires the same source and control result after settlement, and reports both the time to terminal status and the time through final owner and denial checks. A count alone cannot establish preservation.

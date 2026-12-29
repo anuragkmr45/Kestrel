@@ -2,6 +2,7 @@
 
 import asyncio
 from contextlib import AsyncExitStack
+from dataclasses import dataclass
 from time import monotonic, sleep
 
 from checks.journey import frozen
@@ -44,6 +45,36 @@ DROP TRIGGER qa_result_boundary ON kestrel.results;
 DROP FUNCTION kestrel.qa_result_boundary();
 COMMIT;
 """
+
+
+@dataclass(frozen=True, repr=False)
+class Original:
+    owner: str
+    operation: str
+    result: str
+
+    @classmethod
+    def before_restart(cls, row):
+        require(
+            row["dispatch_seen"] is True
+            and uid(row["op"])
+            and uid(row["warehouse_result"])
+            and row["result"] is None
+            and row["effect"] == "dispatching"
+            and row["terminal"] == 0
+            and row["attempt"] == 1,
+            "original ready warehouse receipt before restart",
+        )
+        return cls(row["owner"], row["op"], row["warehouse_result"])
+
+    def settled(self, row):
+        require(
+            row["owner"] == self.owner
+            and row["op"] == self.operation
+            and row["witness"] is True
+            and row["warehouse_result"] == row["result"] == self.result,
+            "original warehouse result settled",
+        )
 
 
 async def prepare(api):
@@ -186,16 +217,9 @@ async def drill(trial, baseline):
         stopped = await asyncio.to_thread(cut, run)
         interrupted = positions(run, rows)
         (victim,) = [i for i, r in enumerate(interrupted) if r["status"] == "running"]
-        original = interrupted[victim]
-        require(
-            original["effect"] == "dispatching"
-            and original["result"] is None
-            and original["terminal"] == 0
-            and original["attempt"] == 1
-            and interrupted[-1]["status"] == "cancelled",
-            "control transaction rolled back",
-        )
-        print("PASS one committed warehouse receipt, zero visible results at worker loss", flush=True)
+        require(interrupted[-1]["status"] == "cancelled", "owner cancellation")
+        original = Original.before_restart(interrupted[victim])
+        print("PASS one ready receipt bound to the interrupted owner and operation", flush=True)
         run(
             "up",
             "--no-deps",
@@ -220,10 +244,7 @@ async def drill(trial, baseline):
                 await asyncio.sleep(0.55)
         elapsed = round(1000 * (monotonic() - stopped))
         recovered = positions(run, rows)
-        require(
-            recovered[victim]["op"] == original["op"] and recovered[victim]["witness"],
-            "original operation settled",
-        )
+        original.settled(recovered[victim])
         for i, (a, b) in enumerate(zip(offered, recovered, strict=True)):
             require(
                 a["correlation"] == b["correlation"]
@@ -236,6 +257,7 @@ async def drill(trial, baseline):
                 clients[i], requests[i], tickets[i], b, "cancelled" if i == USERS - 1 else "succeeded"
             )
         await rejected(clients[-1].getResult(result_id=recovered[victim]["result"]), 404)
+        visible = round(1000 * (monotonic() - stopped))
         require(
             totals(run) == (20, 19, 19, 19, 20, 19, 0, 0, 19, 19, 19), "all accepted IDs reconciled once"
         )
@@ -262,6 +284,7 @@ async def drill(trial, baseline):
         return {
             "admit_ms": admission,
             "recovered_ms": elapsed,
+            "readback_ms": visible,
             "refused": 1,
             "reconciled": 1,
             "positions": rows,
@@ -277,8 +300,10 @@ def main():
     write(folder, "overload.json", result)
     print("OBS private drill", folder.name, flush=True)
     print(
-        "PASS original receipt reconciled. 19 verified reads and one cancellation. No duplicate. Recovery ms",
+        "PASS original warehouse result preserved. 19 reads and one cancellation. Terminal ms",
         result["recovered_ms"],
+        "owner checks ms",
+        result["readback_ms"],
     )
 
 

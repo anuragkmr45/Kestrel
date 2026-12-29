@@ -181,7 +181,7 @@
   },
   "K36": {
     "state": "blocked",
-    "note": "MAC-K36-001 synthetic CPU 216/216 across four stages. R07 scale repeated. K29 and R07 verified. K32, K33 and Windows GPU interruption with full chat traces outstanding."
+    "note": "MAC-K36-002 observed the original ready warehouse result before and after replacement. 29851 ms to terminal, 31446 ms through readback. 216/216 staged CPU turns. K32 K33 and joint GPU loss open."
   },
   "R14": {
     "state": "blocked",

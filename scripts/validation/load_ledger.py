@@ -54,7 +54,8 @@ WHERE t.tenant_id='10000000-0000-4000-8000-000000000001'
 
 WAREHOUSE = """
 SELECT jsonb_build_object('owner',principal_id,'op',operation_id,'result',result_id,
-     'ready',status='ready' AND revoked_at IS NULL AND expires_at>clock_timestamp())
+     'ready',status='ready' AND scope_ref='india:v1'
+             AND revoked_at IS NULL AND expires_at>clock_timestamp())
 FROM kestrel_jobs.receipts
 WHERE tenant_id='10000000-0000-4000-8000-000000000001' AND operation_id=ANY(:'ops'::uuid[]) LIMIT 21
 """
@@ -81,6 +82,22 @@ def lookup(run, service, query, **params):
     return sql(run, service, prefix + query)
 
 
+def bind_receipt(record, actual):
+    """Bind the original source identity even before a control result exists."""
+    receipt = actual.get(record["op"])
+    matched = bool(
+        receipt
+        and uid(record["op"])
+        and receipt["op"] == record["op"]
+        and receipt["owner"] == record["owner"]
+    )
+    ready = matched and receipt["ready"] is True and uid(receipt["result"])
+    record["dispatch_seen"] = matched
+    # This identifier stays in process. The public summary contains counts only.
+    record["warehouse_result"] = receipt["result"] if ready else None
+    record["witness"] = ready and receipt["result"] == record["result"]
+
+
 def ledger(run, rows):
     control = index(
         lookup(
@@ -95,14 +112,7 @@ def ledger(run, rows):
     )
     actual = index(lookup(run, "warehouse", WAREHOUSE, ops=[v["op"] for v in control.values()]), "op")
     for record in control.values():
-        verified = actual.get(record["op"])
-        record["dispatch_seen"] = bool(verified and verified["owner"] == record["owner"])
-        record["witness"] = bool(
-            verified
-            and verified["ready"] is True
-            and verified["owner"] == record["owner"]
-            and verified["result"] == record["result"]
-        )
+        bind_receipt(record, actual)
     return control
 
 
