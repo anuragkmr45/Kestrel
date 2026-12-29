@@ -102,6 +102,13 @@ def latest(c, actor, branch, catalogue, version):
     ).fetchone()
 
 
+def _require_current(c, ticket: Ticket):
+    # A SELECT list can be evaluated before its FOR UPDATE wait. Always take
+    # a new database-time sample once the potentially blocking step finishes.
+    if not c.execute("SELECT clock_timestamp()<%s", (ticket.deadline,)).fetchone()[0]:
+        raise PermissionError("stale_summary")
+
+
 class Summaries:
     """The worker schedules these only between interactive jobs. Writes are append-only."""
 
@@ -144,16 +151,16 @@ class Summaries:
                 raise ValueError("unsupported_summary")
         # A delayed callback must rebind before even a warehouse visibility check.
         with scoped(self.jobs.pool, actor, "createTurn") as c:
-            if not c.execute("SELECT clock_timestamp()<%s", (ticket.deadline,)).fetchone()[0]:
-                raise PermissionError("stale_summary")
+            _require_current(c, ticket)
         self._authorize(actor, ticket.window.receipts)
         with scoped(self.jobs.pool, actor, "createTurn") as c:
-            version, state, catalogue, now = branch_head(c, actor, ticket.branch, lock=True)
+            version, state, catalogue, _ = branch_head(c, actor, ticket.branch, lock=True)
+            _require_current(c, ticket)
             if (version, state, catalogue) != (
                 ticket.version,
                 ticket.head,
                 ticket.catalogue,
-            ) or now >= ticket.deadline:
+            ):
                 raise PermissionError("stale_summary")
             sources = window(c, actor, ticket.branch, version - RECENT, BATCH)
             if sources != ticket.window:
@@ -162,8 +169,10 @@ class Summaries:
             if last and last[1] == version:
                 if last[2] != list(sources.ids) or decode(last[3].encode(), 2048) != trusted:
                     raise PermissionError("summary_conflict")
+                _require_current(c, ticket)
                 return last[0]
             key = uuid4()
+            _require_current(c, ticket)
             try:
                 c.execute(
                     """INSERT INTO summaries (
@@ -191,6 +200,8 @@ class Summaries:
                 if exc.sqlstate in {"K0005", "23505"}:
                     raise PermissionError("stale_summary") from None
                 raise
+            # Still inside the transaction. Late inserts must roll back.
+            _require_current(c, ticket)
             return key
 
     def compact(self, actor, branch, *, rendered_units=0, generate=None):

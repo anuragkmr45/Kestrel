@@ -154,3 +154,26 @@ class Projection(unittest.TestCase):
             project(p, Meter(len, lambda _: 6145))
         with self.assertRaisesRegex(ValueError, "output_budget"):
             read_output(project(p, BYTE_FIXTURE, max_tokens=1), encode(completion()), BYTE_FIXTURE)
+
+    def test_request_and_summary_share_the_section_limit(self):
+        prompt = second()
+        seen = []
+
+        def count(data):
+            if data.startswith(b'{"request":'):
+                recent = decode(data)
+                self.assertEqual(set(recent), {"request", "summary"})
+                self.assertEqual(recent["request"], prompt.binding.utterance)
+                seen.append(recent["summary"])
+                return 811 if recent["summary"] else 810
+            return len(data)
+
+        call = project(prompt, Meter(count, len))
+        self.assertEqual(unpack(call.wire)["summary"], "")
+        self.assertTrue(seen[0])
+        self.assertEqual(seen[1:], [""])
+        self.assertEqual(unpack(call.wire)["state"]["excluded"], ["e8"])
+        with self.assertRaisesRegex(ValueError, "narrow_request"):
+            project(
+                prompt, Meter(lambda data: 811 if data.startswith(b'{"request":') else len(data), len)
+            )

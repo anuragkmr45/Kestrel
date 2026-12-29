@@ -129,7 +129,7 @@
   },
   "R09": {
     "state": "blocked",
-    "note": "mac-memory-01. Eight PG17 cases. Twelve cited summaries over 100 alternating turns. Delayed, revoked, expired and foreign inputs rejected. Await K23 and live paired replay."
+    "note": "8ce2820, mac-memory-02. Real lock wait and late insert rejected, prior scope still denied after regrant. 900/900 protected fields. Windows 7ce104c CPU only. K23 and paired live replay pending."
   },
   "K24": {
     "state": "blocked",

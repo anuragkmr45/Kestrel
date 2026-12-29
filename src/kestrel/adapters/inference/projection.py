@@ -136,10 +136,15 @@ def project(prompt: Prompt, meter: Meter, *, max_tokens: int = 2048) -> Projecte
         raise ValueError("narrow_request")
     while True:
         core["summary"] = encode(history).decode() if history else ""
-        if history and (
+        # The Windows renderer budgets this complete section as a single unit.
+        # Optional evidence may shrink, the current request never does.
+        recent = encode({"request": core["request"], "summary": core["summary"]})
+        if (
             len(core["summary"]) > 3200
-            or meter.units(core["summary"].encode()) > PROFILE["allocations"]["recent_and_summary"]
+            or meter.units(recent) > PROFILE["allocations"]["recent_and_summary"]
         ):
+            if not history:
+                raise ValueError("narrow_request")
             history.pop()
             continue
         messages = [dict(role="user", content=encode(core).decode())]
