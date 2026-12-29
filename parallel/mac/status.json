@@ -117,7 +117,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "MAC-R08-007. Windows 1c09cb1 and mac-mtls-04 isolated expiry controls agree. 20 loopback plus nine graph cases passed. Waiting for K19 later boot, effective private permission, single paired run and both records."
+    "note": "MAC-R08-008. GPU-R08-014 acknowledged. mac-mtls-05 passed 24 loopback cases, 13 PG graph cases and Docker faults. K19 later boot, private route permission, single paired operation, matching reports and retirement remain open."
   },
   "R11": {
     "state": "blocked",

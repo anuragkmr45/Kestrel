@@ -5,6 +5,7 @@ the browser. No service can dispatch a tool through this transport.
 """
 
 import asyncio
+import hashlib
 import ipaddress
 import os
 import re
@@ -78,19 +79,40 @@ class Endpoint:
         ):
             raise ValueError("private_endpoint_required")
 
-    def context(self):
+    def revision(self):
+        """Bind the in-memory TLS context to its three bounded local inputs."""
+        revision = []
         for path in (self.root, self.certificate, self.key):
-            if not path.is_absolute() or path.is_symlink():
+            if not path.is_absolute():
                 raise PermissionError("unsafe_identity_path")
-            info = path.stat()
+            info = path.lstat()
             if (
                 not stat.S_ISREG(info.st_mode)
                 or info.st_uid not in {0, os.getuid()}
+                or info.st_nlink != 1
+                or not 0 < info.st_size <= 65536
                 or info.st_mode & 0o022
                 or path == self.key
                 and (info.st_mode & 0o077 or info.st_uid != os.getuid())
             ):
                 raise PermissionError("unsafe_identity_path")
+            with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as handle:
+                opened = os.fstat(handle.fileno())
+                if not os.path.samestat(info, opened) or opened.st_ctime_ns != info.st_ctime_ns:
+                    raise PermissionError("changed_identity")
+                raw = handle.read(info.st_size + 1)
+                if len(raw) != info.st_size or os.fstat(handle.fileno()).st_ctime_ns != info.st_ctime_ns:
+                    raise PermissionError("changed_identity")
+                revision.append(
+                    (info.st_dev, info.st_ino, info.st_ctime_ns, hashlib.sha256(raw).digest())
+                )
+        return tuple(revision)
+
+    def context(self):
+        return self.bound_context()[0]
+
+    def bound_context(self):
+        before = self.revision()
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         tls.minimum_version = ssl.TLSVersion.TLSv1_2
         tls.hostname_checks_common_name = False
@@ -99,7 +121,9 @@ class Endpoint:
         if tls.cert_store_stats() != {"x509": 1, "x509_ca": 1, "crl": 0}:
             raise PermissionError("issuer_scope")
         tls.load_cert_chain(self.certificate, self.key, password=lambda: "")
-        return tls
+        if self.revision() != before:
+            raise PermissionError("changed_identity")
+        return tls, before
 
 
 class TransportLog(Protocol):
@@ -146,7 +170,8 @@ class Client:
         self, endpoint: Endpoint, identity: Callable[[], Credential], *, tracer: Tracer | None = None
     ):
         self._origin = f"https://{endpoint.address}:{endpoint.port}"
-        self._tls = endpoint.context()
+        self._endpoint = endpoint
+        self._tls, self._revision = endpoint.bound_context()
         (issuer,) = self._tls.get_ca_certs()
         self._issuer_expiry = datetime.fromtimestamp(ssl.cert_time_to_seconds(issuer["notAfter"]), UTC)
         self._identity = identity
@@ -158,11 +183,23 @@ class Client:
     def unsettled(self):
         return self._unsettled
 
+    def _check_tls(self):
+        # A missing or replaced input retires this process-local channel.
+        # Restoring the previous bytes must not revive a retired context.
+        try:
+            if self._revision is not None and self._endpoint.revision() == self._revision:
+                return
+        except OSError:
+            pass
+        self._revision = None
+        raise Unavailable("identity_retired")
+
     def _still_authorized(self, original):
         # A changed operator route or bearer during an admitted call is not
         # evidence of rejection. Discard the reply and keep its reservation.
         try:
             current = self._identity()
+            self._check_tls()
             if current == original and self._issuer_expiry > datetime.now(UTC):
                 current.authorization()
                 return
@@ -171,8 +208,18 @@ class Client:
         raise Unavailable("identity_retired")
 
     @contextmanager
-    def _admission(self, budget: TurnBudget, generation: bool):
+    def _admission(self, budget: TurnBudget, generation: bool, credential: Credential, cutoff: float):
         key = budget.claim(generation)
+        if budget.journal is not None:
+            # A durable reservation can block. Recheck before exposing any
+            # input on this connection while non-issue is still certain.
+            try:
+                self._still_authorized(credential)
+                remaining(cutoff)
+            except BaseException:
+                if generation:
+                    budget.journal.finish(key, "not_sent")
+                raise
         if not generation or budget.journal is None:
             yield
             return
@@ -262,6 +309,7 @@ class Client:
                 for attempt in range(LIMITS["model_attempts_per_call"]):
                     remaining(cutoff)
                     credential = self._identity()
+                    self._check_tls()
                     headers = {
                         "Authorization": credential.authorization(),
                         "X-Correlation-ID": str(budget.correlation),
@@ -275,7 +323,7 @@ class Client:
                     cutoff = min(cutoff, monotonic() + (expiry - datetime.now(UTC)).total_seconds())
                     remaining(cutoff)
                     try:
-                        with self._admission(budget, generation):
+                        with self._admission(budget, generation, credential, cutoff):
                             remaining(cutoff)
                             issued = True
                             with self._tracer.worker(

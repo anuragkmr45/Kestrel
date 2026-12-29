@@ -58,7 +58,8 @@ def configured(folder: Path):
 
     def service():
         # Revocation or a changed destination retires this client even with a valid bearer.
-        if read_local(folder, "endpoint.json") != config:
+        current = read_local(folder, "endpoint.json")
+        if current != config or current["enabled"] is not True or type(current["port"]) is not int:
             raise PermissionError("route_disabled")
         data = read_local(folder, "identity.json")
         if set(data) != {"token", "expires_at"}:

@@ -261,6 +261,97 @@ class PrivateInference(Loopback):
                 self.make_client(replace(self.endpoint, root=mixed))
         self.assertEqual(self.calls, [])
 
+    def copy_endpoint(self):
+        scratch = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        paths = {}
+        for attr in ("root", "certificate", "key"):
+            dest = scratch / attr
+            dest.touch(mode=0o600)
+            dest.write_bytes(getattr(self.endpoint, attr).read_bytes())
+            paths[attr] = dest
+        return replace(self.endpoint, **paths)
+
+    @staticmethod
+    def modify(path):
+        old = path.stat()
+        data = path.read_bytes()
+        path.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+        os.utime(path, ns=(old.st_atime_ns, old.st_mtime_ns))
+        return data
+
+    async def test_same_length_and_mtime_still_retire_each_tls_input(self):
+        for attr in ("root", "certificate", "key"):
+            with self.subTest(attr=attr):
+                endpoint = self.copy_endpoint()
+                client = self.make_client(endpoint)
+                path = getattr(endpoint, attr)
+                before = path.stat()
+                original = self.modify(path)
+                after = path.stat()
+                self.assertEqual(
+                    (before.st_size, before.st_mtime_ns), (after.st_size, after.st_mtime_ns)
+                )
+                turn = budget()
+                with self.assertRaisesRegex(Unavailable, "identity_retired"):
+                    await client.fixture(turn, "fixture:t4")
+                path.write_bytes(original)
+                with self.assertRaisesRegex(Unavailable, "identity_retired"):
+                    await client.health(turn)
+                self.assertEqual(turn.attempts, 0)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(await self.make_client(endpoint).health(budget()), HEALTH)
+
+    async def test_revoked_during_registration_never_sends_generation(self):
+        endpoint = self.copy_endpoint()
+        client = self.make_client(endpoint)
+        turn = budget()
+        journal = turn.journal = Mock()
+        key = uuid4()
+
+        def rotate(generation):
+            self.assertTrue(generation)
+            self.modify(endpoint.certificate)
+            return key
+
+        journal.begin.side_effect = rotate
+        with self.assertRaisesRegex(Unavailable, "identity_retired"):
+            await client.fixture(turn, "fixture:t4")
+        journal.finish.assert_called_once_with(key, "not_sent")
+        self.assertEqual((turn.attempts, self.admitted, self.calls), (1, 0, []))
+        self.assertFalse(turn.uncertain)
+
+    async def test_changed_tls_material_during_generation_quarantines_the_reply(self):
+        endpoint = self.copy_endpoint()
+        client = self.make_client(endpoint)
+        self.fault = "stall"
+        turn = budget()
+        journal = turn.journal = Mock()
+        key = journal.begin.return_value = uuid4()
+        task = asyncio.create_task(client.fixture(turn, "fixture:t4"))
+        await asyncio.wait_for(self.entered.wait(), 1)
+        self.modify(endpoint.root)
+        self.release.set()
+        with self.assertRaisesRegex(Unavailable, "identity_retired"):
+            await task
+        journal.finish.assert_called_once_with(key, "unknown")
+        self.assertEqual((turn.attempts, self.admitted, len(self.calls)), (1, 1, 1))
+        self.assertEqual(client.unsettled, turn.correlation)
+        self.assertTrue(turn.uncertain)
+        with self.assertRaisesRegex(Unavailable, "reconciliation_required"):
+            await client.fixture(budget(), "fixture:t4")
+
+    async def test_oversized_or_linked_identity_cannot_start_client(self):
+        endpoint = self.copy_endpoint()
+        sibling = endpoint.key.with_name("other")
+        sibling.hardlink_to(endpoint.key)
+        with self.assertRaisesRegex(PermissionError, "unsafe_identity_path"):
+            self.make_client(endpoint)
+        sibling.unlink()
+        endpoint.root.write_bytes(b" " * 65537)
+        with self.assertRaisesRegex(PermissionError, "unsafe_identity_path"):
+            self.make_client(endpoint)
+        self.assertEqual(self.calls, [])
+
     async def test_rotated_identity_while_reading_never_accepts_old_reply(self):
         self.fault = "stall"
         turn = budget()

@@ -91,14 +91,21 @@ class SimulatedClient(AnalysisClient):
 
     def __init__(self, *, tracer=None):
         runtime, secret = trusted()
+
+        def identity():
+            current, token = trusted()
+            if current != runtime or token != secret:
+                raise Unavailable("identity_retired")
+            return token
+
         try:
-            channel = Channel(endpoint(), lambda: secret, tracer=tracer)
-        except (OSError, ValueError) as exc:
+            channel = Channel(endpoint(), identity, tracer=tracer)
+        except (OSError, ValueError, Unavailable) as exc:
             raise Unavailable("simulation_offline") from exc
 
         def observe():
-            if trusted()[0] != runtime:
-                raise Unavailable("unqualified_runtime")
+            identity()
+            channel._check_tls()
             return runtime
 
         super().__init__(channel, observe, BYTE_FIXTURE)
