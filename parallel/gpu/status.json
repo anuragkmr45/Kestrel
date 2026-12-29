@@ -17,7 +17,7 @@
   },
   "K19": {
     "state": "blocked",
-    "note": "MAC-K19-REPEAT-002 open. 621.47 before passed. Compose limits and readiness verified. win-flash-01 passed native BF16 paged attention at 528 plus one. Same boot. Resume only the original pair on a later clean boot."
+    "note": "MAC-K19-REPEAT-002 open. 621.47 before and Compose checks passed. win-flash-01 and win-gdn-01 passed native BF16 attention and recurrence. Same boot. Resume only the original pair on a later clean boot."
   },
   "K21": {
     "state": "blocked",

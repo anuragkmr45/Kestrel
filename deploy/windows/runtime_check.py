@@ -39,8 +39,8 @@ def isolated_run(name, device):
     return args
 
 
-def command(name, device, *, fp8=False, attention=False):
-    require(not attention or (device and not fp8), "invalid_mode")
+def command(name, device, *, fp8=False, attention=None):
+    require(attention is None or (attention in ("flash", "gdn") and device and not fp8), "invalid_mode")
     args = isolated_run(name, device)
     args.append(kit.mount(PROBE, "/probe.py"))
     script = "/probe.py"
@@ -50,8 +50,8 @@ def command(name, device, *, fp8=False, attention=False):
     if attention:
         script = "/attention.py"
         args.append(kit.mount(ATTENTION, script))
-    return [*args, "--entrypoint=python3", gpu_kit.DIGEST, "-I", "-B",
-            script, "--device" if device else "--cpu"]
+    mode = "--recurrent" if attention == "gdn" else "--device" if device else "--cpu"
+    return [*args, "--entrypoint=python3", gpu_kit.DIGEST, "-I", "-B", script, mode]
 
 
 def validate_fp8(row, host=None):
@@ -77,16 +77,32 @@ def validate_bounds(data, host):
             "device_bounds")
 
 
-def validate_attention(data, host):
-    expected = dict(fa=2, prefill=528, decode=1, cache_exact=True, guard_intact=True,
-                    weights=False, engine_started=False)
-    errors = {"prefill_error", "decode_error"}
-    require(type(data) is dict and set(data) == FIELDS | errors | set(expected)
+def validate_attention(data, host, attention="flash"):
+    require(attention in ("flash", "gdn") and type(data) is dict, "attention_probe")
+    expected = dict(decode=1, guard_intact=True, weights=False, engine_started=False)
+    tuning = set()
+    if attention == "gdn":
+        expected.update(backend="triton_gdn", prefill=65, conv_exact=True, zero_value=True)
+        bounds = dict(conv_error=1/128, prefill_error=1/1024, decode_error=1/1024, state_before_error=1/256,
+                      state_after_error=1/256, decode_signal=1.)
+        minimum = 2 * 32 * 128 * 128 * 4
+        require(type(data.get("decode_signal")) is float and data["decode_signal"] > 1/256, "decode_signal")
+        tuning = {"cold_peak_bytes", "cold_other_bytes", "tuning_cycles", "cold_ns"}
+        require(all(type(data.get(k)) is int and data[k] > 0 for k in tuning)
+                and data["cold_ns"] <= 60 * 10**9 and data["tuning_cycles"] < attention_probe.EVENT_LIMIT // 2
+                and minimum <= data["cold_other_bytes"] <= 32 * 2**20
+                and 256 * 2**20 < data["cold_peak_bytes"] <= 288 * 2**20, "tuning_budget")
+    else:
+        expected.update(fa=2, prefill=528, cache_exact=True)
+        bounds = dict(prefill_error=1/128, decode_error=1/128)
+        minimum = 3 * 528 * 4 * 512 * 2
+    require(set(data) == FIELDS | set(bounds) | set(expected) | tuning
             and all(type(data[k]) is type(v) and data[k] == v for k, v in expected.items())
             and all(type(data[k]) is int and data[k] > 0 for k in FIELDS)
-            and all(type(data[k]) is float and 0 <= data[k] <= 1 / 128 for k in errors)
-            and data["peak_allocated_bytes"] >= 3 * 528 * 4 * 512 * 2, "attention_probe")
+            and all(type(data[k]) is float and 0 <= data[k] <= limit for k, limit in bounds.items())
+            and data["peak_allocated_bytes"] >= minimum, "attention_probe")
     validate_bounds(data, host)
+    require(not tuning or data["peak_allocated_bytes"] <= 32 * 2**20, "warm_peak")
     return data
 
 
@@ -117,9 +133,9 @@ def stop_own(name):
     kit.docker("stop", "--time=10", records, capture=True, timeout=20)
 
 
-def execute(host, *, fp8=False, attention=False):
-    if attention:
-        require(host is not None and not fp8, "invalid_mode")
+def execute(host, *, fp8=False, attention=None):
+    if attention is not None:
+        require(attention in ("flash", "gdn") and host is not None and not fp8, "invalid_mode")
         pilot_gates.check("K19")
         gpu_kit.regular(ATTENTION)
     if fp8:
@@ -137,18 +153,22 @@ def execute(host, *, fp8=False, attention=False):
         raise
     require(0 < len(result.stdout) <= 2048, runtime_log.device_error(result.stderr))
     data = gpu_kit.parse(result.stdout)
+    if (result.returncode != 0 and attention == "gdn" and type(data) is dict and set(data) == {"failure"}
+            and type(data["failure"]) is str and data["failure"] in attention_probe.HISTORY_FAILURES):
+        raise ValueError(data["failure"])
     require(result.returncode == 0, "runtime_failed")
     if attention:
-        return validate_attention(data, host)
+        return validate_attention(data, host, attention)
     return validate_fp8(data, host) if fp8 else validate(data, host)
 
 
-def attention_check(device):
+def attention_check(device, attention="flash"):
     """Stationary K19 diagnostic. Never write a restart, dependency or serving receipt."""
     from . import cache_profile, resident, stage_model
 
     require(device, "device_required")
-    with runtime_log.measure("bf16_attention"):
+    require(attention in ("flash", "gdn"), "invalid_mode")
+    with runtime_log.measure("bf16_recurrent" if attention == "gdn" else "bf16_attention"):
         host, boot = compose.device_preflight()
         resident.check_machine(host)
         root = resident.store()
@@ -159,12 +179,18 @@ def attention_check(device):
         require(spec.resolve(strict=True) == spec, "config_path")
         stage_model.verify_file(spec, stage_model.expected_files()["config.json"])
         config = gpu_kit.parse(spec.read_bytes())["text_config"]
-        require((cache_profile.reference()["full_block"], config["num_attention_heads"],
-                 config["num_key_value_heads"], config["head_dim"]) ==
-                (attention_probe.PAGE, attention_probe.QUERIES, attention_probe.KV, attention_probe.WIDTH),
-                "attention_dimensions")
+        if attention == "gdn":
+            require((config["linear_num_key_heads"], config["linear_num_value_heads"], config["linear_key_head_dim"],
+                     config["linear_value_head_dim"], config["linear_conv_kernel_dim"], config["mamba_ssm_dtype"],
+                     config["hidden_act"]) == (attention_probe.KEYS, attention_probe.VALUES, attention_probe.DIM,
+                     attention_probe.DIM, attention_probe.TAPS, "float32", "silu"), "recurrent_dimensions")
+        else:
+            require((cache_profile.reference()["full_block"], config["num_attention_heads"],
+                     config["num_key_value_heads"], config["head_dim"]) ==
+                    (attention_probe.PAGE, attention_probe.QUERIES, attention_probe.KV, attention_probe.WIDTH),
+                    "attention_dimensions")
         before = [kit.hash_file(p) for p in (PROBE, ATTENTION)]
-        result = execute(host, attention=True)
+        result = execute(host, attention=attention)
         require(qualify_cuda.check_stability(driver_media.probe("stability")) == boot
                 and [kit.hash_file(p) for p in (PROBE, ATTENTION)] == before
                 and not resident.pending(root) and not resident.existing(), "probe_changed")
@@ -241,10 +267,15 @@ if __name__ == "__main__":
     cli.add_argument("--device", action="store_true", help="Require K19 prerequisites and an idle GPU")
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--fp8", action="store_true", help="CPU reference or gated R11 native arithmetic only")
-    mode.add_argument("--attention", action="store_true", help="With --device, test synthetic paged BF16 attention")
+    mode.add_argument("--attention", action="store_const", const="flash", help="With --device, test BF16 attention")
+    mode.add_argument("--recurrent", action="store_const", dest="attention", const="gdn",
+                      help="With --device, test synthetic gated delta recurrence")
     try:
         args = cli.parse_args()
-        action = attention_check if args.attention else fp8_check if args.fp8 else run
-        print(json.dumps(action(args.device), sort_keys=True))
+        if args.attention:
+            result = attention_check(args.device, args.attention)
+        else:
+            result = fp8_check(args.device) if args.fp8 else run(args.device)
+        print(json.dumps(result, sort_keys=True))
     except (ValueError, RuntimeError, OSError, KeyError, TypeError, IndexError, subprocess.SubprocessError):
         raise SystemExit("Compatibility check held. Inspect local prerequisite, device and dependency results.") from None

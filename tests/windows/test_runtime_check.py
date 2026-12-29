@@ -20,8 +20,8 @@ class Compatibility(unittest.TestCase):
     def test_attention_mounts_only_synthetic_control_and_environment_probe(self):
         for device, fp8 in ((False, False), (True, True)):
             with self.assertRaisesRegex(ValueError, "invalid_mode"):
-                rc.command("test", device, fp8=fp8, attention=True)
-        cmd = rc.command("test", True, attention=True)
+                rc.command("test", device, fp8=fp8, attention="flash")
+        cmd = rc.command("test", True, attention="flash")
         self.assertEqual([v for v in cmd if v.startswith("--mount=")],
                          [rc.kit.mount(rc.PROBE, "/probe.py"), rc.kit.mount(rc.ATTENTION, "/attention.py")])
         self.assertEqual(cmd[-5:], [gpu_kit.DIGEST, "-I", "-B", "/attention.py", "--device"])
@@ -43,6 +43,50 @@ class Compatibility(unittest.TestCase):
         with self.assertRaises(ValueError):
             rc.validate_attention({k: v for k, v in row.items() if k != "decode_error"}, HOST)
 
+    def test_recurrent_must_recover_a_nonzero_decode_from_history_alone(self):
+        cmd = rc.command("test", True, attention="gdn")
+        self.assertEqual(cmd[:-1], rc.command("test", True, attention="flash")[:-1])
+        self.assertEqual(cmd[-1], "--recurrent")
+        for mode, device, fp8 in (("gdn", False, False), ("gdn", True, True), ("other", True, False)):
+            with self.assertRaisesRegex(ValueError, "invalid_mode"):
+                rc.command("test", device, attention=mode, fp8=fp8)
+        row = dict(backend="triton_gdn", prefill=65, decode=1, conv_exact=True, guard_intact=True, zero_value=True,
+                   weights=False, engine_started=False, prefill_error=1/1024, decode_error=0., conv_error=1/128,
+                   state_before_error=1/256, state_after_error=1/256, decode_signal=.005, operation_ns=5*10**9,
+                   free_mib=19200, total_mib=20474, peak_allocated_bytes=10**7,
+                   cold_peak_bytes=267 * 2**20, cold_other_bytes=12 * 2**20, tuning_cycles=2, cold_ns=41*10**9)
+        self.assertEqual(rc.validate_attention(row, HOST, "gdn"), row)
+        for mode in ("flash", "new"):
+            with self.assertRaises(ValueError):
+                rc.validate_attention(row, HOST, mode)
+        for change in (dict(prefill=64), dict(backend="unknown"), dict(guard_intact=False), dict(conv_exact=1),
+                       dict(zero_value=False), dict(conv_error=.008), dict(prefill_error=.001), dict(decode_error=.001),
+                       dict(state_before_error=.004), dict(state_after_error=.004), dict(decode_signal=1/256),
+                       dict(decode_signal=float("inf")), dict(state_before_error=float("nan")),
+                       dict(engine_started=True), dict(peak_allocated_bytes=4000000), dict(operation_ns=61*10**9),
+                       dict(cold_peak_bytes=289*2**20), dict(cold_peak_bytes=256*2**20), dict(cold_ns=61*10**9),
+                       dict(cold_other_bytes=33*2**20), dict(tuning_cycles=0), dict(peak_allocated_bytes=33*2**20)):
+            with self.subTest(keys=list(change)), self.assertRaises(ValueError):
+                rc.validate_attention({**row, **change}, HOST, "gdn")
+
+    def test_first_use_buffer_requires_matching_source_size_and_release(self):
+        probe = rc.attention_probe
+        origin = dict(name="get_empty_cache_for_benchmark", filename="/lib/triton/backends/nvidia/driver.py")
+        small = dict(addr=2, action="alloc", size=16)
+        create = dict(addr=3, action="alloc", size=probe.SCRATCH, frames=[origin])
+        free = dict(addr=3, action="free_completed", size=probe.SCRATCH)
+        done = dict(small, action="free_completed")
+        self.assertEqual(probe.tuning_buffers([small, create, free, create, free, done]), (2, 16))
+        for extra in ([], [create], [free], [create, create, free], [create, dict(free, size=1)],
+                      [create, dict(free, addr=4)], [create, dict(free, action="free_requested")],
+                      [dict(create, frames=[dict(origin, name="other")]), free],
+                      [dict(create, frames=[dict(origin, filename="unverified")]), free],
+                      [dict(create, size=probe.SCRATCH-1), dict(free, size=probe.SCRATCH-1)],
+                      [create, free, {"action": "oom"}], [create, free, dict(small, addr=4, size=33*2**20)],
+                      [create, free] * (probe.EVENT_LIMIT // 2)):
+            with self.assertRaises(ValueError):
+                probe.tuning_buffers([small, *extra, done])
+
     def test_attention_requires_explicit_device_and_k19(self):
         with (patch.object(rc.runtime_log, "measure"),
               patch.object(rc.compose, "device_preflight", side_effect=ValueError("dependencies")) as gate,
@@ -55,7 +99,7 @@ class Compatibility(unittest.TestCase):
             run.assert_not_called()
         with (patch.object(rc.pilot_gates, "check", side_effect=ValueError("hold")) as gate,
               patch.object(rc.gpu_kit, "inspect_local") as inspect, self.assertRaisesRegex(ValueError, "hold")):
-            rc.execute(HOST, attention=True)
+            rc.execute(HOST, attention="flash")
         gate.assert_called_once_with("K19")
         inspect.assert_not_called()
 
@@ -83,8 +127,21 @@ class Compatibility(unittest.TestCase):
             run.assert_not_called()
             held.return_value = False
             self.assertEqual(rc.attention_check(True), "control")
-            run.assert_called_once_with(HOST, attention=True)
+            run.assert_called_once_with(HOST, attention="flash")
             verify.assert_called_with(target, stage_model.expected_files()["config.json"])
+            previous = target.read_bytes()
+            for dtype in ("bfloat16", "float32"):
+                profile = dict(linear_num_key_heads=16, linear_num_value_heads=32, linear_key_head_dim=128,
+                               linear_value_head_dim=128, linear_conv_kernel_dim=4, mamba_ssm_dtype=dtype,
+                               hidden_act="silu")
+                target.write_text(json.dumps({"text_config": profile}))
+                if dtype == "bfloat16":
+                    with self.assertRaisesRegex(ValueError, "recurrent_dimensions"):
+                        rc.attention_check(True, "gdn")
+                    self.assertEqual(run.call_count, 1)
+            self.assertEqual(rc.attention_check(True, "gdn"), "control")
+            run.assert_called_with(HOST, attention="gdn")
+            target.write_bytes(previous)
             boot.return_value = "later"
             with self.assertRaisesRegex(ValueError, "probe_changed"):
                 rc.attention_check(True)
