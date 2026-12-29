@@ -821,3 +821,9 @@ On `7f85712`, reviewed MAC-R08-011 at `69e8168`. [GPU-R08-020](handoffs/inferenc
 ## K32 · win-legacy-head-01 · 2026-12-29 UTC
 
 Windows QA at `43ed0ed` compared MAC-K32-008 (browser `3051ccf`, reviewed through `69e8168`) as data. [Decision table, files and requested browser regression](handoffs/K32.md#gpu-k32-008--mac-k32-008-needs-a-single-page-rollback-check). The previous-object check misses a final first page. Held and requested a Mac correction. Verified the actual prior reader retains the old boundary. Re-ran `python -B -m tests.windows.probe_turn_order` and five local tests. No Mac execution or new performance claim. Updated handoff and index, case, status and checkpoint. No application change to undo. K25 remains a gate. Next K35 source comparison.
+
+## K35 · win-reader-01 · 2026-12-29 UTC
+
+Windows QA at `8f326ac` inspected MAC-K32-007, MAC-K32-008 and MAC-R08-011. [Pinned inputs and rollback](handoffs/K35.md#gpu-k35-010--api-and-browser-rollback-inputs). `tests/windows/probe_mac_release.py` shares the original strict inventory checks. `python -B -m tests.windows.probe_reader_release` reconstructed the two selections as data without checking out a branch. The e501a07 release had four API differences from its fallback. The fifth at 69e8168 is the inference adapter. All ten previous-source and migration substitutions held. `test_reader_release.py` adds three negative groups. No release or benchmark claim.
+
+607 Windows tests passed in 22.604 s with 19 disposable repositories excluded. Docker 3.12 ran 626 in 67.554 s, 598 passed, 28 skipped. Verifier, capacity and queue passed. Updated GPU-K35-010, staging, plan, cases, K34 and K35 notes and checkpoint. K32, K33, egress, paired recovery and a clean host still required. Next compare peer changes, renew the source-only Windows carrier after final code changes and preserve existing media.

@@ -152,6 +152,12 @@ def verify(raw, blobs, *, refreshed=False):
                  and doc["source"] == (BASE if refreshed else SOURCE) and doc["previous"] == PREVIOUS
                  and len(rows) == (68 if refreshed else 61) and rows.keys() & RECOVERY.keys() == shared
                  and all(rows[k] == RECOVERY[k] for k in shared), "release")
+    return inventory(doc, blobs, control_count=14)
+
+
+def inventory(doc, blobs, *, control_count):
+    """Apply the same image, input and migration checks after authenticating each descriptor."""
+    rows = doc["inputs"]
     roles = doc["images"]
     draft = bi_review.RUNTIME
     peer.require(set(roles) == {"draft", "superset", "api", "tests", "web", "postgres", "previous"}
@@ -164,7 +170,7 @@ def verify(raw, blobs, *, refreshed=False):
     control, warehouse = (doc["migrations"][name] for name in ("kestrel_control", "kestrel_warehouse"))
     migrations = control + warehouse
     block = blobs["checks/install.py"].decode().split("\nMIGRATIONS = {", 1)[1].split("\n}", 1)[0]
-    peer.require(len(control) == 14 and len(warehouse) == 9 and len(set(migrations)) == 23
+    peer.require(len(control) == control_count and len(warehouse) == 9 and len(set(migrations)) == control_count + 9
                  and set(migrations) <= rows.keys() and re.findall(r'"([^"]+\.sql)"', block) == migrations,
                  "migration_inventory")
     web = peer.document(blobs["apps/web/package-lock.json"])["packages"]

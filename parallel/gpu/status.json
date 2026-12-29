@@ -85,11 +85,11 @@
   },
   "K34": {
     "state": "blocked",
-    "note": "MAC-K34-001 reconciled. win-frame-01 holds missing, changed or late response review. Nine schema and 13 SDK controls passed. K23, K32 and paired live effects remain open."
+    "note": "MAC-K34-001 reconciled. win-frame-01 and win-terminal-01 hold tampering, missing review and terminal padding. 9 schema and 14 SDK cases. K23, K32 and live effects remain open."
   },
   "K35": {
     "state": "blocked",
-    "note": "MAC-K35-006 at 6e345f7. win-mac-overlay-02 matched 68 inputs, 7 test copies in 3 groups, 6 receiver checks and 23 migrations. Historical script mismatch confirmed. Require refreshed media, K32, K33, clean site, egress and live restore."
+    "note": "win-reader-01 compared e501a07, 3051ccf and 69e8168. 76 inputs, 81 distinct with receiver, 24 migrations, 10 controls held. Prior API mock only. Require updated package, K32, K33, clean host, egress and joint restore."
   },
   "R14": {
     "state": "blocked",

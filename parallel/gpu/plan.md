@@ -151,3 +151,7 @@ The device planner selected a 528-token page. Test the pinned paged operator wit
 ## K36 and R14 · Complete CPU intervals
 
 Use a separate sustained CPU control to collect complete counter intervals while actually processing requests. Preserve the short burst with its missing readings. Check enough distinct attempts for p99, one active slot and bounded waiting. Retain the cumulative guest readings and distinguish the new rate from the older boundary-inclusive estimate. A full stage requires two fresh CPU observations.
+
+## K19, R08 and K35 · Terminal output and rollback
+
+Use the pinned SDK filter and actual CUDA grammar on a fixed token sequence before any authorized generation. Preserve the independent worker rejection of padding. Keep completed dispatches distinct from proof of current permission until final receipt processing finishes on both systems. On offline rollback, inspect the selected prior sources and only the declared migration additions. Replacing the previous inference adapter with the current one during a test would conceal a real difference. Exercise the old application only in the isolated CPU configuration.

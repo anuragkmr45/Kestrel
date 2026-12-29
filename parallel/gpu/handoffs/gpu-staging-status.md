@@ -79,3 +79,9 @@ Signed driver 621.47, GPU idle with 20,169 MiB free. Linux AMD64 Docker idle, 18
 ## K19 BF16 attention · 2026-12-29 20:46 UTC
 
 [GPU-K19-REPEAT-005](K19.md#gpu-k19-repeat-005--native-paged-attention) passed with no model loaded. Driver 621.47, 20,169 MiB GPU free after retirement, 18.25 GiB host RAM and 240.86 GiB disk free. Zero active containers. Original media and rollback preserved, no acquisition or image change. One before record, same boot, no issuance, no paired smoke. The effective inbound route remains unconfirmed. Mac reviewed through `279fa64`.
+
+## K19 and R08 · 2026-12-29 21:28 UTC
+
+Driver 621.47, 20,169 MiB device free, 20.13 GiB available system memory and 240.84 GiB disk free. Docker Linux AMD64 idle, zero running containers and no resident receipt. The 4B files, runtime archive and driver rollback remain in place. No further downloads. `d163ec3` passed the 66-step CUDA grammar control after excluding padding. `43ed0ed` passed the late receipt tests on loopback. Current regression has 626 cases. Windows passed 607 with 19 disposable repository tests excluded. Docker passed 598 with 28 skipped.
+
+The restart check still finds one open pair on the same Windows boot. No matching private inbound permission observed. The last authorized status showed no issuance or attempt. Original request intact, no application listener and no model. Mac reviewed through `69e8168`. All development branches were current at the last public read with `8f326ac` on Windows. [Interventions](../pending-approvals.md) unchanged.
