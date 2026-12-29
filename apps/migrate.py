@@ -1,5 +1,7 @@
 """One-shot installer for the separate Compose synthetic stores. Accept no connection arguments."""
 
+import os
+import re
 import sys
 from contextlib import contextmanager
 from hashlib import sha256
@@ -167,8 +169,32 @@ def prepare(service):
     print("READY", service, flush=True)
 
 
+def prepare_empty(service):
+    """Create roles and one empty restore target. Refuse any in-place restore."""
+    expect(
+        service in DATABASE
+        and re.fullmatch(r"kestrel-qa-[0-9a-f]{16}", os.environ.get("KESTREL_QA_PROJECT", "")),
+        "Isolated restore project required",
+    )
+    with admin(service, "postgres") as c:
+        c.execute("SELECT pg_advisory_lock(196023,6)")
+        expect(
+            c.execute(
+                """SELECT NOT EXISTS(SELECT FROM pg_database WHERE datname NOT IN
+                   ('postgres','template0','template1')) AND NOT EXISTS(
+                   SELECT FROM pg_roles WHERE rolname<>'postgres' AND left(rolname,3)<>'pg_')"""
+            ).fetchone()
+            == (True,),
+            "Fresh PostgreSQL instance required",
+        )
+        create_database(c, service)
+    print("EMPTY", service, flush=True)
+
+
 def main(scope):
-    if scope == "core":
+    if scope in ("restore-control", "restore-warehouse", "restore-bi"):
+        prepare_empty(scope.removeprefix("restore-"))
+    elif scope == "core":
         for service in ("control", "warehouse"):
             prepare(service)
     elif scope == "bi":

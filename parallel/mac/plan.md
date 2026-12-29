@@ -247,3 +247,7 @@ The earlier tests called compaction explicitly. Schedule it during normal worker
 ## K25 · Explicitly eligible year changes
 
 The existing K04 journey supplies no live year-only proposals. Keep its controls intact. Add one positive inclusion validation family separate from the K23 development exclusion and the sealed holdout. Verify the exact bound bytes, underlying receipts, role, source set and state independently of surface answers. Compare an isolated simulation on the same snapshot. Require a real paired worker for the later service and quality comparison. See MAC-K25-002.
+
+## K35 · Restore into empty services before activating consumers
+
+Keep both the original state and the staged backup separate from a disposable receiver. Stream local PG17 logical archives and verify the complete cut before creating empty roles. Compare actual operation sets, source receipts, BI witnesses, private viewers and request replays. Recover the unknown layout by its original native marker. Keep the trial on one host so the private BI key stays in its original volume, opened by only one receiver. Revert API, worker and BI adapter by immutable image after checking exact schema compatibility. A release requiring different migrations needs its own restored data set.

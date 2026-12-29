@@ -1,0 +1,13 @@
+# K35 isolated receiver. Selected only by the development recovery harness.
+# The origin must have no BI process running. No key bytes are copied.
+services:
+  api:
+    image: ${KESTREL_RESTORE_IMAGE:?verified local image required}
+  worker:
+    image: ${KESTREL_RESTORE_IMAGE:?verified local image required}
+  bi-adapter:
+    image: ${KESTREL_RESTORE_IMAGE:?verified local image required}
+volumes:
+  bi-private:
+    external: true
+    name: ${KESTREL_QA_VOLUME:?controlled local BI identity required}

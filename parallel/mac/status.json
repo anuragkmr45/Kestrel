@@ -129,7 +129,7 @@
   },
   "R09": {
     "state": "blocked",
-    "note": "mac-memory-03. Idle scheduling, version race, regrant and Docker replacement with withdrawn citation passed. Prior 900/900 protected fields and twelve summaries. K23 and live scope-change replay pending."
+    "note": "95a9c3b and Windows 4630b77. Idle scheduling, replacement and withdrawal passed. CPU peer matched 4,854 intervals and 101 withdrawals. K23 and delayed live scope-change replay pending."
   },
   "K24": {
     "state": "blocked",
@@ -169,10 +169,14 @@
   },
   "K25": {
     "state": "blocked",
-    "note": "mac-positive-01. One eligible validation family matched 10/10 positions, 90/90 fields, 10/10 source sets and pinned K21 requests. 22 Docker receipts across CPU routes. K24 and real model comparison pending."
+    "note": "c8b8634 and Windows dfb4fe5. 10/10 exact K21 projections, 90/90 fields, 10/10 source sets. Rendered 402–477 tokens on CPU. K24 and actual paired live measurement pending."
   },
   "K34": {
     "state": "blocked",
     "note": "d09cf90 mac-guard-01 PG17, TLS and Docker BI controls passed. 17 operations independently reconciled by Windows c6086df. K23, K32 and qualified model replay pending."
+  },
+  "K35": {
+    "state": "blocked",
+    "note": "mac-restore-01. Three PG17 stores, two revisions, no lost fixture commits, one uncertain layout settled without duplicate. Recovered in 70,175 and 73,298 ms. R05 passed. K32, K33 and clean-host release evidence pending."
   }
 }
