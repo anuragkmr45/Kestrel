@@ -86,5 +86,9 @@
   "K16": {
     "state": "working",
     "note": "Backend lane owns SQLGlot lock, warehouse compiler, worker and cancellation. K10 and K13 verified. Web lane can take K27 mapping and R07 harness when eligible."
+  },
+  "K27": {
+    "state": "working",
+    "note": "Mac web lane owns read-only adapter and fixture MAC-K27-001. Await Windows placement and pinned image. No writes."
   }
 }
