@@ -21,7 +21,7 @@
   },
   "K21": {
     "state": "blocked",
-    "note": "Requires K19 and R08. Mac 8ce2820 accepted GPU-K21-001 for offline analysis preparation. Both GPU downloads, separate receiver checks and CPU tokenizer checks passed. Verified all 14 files and 738 tensor layouts of Qwen3.5-4B. No serving, model results or 9B download."
+    "note": "Requires K19 and R08. At fb86e74 matched MAC-K21-002 at a88ba14 byte for byte with 400 rendered CPU tokens. Both receivers passed. Verified all 14 files and 738 tensor layouts of Qwen3.5-4B. No serving, model results or 9B download."
   },
   "R08": {
     "state": "blocked",

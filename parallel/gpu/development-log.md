@@ -205,3 +205,7 @@ Windows GPU session, 2026-12-29. Reviewed `8ce2820` and the offline-only MAC-K21
 ## K21 · win-projection-engine-01
 
 Windows GPU session, 2026-12-29. Reviewed MAC-K21-002 at `a88ba14`. `qualification_case.py` pins both blobs, `proposal.py` scopes the model adapter to the paired period-only projection, and `schema_probe.py --projection` measured the exact message. The first test required a singleton enum. Updated its expected form to the Mac constant and independently verified all decoder bytes. Four projection, thirteen proposal and seven worker tests passed. The [400-token report](handoffs/K21.md) distinguishes rendering and known-output checks from model accuracy. Disable the adapter on a changed pin or failed comparison. Continue lifecycle and recovery work while K19 and R08 remain open.
+
+## MAC-K21-002 · Independent renderer comparison
+
+2026-12-29. Compared Mac `a88ba14` with Windows `67ada25` and `fb86e74` in the pinned CPU image. [Results](handoffs/K21-projection-response.md) include the seven-token generation prefix, ten denied changes and exact decoder equality. Repeated schema_probe --projection and history_budget. The old and revised renders differ by 36 tokens. Five history, four qualification and five turn-two tests passed. Live K21 stays closed. Do not turn either test harness into a serving route.

@@ -14,8 +14,8 @@
     "status": "COMPLETED"
   },
   "K21.md": {
-    "blob": "c058e44333f2e0d4885bafcbe77ce1001fdfaac3",
-    "reviewed_commit": "8ce282093faa13bb9e56c6be584d45f11774a744",
+    "blob": "244474eeed25ad27adcd86cd4b0c899261d4b19e",
+    "reviewed_commit": "a88ba1425cebd2b1481f56278081c0ae46376823",
     "task": "K21",
     "response": "K21-projection-response.md",
     "status": "BLOCKED"
