@@ -65,6 +65,6 @@
   },
   "K33": {
     "state": "blocked",
-    "note": "K24/mac required. Windows host counters, five-field private guest summaries, queue counts and CPU outage controls prepared. win-guest-memory-01 passed with no model. Live paired R03 trace and incident validation outstanding."
+    "note": "K24/mac pending. win-guest-memory-01 and win-load-watch-01 passed. win-queue-alert-01 observed 12 saturated readiness denials and 12 queue alerts, 108 failed wait and 12 dispatched service samples. Still need the paired trace, real model and incident verification."
   }
 }

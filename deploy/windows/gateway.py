@@ -190,11 +190,16 @@ class Gateway:
     def prepare(self, request, payload, deadline):
         return self.backend.prepare(payload)
 
+    def accepting(self):
+        return self.gate.has_capacity
+
     async def execute(self, request, reader, deadline):
         self.current(request)
         if not self.gate.ready:
             raise fixture.Rejected("unavailable", 503)
         if request.route.startswith("GET"):
+            if request.route == "GET /ready" and not self.accepting():
+                raise fixture.Rejected("unavailable", 503)
             health = self.backend.health()
             if len(fixture.encode(health)) > 1024:
                 raise fixture.Rejected("unavailable", 503)

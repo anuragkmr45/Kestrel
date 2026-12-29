@@ -123,6 +123,10 @@ async def stage(users, fault, contexts):
                     refused = await loopback_client.exchange(address, tls, token, payload, key=overflow)
                     require(refused.status == 429 and refused.echoed and gate.dispatched == gate.active == 1
                             and gate.depth == gate.peak_waiting == users - 1, "saturation")
+                    probe = str(uuid4())
+                    busy = await loopback_client.exchange(address, tls, token, ready=True, key=probe)
+                    require(busy.status == 503 and busy.echoed and not gate.has_capacity
+                            and metrics.incidents(gate)["queue_alert"], "missing_queue_alert")
                     before = monotonic_ns()
                     if fault == "worker_exit":
                         backend.child.kill()
@@ -136,7 +140,11 @@ async def stage(users, fault, contexts):
                     code = await asyncio.wait_for(backend.child.wait(), 2)
                     require((code != 0) == (fault == "worker_exit"), "wrong_exit")
                     require(not gate.ready and not gate.active and not gate.depth, "not_drained")
-                    reconcile(service.traces.export(), keys, overflow)
+                    rows = service.traces.export()
+                    health = [r for r in rows if r["stage"] == "health"]
+                    require(len(health) == 1 and health[0]["correlation_id"] == probe
+                            and health[0]["outcome"] == "unavailable", "missing_pressure_probe")
+                    reconcile([r for r in rows if r["stage"] != "health"], keys, overflow)
                     down = await loopback_client.exchange(address, tls, token, ready=True)
                     require(down.status == 503 and down.echoed, "unverified_health")
                     verified = True
@@ -148,11 +156,16 @@ async def stage(users, fault, contexts):
         except admission.Uncertain:
             uncertain = True
         require(verified and uncertain == (fault != "shutdown") and not service.connections and not service.responses
-                and backend.starts == gate.dispatched == 1 and service.accepted == users + 2
-                and not service.traces.evicted and len(service.traces.export()) == users + 2, "unresolved")
+                and backend.starts == gate.dispatched == 1 and service.accepted == users + 3
+                and not service.traces.evicted and len(service.traces.export()) == users + 3, "unresolved")
+        observed = metrics.incidents(gate)
+        require(observed["failed_wait_ms"]["n"] == users and observed["failed_service_ms"]["n"] == 1
+                and observed["overflows"] == 1 and not observed["timing_drops"], "unmeasured_outage")
         stopped = monotonic_ns()
     recovered = await replace(contexts, token)
     return dict(users=users, fault=fault, held=users, peak_waiting=gate.peak_waiting, dispatches=gate.dispatched,
+                queue_alert=observed["queue_alert"], busy_503=1, failed_wait_ms=observed["failed_wait_ms"],
+                failed_service_ms=observed["failed_service_ms"],
                 overflow_429=1, unavailable_503=len(replies), accounted=users + 1, visible=service.responses,
                 old_exit_confirmed=True, quarantined=uncertain, replacement_probe=True, retry_count=0,
                 failed_ms=metrics.quantiles(r.duration_ms for r in replies),

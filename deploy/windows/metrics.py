@@ -27,6 +27,15 @@ def quantiles(data):
     return result
 
 
+def incidents(gate):
+    """Local counters. Refused requests never enter the queue or acquire service time."""
+    return dict(overflows=gate.overflows, timeouts=gate.timeouts, cancelled=gate.cancelled,
+                queue_alert=bool(gate.overflows or gate.timeouts or round(gate.peak_queue_ms, 3) >= 1000),
+                timing_drops=gate.timing_drops,
+                failed_wait_ms=quantiles(wait for wait, _ in gate.failure_times),
+                failed_service_ms=quantiles(elapsed for _, elapsed in gate.failure_times if elapsed is not None))
+
+
 def engine(rows):
     """Use server timestamps for token throughput, client-side time to the first worker token."""
     rows = list(rows)

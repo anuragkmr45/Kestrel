@@ -90,6 +90,7 @@ async def check_local(backend, control, contexts, peaks):
     queue, service = instance.completed_ms[0]
     return {"http_calls": instance.accepted, "identity_refusals": 1, "input_refusals": 2,
             "guest_memory": backend.memory,
+            "admission": metrics.incidents(instance.gate),
             "trace_echo_verified": True, "http_generations": 1, "operator_generations": 1,
             "control": first, "window": window, "reserved": context_limit.OUTPUT,
             "control_ms": round(response.duration_ms, 3), "control_queue_ms": round(queue, 3),

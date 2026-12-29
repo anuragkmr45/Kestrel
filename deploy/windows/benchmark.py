@@ -94,7 +94,8 @@ async def stage(users, requests, contexts, *, backend=None, control=None, monito
                     await asyncio.sleep(0.001)
     row = record(responses, service.completed_ms, elapsed, service.gate.dispatched)
     row.update(users=users, requested=requests, peak_waiting=service.gate.peak_waiting,
-               generation_limit=1, resources=peaks.public(), gateway_idle=True)
+               generation_limit=1, resources=peaks.public(), gateway_idle=True,
+               admission=metrics.incidents(service.gate))
     if live:
         require(not backend.stats_dropped, "incomplete_statistics")
         row["engine"] = metrics.engine(list(backend.stats)[first_stat:])
@@ -102,7 +103,8 @@ async def stage(users, requests, contexts, *, backend=None, control=None, monito
             await backend.check()
             row["guest_memory_cumulative"] = backend.memory
     row["passed"] = (row["outcomes"] == {"ok": requests} and service.gate.dispatched == requests
-                     and len(service.completed_ms) == requests and not peaks.pressure and not peaks.fault)
+                     and len(service.completed_ms) == requests and not peaks.pressure and not peaks.fault
+                     and not service.gate.timing_drops)
     return row
 
 

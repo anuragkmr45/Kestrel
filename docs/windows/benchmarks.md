@@ -68,3 +68,22 @@ Use `python -B -m tests.windows.probe_startup_watch` on the Windows host. It che
 Live smoke, pairing and staged measurements require a healthy host before preflight, before releasing the worker load frame and through teardown. Either a five-second sampling timeout or a longer inter-sample gap holds the route. Pressure during startup cancels the wait for acknowledgement. The supervisor closes the pipe and independently checks retirement. A forced stop or missing receipt still needs reconciliation.
 
 One lifetime stream supplies all live stages. Each stage includes its last baseline reading to calculate CPU deltas. Linux worker memory is cumulative since launch. Do not add counts from overlapping intervals, interpret an unobserved interval as zero or assume a short stage captured a peak. On failure stop testing, retain the evidence and return to the prior verified controller after checking worker absence.
+
+## Queue alerts and failed attempts
+
+The local admission summary records overflows, timeouts, cancellations, dropped timing counts, wait and service distributions for failed admissions. At most 4,096 failed timings are retained. A failed timing covers admission up to the observed failure. Only a dispatched operation gets service time. A refusal before joining the queue has neither queue nor service time. Process exit and recovery are independent observations.
+
+The development alert latches on an overflow, timeout or observed queue wait of at least 1000 ms. A queued request that times out never acquires a generation slot. When the queue is full, the authenticated `/ready` probe returns the same generic 503 as an unavailable service. A new generation beyond capacity returns 429. Keep the slot limit at one. Inspect admission, identity, pressure and lease evidence before resuming. No automated retry or scale-up.
+
+### win-queue-alert-01 · Docker CPU loopback
+
+Ran `python -B -m deploy.windows.compose benchmark` with 100 calls per stage. K05 synthetic authenticated calls, no warehouse, GPU or live proposals. Zero failures, timeouts or queue alerts. Whole-call and queue times are milliseconds.
+
+| Clients | p50 | p95 | p99 | Queue p95 |
+|---:|---:|---:|---:|---:|
+| 1 | 1.882 | 1.987 | 2.028 | 0.007 |
+| 5 | 7.822 | 9.156 | 9.540 | 0.500 |
+| 10 | 15.040 | 16.527 | 17.421 | 1.972 |
+| 20 | 29.066 | 31.702 | 32.444 | 4.199 |
+
+Then `python -B -m deploy.windows.compose outage` raised twelve queue alerts and recorded twelve authenticated busy refusals. Across the four loads and three faults, 108 held requests got 503, 12 excess got 429. All 108 had wait timings, only the 12 dispatched had service timings. No successful answer or repeated dispatch. At 20 clients, failed wait p95 was 4.109 ms for shutdown, 4.765 ms for child loss and 3.871 ms for pressure, each from 20 samples. Do not apply percentiles to one active generation. The transport profile also passed all eight independent cases.

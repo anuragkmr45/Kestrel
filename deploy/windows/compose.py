@@ -224,7 +224,7 @@ def timing(values, count):
             and type(values["n"]) is int and values["n"] == count, "stage_samples")
     points = [values[k] for k in fields]
     require(all(type(v) in (float, int) and isfinite(v) and 0 <= v <= 3000 for v in points)
-            and points == sorted(points), "stage_timing")
+            and points == sorted(points) and (count > 1 or points[0] == points[-1]), "stage_timing")
 
 
 def outage_report(data):
@@ -238,29 +238,43 @@ def outage_report(data):
     for row, (size, fault) in zip(doc["stages"], cases):
         expected = dict(users=size, fault=fault, held=size, peak_waiting=size - 1, dispatches=1, overflow_429=1,
                         unavailable_503=size, accounted=size + 1, visible=0, old_exit_confirmed=True,
-                        quarantined=fault != "shutdown", replacement_probe=True, retry_count=0)
-        require(type(row) is dict and set(row) == set(expected) | {"withdrawal_us", "recovery_us", "failed_ms"}
+                        quarantined=fault != "shutdown", replacement_probe=True, retry_count=0,
+                        queue_alert=True, busy_503=1)
+        times = {"withdrawal_us", "recovery_us", "failed_ms", "failed_wait_ms", "failed_service_ms"}
+        require(type(row) is dict and set(row) == set(expected) | times
                 and all(type(row[k]) is type(v) and row[k] == v for k, v in expected.items()), "outage_result")
         require(type(row["withdrawal_us"]) is type(row["recovery_us"]) is int
                 and 0 < row["withdrawal_us"] <= row["recovery_us"] < 20_000_000, "outage_clock")
         timing(row["failed_ms"], size)
+        timing(row["failed_wait_ms"], size)
+        timing(row["failed_service_ms"], 1)
     return doc
 
 
 def benchmark_report(data):
     """The measurement format permits finite decimals. The inference contract remains integer-only."""
     row = gpu_kit.parse(data)
-    require(set(row) == {"kind", "stages", "generation_limit", "full_chat", "warehouse"}
+    require(type(row) is dict and set(row) == {"kind", "stages", "generation_limit", "full_chat", "warehouse"}
             and row["kind"] == "cpu_k05_loopback" and row["full_chat"] is row["warehouse"] is False
             and type(row["generation_limit"]) is int and row["generation_limit"] == 1, "report_scope")
     stages = row["stages"]
-    require(type(stages) is list and [r["users"] for r in stages] == [1, 5, 10, 20], "stage_count")
+    require(type(stages) is list and all(type(r) is dict for r in stages)
+            and [r.get("users") for r in stages] == [1, 5, 10, 20], "stage_count")
     series = {"end_to_end_ms", "service_ms", "gateway_queue_ms"}
     for sample in stages:
         require(set(sample) == series | {"dispatches", "failed_ms", "failure_pct", "gateway_idle",
                 "generation_limit", "outcomes", "passed", "peak_waiting", "requested", "requests",
                 "resources", "structured_success_pct", "successful_per_second", "timeout_pct", "users",
-                "wall_seconds"}, "stage_fields")
+                "wall_seconds", "admission"}, "stage_fields")
+        for key in series:
+            timing(sample[key], 100)
+        counts = sample["admission"]
+        empty = dict(overflows=0, timeouts=0, cancelled=0, timing_drops=0, failed_wait_ms={"n": 0},
+                     failed_service_ms={"n": 0}, queue_alert=sample["gateway_queue_ms"]["max"] >= 1000)
+        require(type(counts) is dict and counts == empty
+                and all(type(counts[k]) is type(value) for k, value in empty.items())
+                and type(counts["failed_wait_ms"]["n"]) is type(counts["failed_service_ms"]["n"]) is int,
+                "admission_drift")
         require(sample["passed"] is sample["gateway_idle"] is True and sample["failed_ms"] == {"n": 0}
                 and sample["generation_limit"] == 1 and sample["outcomes"] == {"ok": 100}
                 and sample["requested"] == sample["requests"] == sample["dispatches"] == 100
@@ -278,8 +292,6 @@ def benchmark_report(data):
         for key in ("wall_seconds", "successful_per_second"):
             value = sample[key]
             require(type(value) in (int, float) and isfinite(value) and value > 0, "stage_timing")
-        for key in series:
-            timing(sample[key], 100)
     return row
 
 

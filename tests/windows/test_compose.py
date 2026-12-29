@@ -18,7 +18,9 @@ def benchmark():
     rows = [dict(**shapes, users=users, passed=True, gateway_idle=True, failure_pct=0, timeout_pct=0,
                  structured_success_pct=100, dispatches=100, generation_limit=1, outcomes=dict(ok=100),
                  failed_ms={"n": 0}, peak_waiting=users - 1, requested=100, requests=100, wall_seconds=1.2,
-                 successful_per_second=83.3, resources={"fault": False, "samples": 0})
+                 successful_per_second=83.3, resources={"fault": False, "samples": 0},
+                 admission=dict(overflows=0, timeouts=0, cancelled=0, timing_drops=0, failed_wait_ms={"n": 0},
+                                failed_service_ms={"n": 0}, queue_alert=False))
             for users in (1, 5, 10, 20)]
     return dict(stages=rows, kind="cpu_k05_loopback", generation_limit=1, full_chat=False, warehouse=False)
 
@@ -105,7 +107,10 @@ class Policies(unittest.TestCase):
         for change in (dict(peak_waiting=55), dict(users=2), dict(prompt="x"), dict(passed=False),
                        dict(outcomes={"ok": 99}), dict(resources={"device": "unknown"}), dict(users=True),
                        dict(generation_limit=True), dict(failure_pct=False), dict(failed_ms=dict(n=False)),
-                       dict(resources=dict(fault=0, samples=0))):
+                         dict(resources=dict(fault=0, samples=0)),
+                         dict(admission=dict(sample["stages"][0]["admission"], queue_alert=0)),
+                         dict(admission=dict(sample["stages"][0]["admission"], timing_drops=1)),
+                         dict(admission=dict(sample["stages"][0]["admission"], internal_id="unapproved"))):
             wrong = deepcopy(sample)
             wrong["stages"][0].update(change)
             with self.assertRaises(ValueError):

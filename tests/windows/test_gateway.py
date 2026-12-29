@@ -154,6 +154,29 @@ class ServiceBoundary(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await call(addr, self.client, request))[0], 503)
             self.assertEqual(self.service.gate.dispatched, 0)
 
+    async def test_saturated_route_refuses_ready_then_readmits_without_replay(self):
+        gate = self.service.gate
+        held = asyncio.Event()
+        raw = packet(self.key, self.token, path="/ready")
+        async with self.service.loopback(self.server) as address:
+            first = asyncio.create_task(gate.run(held.wait, asyncio.get_running_loop().time() + 3))
+            try:
+                await asyncio.sleep(0)
+                self.assertFalse(gate.has_capacity)
+                bad = packet(self.key, secrets.token_hex(32), path="/ready")
+                self.assertEqual((await call(address, self.client, bad))[0], 401)
+                status, fields, body = await call(address, self.client, raw)
+                self.assertEqual(status, 503)
+                self.assertEqual(fields[trace.HEADER], self.key)
+                self.assertEqual(fixture.decode(body), {"error": "unavailable"})
+                self.assertEqual(gate.dispatched, 1)
+            finally:
+                held.set()
+                await first
+            self.assertTrue(gate.has_capacity)
+            self.assertEqual((await call(address, self.client, raw))[0], 200)
+            self.assertEqual(gate.dispatched, 1)
+
     async def test_no_late_success_after_rotation(self):
         start, finish = asyncio.Event(), asyncio.Event()
 

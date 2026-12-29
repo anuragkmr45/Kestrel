@@ -15,6 +15,8 @@ def report():
                                overflow_429=1, unavailable_503=users, accounted=users + 1, visible=0,
                                old_exit_confirmed=True, quarantined=fault != "shutdown", replacement_probe=True,
                                retry_count=0, failed_ms=metrics.quantiles(range(users)),
+                               queue_alert=True, busy_503=1, failed_wait_ms=metrics.quantiles(range(users)),
+                               failed_service_ms=metrics.quantiles([2]),
                                withdrawal_us=1000, recovery_us=10000))
     return dict(kind="cpu_outage", synthetic=True, full_chat=False, generation_limit=1, stages=stages)
 
@@ -28,6 +30,8 @@ class ResultBoundary(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compose.outage_report(fixture.encode(doc | changed))
         for change in (dict(extra="x"), dict(visible=False), dict(dispatches=2), dict(held=0),
+                       dict(queue_alert=1), dict(busy_503=False), dict(failed_wait_ms={"n": 0}),
+                       dict(failed_service_ms=metrics.quantiles([1, 2])),
                        dict(retry_count=1), dict(quarantined=True), dict(old_exit_confirmed=1),
                        dict(peak_waiting=1), dict(accounted=1), dict(replacement_probe=False),
                        dict(withdrawal_us=10001), dict(recovery_us=-100), dict(failed_ms={"n": 1}),
@@ -63,6 +67,10 @@ class Interruption(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(row["dispatches"], 1)
             self.assertEqual(row["unavailable_503"], 5)
             self.assertEqual(row["accounted"], 6)
+            self.assertIs(row["queue_alert"], True)
+            self.assertEqual(row["busy_503"], 1)
+            self.assertEqual(row["failed_wait_ms"]["n"], 5)
+            self.assertEqual(row["failed_service_ms"]["n"], 1)
             self.assertTrue(row["replacement_probe"])
             self.assertEqual(row["quarantined"], fault != "shutdown")
             self.assertEqual(row["visible"], 0)

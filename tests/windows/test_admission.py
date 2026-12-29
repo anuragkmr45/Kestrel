@@ -1,6 +1,8 @@
 import asyncio
+from collections import deque
 import unittest
 
+from deploy.windows import metrics
 from deploy.windows.admission import GenerationGate, Uncertain
 from deploy.windows.fixture import Rejected
 
@@ -35,16 +37,21 @@ class Admission(unittest.IsolatedAsyncioTestCase):
             jobs = [asyncio.create_task(gate.run(lambda n=n: operation(n), limit())) for n in range(clients)]
             await asyncio.wait_for(first.wait(), 1)
             self.assertEqual(gate.depth, clients - 1)
+            self.assertFalse(gate.has_capacity)
             with self.assertRaises(Rejected) as caught:
                 await gate.run(value, limit())
             self.assertEqual(caught.exception.status, 429)
             self.assertEqual(gate.dispatched, 1)
+            self.assertTrue(metrics.incidents(gate)["queue_alert"])
+            self.assertFalse(gate.failure_times)
             drain.set()
             results = await asyncio.gather(*jobs)
             self.assertEqual([r.value for r in results], list(range(clients)))
             self.assertEqual(seen, list(range(clients)))
             self.assertTrue(all(r.queue_ms >= 0 and r.service_ms >= 0 for r in results))
             self.assertEqual((gate.active, gate.depth, gate.peak_waiting), (0, 0, clients - 1))
+            self.assertTrue(gate.has_capacity)
+            self.assertEqual(gate.overflows, 1)
 
     async def test_expired_or_cancelled_waiter_never_runs(self):
         gate = GenerationGate()
@@ -61,9 +68,33 @@ class Admission(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(caught.exception.status, 504)
         self.assertEqual(gate.depth, 0)
         self.assertEqual(gate.dispatched, 1)
+        summary = metrics.incidents(gate)
+        self.assertTrue(summary["queue_alert"])
+        self.assertEqual(summary["failed_wait_ms"]["n"], 2)
+        self.assertEqual(summary["failed_service_ms"], {"n": 0})
         stop.set()
         await active
         self.assertEqual((await gate.run(value, limit())).value, 7)
+
+    async def test_queue_threshold_and_failure_history_bound(self):
+        gate = GenerationGate()
+        gate.peak_queue_ms = 999
+        self.assertFalse(metrics.incidents(gate)["queue_alert"])
+        gate.peak_queue_ms = 1000
+        self.assertTrue(metrics.incidents(gate)["queue_alert"])
+        gate.failure_times = deque(maxlen=2)
+
+        async def invalid():
+            raise Rejected("invalid_fields")
+
+        for _ in range(3):
+            with self.assertRaises(Rejected):
+                await gate.run(invalid, limit())
+        report = metrics.incidents(gate)
+        self.assertEqual(report["timing_drops"], 1)
+        self.assertEqual(report["failed_wait_ms"]["n"], 2)
+        self.assertEqual(report["failed_service_ms"]["n"], 2)
+        self.assertNotIn("invalid_fields", str(report))
 
     async def test_interrupted_engine_holds_slot_through_cleanup(self):
         gate = GenerationGate(0)

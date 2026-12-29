@@ -62,6 +62,9 @@ class Qualification(gateway.Gateway):
     def operation(self, request, payload, deadline):
         return self.backend.prepare(payload)
 
+    def accepting(self):
+        return not self.consumed and super().accepting()
+
     def prepare(self, request, payload, deadline):
         if self.consumed and not self.gate.active:
             raise fixture.Rejected("unavailable", 503)
@@ -93,6 +96,7 @@ class Qualification(gateway.Gateway):
         require(self.responses == len(ok) and all(s["correlation_id"] == self.generation_key
                                                  for s in executions), "incomplete_trace")
         return dict(requests=self.accepted, successes=self.responses, health=ok.count("health"),
+                    admission=metrics.incidents(self.gate),
                     replies=ok.count("execute"), dispatches=self.gate.dispatched,
                     denied=sum(s["outcome"] == "denied" for s in spans),
                     cancelled=self.gate.cancelled, validated=self.validated,

@@ -33,6 +33,9 @@ class GenerationGate:
         self._closed = False
         self.dispatched = self.peak_waiting = self.rejected = 0
         self.timeouts = self.cancelled = self.failed = 0
+        self.overflows = self.timing_drops = 0
+        self.failure_times = deque(maxlen=4096)
+        self.peak_queue_ms = 0.0
 
     @property
     def ready(self):
@@ -45,6 +48,10 @@ class GenerationGate:
     @property
     def depth(self):
         return len(self._queue)
+
+    @property
+    def has_capacity(self):
+        return self.ready and (not self.active or self.depth < self.limit)
 
     def _reject_waiters(self):
         while self._queue:
@@ -115,7 +122,8 @@ class GenerationGate:
         if not self.ready:
             self.rejected += 1
             raise Rejected("unavailable", 503)
-        if self.active and self.depth >= self.limit:
+        if not self.has_capacity:
+            self.overflows += 1
             self.rejected += 1
             raise Rejected("capacity", 429)
         ticket = loop.create_future()
@@ -125,14 +133,16 @@ class GenerationGate:
         else:
             self._ticket = ticket
             ticket.set_result(True)
-        task = None
+        task = start = None
+        completed = False
         try:
             async with asyncio.timeout_at(deadline):
                 if not await ticket or not self.ready:
                     raise Rejected("unavailable", 503)
-                start = loop.time()
-                if start >= deadline:
+                dispatch = loop.time()
+                if dispatch >= deadline:
                     raise TimeoutError
+                start = dispatch
                 self.dispatched += 1
                 task = asyncio.create_task(operation())
                 self._running = task
@@ -147,6 +157,7 @@ class GenerationGate:
                     raise TimeoutError
                 if not self.ready:
                     raise Rejected("unavailable", 503)
+                completed = True
                 return Served(value, 1000 * (start - arrival), 1000 * (finish - start))
         except asyncio.CancelledError:
             self.cancelled += 1
@@ -163,6 +174,13 @@ class GenerationGate:
             self.failed += 1
             raise Rejected("unavailable", 503) from None
         finally:
+            cut = loop.time()
+            wait_ms = 1000 * ((cut if start is None else start) - arrival)
+            self.peak_queue_ms = max(self.peak_queue_ms, wait_ms)
+            if not completed:
+                # Elapsed at failure, never a claim that cancellation has settled on the device.
+                self.timing_drops += int(len(self.failure_times) == self.failure_times.maxlen)
+                self.failure_times.append((wait_ms, None if start is None else 1000 * (cut - start)))
             if task is None:
                 self._release(ticket)
             elif not task.done() and not task.cancelling():
