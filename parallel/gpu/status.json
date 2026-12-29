@@ -17,7 +17,7 @@
   },
   "K19": {
     "state": "blocked",
-    "note": "MAC-K19-REPEAT-002 acknowledged. Before passed on 621.47. win-device-role-01 verified Compose GPU limits, BF16 and health transitions with no model. win-boot-review-01 found only the earlier boot. One original pair remains. Resume after a later clean boot and compare runtime and events."
+    "note": "MAC-K19-REPEAT-002 open. 621.47 before passed. Compose limits and readiness verified. win-flash-01 passed native BF16 paged attention at 528 plus one. Same boot. Resume only the original pair on a later clean boot."
   },
   "K21": {
     "state": "blocked",

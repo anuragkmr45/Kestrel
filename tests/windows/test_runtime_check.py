@@ -7,7 +7,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from deploy.windows import gpu_kit, resident, runtime_check as rc, runtime_probe as rp, runtime_worker as worker
+from deploy.windows import (gpu_kit, resident, runtime_check as rc, runtime_probe as rp, runtime_worker as worker,
+                            stage_model)
 
 HOST = {"gpu": [{"total_mib": 20475}]}
 DEVICE = dict(collective="one_rank", kernel="bf16_rms_norm", kernel_equal=True, operation_ns=500000,
@@ -16,6 +17,79 @@ SAMPLE = dict(rc.COMMON, device=DEVICE)
 
 
 class Compatibility(unittest.TestCase):
+    def test_attention_mounts_only_synthetic_control_and_environment_probe(self):
+        for device, fp8 in ((False, False), (True, True)):
+            with self.assertRaisesRegex(ValueError, "invalid_mode"):
+                rc.command("test", device, fp8=fp8, attention=True)
+        cmd = rc.command("test", True, attention=True)
+        self.assertEqual([v for v in cmd if v.startswith("--mount=")],
+                         [rc.kit.mount(rc.PROBE, "/probe.py"), rc.kit.mount(rc.ATTENTION, "/attention.py")])
+        self.assertEqual(cmd[-5:], [gpu_kit.DIGEST, "-I", "-B", "/attention.py", "--device"])
+        self.assertTrue({"--read-only", "--pull=never", "--network=none", "--log-driver=none", "--cap-drop=ALL",
+                         "--gpus=device=0", "--memory=5g", "--memory-swap=5g", "--cpus=2"} <= set(cmd))
+
+    def test_attention_report_checks_all_fields_and_guards(self):
+        row = dict(fa=2, prefill=528, decode=1, cache_exact=True, guard_intact=True,
+                   weights=False, engine_started=False, prefill_error=1 / 128, decode_error=0.,
+                   operation_ns=1500000, free_mib=19200, total_mib=20474, peak_allocated_bytes=10**7)
+        self.assertEqual(rc.validate_attention(row, HOST), row)
+        for change in (dict(fa=3), dict(prefill=527), dict(decode=True), dict(guard_intact=False),
+                       dict(weights=True), dict(engine_started=0), dict(cache_exact=False), dict(operation_ns=0),
+                       dict(prefill_error=0.00782), dict(decode_error=float("nan")), dict(prefill_error=-.001),
+                       dict(decode_error=True), dict(free_mib=12), dict(total_mib=20200), dict(extra=True),
+                       dict(peak_allocated_bytes=2**20), dict(peak_allocated_bytes=2**30)):
+            with self.subTest(keys=list(change)), self.assertRaises(ValueError):
+                rc.validate_attention({**row, **change}, HOST)
+        with self.assertRaises(ValueError):
+            rc.validate_attention({k: v for k, v in row.items() if k != "decode_error"}, HOST)
+
+    def test_attention_requires_explicit_device_and_k19(self):
+        with (patch.object(rc.runtime_log, "measure"),
+              patch.object(rc.compose, "device_preflight", side_effect=ValueError("dependencies")) as gate,
+              patch.object(rc, "execute") as run):
+            with self.assertRaisesRegex(ValueError, "device_required"):
+                rc.attention_check(False)
+            gate.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "dependencies"):
+                rc.attention_check(True)
+            run.assert_not_called()
+        with (patch.object(rc.pilot_gates, "check", side_effect=ValueError("hold")) as gate,
+              patch.object(rc.gpu_kit, "inspect_local") as inspect, self.assertRaisesRegex(ValueError, "hold")):
+            rc.execute(HOST, attention=True)
+        gate.assert_called_once_with("K19")
+        inspect.assert_not_called()
+
+    def test_attention_binds_profile_boot_and_idle_worker_without_writing_a_receipt(self):
+        with (tempfile.TemporaryDirectory() as tmp, patch.object(rc.runtime_log, "measure"),
+              patch.object(rc.compose, "device_preflight", return_value=(HOST, "boot")),
+              patch.object(resident, "check_machine"), patch.object(resident, "store", return_value=Path(tmp).resolve()),
+              patch.object(rc.kit, "require_local"), patch.object(resident, "pending", return_value=False) as held,
+              patch.object(resident, "existing", return_value=False), patch.object(stage_model, "verify_file") as verify,
+              patch.object(rc.driver_media, "probe"), patch.object(rc.qualify_cuda, "check_stability",
+              return_value="boot") as boot, patch.object(rc, "execute", return_value="control") as run):
+            folder = Path(tmp).resolve() / "models" / stage_model.PIN["revision"]
+            folder.mkdir(parents=True)
+            target = folder / "config.json"
+            for heads in (8, 16):
+                target.write_text(json.dumps({"text_config": dict(num_attention_heads=heads, num_key_value_heads=4,
+                                                                   head_dim=256)}))
+                if heads == 8:
+                    with self.assertRaisesRegex(ValueError, "attention_dimensions"):
+                        rc.attention_check(True)
+                    run.assert_not_called()
+            held.return_value = True
+            with self.assertRaisesRegex(ValueError, "resident"):
+                rc.attention_check(True)
+            run.assert_not_called()
+            held.return_value = False
+            self.assertEqual(rc.attention_check(True), "control")
+            run.assert_called_once_with(HOST, attention=True)
+            verify.assert_called_with(target, stage_model.expected_files()["config.json"])
+            boot.return_value = "later"
+            with self.assertRaisesRegex(ValueError, "probe_changed"):
+                rc.attention_check(True)
+            self.assertFalse((Path(tmp) / "evidence").exists())
+
     def test_fixed_offline_command(self):
         for device in (False, True):
             cmd = rc.command("test", device)

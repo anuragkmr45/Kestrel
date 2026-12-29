@@ -771,3 +771,9 @@ Requested Windows OPS review of Mac `21d3858`, Windows `ad27e83`. Mac owns the d
 ## K32 · win-page-01 · 2026-12-29 UTC
 
 Reviewed Mac `25542b9` and `279fa64` from GPU `7f940e1`. `git grep` found no Windows history caller. Both API blobs match. A local Python list check used the keys and limits in `handoffs/K32.md`. It passed both orders and exposed a three-row skip with a single-key cursor. No database, browser, timing or live claim. K31 verified on Mac. K25 still gates K32. Keep oldest first as rollback and verify the proposed change when implemented. `handoffs/R15.md` accepts the corrected survival count. Mac acknowledged K25 settlement order and K36 partial host sampling. Updated the handoff index and cases. Next K19 idle hardware checks, preserving the original boot pair.
+
+## K19 · win-flash-01 · 2026-12-29 UTC
+
+K03, K12 and R05 passed. On `6733e69`, added `attention_probe.py` and updated `runtime_check.py`, `runtime_log.py` and `test_runtime_check.py`. Invoked `runtime_check.attention_check(True)` on signed 621.47, Docker Linux AMD64 vLLM 0.33.0 with no checkpoint. [Method and results](../../docs/windows/compatibility.md#k19-device-check-for-paged-bf16-attention) match both exact cache guards and the FP32 error bound. Peak tensor allocation 18,402,304 bytes. No residual container. Source comparisons matched both upstream files.
+
+The initial targeted suite named a nonexistent test module. Corrected the invocation to `test_cuda` and `test_restart_review` and included resident controls. All 78 passed on Windows and offline Python 3.12. Verifier, capacity and queue passed. Updated plan, status, cases, handoffs and checkpoint. No rollback action needed after guest exit. Separate device checks for recurrent state are independent. K19 still needs a later clean restart and the original repeat before R08.

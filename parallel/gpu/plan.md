@@ -143,3 +143,7 @@ Use the pinned CUDA planner with descriptions of both layer types. Cross-check i
 ## K36 and R14 · Separate concurrent owners from dependent turns
 
 Review each caller's probe, analysis and local settlement in turn order. Do not require global arrival order across independent owners. Keep the six Mac positions separate from the one simulated model position in the Windows control. Use one warm CPU worker and the existing pinned projection to isolate transport pressure without loading a model. Never count a missing host sample, an unsent request or an unobserved result as zero.
+
+## K19 · Exercise both attention paths without weights
+
+The device planner selected a 528-token page. Test the pinned paged operator with one causal prefill, a single decode that crosses the page and a CPU reference. Exercise recurrent state separately. Keep both controls bounded to one idle device and independent of each other, the original restart pair and model activation. Never use these observations to select a model or raise concurrency.

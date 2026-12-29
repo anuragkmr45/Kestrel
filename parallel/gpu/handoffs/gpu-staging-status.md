@@ -75,3 +75,7 @@ Measured before the receiver check. The driver remains 621.47 with 20,169 MiB fr
 ## Windows release controls · 2026-12-29 20:07 UTC
 
 Signed driver 621.47, GPU idle with 20,169 MiB free. Linux AMD64 Docker idle, 18.09 GiB Windows RAM free and 240.87 GiB disk free. No new installation, rollback change or outstanding receipt. [GPU-R05-PORTABLE-007](portable.md#gpu-r05-portable-007--ordered-qualification-and-complete-enrollment-inputs) verified the retained 55 media files and 220 sources. No failed downloads. The same boot still predates the first CUDA observation. There is no second record. The effective route is still held and neither one-use operation ran. [Operator items](../pending-approvals.md) unchanged. Mac `9b0c895` confirmed the hold and whole-input review.
+
+## K19 BF16 attention · 2026-12-29 20:46 UTC
+
+[GPU-K19-REPEAT-005](K19.md#gpu-k19-repeat-005--native-paged-attention) passed with no model loaded. Driver 621.47, 20,169 MiB GPU free after retirement, 18.25 GiB host RAM and 240.86 GiB disk free. Zero active containers. Original media and rollback preserved, no acquisition or image change. One before record, same boot, no issuance, no paired smoke. The effective inbound route remains unconfirmed. Mac reviewed through `279fa64`.
