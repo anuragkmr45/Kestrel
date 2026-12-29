@@ -153,3 +153,7 @@ Windows GPU session, 2026-12-29. R03 accepted. K19 pending on `27f1a2e`. Read Ma
 ## MAC-R08-002 · Timing and identity follow-up
 
 2026-12-29. Reviewed Mac `de1e111` and Windows `b4aa0d8` for the [R08 response](handoffs/inference-contract.md). Mac tests cover elapsed identity, response and parse work, a capped retry and a wrong worker under the correct root. Windows test identities agree. Preserve the disabled stub for rollback pending K19, independent trust provisioning, paired fault counters and device cleanup proof.
+
+## MAC-R11-001 · Frozen fallback inputs
+
+2026-12-29. Added deploy/windows/fallback_review.py, tests/windows/test_fallback_review.py and [R11 response](handoffs/R11.md). Shared ancestry checks with journey_review.py through coordination.py. Ran `python -B -m deploy.windows.fallback_review` at Mac `8c17d80` and `de1e111`. Independent digest and scope checks passed, six complete cases and four abstentions. The holdout was hashed only. Seven focused tests and five K18 tests passed. The shared Windows checkout passed 143 tests and the isolated Python 3.12 verification and capacity suite passed with 127 tests and 16 host-only skips. The R11 gate correctly held for K21. Measured driver and API remain below the profile floors. Keep the deterministic route. No live model or challenger tested.

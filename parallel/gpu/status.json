@@ -31,6 +31,10 @@
     "state": "verified",
     "note": "Joint K22 accepted at Mac 322caad. Windows 29a93ed matched all ten paths. Dense skipped under D05. Mac b36d830 accepted CPU token counts from GPU 1de883d including the 6144 boundary. K21 still owns engine parity."
   },
+  "R11": {
+    "state": "blocked",
+    "note": "P1 dependency K21. K22 accepted. Verified the four MAC-R11-001 hashes at 8c17d80 and ten validation expectations. Holdout only hashed. Driver and CUDA API prevent FP8 qualification. Measured 4B fallback, cold restart and service rollback pending."
+  },
   "K27": {
     "state": "blocked",
     "note": "P1. Adapter review and synthetic offline checks passed. GPU 9279307 held placement without model residency and BI peak measurements. Need measured capacity or an approved VM, approved media, independent grants, private TLS and paired visibility."

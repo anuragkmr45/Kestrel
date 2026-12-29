@@ -55,12 +55,7 @@ def read_blob(sha, name):
 
 
 def review(sha):
-    require(peer.OID.fullmatch(sha), "full_commit_required")
-    require(peer.git("branch", "--show-current").strip() == b"dev/gpu", "wrong_branch")
-    approved = peer.local_json(peer.ROOT / peer.CACHE).get("reviewed")
-    require(isinstance(approved, str) and peer.OID.fullmatch(approved), "review_required")
-    for old, new in ((peer.BASELINE, JOURNEY), (JOURNEY, sha), (sha, approved), (approved, peer.PEER)):
-        peer.git("merge-base", "--is-ancestor", old, new)
+    peer.require_reviewed(sha, JOURNEY)
     raw = read_blob(sha, "v1/critical.json")
     require(hashlib.sha256(raw).hexdigest() == FIXTURE_SHA, "fixture_pin_mismatch")
     expected = projection(peer.document(raw))

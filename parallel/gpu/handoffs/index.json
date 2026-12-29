@@ -41,6 +41,13 @@
     "response": "R05.md",
     "status": "COMPLETED"
   },
+  "R11.md": {
+    "blob": "e404aea3d317d6e48c3141d587c3a6eb1e6693b4",
+    "reviewed_commit": "8c17d802fddbb8ed21f8c5976972b128f245faae",
+    "task": "R11",
+    "response": "R11.md",
+    "status": "BLOCKED"
+  },
   "inference-contract.md": {
     "blob": "c7b8e07dc97b4a06b6835ddd4c69078779086d8f",
     "reviewed_commit": "de1e111bc21ba517a75aed51a47303a1879c03c4",

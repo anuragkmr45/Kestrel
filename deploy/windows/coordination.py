@@ -219,6 +219,16 @@ def local_changes():
                     "checks/queue.py"))
 
 
+def require_reviewed(sha, anchor):
+    """Bind an offline evidence comparison to a frozen point in reviewed Mac history."""
+    require(OID.fullmatch(sha) and OID.fullmatch(anchor), "full_commit_required")
+    require(git("branch", "--show-current").strip() == b"dev/gpu", "wrong_branch")
+    approved = local_json(ROOT / CACHE).get("reviewed")
+    require(isinstance(approved, str) and OID.fullmatch(approved), "review_required")
+    for old, new in ((BASELINE, anchor), (anchor, sha), (sha, approved), (approved, PEER)):
+        git("merge-base", "--is-ancestor", old, new)
+
+
 def remember(sha):
     path = ROOT / CACHE
     git("check-ignore", "--quiet", "--", CACHE.as_posix())
