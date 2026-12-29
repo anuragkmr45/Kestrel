@@ -1,0 +1,57 @@
+{
+  "id": "K01-sales-synthetic-v1",
+  "decision": "D01",
+  "status": "proposed",
+  "participants": [],
+  "approver": null,
+  "data": "synthetic_only",
+  "domain": "sales",
+  "metric": {
+    "id": "net_revenue@5",
+    "unit": "INR",
+    "calendar": "gregorian",
+    "timezone": "Asia/Kolkata",
+    "grain": ["snapshot_id", "country", "business_day", "product_id"],
+    "formula": "Invoice less discounts and eligible refunds, each counted once at compatible grain.",
+    "late_refund": "Restate the original day in a new snapshot. Preserve earlier snapshots. Decline product allocation without a rule."
+  },
+  "roles": {
+    "india_analyst": ["India"],
+    "regional_analyst": ["India", "Germany"]
+  },
+  "populations": ["all_permitted", "rank", "fixed"],
+  "questions": ["annual_total", "monthly_prior_year", "product_rank", "same_products_prior_year"],
+  "languages_percent": {"en": 100},
+  "peak": {
+    "users": [1, 5, 10, 20],
+    "turns_per_user_per_minute": 1,
+    "burst_seconds": 60,
+    "traffic_percent": {"lookup": 25, "analysis": 50, "follow_up": 25},
+    "dashboard_refreshes": 0,
+    "warehouse_sessions": 2,
+    "parallel_generations": 1
+  },
+  "p95_target_ms_exclusive": {"lookup": 5000, "analysis": 15000},
+  "example": {
+    "role": "india_analyst",
+    "question": "annual_total",
+    "country": "India",
+    "metric": "net_revenue@5",
+    "population": "all_permitted",
+    "start": "2025-01-01",
+    "end_exclusive": "2026-01-01",
+    "amount": "400.00",
+    "unit": "INR"
+  },
+  "release_blockers": [
+    "unapproved_data_or_action",
+    "missing_or_wrong_metric_revision",
+    "incorrect_amount_or_time_basis",
+    "silent_filter_change",
+    "reranked_fixed_cohort",
+    "missing_treated_as_zero",
+    "duplicate_or_unsettled_effect",
+    "unauthorized_disclosure_or_egress",
+    "failed_critical_case"
+  ]
+}

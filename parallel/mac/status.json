@@ -1,1 +1,3 @@
-{}
+{
+  "K01": {"state": "blocked", "note": "D01 open. Named PM must sign scope, roles, language and peak assumptions. Draft scope.synthetic.json, checked by checks/scope.py. Synthetic only."}
+}
