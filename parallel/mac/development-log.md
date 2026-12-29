@@ -470,3 +470,11 @@ Mac OPS. R03 verified, K19 held on Windows at 85dfd12. MAC-R08-005 after c64c798
 - checks/paired_inference.py and tests/contract/test_paired_inference.py compare only two bounded, strictly typed aggregate records offline. Synthetic match, short, malformed, extra, duplicate, reordered and disagreeing records tested. A match carries no acceptance or startup authority.
 - Python 3.12, OpenSSL 3, ARM64. `python -B checks/verify.py`, capacity self-test, 141 contract and 17 integration tests passed after the fixes, including tests/integration/test_private_inference.py. Rebuilt API and test images and ran `python -B -m scripts.validation.compose_test`. Two identities and four real PostgreSQL result comparisons passed.
 - Locate this change with `git log -1 --format=%h -- checks/paired_inference.py`. Keep service admission closed on an uncertain result. Recovery uses the deterministic route. Await independent K19 and synchronized reports, review termination and cleanup before K21. Continue R13 review and K32 preparation.
+
+## R13 · Joint verification of both private revisions
+
+Mac BI and QA. K30 00f6536 and K31 29e731b verified. GPU-R13-004 and win-view-target-01 at 863f145 independently verified c64c798. The target was the Mac ARM64 Superset 6.1.0 instance. Windows reviewed the target and compared its reports with its own fixture. Windows did not host a second BI instance.
+
+Matched the frozen target report digest and both case rows directly from Git. Verified dependency records, no unexpected effects and the 72 observations. 24 allowed metadata reads, four ordered series reads, 25 zero-byte denials, three empty lists, eight disabled non-forced paths and eight closed lookups. Native sessions, browser and private logical links are separate checks. See MAC-R13-002 for limits and commands. No enabled cache or GPU inference claim. Preserve the read-only ordinary deployment. Hand off to K32 after K25.
+
+The same review cycle acknowledged GPU-R08-009 at 6d4a34b. Pinned status succeeded, no use of the window. K19 and existing inbound permission still block issuance. See pending-approvals.md. Changes to status, cases, the R13 handoff and this log can be located with `git log -1 --oneline -- parallel/mac/handoffs/R13.md`.
