@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "fba849cea44d1d5e57a573ae7fa7cffd9ec62197",
+  "peer": "d74d0e8c557a7dfdad5b230217f2fe65f98147d9",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -33,7 +33,8 @@
       "joint": "4505a0e parallel/mac/handoffs/R03.md"
     },
     "K06": {
-      "mac": "mac-install-01"
+      "mac": "mac-pg-compose-01",
+      "original": "mac-install-01"
     },
     "K09": {
       "mac": "mac-browser-01"
@@ -103,6 +104,11 @@
     },
     "K18": {
       "mac": "mac-journey-01"
+    },
+    "K27": {
+      "mac": "mac-bi-joint-03",
+      "gpu": "win-bi-reader-02",
+      "joint": "parallel/mac/handoffs/K27.md"
     }
   },
   "holds": {
@@ -125,17 +131,9 @@
     "K19": {
       "owner": "gpu",
       "severity": "P1",
-      "problem": "Second clean boot required",
-      "cause": "621.47 passed first BF16 check only",
-      "action": "Owner restart Windows once, then follow parallel/gpu/RESUME.md to repeat the existing pair",
-      "intervention": true
-    },
-    "K27": {
-      "owner": "mac/gpu",
-      "severity": "P1",
-      "problem": "Mac CPU Superset qualification",
-      "cause": "ARM64 base image verified, connector and private access checks pending",
-      "action": "Qualify isolated Mac connector, grants and TLS, then obtain independent Windows visibility review",
+      "problem": "Second boot reported by owner",
+      "cause": "Paired CUDA result pending Windows verification",
+      "action": "Resume existing pair per MAC-K19-REPEAT-001 and return runtime evidence",
       "intervention": false
     },
     "R11": {
@@ -172,8 +170,8 @@
     }
   },
   "environment": {
-    "gpu": "Offline Python CPU checks passed. WSL2 CUDA first smoke passed. Repeat across boots pending. Model serving and BI placement unverified.",
-    "mac": "Disposable PostgreSQL 17. Five Linux ARM64 image pins verified locally. Preserve 20 GiB free, two warehouse sessions and one model request. Mac CPU BI checks pending."
+    "gpu": "Native vLLM and BF16 controls passed on the original boot. Owner confirmed restart. Await paired verdict and runtime repeat.",
+    "mac": "K27 private reads verified on Mac CPU. Disposable drafts only. Preserve 20 GiB free and two warehouse sessions."
   },
-  "mac": "032318cd3562d93eac6a438704317c56f04fc939"
+  "mac": "be05f8b99f5c6fddd5bcfa63f609ddfe5f519a6a"
 }

@@ -23,7 +23,7 @@ from dependency_tracker import (
     reviewed_signs,
 )
 from monitor import pending_shared, save
-from peer_status import synchronize
+from peer_status import owned_runs, synchronize
 
 PLAN = "ID,Machine,Phase,Depends_on,Task,Done_when\nA,Mac,0,,setup,gate\nB,Both,1,A,pair,gate\nC,GPU host,2,B,test,gate\n"
 
@@ -128,6 +128,14 @@ class Accounting(unittest.TestCase):
                 message.assert_called_once()
                 report.assert_not_called()
             self.assertEqual([p.name for p in Path(tmp).iterdir()], ["run.lock"])
+
+    def test_cross_review_is_read_only_and_exact(self):
+        raw = "case_id,run_id,release_id,fixture_revision,role_class,model_revision,tokenizer_revision,template_revision,policy_revision,catalogue_revision,workflow_revision,schema_revision,workload_class,route,expected_result_ref,observed_result_ref,state_matched,state_total,complete_evidence,unexpected_effects,queue_ms,model_ms,warehouse_ms,render_ms,elapsed_ms,redacted_trace_ref,verdict,reviewer,decision_expiry_utc\nK06,win-pg-source-01,,0.3,synthetic,,,,,,1,1,development,git cat-file blob 8ffd77c:apps/migrate.py and referenced files,MAC-K06-DOCKER-001,parallel/gpu/handoffs/review.md,,,,0,,,,,,,PASS independent source review only. Mac supplies runtime evidence,,\n"
+        rows = {"K06": {"owners": ("mac",)}}
+        self.assertEqual(owned_runs("gpu", rows, raw), {})
+        for changed in (raw.replace("independent", "modified"), raw.replace("K06", "K07")):
+            with self.assertRaises(ValueError):
+                owned_runs("gpu", rows, changed)
 
     def test_stale(self):
         self.assertEqual(freshness(1799, True, False, False), "recent")

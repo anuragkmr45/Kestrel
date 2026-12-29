@@ -29,13 +29,31 @@ def read(ref, path):
     return git("cat-file", "blob", spec)
 
 
+def owned_runs(host, rows, raw):
+    """Independent source reviews cannot award host credit or suppress incident detection."""
+    runs = cases(raw)
+    pins = case_pins(raw)
+    for task in list(runs):
+        if task in rows and host in rows[task]["owners"]:
+            continue
+        if (
+            host == "gpu"
+            and task == "K06"
+            and task in rows
+            and runs[task] == ("win-pg-source-01", True)
+            and pins[task] == "a7d3634835ae01f8d40a86365809cb0a2089431732f8776fb74f9747d760631c"
+        ):
+            del runs[task]
+            continue
+        raise ValueError("unexpected case owner")
+    return runs
+
+
 def snapshot(ref, host, rows):
     folder = "parallel/" + host + "/"
     states = claims(read(ref, folder + "status.json"), rows, host)
     raw = read(ref, folder + "cases.csv")
-    runs = cases(raw)
-    if any(k not in rows or host not in rows[k]["owners"] for k in runs):
-        raise ValueError("unexpected case owner")
+    runs = owned_runs(host, rows, raw)
     alerts = sorted(critical_effects(raw))
     handoffs = git("ls-tree", "-r", ref, folder + "handoffs/").splitlines()
     return {
