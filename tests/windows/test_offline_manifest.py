@@ -4,6 +4,8 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -157,6 +159,112 @@ class Receiver(unittest.TestCase):
         self.assertEqual(len(list(self.root.glob("kestrel-bi-*.json"))), 2)
         self.assertEqual(manifest.refresh(self.root, "cpu"), self.digest)
         self.docker.assert_not_called()
+
+    def bi_fixture(self):
+        spec = json.loads((kit.HERE / "bi-images.json").read_bytes())
+        item, = spec["images"]
+        archive_file = self.root / "candidate.tar"
+        pin = archive(archive_file, layers=(b"aa", b"b", b"aa"))
+        archive_file = archive_file.rename(self.root / "images" / ("bi-" + pin[7:] + ".tar"))
+        item.update(origin="docker.io/apache/superset@" + pin,
+                    config=gpu.read_archive(archive_file, pin)["config"]["digest"],
+                    layer_references=3, unique_layers=2, compressed_bytes=3)
+        spec["connector"].update(bytes=5, sha256=sha(b"wheel"))
+        wheel = self.root / "bi/wheels" / spec["connector"]["filename"]
+        wheel.parent.mkdir(parents=True)
+        wheel.write_bytes(b"wheel")
+        manifest.BI_LOCK.write_text(json.dumps(spec), encoding="ascii")
+        return spec, archive_file, wheel
+
+    def test_committed_bi_metadata_and_absent_media(self):
+        with patch.object(manifest, "BI_LOCK", kit.HERE / "bi-images.json"):
+            spec = manifest.bi_spec()
+            self.assertEqual(spec["format"], 2)
+            self.assertEqual(spec["images"][0]["version"], "6.1.0-py312")
+            self.assertEqual(spec["connector"]["version"], "2.9.9")
+            with self.assertRaisesRegex(ValueError, "missing_bi_archive"):
+                manifest.refresh(self.root, "bi")
+        self.assertFalse(list(self.root.glob("kestrel-bi-*")))
+        self.docker.assert_not_called()
+
+    def test_bi_lock_never_controls_arbitrary_paths(self):
+        spec, _, _ = self.bi_fixture()
+        image, = spec["images"]
+        for item in ({"origin": "example.invalid/other@" + image["config"]},
+                     {"license": "unreviewed"}, {"python": "3.10.0"}, {"unique_layers": True},
+                     {"config": image["index"]}, {"version": "latest"}, {"untrusted": "field"}):
+            manifest.BI_LOCK.write_text(json.dumps(spec | {"images": [image | item]}))
+            with self.assertRaises(ValueError):
+                manifest.bi_spec()
+        for item in ({"filename": "../outside.whl"}, {"sha256": "f" * 63},
+                     {"bytes": False}, {"license": ""}, {"origin": "file:///wheel"}):
+            manifest.BI_LOCK.write_text(json.dumps(spec | {"connector": spec["connector"] | item}))
+            with self.assertRaisesRegex(ValueError, "invalid_connector"):
+                manifest.bi_spec()
+        old = {key: image[key] for key in ("origin", "version", "license")}
+        manifest.BI_LOCK.write_text(json.dumps({"format": 1, "platform": cpu.PLATFORM, "images": [old]}))
+        with self.assertRaisesRegex(ValueError, "connector_required"):
+            manifest.bi_spec()
+        self.docker.assert_not_called()
+
+    def test_bi_image_connector_and_distinct_layer_sizes(self):
+        spec, image, wheel = self.bi_fixture()
+        digest = manifest.refresh(self.root, "bi")
+        rows = manifest.verify(self.root, "bi", digest)
+        self.assertEqual([row["license"] for row in rows], ["LGPL with exceptions", "Apache-2.0"])
+        self.assertEqual(rows[1]["compressed_bytes"], 3)
+        wrong = digest[:-1] + ("1" if digest[-1] != "1" else "0")
+        with self.assertRaisesRegex(ValueError, "modified_manifest"):
+            manifest.receive_bi(self.root, wrong)
+        wheel.write_bytes(b"other")
+        with self.assertRaisesRegex(ValueError, "modified_bi_connector"):
+            manifest.verify(self.root, "bi", digest)
+        wheel.unlink()
+        with self.assertRaisesRegex(ValueError, "missing_bi_connector"):
+            manifest.refresh(self.root, "bi")
+        wheel.write_bytes(b"wheel")
+        for change in ({"compressed_bytes": 5}, {"config": "sha256:" + "f" * 64},
+                       {"unique_layers": 3}, {"layer_references": 4}):
+            manifest.BI_LOCK.write_text(json.dumps(spec | {"images": [spec["images"][0] | change]}))
+            with self.assertRaisesRegex(ValueError, "bi_descriptor_mismatch"):
+                manifest.refresh(self.root, "bi")
+        manifest.BI_LOCK.write_text(json.dumps(spec))
+        archive(image, layers=(b"cc", b"b", b"cc"))
+        with self.assertRaisesRegex(ValueError, "wrong_platform_manifest"):
+            manifest.verify(self.root, "bi", digest)
+        self.assertEqual(self.digest, manifest.refresh(self.root, "cpu"))
+        self.docker.assert_not_called()
+
+    def test_bi_receiver_copies_only_reviewed_files_and_verifies_offline(self):
+        _, _, wheel = self.bi_fixture()
+        digest = manifest.refresh(self.root, "bi")
+        (self.root / "unrelated").write_bytes(b"skip")
+        with (patch.object(kit, "require_local"), patch.object(manifest.shutil, "disk_usage") as usage,
+              patch.object(kit, "mount", side_effect=lambda path, dest: str(path))):
+            usage.return_value.free = 50 * gpu.GIB
+
+            def run(*args, **kwargs):
+                for flag in ("--network=none", "--read-only", "--pull=never", kit.BASE):
+                    self.assertIn(flag, args)
+                self.assertNotIn("--gpus", args)
+                self.assertEqual(kwargs["timeout"], 300)
+                received, work = map(Path, args[args.index("--workdir=/work") + 1:args.index(kit.BASE)])
+                self.assertFalse((received / "unrelated").exists())
+                self.assertEqual(len([p for p in received.rglob("*") if p.is_file()]), 3)
+                self.assertEqual((received / wheel.relative_to(self.root)).read_bytes(), b"wheel")
+                self.assertTrue((work / "deploy/windows/bi-images.json").is_file())
+                # The staged code and fixture lock are isolated from the real checkout.
+                (work / "deploy/windows/bi-images.json").write_bytes(manifest.BI_LOCK.read_bytes())
+                proc = subprocess.run([sys.executable, "-B", "-m", "deploy.windows.offline_manifest",
+                                       "verify", "bi", "--trusted-sha256", digest, "--store", str(received)],
+                                      cwd=work, timeout=20, capture_output=True)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+
+            self.docker.side_effect = run
+            manifest.receive_bi(self.root, digest)
+            self.docker.assert_called_once()
+        self.assertEqual(wheel.read_bytes(), b"wheel")
+        self.assertFalse(list(self.root.glob("kestrel-bi-copy-*")))
 
     def test_gpu_refresh_is_offline_and_separate(self):
         with (patch.object(gpu, "inventory", return_value=[{"path": "fixture"}]) as inventory,
