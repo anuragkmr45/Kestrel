@@ -69,7 +69,7 @@
   },
   "K25": {
     "state": "blocked",
-    "note": "K24/mac pending. K18 peer prerequisite recorded. GPU-K23-004 supplies one development family only. Need paired frozen evaluation projections and live timing before comparing with the deterministic path. Holdout untouched."
+    "note": "K18 accepted. MAC-K25-001 at d6a80f7 reviewed in win-evaluation-review-01. Ten cases and 87 protected fields agree. All 121 changes held locally. K24 and measured paired evaluation pending. Holdout sealed."
   },
   "K26": {
     "state": "blocked",
