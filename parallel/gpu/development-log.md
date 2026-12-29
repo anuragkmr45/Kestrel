@@ -213,3 +213,9 @@ Windows GPU session, 2026-12-29. Reviewed MAC-K21-002 at `a88ba14`. `qualificati
 ## K21 · win-lifecycle-prep-01
 
 Windows GPU session, 2026-12-29. Added `resident.py`, `worker_pipe.py`, `test_resident.py`, `probe_docker_lifecycle.py` and [recovery procedures](../../docs/windows/model-service.md). K19 and both R08 records are still required. `resident status` observed no named container or outstanding startup. `resident check` held before action. Twelve host/pipe tests passed. Real CPU Docker lifecycle controls exercised two distinct jobs in the pinned image without GPU flags, credentials, host mounts or network. Both rejected a wrong run label, then exited by EOF and bounded stop respectively. No test container remained. Preserve the deterministic path and reconcile a retained receipt before reentry. No model cold-start, device release, R11 or R14 claim.
+
+## Coordination · Dependency changes
+
+2026-12-29. Extended deploy/windows/coordination.py, its tests and [operator notes](../../docs/windows/coordination.md) to distinguish partial releases, reopened predecessors and ready tasks. At GPU `49712bf` and reviewed Mac `14d7771`, K19 alone is ready in the queue. Driver installation remains an operator hold. K27 stays blocked separately. No new handoffs. K24 adds Mac-only packages. Confirmed that the isolated Windows 3.12 environment imports the verifier dependencies directly and keeps the standard queue distinct from checks.queue for module use. No change to the starter lock.
+
+Twenty-six focused coordination tests and 203 native tests passed. The locked Python 3.12 image passed verification, capacity and 186 tests with 17 host-only skips. The standalone capacity test passed. Ignore the extra report fields to return to the previous reader. No scheduled task, automatic commit hook, branch integration or scope change.

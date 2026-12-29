@@ -246,6 +246,26 @@ def eligible(rows, gpu, mac):
     return {name: label for name, label, _ in queue(rows, "gpu", {"gpu": gpu, "mac": mac})}
 
 
+def missing_dependencies(labels):
+    """Use the master queue's topological verdict, including shared and transitive gates."""
+    result = {}
+    for name, label in labels.items():
+        if label in ("READY", "BLOCKED", "WAIT peer", "PREPARE decision"):
+            continue
+        prefix, _, ids = label.partition(" ")
+        dependencies = ids.split()
+        require(prefix == "WAIT" and dependencies and all(re.fullmatch("[KR][0-9]{2}", task)
+                                                        for task in dependencies), "unexpected_queue_result")
+        result[name] = dependencies
+    return result
+
+
+def changes(previous, current):
+    """Expose individual edges even when the consumer remains blocked on a different gate."""
+    return {name: sorted(delta) for name, ids in previous.items()
+            if (delta := set(ids) - set(current.get(name, [])))}
+
+
 def check(approve=None, offline=False):
     head = gpu_commit()
     git("merge-base", "--is-ancestor", BASELINE, head)
@@ -291,14 +311,14 @@ def check(approve=None, offline=False):
     reviewed = previous
     labels = eligible(rows, gpu, mac)
     ready = {task for task, state in labels.items() if state == "READY"}
-    prior = set()
+    prior = {}
     withdrawn = []
     if previous:
         before = mac
         if previous != tip:
             before, _, _, old_inbox = snapshot(previous, tasks)
             withdrawn = sorted(old_inbox.keys() - inbox.keys())
-        prior = {task for task, state in eligible(rows, gpu, before).items() if state == "READY"}
+        prior = eligible(rows, gpu, before)
     # Another Windows session can commit or edit its evidence while SSH is in flight.
     unpublished = unpublished or local_changes()
     require(gpu_commit() == head, "local_commit_moved")
@@ -316,9 +336,16 @@ def check(approve=None, offline=False):
                                   if state in HANDOFF_STATES - {"COMPLETED"}],
                   blocked=sorted(task for task, state in labels.items() if state == "BLOCKED"),
                   waiting_for_mac=sorted(task for task, state in labels.items() if state == "WAIT peer"),
-                  needs_review=tip != reviewed, ready=[], released=[])
+                  needs_review=tip != reviewed, ready=[], released=[], waiting_on={},
+                  cleared_dependencies={}, reopened_dependencies={})
     if not stale and tip == reviewed and not unpublished and not unconfirmed:
-        report.update(ready=sorted(ready), released=sorted(ready - prior) if previous else [])
+        prior_ready = {task for task, state in prior.items() if state == "READY"}
+        report.update(ready=sorted(ready), released=sorted(ready - prior_ready) if previous else [],
+                      waiting_on=missing_dependencies(labels))
+        if previous:
+            pending = missing_dependencies(prior)
+            report.update(cleared_dependencies=changes(pending, report["waiting_on"]),
+                          reopened_dependencies=changes(report["waiting_on"], pending))
     return report
 
 

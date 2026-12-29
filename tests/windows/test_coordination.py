@@ -54,6 +54,19 @@ class Metadata(unittest.TestCase):
         self.assertEqual(sync.eligible(PLAN, gpu, mac), {"K12": "WAIT peer", "K19": "WAIT K12"})
         self.assertEqual(sync.eligible(PLAN, gpu, mac | {"K12": VERIFIED}), {"K19": "READY"})
 
+    def test_dependency_changes_respect_shared_and_indirect_gates(self):
+        gpu = {"K03": VERIFIED, "K12": VERIFIED}
+        mac = {"K03": VERIFIED, "K12": VERIFIED}
+        before = sync.missing_dependencies(sync.eligible(PLAN, gpu, mac))
+        self.assertEqual(before, {"K12": ["K05"], "K19": ["K12"]})
+        after = sync.missing_dependencies(sync.eligible(PLAN, gpu, mac | {"K05": VERIFIED}))
+        self.assertEqual(sync.changes(before, after), before)
+        self.assertEqual(sync.changes(after, before), {})
+        self.assertEqual(sync.missing_dependencies({"K12": "WAIT peer"}), {})
+        for label in ("WAIT", "WAIT K0", "UNKNOWN", "WAIT peer K03"):
+            with self.assertRaisesRegex(sync.Invalid, "unexpected_queue_result"):
+                sync.missing_dependencies({"K12": label})
+
     def test_metadata_cannot_inject_commands_or_status_notes(self):
         for name in ("../x", "-x", "/root", "x\n.md", r"..\x", "a;cmd", "a:secret"):
             self.assertFalse(sync.valid_name(name))
@@ -244,10 +257,38 @@ class LocalCheckout(unittest.TestCase):
         self.assertNotIn("untrusted marker", json.dumps(result))
         with self.assertRaisesRegex(sync.Invalid, "review_requires"):
             sync.check(self.first)
-        self.assertEqual(sync.check(new)["released"], ["K12"])
-        self.assertEqual(sync.check()["released"], [])
+        self.assertEqual(result["cleared_dependencies"], {})
+        release = sync.check(new)
+        self.assertEqual(release["released"], ["K12"])
+        self.assertEqual(release["cleared_dependencies"], {"K12": ["K05"]})
+        repeated = sync.check()
+        self.assertEqual(repeated["released"], [])
+        self.assertEqual(repeated["cleared_dependencies"], {})
         self.assertEqual(self.git("rev-parse", "HEAD"), self.base)
         self.assertEqual(self.git("status", "--short"), "")
+
+    def test_clear_and_reopen_edges_without_overriding_local_block(self):
+        blocked = {"state": "blocked", "note": "operator approval required"}
+        self.write("parallel/gpu/status.json", json.dumps({"K03": VERIFIED, "K12": blocked}))
+        self.git("add", "--", "parallel/gpu/status.json")
+        self.git("commit", "-qm", "operator hold")
+        partial = self.candidate(json.dumps({"K03": blocked, "K05": VERIFIED}))
+        self.remote.return_value = partial
+        self.assertEqual(sync.check()["reopened_dependencies"], {})
+        report = sync.check(partial)
+        self.assertEqual(report["waiting_on"], {"K12": ["K03"]})
+        self.assertEqual(report["cleared_dependencies"], {"K12": ["K05"]})
+        self.assertEqual(report["reopened_dependencies"], {"K12": ["K03"]})
+        self.assertEqual(report["waiting_for_mac"], ["K03"])
+        self.assertEqual(report["ready"], [])
+        final = self.candidate(json.dumps({"K03": VERIFIED, "K05": VERIFIED}), parent=partial)
+        self.remote.return_value = final
+        report = sync.check(final)
+        self.assertEqual(report["cleared_dependencies"], {"K12": ["K03"]})
+        self.assertEqual(report["blocked"], ["K12"])
+        self.assertEqual(report["released"], [])
+        self.assertEqual(report["ready"], [])
+        self.assertEqual(report["waiting_on"], {})
 
     def test_invalid_and_missing_status_keep_last_review(self):
         for raw in (None, "{", '{"K03": {"state":"done"}}'):
@@ -266,6 +307,9 @@ class LocalCheckout(unittest.TestCase):
             self.assertTrue(report["stale"])
             self.assertEqual(report["peer"], self.first)
             self.assertEqual(report["ready"], [])
+            self.assertEqual(report["waiting_on"], {})
+            self.assertEqual(report["cleared_dependencies"], {})
+            self.assertEqual(report["reopened_dependencies"], {})
             self.assertEqual(sync.local_json(self.root / sync.CACHE)["reviewed"], self.first)
 
     def test_stale_status_suppresses_readiness(self):
