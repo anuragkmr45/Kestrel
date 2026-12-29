@@ -51,3 +51,7 @@ The fault tests use separate metadata in memory. Never attach a test overlay to 
 Run `.venv/bin/python -B -m scripts.validation.compose_interrupt` with the same prerequisites. This deliberately kills only the named test project's worker and adapter at two dispatch boundaries. It waits for the real lease expiry and the escalation timer. The test controller requires the initial creation to finish exactly once, then requires the interrupted edit to remain uncertain with no second dashboard. It withdraws dashboard permissions on its synthetic account and checks the original reference and audit count. The test-only wrapper is absent from the application image.
 
 The database runner gives unresolved interruption cases a fresh PostgreSQL cluster. They intentionally leave an open operation behind. A live recovery lease must keep the interactive queue busy and prevent background summarization, even when no new writes are permissible.
+
+### Testing concurrent edits
+
+With the same prerequisites run `.venv/bin/python -B -m scripts.validation.compose_edits`. Two new projects test a private source change on either side of promotion. Only this isolated operator can run the synthetic owner command. It has one allowed object and changes just the description. Preserve both copies if the new and original definitions diverge. The receiver never exposes an arbitrary native editing route. See [the K30 report](../../parallel/mac/handoffs/K30.md).

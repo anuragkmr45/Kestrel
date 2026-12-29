@@ -146,5 +146,13 @@
   "K29": {
     "state": "verified",
     "note": "K08 K28 R12 and GPU-K29-001 review at 48c7762. MAC-K29-002, private Docker receiver. Chart and layout reply loss, SIGKILL on both sides of draft dispatch, 350/180, one recovery or hold and no duplicate. Synthetic only."
+  },
+  "K30": {
+    "state": "working",
+    "note": "Mac native copy and independent owner update passed before and after promotion on 017d815. MAC-K30-001 returned to Windows 4804be4 and 48c7762 for joint comparison."
+  },
+  "K31": {
+    "state": "working",
+    "note": "K17 K28 K29 verified. Building authenticated logical link and editing with current branch and dashboard preconditions. See MAC-K31-001."
   }
 }
