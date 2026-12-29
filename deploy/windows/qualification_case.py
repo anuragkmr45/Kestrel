@@ -4,6 +4,7 @@ from hashlib import sha256
 from . import context_limit, fixture, proposal
 
 ANCHOR = "a88ba1425cebd2b1481f56278081c0ae46376823"
+KIT_DIR = "synthetic-k21"
 HASHES = {
     "adapter": context_limit.REQUEST_SHA256,
     "decoder": "7305c8ac0614e7769cb1cbab7e2de92061bb481d20695ed4d377db61e363a453",
@@ -22,7 +23,8 @@ def validate(raw, key):
     return data
 
 
-def read():
+def peer_data():
+    """Both sender and live callers must have the reviewed Git history."""
     from . import coordination as peer
     peer.git("merge-base", "--is-ancestor", ANCHOR, peer.PEER)
     data = {}
@@ -30,11 +32,34 @@ def read():
         ref = ANCHOR + ":eval/memory/v1/" + key + ".json"
         check(0 < int(peer.git("cat-file", "-s", ref)) <= 2048, "fixture_size")
         data[key] = validate(peer.git("cat-file", "blob", ref), key)
+    checked(data)
+    return data
+
+
+def checked(data):
     request = data["adapter"]
     context = proposal.servable(request)
     check(proposal.guided(context) == data["decoder"], "decoder_mismatch")
     check(fixture.encode(proposal.guided(context)) == fixture.encode(data["decoder"]), "decoder_order")
     return request
+
+
+def read():
+    return peer_data()["adapter"]
+
+
+def cpu_control():
+    """Offline CPU probes only. Live paths retain the peer history requirement."""
+    from . import verify_package as manifest
+    root = fixture.ROOT / KIT_DIR
+    manifest.layout(root, {k + ".json" for k in HASHES})
+    data = {}
+    for key in HASHES:
+        path = root / (key + ".json")
+        check(0 < manifest.ordinary(path).st_size <= 2048, "fixture_size")
+        with path.open("rb") as stream:
+            data[key] = validate(stream.read(2049), key)
+    return checked(data)
 
 
 def assess(value):

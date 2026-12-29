@@ -62,6 +62,7 @@ class Portable(unittest.TestCase):
     def test_small_complete_carrier_and_untrusted_receiver(self):
         carrier = self.root / "carrier"
         with (patch.object(p.coordination, "gpu_commit", return_value=REV),
+              patch.object(p, "pack_control", return_value=([], 0)),
               patch.object(p, "source_rows", return_value=[self.row]),
               patch.object(p.kit, "ROOT", self.src), patch.object(p, "verified_media", return_value=[self.row])):
             result = p.pack(self.src, carrier)

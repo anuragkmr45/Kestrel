@@ -14,7 +14,7 @@ python -B -m deploy.windows.portable pack --carrier $carrier
 if ($LASTEXITCODE) { throw 'Keep the sidecars and check the original kit' }
 ```
 
-The sender revalidates CPU wheels, archive layers, the Qwen snapshot, package inventories and the approved Git tree. The source is a subset of tracked files with the checks, tests, planning inputs, contracts, templates, Windows implementation and operating notes. Drivers, credentials, local logs, private settings, caches and Git history stay outside the carrier. The model and runtime are **private transfer media**. Never add this directory to Git or distribute without the separate license review.
+The sender revalidates CPU wheels, archive layers, the Qwen snapshot, package inventories and the approved Git tree. The release contains tracked checks, tests, planning inputs, contracts, templates, Windows implementation and operating notes. The current packer also includes two synthetic data files under `source/synthetic-k21`. The sender needs the already reviewed MAC-K21-002 ancestor `a88ba14` in the Mac tracking branch. It checks the exact adapter and decoder hashes, canonical encoding and generated decoder order. No additional peer files, code or holdout data are imported. Drivers, credentials, local logs, private settings, caches and Git history stay outside the carrier. The model and runtime are **private transfer media**. Never add this directory to Git or distribute without the separate license review.
 
 Record the printed revision, release receipt SHA-256 and verifier SHA-256 in an independent trusted record. Copy only `media` and the chosen `releases/<revision>` directory, retaining that layout. Use an approved private offline channel. Reuse an existing media tree only with identical hashes. A matching `.partial` sidecar resumes after checking every existing byte. A changed prefix, target mismatch or surplus file needs inspection. Preserve the conflict and choose a separate fresh carrier.
 
@@ -62,6 +62,24 @@ try {
 Import rechecks the complete carrier, stages only missing media under `%LOCALAPPDATA%\Kestrel\development` and verifies the installed copy before any image load. Existing matches are reusable. A conflicting checks tag is refused. Missing images use [single-platform load](https://docs.docker.com/reference/cli/docker/image/load/) and must match their exact IDs after import. Never import the ARM64 profile here. Use a separate independent sender receipt on each update.
 
 For rollback stop any newly authorized project work through the [supervisor](model-service.md) and retain both old and new data. Switch back to the previous verified revision and kit. A partial load needs inventory reconciliation before another attempt. No service is started by import. A fresh machine still needs local host approval, device qualification, reviewed branch history and paired operator credentials before live work. Do not transfer the previous machine's runtime receipts or private keys.
+
+## CPU tokenizer and structured generation controls
+
+For a verified release containing the synthetic files, run these commands after component verification and local import. Each CPU container gets only the tokenizer files, selected code and the checked adapter. The host verifies both inputs before Docker runs. The output includes counts only. Do not create the fixture directory manually if an older release lacks it.
+
+```powershell
+Push-Location -LiteralPath $src
+try {
+    foreach ($probe in @('--projection','--limits','--stream','--history')) {
+        python -B -m deploy.windows.schema_probe --from-kit $probe
+        if ($LASTEXITCODE) { throw "Review $probe" }
+    }
+} finally {
+    Pop-Location
+}
+```
+
+Expect the reference to render 400 input tokens, 6,144 at the exact cap and a refusal at 6,145. The vLLM stream uses a synthetic queue and the 109 development history positions exercise the tokenizer and grammar. No inference, model accuracy, hardware qualification or access approval follows from these checks. Without `--from-kit` the standard projection still requires the reviewed Git ancestor. All live consumers retain that requirement. Keep both old and new releases intact for rollback.
 
 ## Receiver result
 

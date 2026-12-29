@@ -407,3 +407,11 @@ K19 and joint R08 pending. Read the actual vLLM 0.33.0 processor and generator i
 ## K30 and R13 · Joint ordered receipt and K31 review
 
 Mac `00f6536` confirmed joint K30. Windows `revision_review --mac-copy` verified the four reported preview receipts per project against an independently ordered SHA-256. Nine revision tests and five viewer tests passed. `win-copy-digest-01` and GPU-K30-004. Mac `29e731b` confirmed K31, rechecked optional header binding, private copies, 409 without repeat, previous links and active viewer logic as data. R13 gate now passes. Sent GPU-R13-003 for a pending response across tab hide and return. No Windows native access, viewer timing or leak claim. Leave the app on the sealed reader, review returned withdrawal evidence and continue portable validation.
+
+## 2026-12-29 · R05 supplemental offline projection, K35 preparation
+
+Joint R05 starter already passed. K35 requires K32 and K33. The earlier transfer at `c92b54f` contained no paired projection. Added a fixed two-file transfer to `portable.py` and a CPU-only reader in `qualification_case.py` and `schema_probe.py`. See `docs/windows/portable.md`, `README.md`, `test_offline_projection.py` and `test_portable.py`. The ordinary path requires Git as before. Mac `29e731b` retains the reviewed ancestor. No adapter text in Git.
+
+- `win-offline-control-01` used an isolated temporary source without Git metadata. CPU-only Docker `schema_probe --from-kit` projection, stream, limits and history passed in 8.075, 7.678, 7.070 and 8.650 seconds respectively. A disposable modified decoder failed identity checks. 1,152 bytes transferred. No weights mounted.
+- Host standard-library discovery selected all tests except the 19 LocalCheckout cases that initialize Git repositories. 377 passed including Windows Compose, driver and instrumentation tests. 32 locked wheels verified. Recheck the entire receipt after a clean source commit.
+- Roll back by selecting the previous trusted release for controls it supports. Never substitute an unpinned adapter. Next are receipt verification, R13 peer review and the original K19 pair after an actual subsequent boot.

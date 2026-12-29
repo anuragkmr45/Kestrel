@@ -4,6 +4,15 @@ Use the repository root in an ordinary PowerShell session. The host standard lib
 
 ## Inspect
 
+Use the host standard library on machines with restricted PowerShell files.
+
+```powershell
+python -B -m deploy.windows.windows_probe | python -B deploy/windows/readiness.py
+if ($LASTEXITCODE) { throw 'Review static blockers' }
+```
+
+On machines already permitted to run reviewed PowerShell files the equivalent probes and optional first-time directory setup are below. Keep execution policy unchanged.
+
 ```powershell
 & .\deploy\windows\Get-KestrelHost.ps1
 & .\deploy\windows\Get-KestrelHost.ps1 | python -B deploy/windows/readiness.py
@@ -19,11 +28,15 @@ Start with a trusted, reviewed checkout. On this workstation the image and wheel
 ```powershell
 python -B deploy/windows/checks_image.py verify
 python -B deploy/windows/checks_image.py test
-python -B -m unittest discover -s tests/windows -v
+if ($LASTEXITCODE) { throw 'Review container tests' }
+foreach ($suite in @('host', 'driver', 'compose')) {
+    python -B -m unittest discover -s tests/windows -p "test_$suite.py"
+    if ($LASTEXITCODE) { throw "Review $suite" }
+}
 python -B checks/queue.py gpu --peer refs/remotes/peer/dev/mac
 ```
 
-The first command checks exact filenames and hashes. The second exercises native imports, repository verification, capacity self-test, local queue and portable tests. Only allowlisted test inputs are mounted read-only. The native suite includes the Windows probe. Run peer queue checks on the host because the container never receives .git or a Git client. Review newly fetched commits first.
+The first command checks exact filenames and hashes. The second exercises native imports, repository verification, capacity self-test, local queue and portable tests. Only allowlisted test inputs are mounted read-only. The selected host suites cover Windows instrumentation, installer safeguards and normalized Compose configuration. Avoid unfiltered host discovery while new Git repositories are prohibited. The LocalCheckout tests initialize disposable repositories and are skipped in the Git-free container. Run peer queue checks in the existing checkout because the container never receives .git or a Git client. Review newly fetched commits first.
 
 ## Rebuild or transfer
 

@@ -85,8 +85,12 @@ def report(data):
     return data
 
 
-def run(paired=False, *, limits=False, history=False, stream=False):
+def run(paired=False, *, limits=False, history=False, stream=False, from_kit=False):
     require(sum((paired, limits, history, stream)) <= 1, "single_check")
+    require(not from_kit or any((paired, limits, history, stream)), "control_required")
+    control = None
+    if paired or limits or history or stream:
+        control = qualification_case.cpu_control() if from_kit else qualification_case.read()
     gpu_kit.inspect_local()
     folder = Path(os.environ["LOCALAPPDATA"]) / "Kestrel/development/models" / stage_model.PIN["revision"]
     with tempfile.TemporaryDirectory(prefix="kestrel-grammar-") as temporary:
@@ -111,8 +115,8 @@ def run(paired=False, *, limits=False, history=False, stream=False):
                *("--env=" + k + "=" + v for k, v in runtime_worker.NO_EXPORT.items()),
                checks_image.mount(root / "tokenizer", "/tokenizer"), checks_image.mount(work, "/work"),
                "--entrypoint=python3", gpu_kit.DIGEST, "-B", "-m", "deploy.windows.schema_probe", "--receiver"]
-        if paired or limits or history or stream:
-            (work / "control.json").write_bytes(fixture.encode(qualification_case.read()) + b"\n")
+        if control is not None:
+            (work / "control.json").write_bytes(fixture.encode(control) + b"\n")
             cmd.append("--stream" if stream else "--history" if history else "--limits" if limits else "--projection")
         result = subprocess.run(cmd, capture_output=True, timeout=180)
         if result.returncode:
@@ -153,11 +157,15 @@ if __name__ == "__main__":
                 reporting = qualification_case.report if paired else report
                 result = reporting(measure(tokenizer, paired))
             print(json.dumps(result, sort_keys=True))
-        elif sys.argv[1:] in ([], ["--projection"], ["--limits"], ["--history"], ["--stream"]):
-            print(json.dumps(run("--projection" in sys.argv, limits="--limits" in sys.argv,
-                                 history="--history" in sys.argv, stream="--stream" in sys.argv), sort_keys=True))
         else:
-            sys.exit("No additional host arguments")
+            args = sys.argv[1:]
+            from_kit = args[:1] == ["--from-kit"]
+            if from_kit:
+                args = args[1:]
+            if args not in ([], ["--projection"], ["--limits"], ["--history"], ["--stream"]):
+                sys.exit("Use [--from-kit] with one of --projection, --limits, --history or --stream")
+            print(json.dumps(run("--projection" in args, limits="--limits" in args, history="--history" in args,
+                                 stream="--stream" in args, from_kit=from_kit), sort_keys=True))
     except (OSError, ValueError, IndexError, subprocess.SubprocessError) as error:
         if "--receiver" in sys.argv:
             raise

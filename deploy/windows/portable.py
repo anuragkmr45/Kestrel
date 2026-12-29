@@ -11,9 +11,10 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 
-from . import (checks_image as kit, coordination, gpu_kit as gpu, gpu_transfer,
-               image_inventory, offline_checks as cpu, offline_manifest, resident,
+from . import (checks_image as kit, coordination, fixture, gpu_kit as gpu, gpu_transfer,
+               image_inventory, offline_checks as cpu, offline_manifest, qualification_case, resident,
                verify_package as check)
 from .gpu_kit import require
 
@@ -158,6 +159,25 @@ def transfer(source, destination, rows):
     return sum(copy_one(src, dst, row) for src, dst, row in todo)
 
 
+def pack_control(destination):
+    """Add exactly two pinned synthetic data files to the carrier, never to the checkout."""
+    case = qualification_case
+    data = case.peer_data()
+    rows = []
+    with tempfile.TemporaryDirectory(prefix="kestrel-k21-") as tmp:
+        stage = Path(tmp).resolve()
+        require(not stage.is_relative_to(kit.ROOT), "private_scratch")
+        folder = directory(stage, case.KIT_DIR)
+        for key, pin in sorted(case.HASHES.items()):
+            raw = fixture.encode(data[key]) + b"\n"
+            name = key + ".json"
+            case.validate(raw, key)
+            (folder / name).write_bytes(raw)
+            rows.append(member(case.KIT_DIR + "/" + name, len(raw), pin))
+        copied = transfer(stage, destination, rows)
+    return rows, copied
+
+
 def pack(store, carrier):
     require(carrier.is_absolute() and ".." not in carrier.parts and not carrier.is_relative_to(kit.ROOT)
             and not store.is_relative_to(carrier), "external_carrier_required")
@@ -169,8 +189,11 @@ def pack(store, carrier):
     destination = directory(carrier, "media")
     release = directory(directory(carrier, "releases"), rev)
     source_dir = directory(release, "source")
-    copied = transfer(store, destination, media)
+    controls, copied = pack_control(source_dir)
+    copied += transfer(store, destination, media)
     copied += transfer(kit.ROOT, source_dir, source)
+    source = sorted(source + controls, key=lambda item: item["path"])
+    check.check_rows(source)
     check.layout(destination, {r["path"] for r in media})
     check.layout(source_dir, {r["path"] for r in source})
     require(coordination.gpu_commit() == rev, "source_changed")

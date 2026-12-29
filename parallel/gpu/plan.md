@@ -99,3 +99,7 @@ Keep the Windows evidence comparison separate from the Mac deployment. First rev
 ## K21 · Exercise the installed vLLM API before live startup
 
 The 0.33.0 input processor sends an untyped prompt to a separate preprocessing path. Use the supported token input representation to preserve previously checked IDs. Exercise the actual asynchronous collector with fixed synthetic outputs under CPU isolation before the live worker runs. Preserve the same Mac contract and all original K19 evidence.
+
+## R05 and K35 · Offline synthetic CPU controls
+
+A Git-free receiver could validate nine grammar controls but needed the Mac object store for four paired CPU probes. Include precisely two reviewed synthetic data files in the private carrier. Keep their existing byte pins and check the decoder against the generated contract on both sides. Retain the original Git checks for every live caller. Do not transfer any peer code, approval state or secrets.
