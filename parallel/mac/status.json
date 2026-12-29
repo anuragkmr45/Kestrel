@@ -186,5 +186,13 @@
   "R14": {
     "state": "blocked",
     "note": "mac-load-01 four complete CPU stages. Latest 20-user simple and standard p95 4850 and 6777 ms. Prior simple breach at 5051 ms retained for K37. K36 live combined run with VRAM and queue measurements required."
+  },
+  "R15": {
+    "state": "blocked",
+    "note": "MAC-R15-001 draft. Offline check of two hosts and 29 CPU trace files. Loss of inference host leaves zero serving replicas. R14, K35 and operations review pending. Q7 open."
+  },
+  "K37": {
+    "state": "blocked",
+    "note": "Interim engineering hold in pilot-review.md and separate equipment.md. Enforce R01 and keep Q7 open. Await K26 K34 K35 K36 R14 R15 and actual PM disposition."
   }
 }
