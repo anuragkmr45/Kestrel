@@ -87,7 +87,7 @@ def valid_name(name):
             and all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", part) for part in name.split("/")))
 
 
-def check_index(index, tasks):
+def check_index(index, tasks, *, worktree=True):
     for name, item in index.items():
         require(valid_name(name) and isinstance(item, dict), "invalid_record")
         require(item.keys() == {"task", "blob", "reviewed_commit", "response", "status"},
@@ -96,9 +96,10 @@ def check_index(index, tasks):
         require(OID.fullmatch(item["blob"]) and OID.fullmatch(item["reviewed_commit"]), "invalid_oid")
         require(item["task"] in tasks and item["status"] in HANDOFF_STATES, "invalid_record")
         require(valid_name(item["response"]) and item["response"].endswith(".md"), "invalid_response")
-        response = ROOT / OUTBOX / item["response"]
-        require(response.is_file() and response.resolve() == response.absolute()
-                and 0 < response.stat().st_size <= LIMIT, "missing_response")
+        if worktree:
+            response = ROOT / OUTBOX / item["response"]
+            require(response.is_file() and response.resolve() == response.absolute()
+                    and 0 < response.stat().st_size <= LIMIT, "missing_response")
 
 
 def classify(inbox, index):
@@ -160,18 +161,62 @@ def snapshot(sha, tasks):
     status = document(git("cat-file", "blob", path))
     summary = states(status, "mac", tasks)
     stamp = int(git("log", "-1", "--format=%ct", sha, "--", "parallel/mac/status.json"))
-    entries = git("ls-tree", "-rz", sha, "--", INBOX)
+    return status, summary, stamp, handoffs(sha)
+
+
+def handoffs(sha, folder=INBOX):
+    entries = git("ls-tree", "-rz", sha, "--", folder)
     inbox = {}
     for entry in entries.split(b"\0"):
         if not entry:
             continue
         meta, path = entry.decode("utf-8", "replace").split("\t", 1)
         mode, kind, oid = meta.split()
-        name = path.removeprefix(INBOX)
-        require(mode == "100644" and kind == "blob" and path.startswith(INBOX)
+        name = path.removeprefix(folder)
+        require(mode == "100644" and kind == "blob" and path.startswith(folder)
                 and valid_name(name) and OID.fullmatch(oid), "invalid_handoff")
         inbox[name] = oid
-    return status, summary, stamp, inbox
+    return inbox
+
+
+def receipts(head, tip, inbox, tasks):
+    """Only a committed reply to the exact request in the reviewed history counts."""
+    folder = OUTBOX.as_posix() + "/"
+    replies = handoffs(head, folder)
+    require("index.json" in replies, "missing_committed_index")
+    index = document(git("cat-file", "blob", replies["index.json"]))
+    check_index(index, tasks, worktree=False)
+    grouped = {}
+    for name, record in index.items():
+        grouped.setdefault(record["reviewed_commit"], []).append(name)
+    confirmed = {}
+    for pin, names in grouped.items():
+        try:
+            if pin == tip:
+                requests = inbox
+            else:
+                git("merge-base", "--is-ancestor", pin, tip)
+                requests = handoffs(pin)
+        except Invalid:
+            # The last reviewed snapshot may predate a reply during an outage.
+            continue
+        for name in names:
+            record = index[name]
+            if requests.get(name) == record["blob"] and record["response"] in replies:
+                confirmed[name] = record
+    return confirmed, sorted(index.keys() - confirmed.keys())
+
+
+def gpu_commit():
+    require(git("branch", "--show-current").strip() == b"dev/gpu", "wrong_branch")
+    head = git("rev-parse", "--verify", "HEAD^{commit}").decode("ascii").strip()
+    require(OID.fullmatch(head), "invalid_local_commit")
+    return head
+
+
+def local_changes():
+    return bool(git("status", "--porcelain=v1", "--", "parallel/gpu", "planning/Backlog.csv",
+                    "checks/queue.py"))
 
 
 def remember(sha):
@@ -192,18 +237,16 @@ def eligible(rows, gpu, mac):
 
 
 def check(approve=None, offline=False):
-    require(git("branch", "--show-current").strip() == b"dev/gpu", "wrong_branch")
+    head = gpu_commit()
+    git("merge-base", "--is-ancestor", BASELINE, head)
     dirty = bool(git("status", "--porcelain=v1", "--untracked-files=normal"))
-    unpublished = bool(git("status", "--porcelain=v1", "--", "parallel/gpu/status.json",
-                           OUTBOX.as_posix(), "planning/Backlog.csv", "checks/queue.py"))
+    unpublished = local_changes()
     with (ROOT / "planning/Backlog.csv").open(encoding="utf-8-sig", newline="") as source:
         rows = [row for row in csv.DictReader(source) if int(row["Phase"]) <= 5]
     tasks = check_plan(rows)
     gpu = local_json(ROOT / "parallel/gpu/status.json")
-    index = local_json(ROOT / OUTBOX / "index.json")
-    check_index(index, tasks)
-    report = {"working_tree_changed": dirty, "local_records_changed": unpublished,
-              "gpu": states(gpu, "gpu", tasks)}
+    check_index(local_json(ROOT / OUTBOX / "index.json"), tasks)
+    report = {"gpu_commit": head, "gpu": states(gpu, "gpu", tasks)}
     previous = None
     if (ROOT / CACHE).exists():
         previous = local_json(ROOT / CACHE).get("reviewed")
@@ -232,21 +275,31 @@ def check(approve=None, offline=False):
         tip = previous
         mac, summary, stamp, inbox = snapshot(previous, tasks)
 
-    pending = classify(inbox, index)
+    confirmed, unconfirmed = receipts(head, tip, inbox, tasks)
+    pending = classify(inbox, confirmed)
     stale = bool(failure) or not -300 <= time() - stamp <= MAX_AGE
     reviewed = previous
+    labels = eligible(rows, gpu, mac)
+    ready = {task for task, state in labels.items() if state == "READY"}
+    prior = set()
+    withdrawn = []
+    if previous:
+        before = mac
+        if previous != tip:
+            before, _, _, old_inbox = snapshot(previous, tasks)
+            withdrawn = sorted(old_inbox.keys() - inbox.keys())
+        prior = {task for task, state in eligible(rows, gpu, before).items() if state == "READY"}
+    # Another Windows session can commit or edit its evidence while SSH is in flight.
+    unpublished = unpublished or local_changes()
+    require(gpu_commit() == head, "local_commit_moved")
     if approve is not None:
         require(not failure and not stale and approve == tip, "review_requires_fresh_exact_tip")
         require(git("rev-parse", PEER).decode().strip() == tip, "peer_moved")
         remember(tip)
         reviewed = tip
-    labels = eligible(rows, gpu, mac)
-    ready = {task for task, state in labels.items() if state == "READY"}
-    prior = set()
-    if previous:
-        before = mac if previous == tip else snapshot(previous, tasks)[0]
-        prior = {task for task, state in eligible(rows, gpu, before).items() if state == "READY"}
     report.update(peer=tip, previous_review=previous, reviewed=reviewed, changed=previous != tip,
+                  working_tree_changed=dirty or unpublished, local_records_changed=unpublished,
+                  unconfirmed_receipts=unconfirmed, withdrawn_since_review=withdrawn,
                   mac=summary, stale=stale, failure=failure, handoffs=pending,
                   needs_ack=[name for name, state in pending.items() if state in ("new", "updated")],
                   open_responses=[name for name, state in pending.items()
@@ -254,7 +307,7 @@ def check(approve=None, offline=False):
                   blocked=sorted(task for task, state in labels.items() if state == "BLOCKED"),
                   waiting_for_mac=sorted(task for task, state in labels.items() if state == "WAIT peer"),
                   needs_review=tip != reviewed, ready=[], released=[])
-    if not stale and tip == reviewed and not unpublished:
+    if not stale and tip == reviewed and not unpublished and not unconfirmed:
         report.update(ready=sorted(ready), released=sorted(ready - prior) if previous else [])
     return report
 

@@ -132,7 +132,7 @@ class LocalCheckout(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(data, encoding="utf-8")
 
-    def candidate(self, raw, handoff=False):
+    def candidate(self, raw, handoff=False, parent=None):
         # No checkout of peer content. Build a separate tree through an isolated temporary index.
         index = self.root / ".git/peer-test-index"
         with patch.dict(os.environ, {"GIT_INDEX_FILE": str(index)}):
@@ -141,10 +141,98 @@ class LocalCheckout(unittest.TestCase):
                 blob = self.git("hash-object", "-w", "--stdin", raw=raw)
                 self.git("update-index", "--add", "--cacheinfo", "100644", blob, "parallel/mac/status.json")
             if handoff:
-                blob = self.git("hash-object", "-w", "--stdin", raw="untrusted marker")
+                body = "untrusted marker" if handoff is True else handoff
+                blob = self.git("hash-object", "-w", "--stdin", raw=body)
                 self.git("update-index", "--add", "--cacheinfo", "100644", blob, sync.INBOX + "R03.md")
-            parent = getattr(self, "first", self.base)
+            parent = parent or getattr(self, "first", self.base)
             return self.git("commit-tree", self.git("write-tree"), "-p", parent, "-m", "fixture")
+
+    def receipt(self, tip, *, pin=None, blob=None, commit=True):
+        record = {"task": "K03", "blob": blob or self.git("rev-parse", tip + ":" + sync.INBOX + "R03.md"),
+                  "reviewed_commit": pin or tip, "response": "review.md", "status": "COMPLETED"}
+        self.write("parallel/gpu/handoffs/review.md", "synthetic reply")
+        self.write("parallel/gpu/handoffs/index.json", json.dumps({"R03.md": record}))
+        if commit:
+            self.git("add", "--", "parallel/gpu/handoffs/review.md", "parallel/gpu/handoffs/index.json")
+            self.git("commit", "-qm", "synthetic receipt")
+
+    def test_only_committed_responses_are_visible_to_peer(self):
+        tip = self.candidate(json.dumps({"K03": VERIFIED, "K05": VERIFIED}), True)
+        self.remote.return_value = tip
+        self.receipt(tip, commit=False)
+        report = sync.check(tip)
+        self.assertEqual(report["needs_ack"], ["R03.md"])
+        self.assertTrue(report["local_records_changed"])
+        self.assertEqual(report["gpu_commit"], self.base)
+        self.assertEqual(report["ready"], [])
+        self.receipt(tip)
+        report = sync.check()
+        self.assertEqual(report["needs_ack"], [])
+        self.assertEqual(report["unconfirmed_receipts"], [])
+        self.assertEqual(report["gpu_commit"], self.git("rev-parse", "HEAD"))
+        self.assertEqual(report["ready"], ["K12"])
+
+    def test_receipt_requires_matching_blob_and_reachable_commit(self):
+        raw = json.dumps({"K03": VERIFIED, "K05": VERIFIED})
+        tip = self.candidate(raw, True)
+        self.remote.return_value = tip
+        sibling = self.candidate(json.dumps({"K03": VERIFIED}), True)
+        for bad in (dict(pin=sibling), dict(pin=self.first), dict(blob="a" * 40)):
+            with self.subTest(bad=bad):
+                self.receipt(tip, **bad)
+                report = sync.check(tip)
+                self.assertEqual(report["unconfirmed_receipts"], ["R03.md"])
+                self.assertEqual(report["needs_ack"], ["R03.md"])
+                self.assertEqual(report["ready"], [])
+
+    def test_new_blob_reopens_receipt_and_withdrawal_is_visible(self):
+        raw = json.dumps({"K03": VERIFIED})
+        tip = self.candidate(raw, True)
+        self.remote.return_value = tip
+        self.receipt(tip)
+        sync.check(tip)
+        revised = self.candidate(raw, "changed request", parent=tip)
+        self.remote.return_value = revised
+        report = sync.check(revised)
+        self.assertEqual(report["handoffs"], {"R03.md": "updated"})
+        self.assertEqual(report["unconfirmed_receipts"], [])
+        self.remote.return_value = self.candidate(raw, parent=revised)
+        self.assertEqual(sync.check()["withdrawn_since_review"], ["R03.md"])
+
+    def test_offline_snapshot_older_than_receipt_is_preserved(self):
+        tip = self.candidate(json.dumps({"K03": VERIFIED}), True)
+        self.receipt(tip)
+        report = sync.check(offline=True)
+        self.assertEqual(report["peer"], self.first)
+        self.assertEqual(report["unconfirmed_receipts"], ["R03.md"])
+        self.assertTrue(report["stale"])
+        self.assertEqual(sync.local_json(self.root / sync.CACHE)["reviewed"], self.first)
+
+    def test_concurrent_local_commit_cannot_mark_mac_tip_reviewed(self):
+        tip = self.candidate(json.dumps({"K03": VERIFIED, "K05": VERIFIED}))
+
+        def new_result(old):
+            self.write("parallel/gpu/plan.md", "a separate session committed")
+            self.git("add", "--", "parallel/gpu/plan.md")
+            self.git("commit", "-qm", "another local writer")
+            return tip
+
+        self.remote.side_effect = new_result
+        with self.assertRaisesRegex(sync.Invalid, "local_commit_moved"):
+            sync.check(tip)
+        self.assertEqual(sync.local_json(self.root / sync.CACHE)["reviewed"], self.first)
+
+    def test_concurrent_uncommitted_case_cannot_release_work(self):
+        tip = self.candidate(json.dumps({"K03": VERIFIED, "K05": VERIFIED}))
+
+        def new_result(old):
+            self.write("parallel/gpu/cases.csv", "pending case")
+            return tip
+
+        self.remote.side_effect = new_result
+        result = sync.check(tip)
+        self.assertTrue(result["local_records_changed"])
+        self.assertEqual(result["ready"], [])
 
     def test_valid_change_requires_review_and_releases_once(self):
         new = self.candidate(json.dumps({"K03": VERIFIED, "K05": VERIFIED}), handoff=True)
