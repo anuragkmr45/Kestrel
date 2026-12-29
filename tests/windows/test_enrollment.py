@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -33,16 +34,17 @@ class Enrollment(unittest.TestCase):
             result = self.pending(create=True)
             initial = {f.name: f.stat().st_mtime_ns for f in self.root.iterdir()}
             self.assertEqual(set(initial), {en.KEY, en.REQUEST})
-            self.assertTrue(result.pop("created"))
-            self.assertEqual(result, dict(request_verified=True, credential_issued=False,
+            self.assertTrue(result.pop("created") and result.pop("key_created"))
+            self.assertEqual(result, dict(request_verified=True, requested_extensions=0, credential_issued=False,
                                           listener_started=False, certificate_installed=False))
             for create in (False, True):
-                self.assertEqual(self.pending(create=create), dict(result, created=False))
+                self.assertEqual(self.pending(create=create), dict(result, created=False, key_created=False))
                 self.assertEqual(initial, {f.name: f.stat().st_mtime_ns for f in self.root.iterdir()})
             self.assertNotIn(ADDRESS, json.dumps(result))
             self.assertEqual(self.acl.call_count, 2)
             self.assertEqual([c.args[0] for c in self.check.call_args_list],
-                             [self.root] + [self.root, self.root / en.KEY, self.root / en.REQUEST] * 3)
+                             [self.root, self.root, self.root / en.KEY, self.root / en.REQUEST]
+                             + [self.root, self.root / en.REQUEST, self.root / en.KEY] * 2)
             self.assertNotIn(b"PRIVATE", (self.root / en.REQUEST).read_bytes())
             self.assertNotIn(ADDRESS.encode(), b" ".join(str(c.args).encode() for c in self.acl.call_args_list))
 
@@ -65,10 +67,11 @@ class Enrollment(unittest.TestCase):
         run.assert_not_called()
         self.assertEqual((self.root / en.KEY).stat().st_size, 0)
 
-    def test_changed_network_wrong_key_and_invalid_output(self):
+    def test_request_excludes_addresses_and_rejects_wrong_key_and_invalid_output(self):
         self.pending(create=True)
-        with self.assertRaisesRegex(ValueError, "server_scope"):
-            self.pending(address=ADDRESS + "1")
+        self.assertNotIn(ADDRESS.encode(), en.config(ADDRESS))
+        self.assertEqual(en.config(ADDRESS + "1"), en.config(ADDRESS))
+        self.assertNotIn(b"req_extensions", en.config(ADDRESS))
         other = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.pending(folder=other, create=True)
         shutil.copyfile(other / en.KEY, self.root / en.KEY)
@@ -76,7 +79,30 @@ class Enrollment(unittest.TestCase):
             self.pending()
         for raw in (b"", b"Requested Extensions: \nSignature Algorithm:", b"\xff"):
             with self.assertRaises(ValueError):
-                en.verify_extensions(raw, ADDRESS)
+                en.verify_profile(raw)
+
+    def test_retired_request_stays_local_with_same_fresh_key(self):
+        def run(*args):
+            return subprocess.run([self.openssl, *args], cwd=self.root, timeout=8, check=True,
+                                  capture_output=True).stdout
+
+        run("genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", en.KEY)
+        run("req", "-new", "-key", en.KEY, "-subj", "/CN=Kestrel synthetic pairing",
+            "-addext", "extendedKeyUsage=serverAuth", "-out", en.RETIRED)
+        with self.assertRaisesRegex(ValueError, "requested_extensions"):
+            en.verify_profile(run("req", "-in", en.RETIRED, "-text", "-noout"))
+        with self.assertRaisesRegex(ValueError, "no_request"):
+            self.pending()
+        original = {p.name: p.stat().st_mtime_ns for p in self.root.iterdir()}
+        report = self.pending(create=True)
+        self.assertTrue(report["created"] and not report["key_created"])
+        self.assertEqual(report["requested_extensions"], 0)
+        self.assertFalse(self.pending()["created"])
+        for name, stamp in original.items():
+            self.assertEqual((self.root / name).stat().st_mtime_ns, stamp)
+        body = run("req", "-verify", "-in", en.REQUEST, "-noout", "-text")
+        self.assertNotIn(b"X509v3", body)
+        self.assertIn(en.SUBJECT, body)
 
     def test_no_ambiguous_network_or_nonprivate_configuration(self):
         for addr in (None, "localhost", "0.0.0.0", "127.0.0.1", ADDRESS + "\nother"):

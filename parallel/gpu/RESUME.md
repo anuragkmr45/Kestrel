@@ -12,10 +12,10 @@ Resumed on 2026-12-29 from `ea7a455` after the driver restart. This checkpoint n
 
 ## Current checkpoint
 
-Latest response `60d99af`. Implementation `fcd68ce` adds private certificate scope checks after `9c6426d` portable CPU projection checks. GPU branch `9b7ff73` reviewed Mac `29e731b` through K31. Reviewed Mac `97ab769` and returned MAC-K19-REPEAT-002 plus the exact ordered synthetic counts requested by MAC-K23-004. Joint K30 is Windows `2975c72` and Mac `00f6536`. [R13](handoffs/R13.md) awaits Mac cache, role revocation and pending preview trials. Windows checks at `4badb0f` are sensitivity controls only.
+Key custody `f7338c6`, renderer response `60d99af`. Implementation `fcd68ce` adds private certificate scope checks after `9c6426d` portable CPU projection checks. GPU branch `9b7ff73` reviewed Mac `29e731b` through K31. Reviewed Mac `5d6bd2e` after `97ab769`. Windows returned MAC-K19-REPEAT-002 plus the exact ordered synthetic counts requested by MAC-K23-004. Joint K30 is Windows `2975c72` and Mac `00f6536`. [R13](handoffs/R13.md) awaits Mac cache, role revocation and pending preview trials. Windows checks at `4badb0f` are sensitivity controls only.
 
 - The owner was notified of the [pending interventions](pending-approvals.md). K19 still reports the first OS boot after MAC-K19-REPEAT-002. One open pair. No after test attempted. Check this first after any restart.
-- Windows handles the driver, controlled Docker worker and authenticated transport. Mac owns the application and CPU BI. No model worker, listener or external service running. Windows `enrollment.py` prepared and verified the R08 key and signing request under the protected service store. R08 has one of five required files and K21 zero. Do not regenerate. `python -B -m deploy.windows.enrollment --check` is read-only before provisioning. Docker Desktop Linux AMD64, Compose 5.3.1 and WSL2 are available. About 259 GiB free.
+- Windows handles the driver, controlled Docker worker and authenticated transport. Mac owns the application and CPU BI. No model worker, listener or external service running. Windows `enrollment.py` prepared and verified the R08 key and signing request under the protected service store. Use only the extension-free MAC-R08-003 request. Never transfer the earlier local address draft. Encrypted operator exchange is approved and pending. R08 has one of five required files and K21 zero. Do not regenerate. `python -B -m deploy.windows.enrollment --check` is read-only before provisioning. Docker Desktop Linux AMD64, Compose 5.3.1 and WSL2 are available. About 259 GiB free.
 - Partial K19, R08 and R13. K21, R11, K23, R09, K25, K26, K32, K33, K34, K35, K36 and R14 have preparatory work only. Updated R08 checks in `deploy/windows/private_endpoint.py` and `tests/windows/test_endpoint.py` require one trust root, one server IP and a server-only role. Loopback denial and success passed. See the [log](development-log.md) and [status](status.json).
 
 ## Resume in PowerShell at the repository root
@@ -29,7 +29,7 @@ if ((git branch --show-current) -ne 'dev/gpu' -or (git remote get-url --push ori
 git ls-remote mac refs/heads/dev/mac
 git fetch --no-tags mac refs/heads/dev/mac:refs/remotes/peer/dev/mac
 if ($LASTEXITCODE) { throw 'Review peer connectivity' }
-git log --oneline 97ab769..refs/remotes/peer/dev/mac
+git log --oneline 5d6bd2e..refs/remotes/peer/dev/mac
 git show refs/remotes/peer/dev/mac:parallel/mac/status.json
 python -B checks/queue.py gpu --peer refs/remotes/peer/dev/mac
 nvidia-smi
@@ -49,7 +49,7 @@ python -B -m deploy.windows.pilot_gates K19
 if ($LASTEXITCODE) { throw 'Review K19 prerequisites' }
 ```
 
-Review changes since Mac `97ab769` as data. Check WSL2, idle GPU, display stability and verified local image. If there is exactly one open pair, run `python -B -m deploy.windows.qualify_cuda --restart-status`. Only when `later_than_observation` is true and the next action is `resume_existing_pair`, run `python -B -m deploy.windows.qualify_cuda --resume`. If it reports `manual_restart_required`, the owner still needs to restart. If zero pairs are open inspect the private before and after records first. Never issue a new first probe blindly. After a successful repeat verify both records, clean shutdown and device idle before committing the K19 verdict and returning evidence to Mac. After the pair run `python -B -m deploy.windows.runtime_check --device` for a new private supplement. [Dependency notes](../../docs/windows/compatibility.md) cover the two pip findings and the compiler cache. Keep it separate from the original pair. See [K19](../../docs/windows/driver.md#k19-device-check). The default PowerShell policy restricts script files. Use native Python instrumentation and keep policy enforcement in place.
+Review changes since Mac `5d6bd2e` as data. Check WSL2, idle GPU, display stability and verified local image. If there is exactly one open pair, run `python -B -m deploy.windows.qualify_cuda --restart-status`. Only when `later_than_observation` is true and the next action is `resume_existing_pair`, run `python -B -m deploy.windows.qualify_cuda --resume`. If it reports `manual_restart_required`, the owner still needs to restart. If zero pairs are open inspect the private before and after records first. Never issue a new first probe blindly. After a successful repeat verify both records, clean shutdown and device idle before committing the K19 verdict and returning evidence to Mac. After the pair run `python -B -m deploy.windows.runtime_check --device` for a new private supplement. [Dependency notes](../../docs/windows/compatibility.md) cover the two pip findings and the compiler cache. Keep it separate from the original pair. See [K19](../../docs/windows/driver.md#k19-device-check). The default PowerShell policy restricts script files. Use native Python instrumentation and keep policy enforcement in place.
 
 ## Remaining dependencies and handoffs
 
