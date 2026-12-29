@@ -49,6 +49,11 @@ class PeriodReplay(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({k: v["matched"] for k, v in result["languages"].items()}, {"en": 7, "hi_en": 2, "hi": 1})
         self.assertFalse(any(result["field_misses"].values()))
         self.assertEqual(result["service_ms"]["n"], 109)
+        self.assertEqual(result["queue_ms"]["n"], 109)
+        self.assertEqual(result["settlement_ms"]["n"], 109)
+        self.assertEqual(result["arrivals"], 109)
+        self.assertEqual((result["failed_dispatches"], result["lost_replies"]), (0, 0))
+        self.assertFalse(result["reconciliation_required"])
         self.assertEqual(result["engine"]["validated"], 109)
         for marker in ("conditions", "correlation", "content", "credential", "Bearer", "messages", "request"):
             self.assertNotIn(marker, str(result))
@@ -86,6 +91,97 @@ class PeriodReplay(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["failures"], {"invalid_output": 1})
         self.assertEqual(result["omitted"], 108)
         self.assertEqual(result["engine"]["validated"], 0)
+        self.assertEqual(self.engine.calls.count("generate"), 1)
+        self.assertEqual(result["arrivals"], 1)
+        self.assertEqual(result["failed_dispatches"], 1)
+        for key in ("queue_ms", "service_ms", "settlement_ms", "end_to_end_ms"):
+            self.assertEqual(result[key]["n"], 1)
+            self.assertNotIn("p95", result[key])
+        self.assertEqual(result["admission"]["failed_service_ms"], result["service_ms"])
+
+    async def test_lost_reply_after_send_preserves_cost_without_credit(self):
+        send = replay.loopback_client.exchange
+
+        async def discard(*args, **kwargs):
+            reply = await send(*args, **kwargs)
+            if not kwargs.get("ready"):
+                self.assertEqual(reply.status, 200)
+                raise replay.loopback_client.Discard("private_failure")
+            return reply
+
+        with patch.object(replay.loopback_client, "exchange", discard):
+            report = await self.exercise()
+        self.assertTrue(report["reconciliation_required"])
+        self.assertEqual(report["failures"], {"unavailable": 1})
+        self.assertEqual((report["observed"], report["matched"], report["omitted"]), (1, 0, 108))
+        self.assertEqual((report["lost_replies"], report["arrivals"], report["dispatches"]), (1, 1, 1))
+        self.assertEqual(report["failed_dispatches"], 0)
+        self.assertEqual(report["service_ms"]["n"], 1)
+        self.assertEqual(report["engine"]["validated"], 1)
+        self.assertEqual(self.engine.calls.count("generate"), 1)
+        self.assertNotIn("private_failure", str(report))
+
+    async def test_deadline_without_arrival_never_invents_a_service_interval(self):
+        send = replay.loopback_client.exchange
+
+        async def lose(*args, **kwargs):
+            if kwargs.get("ready"):
+                return await send(*args, **kwargs)
+            raise replay.loopback_client.Discard("deadline")
+
+        with patch.object(replay.loopback_client, "exchange", lose):
+            report = await self.exercise()
+        self.assertTrue(report["reconciliation_required"])
+        self.assertEqual(report["failures"], {"timeout": 1})
+        self.assertEqual((report["observed"], report["matched"], report["omitted"]), (1, 0, 108))
+        self.assertEqual(report["end_to_end_ms"]["n"], 1)
+        self.assertEqual((report["lost_replies"], report["arrivals"], report["dispatches"]), (1, 0, 0))
+        self.assertEqual(report["engine"]["observed"], 0)
+        self.assertNotIn("generate", self.engine.calls)
+        for key in ("queue_ms", "service_ms", "settlement_ms"):
+            self.assertEqual(report[key], {"n": 0})
+
+    async def test_refusal_before_admission_is_separate_from_a_dispatch_failure(self):
+        with patch.object(self.backend, "prepare", side_effect=fixture.Rejected("input_budget")):
+            report = await self.exercise()
+        self.assertFalse(report["reconciliation_required"])
+        self.assertEqual(report["failures"], {"refused": 1})
+        self.assertEqual((report["arrivals"], report["refused_before_queue"]), (1, 1))
+        self.assertEqual((report["dispatches"], report["failed_dispatches"]), (0, 0))
+        self.assertEqual(report["service_ms"]["n"], 0)
+        self.assertNotIn("generate", self.engine.calls)
+
+    async def test_repeated_readiness_id_cannot_be_used_as_an_attempt(self):
+        with patch.object(replay, "uuid4", return_value=replay.uuid4()):
+            with self.assertRaisesRegex(ValueError, "duplicate_attempt"):
+                await self.exercise()
+        self.assertNotIn("generate", self.engine.calls)
+
+    async def test_timing_loss_at_a_failed_attempt_blocks_report(self):
+        original = replay.observations.Window.report
+
+        def lose(window, service):
+            window.rows[-1].service_ms = None
+            return original(window, service)
+
+        with (patch.object(self.backend, "validate", side_effect=[True, None]),
+              patch.object(replay.observations.Window, "report", lose),
+              self.assertRaisesRegex(ValueError, "incomplete_observations")):
+            await self.exercise()
+        self.assertEqual(self.engine.calls.count("generate"), 1)
+
+    async def test_echoed_status_must_match_the_server_outcome(self):
+        send = replay.loopback_client.exchange
+
+        async def inconsistent(*args, **kwargs):
+            reply = await send(*args, **kwargs)
+            if kwargs.get("ready"):
+                return reply
+            return replay.loopback_client.Reply(503, b"{}", True, reply.duration_ms)
+
+        with (patch.object(replay.loopback_client, "exchange", inconsistent),
+              self.assertRaisesRegex(ValueError, "trace_mismatch")):
+            await self.exercise()
         self.assertEqual(self.engine.calls.count("generate"), 1)
 
     async def test_missing_prerequisites_no_docker_certificates_or_model(self):

@@ -37,7 +37,7 @@
   },
   "K23": {
     "state": "blocked",
-    "note": "K21 and R11 pending. GPU-K23-007 accepted MAC-K23-006 at c6f10cc. 109 frozen inputs match, 109 opposite years missed and 1090 invalid proposals refused. No live model or Windows result calculation."
+    "note": "K21 and R11 pending. MAC-K23-006 and GPU-K23-007 matched all 109 frozen inputs. win-period-cost-01 separates lost replies, queue, failed dispatch and local cleanup in the simulated replay. No live model or saved state claim."
   },
   "R09": {
     "state": "blocked",

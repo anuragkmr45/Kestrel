@@ -7,7 +7,7 @@ import secrets
 from time import monotonic_ns
 from uuid import uuid4
 
-from . import (fixture, gateway, gpu_kit, loopback_client, metrics, model_service, period_cases as cases,
+from . import (fixture, gateway, gpu_kit, loopback_client, metrics, model_service, observations, period_cases as cases,
                pilot_gates, proposal, qualification_case, r08_probe, resident, runtime_log, schema_probe,
                stage_model, worker_pipe)
 from .gpu_kit import require
@@ -37,6 +37,26 @@ def summary(frames, outcomes):
                 languages=by_language, all_matched=outcomes.count(()) == len(frames))
 
 
+def measured(service, events, expected, lost):
+    """Reconcile the serial client with the server. The first arrival is the readiness check."""
+    evidence = events.report(service)
+    require(evidence["covered"] and not evidence["unattributed"] and not evidence["reconciliation_required"],
+            "incomplete_observations")
+    # A lost reply can coincide with a completed dispatch, an interrupted request or no arrival.
+    # In none of those cases did the client accept a result.
+    if lost is not None and len(events.rows) > len(expected):
+        last = events.rows[-1]
+        require(last.turn == lost and last.route == "execute", "unmatched_dispatch")
+        expected = {**expected, lost: [("execute", last.span.outcome)]}
+    require(events.matches(expected)
+            and [row.turn for row in events.rows] == list(expected)
+            and [row["correlation_id"] for row in service.traces.export()] == list(expected), "trace_mismatch")
+    return dict(arrivals=evidence["trusted"] - 1, failed_dispatches=evidence["failed_dispatch"],
+                refused_before_queue=evidence["refused_before_queue"], lost_replies=int(lost is not None),
+                reconciliation_required=lost is not None, queue_ms=evidence["queue_ms"],
+                service_ms=evidence["service_ms"], settlement_ms=evidence["local_settlement_ms"])
+
+
 async def evaluate(backend, peaks, contexts, control, reference):
     """Run one single-use, host-only TLS session over a frozen set of individually protected bases."""
     frames = cases.frozen(control)
@@ -48,18 +68,30 @@ async def evaluate(backend, peaks, contexts, control, reference):
     service = gateway.Gateway(gateway.ServiceIdentity(key), backend, waiting=0,
                               timeout_ms=1000 * model_service.TIMEOUT)
     server, tls = contexts
-    outcomes, durations, identifiers = [], [], []
+    events = observations.Window(service, len(frames) + 1)
+    outcomes, durations, lost = [], [], None
+    ready = str(uuid4())
+    expected = {ready: [("ready", "ok")]}
     async with service.loopback(server) as address:
-        probe = await loopback_client.exchange(address, tls, key, ready=True)
+        probe = await loopback_client.exchange(address, tls, key, ready=True, key=ready)
         require(probe.status == 200 and probe.echoed and model_service.live_health(fixture.decode(probe.body)),
                 "worker_unavailable")
         for i, (case, count) in enumerate(zip(frames, counts, strict=True)):
             model_service.healthy(backend, peaks)
             identifier = str(uuid4())
-            identifiers.append(identifier)
-            reply = await loopback_client.exchange(address, tls, key, case.payload,
-                                                   remaining=model_service.TIMEOUT, key=identifier)
+            require(identifier not in expected, "duplicate_attempt")
+            start = monotonic_ns()
+            try:
+                reply = await loopback_client.exchange(address, tls, key, case.payload,
+                                                       remaining=model_service.TIMEOUT, key=identifier)
+            except loopback_client.Discard as error:
+                lost = identifier
+                durations.append((monotonic_ns() - start) / 1e6)
+                outcomes.append(("timeout" if error.args == ("deadline",) else "unavailable",))
+                break
             require(reply.echoed, "trace_mismatch")
+            terminal = "ok" if reply.status == 200 else gateway.OUTCOME.get(reply.status, "invalid")
+            expected[identifier] = [("execute", terminal)]
             durations.append(reply.duration_ms)
             if reply.status != 200:
                 label = ("invalid_output" if backend.invalid_outputs else "timeout" if reply.status == 504
@@ -75,27 +107,18 @@ async def evaluate(backend, peaks, contexts, control, reference):
             outcomes.append(cases.misses(case, value))
             if case.group == "history" and case.position in cases.CHECKPOINTS:
                 await backend.check()
-    spans = service.traces.export()
-    require(not service.traces.evicted and len(spans) == service.accepted == len(identifiers) + 1
-            and spans[0]["stage"] == "health" and spans[0]["outcome"] == "ok"
-            and [s["correlation_id"] for s in spans[1:]] == identifiers
-            and all(s["stage"] == "execute" for s in spans[1:])
-            and len(set(identifiers)) == len(identifiers)
-            and not service.connections and not service.gate.active and not service.gate.depth,
-            "trace_mismatch")
-    result = summary(frames, outcomes)
+    require(not backend.stats_dropped and len(backend.stats) <= service.gate.dispatched, "missing_observation")
+    result = summary(frames, outcomes) | measured(service, events, expected, lost)
     if result["all_matched"]:
         require(service.gate.dispatched == len(service.completed_ms) == len(frames)
-                and service.responses == service.accepted and all(s["outcome"] == "ok" for s in spans)
+                and service.responses == service.accepted and not result["reconciliation_required"]
                 and not (backend.invalid_inputs or backend.invalid_outputs or backend.unavailable),
                 "dispatch_mismatch")
     if not backend.retired:
         await backend.check()
     result.update(admission=metrics.incidents(service.gate), guest_memory=backend.memory,
                   dispatches=service.gate.dispatched, engine=metrics.engine(backend.stats),
-                  end_to_end_ms=metrics.quantiles(durations),
-                  queue_ms=metrics.quantiles(q for q, _ in service.completed_ms),
-                  service_ms=metrics.quantiles(t for _, t in service.completed_ms))
+                  end_to_end_ms=metrics.quantiles(durations))
     return result
 
 
