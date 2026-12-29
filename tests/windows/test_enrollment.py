@@ -1,0 +1,92 @@
+"""Exercise offline enrollment on private disposable files. No route or system trust changes."""
+import json
+import os
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from deploy.windows import enrollment as en, fixture, identity_store as store
+
+ADDRESS = ".".join(map(str, [10, 6, 3, 2]))
+OWNER = "S-1-5-21-8"
+ACL = f"O:{OWNER}G:SYD:AI(A;ID;FA;;;{OWNER})(A;ID;FA;;;SY)"
+
+
+class Enrollment(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.assertFalse(self.root.is_relative_to(fixture.ROOT))
+        self.openssl = shutil.which("openssl") or Path(os.environ["ProgramFiles"]) / "Git/usr/bin/openssl.exe"
+        self.acl = self.enterContext(patch.object(store, "query", return_value=ACL))
+        self.check = self.enterContext(patch.object(store, "check_path"))
+
+    def pending(self, *, create=False, folder=None, address=ADDRESS):
+        return en.prepare(folder or self.root, OWNER, address, self.openssl, create=create)
+
+    def test_key_stays_local_verified_once_and_check_is_read_only(self):
+        with self.assertRaisesRegex(ValueError, "no_request"):
+            self.pending()
+        self.assertFalse(list(self.root.iterdir()))
+        with patch("socket.socket", side_effect=AssertionError("offline")):
+            result = self.pending(create=True)
+            initial = {f.name: f.stat().st_mtime_ns for f in self.root.iterdir()}
+            self.assertEqual(set(initial), {en.KEY, en.REQUEST})
+            self.assertTrue(result.pop("created"))
+            self.assertEqual(result, dict(request_verified=True, credential_issued=False,
+                                          listener_started=False, certificate_installed=False))
+            for create in (False, True):
+                self.assertEqual(self.pending(create=create), dict(result, created=False))
+                self.assertEqual(initial, {f.name: f.stat().st_mtime_ns for f in self.root.iterdir()})
+            self.assertNotIn(ADDRESS, json.dumps(result))
+            self.assertEqual(self.acl.call_count, 2)
+            self.assertEqual([c.args[0] for c in self.check.call_args_list],
+                             [self.root] + [self.root, self.root / en.KEY, self.root / en.REQUEST] * 3)
+            self.assertNotIn(b"PRIVATE", (self.root / en.REQUEST).read_bytes())
+            self.assertNotIn(ADDRESS.encode(), b" ".join(str(c.args).encode() for c in self.acl.call_args_list))
+
+    def test_no_overwrite_after_interruption_stop_or_already_provisioned(self):
+        for name in ("stop", en.REQUEST, en.KEY, "root.crt", "endpoint.json", "unexpected"):
+            folder = self.root / name
+            folder.mkdir()
+            path = folder / name
+            path.write_bytes(b"existing")
+            with patch.object(en.subprocess, "run") as run, self.assertRaisesRegex(ValueError, "existing_store"):
+                self.pending(folder=folder, create=True)
+            run.assert_not_called()
+            self.assertEqual(list(folder.iterdir()), [path])
+            self.assertEqual(path.read_bytes(), b"existing")
+
+    def test_unsafe_grants_prevent_generation_on_empty_file(self):
+        self.acl.return_value = ACL + "(A;ID;FR;;;WD)"
+        with patch.object(en.subprocess, "run") as run, self.assertRaisesRegex(ValueError, "unexpected_grant"):
+            self.pending(create=True)
+        run.assert_not_called()
+        self.assertEqual((self.root / en.KEY).stat().st_size, 0)
+
+    def test_changed_network_wrong_key_and_invalid_output(self):
+        self.pending(create=True)
+        with self.assertRaisesRegex(ValueError, "server_scope"):
+            self.pending(address=ADDRESS + "1")
+        other = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.pending(folder=other, create=True)
+        shutil.copyfile(other / en.KEY, self.root / en.KEY)
+        with self.assertRaisesRegex(ValueError, "request_key"):
+            self.pending()
+        for raw in (b"", b"Requested Extensions: \nSignature Algorithm:", b"\xff"):
+            with self.assertRaises(ValueError):
+                en.verify_extensions(raw, ADDRESS)
+
+    def test_no_ambiguous_network_or_nonprivate_configuration(self):
+        for addr in (None, "localhost", "0.0.0.0", "127.0.0.1", ADDRESS + "\nother"):
+            with self.assertRaisesRegex(ValueError, "private_address"):
+                en.config(addr)
+        with (patch.object(en.pilot_gates, "check") as gate, patch.object(store, "directory",
+              return_value=(self.root, OWNER)), patch.object(en, "prepare") as prepare):
+            for options in ([], [ADDRESS, ADDRESS + "1"]):
+                with patch.object(store, "candidates", return_value=options):
+                    with self.assertRaisesRegex(ValueError, "private_interface"):
+                        en.request(create=True)
+            prepare.assert_not_called()
+            gate.assert_called_with("K19")

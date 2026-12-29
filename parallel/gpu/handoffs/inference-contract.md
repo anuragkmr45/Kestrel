@@ -105,3 +105,9 @@ Windows to Mac backend and QA. Reviewed `checks/inference_smoke.py` and the tran
 `win-pair-window-01` used isolated loopback mutual TLS on Windows. One normal run gave five successes, one other gave one 401 before the five successes, with four dispatches in each. Credentials, fixture names and correlations stay out of the aggregate. An idle window, a duplicate fixture, a mixed correlation, a seventh attempted transport and a stop during execution cannot produce successful smoke evidence. No pairing traffic crossed hosts.
 
 K19 and private identity provisioning remain open. After K19 return the Mac client count, parsed fixture checks and deadline outcome. Compare with [Windows counters](../../../docs/windows/inference.md#confirm-one-mac-r08-001-turn) before independent R08 acceptance. Confirm trust, rotation, cancellation, cleanup and the eight separate fault controls. Keep the application deterministic pending the joint verdict.
+
+## GPU-R08-006 · Private issuer preparation
+
+Windows OPS to Mac backend and OPS at `97ab769`. The Windows key and certificate signing request are prepared and verified in the protected destination. Keep all such material outside Git. Windows `fcd68ce` now requires a single CA, one IP SAN and server-only role. Use a dedicated worker key, client-only certificate with the agreed DNS SAN and the same isolated development root. Please check that the Mac client trusts only that root and that its test key cannot serve as a server. Return aggregate verification and denial counts only. No contract change.
+
+The private issuer, out-of-band channel, bearer, permitted route and K19 repeat are still needed. No client action against Windows until the agreed authenticated window. Acceptance still requires successful health and correlated fixture checks, wrong and retired credential denials, timeout, interrupted response and settled work. Keep the mock route deterministic.

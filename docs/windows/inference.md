@@ -91,3 +91,22 @@ The existing authenticated `GET /ready` also checks free admission capacity. A f
 The server accepts one isolated development CA. Issue a non-CA server certificate with only the bound IPv4 SAN and only the server authentication extended key usage. Keep the Mac client key separate and use its single approved DNS SAN and client role. Both Windows configurations apply strict X.509 checks. Replacement requires a stopped window and a freshly verified issuer, without overlap in the trust file.
 
 [OpenSSL verification](https://docs.openssl.org/3.5/man1/openssl-verification-options/) checks trust, permitted purpose and the address. The Windows preflight additionally checks the [displayed extensions](https://docs.openssl.org/3.5/man1/openssl-x509/) and [loaded trust store](https://docs.python.org/3.12/library/ssl.html#ssl.SSLContext.cert_store_stats). An unexpected issuer count, extension format, additional identity or role stops startup before binding. Inspect provisioning on the protected host. Do not log certificate text or relax verification.
+
+## Prepare the synthetic server signing request offline
+
+This is an optional operator step for an empty, protected R08 store on Windows, independent of any listener. The same machine must retain the key. Use the already reviewed Git for Windows OpenSSL 3 installation. The adapter must have a single eligible private IPv4 address. Verify that your approved development issuer accepts an EC P-256 request and the profile above.
+
+```powershell
+python -B -m deploy.windows.private_endpoint --inventory
+if ($LASTEXITCODE) { throw 'Review protected store' }
+python -B -m deploy.windows.enrollment --prepare
+if ($LASTEXITCODE) { throw 'Keep existing material intact and review provisioning' }
+python -B -m deploy.windows.enrollment --check
+if ($LASTEXITCODE) { throw 'Do not submit this request' }
+```
+
+The tool checks the owner's access list before writing to each new file. [OpenSSL](https://docs.openssl.org/3.5/man1/openssl-req/) signs the certificate request with the local development key. The preflight verifies the signed request, private address, server role and [matching public component](https://docs.openssl.org/3.5/man1/openssl-pkey/). It never prints an address or key. The enrollment checks apply before issuer provisioning. A repeat with the same two files is read-only. Unexpected material, an interrupted write, a changed interface or any extra file stops this procedure.
+
+Only `server.csr` in the protected service directory may go to the development issuer over the approved private non-Git channel. It contains a private address. Never transfer `server.key`. After receiving `server.crt` and the approved `root.crt`, use the normal private endpoint checks with the independently provisioned bearer and explicit configuration. Preserve the key when installing the certificate. No signer, client certificate, host trust, firewall rule, bearer, endpoint configuration or K21 identity is created by enrollment.
+
+To withdraw an unissued request, keep the listener disabled, preserve the files under operator control and advise the issuer to reject that request. A replacement requires a reviewed new secure location or operator-managed rotation. Never overwrite a private key.

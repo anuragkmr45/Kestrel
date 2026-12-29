@@ -425,3 +425,9 @@ Joint R05 starter already passed. K35 requires K32 and K33. The earlier transfer
 ## 2026-12-29 · MAC-K19-REPEAT-002 and MAC-K23-004
 
 At peer `97ab769` verified K19 needs the original later-boot repeat. No new pair. The published branches read back as `fcd68ce` and `29e731b` at 16:39 UTC, before the new Mac checkpoint. This did not resolve the historical scanner finding. Re-rendered the requested 99 + 10 integer lengths with `schema_probe --from-kit --history` using `9c6426d`. An independent SHA-256 over 437 ASCII bytes matched `f64f195` at the exact same Python blob. Sent counts and hold in `handoffs/K23.md` and `K19.md` with the index. No source edits or scanner change required. Mac verifies the historical finding. K23 remains blocked. Next offline R08 enrollment and R13.
+
+## 2026-12-29 · R08 private issuer preparation
+
+R03 passed. K19 awaits a later OS boot. At Mac `97ab769` R13 is active. Added `enrollment.py` with the candidate selection in `identity_store.py`. Updated `test_enrollment.py` and `docs/windows/inference.md`. `win-csr-01` created the key and signing request only in the existing protected directory. Read-only signature, IP SAN and public component verification passed. No active service, CA, external message or policy change.
+
+One test initially expected nine path checks and omitted the empty-directory check. It now compares all ten paths. Five enrollment tests and five store tests passed natively. Docker Python 3.12.16 passed verification, capacity and 404 tests with 26 skips. Keep this key local. Withdraw the pending request with the issuer if abandoned. Return denials to Mac in GPU-R08-006. Next check the offline SDK configuration without weights and review any new Mac withdrawal evidence.

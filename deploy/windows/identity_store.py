@@ -102,19 +102,23 @@ def network(address):
     check_route(address, records(query(ADDRESSES)), records(query(PROFILES)))
 
 
-def inventory(*, model=False):
-    folder, _ = directory()
-    names = MODEL_FILES if model else FILES
-    present = sum((folder / item).exists() for item in names)
+def candidates():
     profiles = records(query(PROFILES))
-    eligible = 0
+    eligible = []
     addresses = records(query(ADDRESSES))
     for item in addresses:
         try:
             check_route(item["IPAddress"], addresses, profiles)
         except ValueError:
             continue
-        eligible += 1
+        eligible.append(item["IPAddress"])
+    return eligible
+
+
+def inventory(*, model=False):
+    folder, _ = directory()
+    names = MODEL_FILES if model else FILES
+    present = sum((folder / item).exists() for item in names)
     return dict(directory_checked=True, files_present=present, files_required=len(names),
-                private_address_candidates=eligible, stop_marker=(folder / "stop").exists(),
+                private_address_candidates=len(candidates()), stop_marker=(folder / "stop").exists(),
                 identity_loaded=False, listener_started=False)
