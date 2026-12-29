@@ -21,7 +21,7 @@
   },
   "K21": {
     "state": "blocked",
-    "note": "K19 and R08 pending. win-created-env-01 checked two isolated Compose lifecycles and held undeclared environment entries. win-sdk-output-01 exercised 13 synthetic cases, 400 and 6144 inputs, 2048 reserve. No model startup, benchmark or live identity."
+    "note": "K19 and R08 pending. win-sdk-pipe-01 checked authenticated loopback to two CPU Compose children with synthetic events. 400 and 6144 inputs, hidden token held, deadline and disconnect both retired. No model weights, live qualification or benchmark."
   },
   "R08": {
     "state": "blocked",

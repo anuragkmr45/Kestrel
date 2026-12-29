@@ -51,10 +51,15 @@ if sys.stdin.buffer.readline() != b"":
 """
 
 
-def setup(folder, name, label):
+def setup(folder, name, label, *, protocol=False):
     work = folder / "work"
     compose.kit.copy_inputs(work, ("deploy/windows/worker_health.py", "deploy/windows/guest_memory.py"))
-    (work / "control.py").write_text(CHILD, encoding="utf8")
+    if protocol:
+        source = Path(__file__).resolve().with_name("sdk_pipe_child.py")
+        gpu_kit.regular(source)
+        (work / "control.py").write_bytes(source.read_bytes())
+    else:
+        (work / "control.py").write_text(CHILD, encoding="utf8")
     project = compose.Project(work)
     config = gpu_kit.parse(subprocess.check_output(
         [*project.base, "--profile", "*", "config", "--format", "json"], timeout=20, env=project.env))

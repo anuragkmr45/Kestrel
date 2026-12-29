@@ -64,6 +64,22 @@ After an unexpected exit preserve the private open receipt and binding files. A 
 
 The worker environment must exactly match the local immutable image defaults plus its approved Compose overrides. After creation, before releasing the startup frame, the supervisor checks for added, missing, duplicate or changed variables without printing values. Keep secrets outside Docker configuration and service environments. An unexpected variable holds startup. Check the Docker client configuration with OPS, retain the previous verified images and leave admission closed. Do not dump the container environment to logs.
 
+### Check a stalled worker across the real Docker pipe
+
+The isolated Windows SDK tests use the approved image without a device, listening socket in the child or model mount. The only permitted model assets are six verified tokenizer and configuration files. The host uses loopback mTLS with disposable authentication. A test-only startup exchange and synthetic health marker prevent either side from starting a live worker. Run one test at a time with the resident slot empty.
+
+```powershell
+python -B -m tests.windows.probe_worker_pipe
+if ($LASTEXITCODE) { throw 'Review the isolated cancellation case' }
+python -B -m tests.windows.probe_worker_pipe --deadline
+if ($LASTEXITCODE) { throw 'Review the isolated deadline case' }
+python -B -m deploy.windows.resident status
+```
+
+The installed vLLM collector receives fixed token events. The fourth event sequence is held to simulate an outage. Expect 10 HTTP calls and four gateway dispatches per run. The host-only 6,144-token control is separate. One additional caller receives capacity refusal. Both disconnect and deadline cases must report a reconciliation hold, guest abort, zero trailing bytes and retired process. Both deliberately keep the route unavailable after a cancelled write. The host still needs independent retirement and turn reconciliation for a real worker. Never use these controls for GPU performance, K21 acceptance or paired evidence.
+
+In a verified offline copy containing this test and both synthetic controls, use `python -B -m tests.windows.probe_worker_pipe --from-kit`. This path passed in a separate Git-free staging directory. The earlier `7fd2964` snapshot predates this test.
+
 ## Diagnostic retention and incident handling
 
 `python -B -m deploy.windows.runtime_log` returns aggregate counts for the most recent 256 foreground operations. The supervisor writes structured JSON lines outside Git under the development store's `evidence` directory. Each row contains UTC time, one fixed action, one fixed outcome and integer duration in milliseconds. The canonical file is capped at 49,152 bytes. A byte lock excludes parallel writers. Each replacement is complete before it becomes visible. A damaged, redirected or busy log produces a fixed warning. The controller preserves the original command result. No credentials, command arguments, container IDs, payloads, URLs, client traces or raw exception strings are recorded. Docker log capture stays disabled. Runtime logs never constitute a qualification receipt.
