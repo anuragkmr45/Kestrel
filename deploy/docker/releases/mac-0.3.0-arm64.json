@@ -3,7 +3,7 @@
   "scope": "synthetic_only",
   "platform": "linux/arm64",
   "release": "0.3.0",
-  "source": "3051ccf25ec5e8e2d963c2d785bf628f89d56c91",
+  "source": "a1a618cf954f22ca4d11ada48f510d8f4765d4e9",
   "previous": "f9d0cd0cceb7fc6f3f858d0a77dc9b0b6041df6f",
   "images": {
     "api": {
@@ -15,8 +15,8 @@
       "manifest": "sha256:ada627d9fc5b4e7f94b03e880a4a56c2f839bf513185150ab7ab5716ce9f0ff6"
     },
     "web": {
-      "index": "sha256:b893c4d06e64762134f651c98ce65c23f0898c7ecb7ac60e9fd9f022d22c68cc",
-      "manifest": "sha256:29bfb51e6cad66e0b8829fe4778d52e8356132e6d83de8ae6f3b7f1333fb3ed5"
+      "index": "sha256:2d06941cd3c4ded1464eb7131ac50382da5c371dbe79cdcffaaf6609abb49c48",
+      "manifest": "sha256:32b1256c6a3439f635f6c73f858d29904da76d2cc8acb7cbc41bc7b34b530398"
     },
     "postgres": {
       "index": "sha256:2bba3752314b21d0fddf3ecb2463313596b9a0f92673dab9f7249cc40d49d2fe",
@@ -27,8 +27,8 @@
       "manifest": "sha256:1753cca3c809fdc00d59bc22177b21afa4ec2b2cd6f5b13e1f067e45efd4055c"
     },
     "previous": {
-      "index": "sha256:b8a6056d38358c13ce93f1b41a022ba338eaeadc817e29a700a2617ee577dbf0",
-      "manifest": "sha256:2a974963898be693e878dc18abf955cce33362990545212857a7ed35e43c2c14"
+      "index": "sha256:68b77fe8cc8e935316f88a20e846323fead4497a424d249f8901eed6cb5f118d",
+      "manifest": "sha256:6f1c916d9fba6ac327aa72fd1c090aa9e1ecbbd835becf0ad02d79763caa4155"
     },
     "draft": {
       "index": "sha256:0f855e148da49debaafa754b367036b0a02d0bfb390b82d45ae06e9d91b18826",
@@ -45,7 +45,7 @@
     "apps/bi/pyproject.toml": "30a2c7c51dd140492022b1667251554579fcadcb1e6be8a9c89047cf28ee751e",
     "apps/bi/uv.lock": "192996604fdf823599a7993d4679c3a04337ce487ba05a699d5c54482c679fb4",
     "apps/web/.npmrc": "f6d1e8dce896f0edbef3f55571514aab2bc1b7330945ed835667e1fba522be8f",
-    "apps/web/app/page.tsx": "38682279dbe93c1ebf2656fda8738496684f8a9cd587e11b10bc06086f9b53f8",
+    "apps/web/app/page.tsx": "bf51a43429876eb3f40960c350b6dfca634c946cdf00660cf3ea10ef19df870b",
     "apps/web/lib/api/generated/client.ts": "c1e5fe7945b6fc7fbfdcf5e700ef964a160f295e2d726ed2c0e5220def2fca73",
     "apps/web/lib/api/generated/schemas.json": "b5ce0a93d100cfe30ff36f1cea1e4bcb04811cefc74c490d3eed52cb44a8d792",
     "apps/web/lib/turn-window.ts": "a4cde0b86260e5e1ef7c3247886b59f8dc0f936a390ba5c29e63d2348998e853",
@@ -166,6 +166,8 @@
   ],
   "rollback_overlay": [
     "checks/install.py",
-    "db/015_turn_order.sql"
+    "db/015_turn_order.sql",
+    "src/kestrel/control/history.py",
+    "src/kestrel/adapters/inference/private.py"
   ]
 }

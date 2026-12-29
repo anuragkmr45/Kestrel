@@ -23,7 +23,7 @@ from scripts.validation.project import ROOT, docker
 from scripts.validation.software import inventory, system_inventory
 
 LOCK = "deploy/docker/releases/mac-0.3.0-arm64.json"
-LOCK_PIN = "35934fcf05280a4eec28bb0286904192f4babdecb190d7af2b967aa5e7b2fdb4"
+LOCK_PIN = "0c6c3ab6c3856e610f4343b0ca86bbf826664de65fe9377f3713597f5246fa86"
 USERS = {
     "api": "11001:11001",
     "tests": "11001:11001",
@@ -71,7 +71,12 @@ HISTORY_OVERLAY = (
     "src/kestrel/control/pages.py",
     "src/kestrel/http/generated/client.py",
 )
-ROLLBACK_OVERLAY = ("checks/install.py", "db/015_turn_order.sql")
+ROLLBACK_OVERLAY = (
+    "checks/install.py",
+    "db/015_turn_order.sql",
+    "src/kestrel/control/history.py",
+    "src/kestrel/adapters/inference/private.py",
+)
 
 
 def check(ok, stage):

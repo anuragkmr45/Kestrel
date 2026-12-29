@@ -161,7 +161,7 @@
   },
   "K32": {
     "state": "blocked",
-    "note": "MAC-K32-008 mac-window-01 two readers, 101 turns, 34 browser tests. CPU T1–T7, 15/15 routes, 125 bars and 15 swaps. R13 verified, K25 and two-host live replay outstanding."
+    "note": "MAC-K32-009 GPU-K32-007 and 008 reproduced and fixed. Two PG and 46 browser controls, 101 actual admissions across rollback. CPU T1–T7 15/15 routes. K25 and live replay pending."
   },
   "K33": {
     "state": "blocked",

@@ -76,7 +76,7 @@ With the optional native development dependencies, Chrome and the web test packa
 
 The browser test checks real result pages, persistence, authorization, event replay, idempotency, a stopped worker and cold restart. The hot reload test modifies a temporary source copy and verifies that Chrome preserved an unsent field. See [Superset checks](bi.md) for the independent CPU reader. No Windows credentials or model files are needed.
 
-The history rehearsal also needs the compatible prior API from the [recovery guide](../operations/recovery.md). It reads 100 private messages through Chrome, switches the isolated API to its previous reader, records one more admission and returns to the current reader. No worker starts in this rehearsal.
+The history rehearsal also needs the compatible prior API from the [recovery guide](../operations/recovery.md). It reads 100 private messages through Chrome, switches the isolated API to its previous reader, records one more admission and returns to the current reader. No worker starts in this rehearsal. The final legacy page checks the branch version and active operation again before enabling commands. Even empty or single-page histories require that second read. Any change clears the window and requires a refresh. Current-reader navigation does not add a legacy probe.
 
 ### Long conversations
 

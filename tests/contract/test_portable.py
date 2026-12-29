@@ -1,5 +1,6 @@
 """No daemon. A held package cannot dispatch even the first load."""
 
+import hashlib
 import os
 import tempfile
 import unittest
@@ -12,6 +13,7 @@ from unittest.mock import patch
 from checks.install import MIGRATIONS
 from scripts.portable import images as kit
 from scripts.portable.teststage import COPIES, SOURCES
+from scripts.validation import compose_restore as rehearsal
 from scripts.validation.oci import inspect_image
 from tests.contract.test_oci import packed
 from tests.contract.test_stage_inputs import source_layer, source_pins
@@ -30,7 +32,18 @@ class Release(unittest.TestCase):
         original = kit.digest
         self.assertEqual(tuple(doc["history_overlay"]), kit.HISTORY_OVERLAY)
         self.assertEqual(tuple(doc["rollback_overlay"]), kit.ROLLBACK_OVERLAY)
-        self.assertLessEqual(set(kit.ROLLBACK_OVERLAY), set(kit.HISTORY_OVERLAY))
+        self.assertEqual(
+            kit.ROLLBACK_OVERLAY,
+            (
+                "checks/install.py",
+                "db/015_turn_order.sql",
+                "src/kestrel/control/history.py",
+                "src/kestrel/adapters/inference/private.py",
+            ),
+        )
+        self.assertLessEqual(
+            set(kit.ROLLBACK_OVERLAY), set(kit.HISTORY_OVERLAY) | set(doc["api_overlay"])
+        )
         for name in (*expected, *SOURCES, *doc["api_overlay"], *kit.HISTORY_OVERLAY):
             with (
                 self.subTest(name=name),
@@ -44,6 +57,36 @@ class Release(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "deployment input"),
             ):
                 kit.release()
+
+    def test_recovery_requires_each_backport_on_both_readers(self):
+        doc = kit.release()
+        expected = [
+            f"{name} {hashlib.sha256((kit.ROOT / name).read_bytes()).hexdigest()}"
+            for paths in (*MIGRATIONS.values(), kit.ROLLBACK_OVERLAY)
+            for name in paths
+        ]
+        for role, reference in (("previous", rehearsal.OLD), ("api", rehearsal.CURRENT)):
+            for received in (True, False):
+                pin = doc["images"][role]["manifest" if received else "index"]
+                for changed in (None, *kit.ROLLBACK_OVERLAY):
+                    with (
+                        self.subTest(role=role, received=received, changed=changed),
+                        patch.object(rehearsal, "docker") as docker,
+                    ):
+                        actual = [
+                            line if line.split()[0] != changed else line.split()[0] + " " + "0" * 64
+                            for line in expected
+                        ]
+                        docker.side_effect = [
+                            SimpleNamespace(stdout=pin.encode()),
+                            SimpleNamespace(stdout="\n".join(actual).encode()),
+                        ]
+                        if changed:
+                            with self.assertRaisesRegex(RuntimeError, "rollback inventory"):
+                                rehearsal.image(reference, received=received)
+                        else:
+                            self.assertEqual(rehearsal.image(reference, received=received), pin)
+                        self.assertEqual(docker.call_args.args[-4:], kit.ROLLBACK_OVERLAY)
 
     def test_only_confirmed_absence_can_authorize_import(self):
         ref = "sha256:" + "a" * 64

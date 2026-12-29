@@ -477,7 +477,7 @@ function Conversation({
   async function load(b: Branch, signal: AbortSignal, previous?: TurnWindow) {
     const page = await readWindow(api, b, signal, previous)
     signal.throwIfAborted()
-    if (previous?.legacy && !page.historical) {
+    if (page.legacy && !page.historical) {
       // Only the final page of a forward-only reader can become writable.
       // Recheck the head after paging, even when every displayed turn is terminal.
       const all = await readBranches(signal)

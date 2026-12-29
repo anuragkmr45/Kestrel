@@ -14,7 +14,7 @@ from time import monotonic
 from checks.install import MIGRATIONS
 from checks.journey import frozen
 from scripts.backup.logical import STORES, approved, backup, require, verified
-from scripts.portable.images import release
+from scripts.portable.images import ROLLBACK_OVERLAY, release
 from scripts.portable.inputs import trusted
 from scripts.portable.sealed import private_writer, seal
 from scripts.restore.logical import fresh_db, restore
@@ -27,7 +27,7 @@ from scripts.validation.compose_isolation import native, withdraw
 from scripts.validation.project import ROOT, disposable, docker, loopback
 from src.kestrel.adapters.bi_draft import retained
 
-OLD = "kestrel-local/api:rollback-f9d0cd0-015"
+OLD = "kestrel-local/api:rollback-f9d0cd0-safe"
 CURRENT = "kestrel-local/api:0.3.0"
 APPS = ("api", "worker", "bi-adapter")
 CONFIG = "scripts/validation/restore.yaml"
@@ -45,7 +45,8 @@ def image(reference, *, received=False):
     # no mounts, egress, application config or access to the target stores.
     check = """from checks.install import MIGRATIONS,ROOT
 from hashlib import sha256
-for paths in MIGRATIONS.values():
+import sys
+for paths in (*MIGRATIONS.values(), sys.argv[1:]):
     for name in paths: print(name,sha256((ROOT/name).read_bytes()).hexdigest())
 """
     result = docker(
@@ -71,13 +72,14 @@ for paths in MIGRATIONS.values():
         "-B",
         "-c",
         check,
+        *ROLLBACK_OVERLAY,
     )
     expected = [
         f"{name} {hashlib.sha256((ROOT / name).read_bytes()).hexdigest()}"
-        for paths in MIGRATIONS.values()
+        for paths in (*MIGRATIONS.values(), ROLLBACK_OVERLAY)
         for name in paths
     ]
-    require(result.stdout.decode().splitlines() == expected, "incompatible migration inventory")
+    require(result.stdout.decode().splitlines() == expected, "incompatible migration or rollback inventory")
     return tag
 
 

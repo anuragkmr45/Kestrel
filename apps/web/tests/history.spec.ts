@@ -32,7 +32,13 @@ type Fail =
   | "repeated"
   | "oversize"
   | "auth"
-type Options = { legacy?: boolean; failure?: Fail; initial?: number; active?: boolean }
+type Options = {
+  legacy?: boolean
+  failure?: Fail
+  initial?: number
+  active?: boolean
+  changed?: "version" | "active" | "stable"
+}
 async function setup(page: Page, options: Options = {}) {
   const all = rows.slice(0, options.initial ?? rows.length)
   const steps: string[] = []
@@ -114,6 +120,10 @@ async function setup(page: Page, options: Options = {}) {
           status: "running",
           last_event_id: 1,
         }
+      }
+      if (options.legacy && !order && !start) {
+        if (options.changed === "version") version++
+        if (options.changed === "active") pendingId = randomUUID()
       }
       if (start && options.failure) {
         if (options.failure === "delay") {
@@ -288,4 +298,24 @@ for (const stale of [false, true]) {
     expect(log.steps).toEqual(["branch", "newest-0", "default-0", "default-25", "branch"])
     expect(log.writes).toEqual([])
   })
+}
+
+for (const initial of [0, 1, 24, 25]) {
+  for (const changed of ["version", "active", "stable"] as const) {
+    test(`single legacy page of ${initial} rechecks ${changed} before write`, async ({ page }) => {
+      const log = await setup(page, { legacy: true, initial, changed })
+      if (changed === "stable") {
+        await expect(ready(page)).toBeEnabled()
+        await expect(headings(page)).toHaveCount(initial)
+      } else {
+        await expect(page.getByRole("main").getByRole("alert")).toContainText("branch changed", {
+          timeout: 2500,
+        })
+        await expect(page.getByRole("article")).toHaveCount(0)
+        await expect(ready(page)).toBeDisabled()
+      }
+      expect(log.steps).toEqual(["branch", "newest-0", "default-0", "branch"])
+      expect(log.writes).toEqual([])
+    })
+  }
 }
