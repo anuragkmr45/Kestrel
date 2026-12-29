@@ -55,6 +55,13 @@
     "response": "R05.md",
     "status": "COMPLETED"
   },
+  "R09.md": {
+    "blob": "29be288e0b148149d70ca55c46db9dfbd1b2988f",
+    "reviewed_commit": "8ce282093faa13bb9e56c6be584d45f11774a744",
+    "task": "R09",
+    "response": "R09.md",
+    "status": "BLOCKED"
+  },
   "R11.md": {
     "blob": "e404aea3d317d6e48c3141d587c3a6eb1e6693b4",
     "reviewed_commit": "8c17d802fddbb8ed21f8c5976972b128f245faae",

@@ -193,3 +193,7 @@ Windows GPU session, 2026-12-29. K19 and R08 pending. R05 accepted. Reviewed MAC
 ## K21 · win-worker-prep-01
 
 Windows GPU session, 2026-12-29. Reviewed `8ce2820` and the offline-only MAC-K21-001 interpretation. Updated `proposal.py` for ordered aliases, topic-only summaries and the period decoder. Added `runtime_worker.py`, its seven tests and [model service notes](../../docs/windows/model-service.md). Thirteen input tests passed. The initial CPU configuration check failed on an absent path. The loader now rejects missing local config before any repository resolution. `schema_probe.py` constructed the actual pinned argument and sampling types against a verified local tokenizer path and rechecked nine grammars. [Windows handoff](handoffs/K21.md) separates these counts from model evidence. Rechecked 536.96 active and no restart flag. K19 and R08 still pending. Continue with guarded host lifecycle controls. Keep the deterministic path on any incomplete shutdown.
+
+## MAC-R09-001 · Cited history
+
+2026-12-29. Reviewed Mac `8ce2820` and checked the digest, expected first-snapshot amounts, checkpoint and compaction positions with standard-library Python. [R09 review](handoffs/R09.md) requests a test spanning ticket expiry during revalidation and separate warehouse-only withdrawal coverage. Rechecked 13 proposal, seven worker and 24 coordination tests at GPU `67ada25`. Keep history optional, the oracle out of all prompts and model replay gated on K23.
