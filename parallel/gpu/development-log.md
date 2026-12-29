@@ -109,3 +109,7 @@ Codex (GPU), 2026-12-29. K03, K12 and R05 dependency checks passed on `7c37673` 
 ## K27 · win-bi-media-01
 
 2026-12-29. Codex (GPU) `412e6d4` added bi-images.json, offline_manifest.py checks, test_offline_manifest.py coverage and [receiver instructions](../../docs/windows/offline-manifests.md). Registry index, platform and config digests, layer counts, version and wheel metadata matched. `python -B -m unittest discover -s tests/windows -p test_offline_manifest.py` passed 11 cases. Full Windows suite passed 94 at this checkpoint. `python -B deploy/windows/checks_image.py test` passed the static gates, capacity and 84 Linux tests with ten host-only skips. A separate synthetic copy ran through the real offline CPU verifier. The actual BI refresh rejected absent media before sealing. Keep the previous inventories. See [K27](handoffs/K27.md) for placement and [review](handoffs/review.md) for Mac K16 correction and R10 intake.
+
+## MAC-R10-001 · Recovery review
+
+2026-12-29. Static checks of Mac `15068a9` found two original-key recovery calls, no resubmission, both required visibility checks and metadata-only escalation. Reviewed cancellation and failed presentation counterexamples. See [R10](handoffs/review.md). Retain K24 elapsed-deadline coverage. Mac `f035798` completed R07 with independent fact and metadata fixtures. Await K20 before K22.
