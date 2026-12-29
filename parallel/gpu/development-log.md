@@ -165,3 +165,7 @@ Windows GPU session, 2026-12-29. Read Mac `de1e111`, GPU `54d847f` and the K19 h
 ## MAC-K23-001 · Explicit undo review
 
 2026-12-29. Reviewed Mac `8eefba1` as data. An independent Python comparison of the pinned SQL fixture, first-snapshot deductions and local-year boundaries matched the expected exclusion, removal, fork and two-code totals. The question and statement forms of undo currently normalize identically. Requested negative tests in the [K23 handoff](handoffs/K23.md). Reject ambiguous edits and preserve existing state. K21 and R11 still gate real replay. R09 needs K23.
+
+## K27 · Bounded Windows and WSL2 observations
+
+2026-12-29. Added deploy/windows/bi_sample.py and tests/windows/test_bi_sample.py with [usage](../../docs/windows/bi-placement.md). The `--seconds 10` local run returned eleven Windows and eleven guest counter readings with no GPU assigned to the observer. Zero seconds failed with exit 2. The read-only placement decision remained on hold. [K27 evidence](handoffs/K27.md) records the aggregated measurements. Thirteen focused BI tests passed. All 155 Windows tests passed and the isolated 3.12 image passed verification, capacity and 139 tests with 16 host-only skips. No model, BI or machine configuration changes. Stop using the disposable observer for rollback.

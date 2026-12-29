@@ -10,6 +10,16 @@ python -B -m unittest discover -s tests/windows -p test_bi_preflight.py
 
 An inventory alone returns exit 1 and a hold. Exit 2 indicates invalid, stale or unavailable evidence. Only exit 0 identifies a **candidate for a simultaneous test**. Every report has `qualified=false`. A fit estimate cannot confirm memory pressure, correct access controls or end-to-end success.
 
+## Observe resource use
+
+Use `python -B -m deploy.windows.bi_sample --seconds 10` during a reviewed window. The utility samples for 1 to 300 seconds on Windows and the local Docker Desktop WSL2 engine. It starts one disposable non-root observer in the pinned K12 Python base image. It has no network, mounts, GPU access, secrets or image pulls. The Windows process queries the local driver. No model, BI service, installer or recurring job starts. Aggregate numbers go to stdout. No sample file is written.
+
+The observer records the Windows minimum available physical memory from [GlobalMemoryStatusEx](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-globalmemorystatusex) and uses the idle fraction of kernel plus user ticks from [GetSystemTimes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getsystemtimes). The kernel count includes idle time. Guest counters come from [Linux procfs](https://docs.kernel.org/filesystems/proc.html). Count all guest memory outside MemFree as used, including reclaimable cache, to avoid overstating headroom. Count only idle ticks as spare CPU. Use the smaller observed spare CPU across both systems. The observer itself and unrelated processes contribute to usage. GPU values are device-wide. Never infer the loaded model from memory use.
+
+Retain separate runs for baseline, startup and representative load with a verified resident 4B model. Record the highest guest use and lowest host and CPU headroom over those windows. Confirm all engine limits match. Capture short spikes separately with the runtime's own telemetry. One-second polling can miss peaks. Exit 2 indicates missing or inconsistent evidence, including counter resets, intervals over 2.5 seconds or a changed engine limit. Repeat after resolving the cause. Exit 0 indicates a completed sample with `placement=hold`. Do not feed this report directly into `--measured`. It cannot establish model identity or BI cost.
+
+Run `python -B -m unittest discover -s tests/windows -p test_bi_sample.py` for isolated arithmetic, observer constraints, missing data and failure cases. To roll back, stop using the optional observer and retain the existing inventory-only hold.
+
 ## After residency measurements
 
 Keep the measurements out of Git. Use the approved store under local application data, in `Kestrel/development/bi/placement.json`. Provide one UTF-8 JSON object with the exact fields below. Record the 4B startup and representative peak load before adding BI. Use an independent measurement of the same CPU-only BI build, connector and fixture, including startup and rendering. If those measurements are unavailable, keep the hold. Do not substitute a guessed value or a GPU memory reading.

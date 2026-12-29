@@ -45,6 +45,6 @@
   },
   "K27": {
     "state": "blocked",
-    "note": "P1. Adapter review and synthetic offline checks passed. GPU 9279307 held placement without model residency and BI peak measurements. Need measured capacity or an approved VM, approved media, independent grants, private TLS and paired visibility."
+    "note": "P1. Windows observer win-bi-sample-01 verified without model or BI load. Placement still held for residency and BI peaks or an approved VM. Need approved media, independent grant review, private TLS and two authenticated visibility checks."
   }
 }
