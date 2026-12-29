@@ -105,13 +105,30 @@ def time_limit(c, deadline: datetime, cap_ms: int):
     c.execute("SELECT set_config('statement_timeout',%s,true)", (str(min(cap_ms, ms)),))
 
 
+def daily_scan_bound(c) -> int:
+    # Fixed, immutable PG17 synthetic heap only. Each stored heap tuple needs a
+    # 23-byte header plus a line pointer. Ignore all other space for an upper bound.
+    result = c.execute("""
+        SELECT pg_catalog.pg_relation_size(r.oid)
+        FROM pg_catalog.pg_class r
+        JOIN pg_catalog.pg_namespace n ON n.oid=r.relnamespace
+        JOIN pg_catalog.pg_am a ON a.oid=r.relam
+        WHERE n.nspname='sales_source' AND r.relname='daily'
+          AND r.relkind='r' AND NOT r.relispartition AND NOT r.relhassubclass
+          AND a.amname='heap'
+    """).fetchone()
+    if not result or type(result[0]) is not int or result[0] < 0:
+        raise ValueError("missing_scan_bound")
+    return result[0] // 24
+
+
 def inspect_plan(c, query: Query, deadline: datetime, budget: Budget, stats: Measurements, stage: str):
     start = perf_counter_ns()
     cost = 0
     try:
         time_limit(c, deadline, 2000)
         plan = c.execute("EXPLAIN (FORMAT JSON) " + query.sql, query.args).fetchone()[0][0]["Plan"]
-        cost = budget.check(plan)
+        cost = budget.check(plan, fact_bound=lambda: daily_scan_bound(c))
     except Exception:
         stats.record(query, stage, cost, 0, 0, start, "rejected")
         raise

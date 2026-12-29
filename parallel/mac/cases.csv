@@ -28,3 +28,4 @@ K13,mac-state-02,,sales-critical-v1,synthetic,,,,,,,,development,tests/db/test_s
 K16,mac-sql-01,,sales-critical-v1,synthetic,,,,,,,,monthly,getResult,docs/05-Analytics.md,development-log.md#k16-compile-and-guard-sql-operations,,,,0,,,,,,,"PASS 12 rows, 371 bytes, one primary. Cancellable and bounded.",,
 K17,mac-provenance-02,,cohort-v1,synthetic,,,,,,,,development,playwright.workspace.ts,examples/api/cohort.json,development-log.md#k17-mac-provenance-02,,,,0,,,,,,,PASS synthetic only,,
 R06,mac-sales-ops-01,,sales-critical-v1,synthetic,,,,,,,,sales,compiled_pg17,eval/sales/v1/critical.json,development-log.md#r06-validate-supported-sales-operations,,,,0,,,,,,,"PASS 400, 350, 180 and 270. No rerank or duplicate.",,
+K16,mac-scan-02,,sales-critical-v1,synthetic,,,,,,,,development,tests/db/test_scan_budget.py,parallel/mac/handoffs/review.md,development-log.md#k16-mac-scan-02,,,,0,,,,,,,PASS synthetic only,,

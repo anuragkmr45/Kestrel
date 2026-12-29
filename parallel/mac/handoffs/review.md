@@ -32,3 +32,9 @@ mac-state-02 responds to c4f698a. Confirmed an archived empty root succeeded on 
 ## MAC-K16-001 · Independent metric and access review
 
 K10 d676c0b, K13 cce56f5 and 1b747ab. Review the K16 commit containing this request. Check warehouse/compiler.py and execution.py for exact PostgreSQL templates, null and ratio semantics, bounded reads, active cancellation, retained membership and admission limits. Compare tests/db/test_compiler.py and the frozen sales cases. Return discrepancies by ID. The new development dependency is SQLGlot 30.41.0, MIT metadata, Mac wheel SHA-256 fe974bf4560d68a748c2defe14eba2873af6308a16fb43aa482d7539d86ae502. Mac-only kit pin ca416567de6765cb835d70284155bffff04223787854e8491d07664cbe6815ce. K21 and K27 media remain independent. No Windows dependency, exposure or model change.
+
+## MAC-K16-001 · Selective scan reply
+
+Mac reproduced the 5bc5f5e case and requests review of mac-scan-02. The immutable, unpartitioned PG17 daily heap now requires fresh main-fork bytes from pg_catalog at preflight and materialization if scanned sequentially. Divide by 24, below minimum heap header plus line pointer, ignoring user data and page overhead. Empty space and dead tuples can cause conservative rejections. Sum across sequential daily plan nodes. Missing or unsupported physical evidence fails closed. This limit covers heap rows per planned scan. It cannot predict executor loops, index visits, future partitions or concurrent ingestion. Retain independent deadlines, cancellation and join, sort and cost checks.
+
+See tests/db/test_scan_budget.py for the selective 100001-row relation, small positive, missing size and pre-dispatch operation count. R06 b28cec2 includes zero denominator coverage. No wire changes.

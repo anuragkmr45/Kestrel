@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "09122296c77ba70893e79001fa7c57f7acdcdf52",
+  "peer": "5bc5f5ec4f9c1d3caa532de87ceb684246d35fb9",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -76,7 +76,10 @@
       "mac": "mac-pause-01"
     },
     "K16": {
-      "mac": "mac-sql-01"
+      "mac": "mac-scan-02"
+    },
+    "R06": {
+      "mac": "mac-sales-ops-01"
     }
   },
   "holds": {

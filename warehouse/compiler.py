@@ -1,5 +1,6 @@
 """Compile only the four reviewed shapes. SQL text and all identifiers are server-owned."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from functools import lru_cache
@@ -167,11 +168,13 @@ class Budget:
             if type(cap) is not int or cap <= 0:
                 raise ValueError("invalid_plan_limit")
 
-    def check(self, plan: dict) -> float:
+    def check(self, plan: dict, *, fact_bound: Callable[[], int] | None = None) -> float:
         cost = plan.get("Total Cost")
         if type(cost) not in (int, float) or not isfinite(cost) or not 0 <= cost <= self.max_cost:
             raise ValueError("plan_over_budget")
         pending = [plan]
+        scanned = 0
+        bound = None
         seen = 0
         while pending:
             node = pending.pop()
@@ -184,11 +187,17 @@ class Budget:
             kind = node.get("Node Type", "")
             if not kind or type(rows) is not int or rows < 0:
                 raise ValueError("missing_plan_estimate")
+            if kind == "Seq Scan" and node.get("Relation Name") == "daily":
+                # EXPLAIN rows are output estimates after filtering, even on a full heap scan.
+                if bound is None:
+                    bound = fact_bound() if fact_bound else None
+                    if type(bound) is not int or bound < 0:
+                        raise ValueError("missing_scan_bound")
+                scanned += max(rows, bound)
+                if scanned > self.max_fact_scan:
+                    raise ValueError("plan_over_budget")
             if (
-                kind == "Seq Scan"
-                and node.get("Relation Name") == "daily"
-                and rows > self.max_fact_scan
-                or (kind.endswith("Join") or kind == "Nested Loop")
+                (kind.endswith("Join") or kind == "Nested Loop")
                 and rows > self.max_join_rows
                 or "Sort" in kind
                 and rows * node.get("Plan Width", self.max_sort_bytes + 1) > self.max_sort_bytes

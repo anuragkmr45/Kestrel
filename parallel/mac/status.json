@@ -85,7 +85,7 @@
   },
   "K16": {
     "state": "verified",
-    "note": "K10 K13. Guarded SQLGlot compilation, cost and deadline preflight, eight-row fetches, one primary, signed cursor and API cancellation passed. See tests/db/test_compiler.py. R06 and R10 in backend lane. R07 now eligible."
+    "note": "Selective sequential scans now require the physical heap bound at both checks. Regression and pre-dispatch denial passed. See mac-scan-02."
   },
   "K27": {
     "state": "working",
@@ -97,7 +97,7 @@
   },
   "R07": {
     "state": "working",
-    "note": "Mac integration lane owns isolated fact streaming and separate metadata harness after K16 92ff646."
+    "note": "Mac integration lane owns 5bc5f5e K16 selective scan correction in warehouse/compiler.py, execution.py and test_scan_budget.py, then isolated scale tests."
   },
   "R10": {
     "state": "working",
