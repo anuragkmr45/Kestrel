@@ -67,7 +67,11 @@ Use `python -B -m tests.windows.probe_startup_watch` on the Windows host. It che
 
 Live smoke, pairing and staged measurements require a healthy host before preflight, before releasing the worker load frame and through teardown. Either a five-second sampling timeout or a longer inter-sample gap holds the route. Pressure during startup cancels the wait for acknowledgement. The supervisor closes the pipe and independently checks retirement. A forced stop or missing receipt still needs reconciliation.
 
-One lifetime stream supplies all live stages. Each stage includes its last baseline reading to calculate CPU deltas. Linux worker memory is cumulative since launch. Do not add counts from overlapping intervals, interpret an unobserved interval as zero or assume a short stage captured a peak. On failure stop testing, retain the evidence and return to the prior verified controller after checking worker absence.
+One lifetime stream supplies all live stages. The first reading is a CPU delta baseline. Its earlier RAM, GPU and VRAM peaks stay out of the new interval. A reading that began before a stage and finished during it contributes only to lifetime safety and the next CPU delta. The stage report counts these separately as `excluded_crossing`. Only complete polls before the last response count toward `in_window_samples`. No fresh poll means no peak claim and `covered=false`. A gap over five seconds, pressure or an unhealthy counter also prevents acceptance. Draining and retirement cannot supply the missing sample.
+
+For the fixed K36 transport control, each accepted generation needs the agreed 400 input tokens, validated output and measured queue, prefill and decode intervals. Any missing time leaves `engine_complete=false`. Successful HTTP replies alone cannot pass this measurement. Keep Linux worker memory cumulative since launch. On failure stop testing, retain the evidence and check worker absence before reverting the controller.
+
+The revised Windows sampler control `win-stage-coverage-01` observed 13 and 20 complete readings over consecutive four- and six-second windows. The 35 lifetime samples included startup and shutdown. Maximum gap 304.985 ms. Peak CPU 14.97%, RAM in use 10,580 MiB, GPU utilization 0%, VRAM in use 306 MiB. These are aggregate host readings with no model loaded. In six isolated worker simulations, the good sample passed and five incomplete measurements held despite successful responses.
 
 ## Queue alerts and failed attempts
 

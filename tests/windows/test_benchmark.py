@@ -1,9 +1,11 @@
 from contextlib import asynccontextmanager
+from time import monotonic_ns
 from unittest.mock import patch
 import unittest
 from uuid import uuid4
 
-from deploy.windows import benchmark as bench, fixture, metrics, r08_probe, trace
+from deploy.windows import benchmark as bench, development_cases, fixture, metrics, proposal, r08_probe, trace
+from tests.windows.test_model_service import Simulated
 
 
 @asynccontextmanager
@@ -108,6 +110,38 @@ class LoadChecks(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(data["timeout_pct"], 100)
         self.assertEqual((data["requests"], attempt.await_count, data["dispatches"]), (5, 5, 0))
         self.assertEqual((data["peak_running"], data["finished"], data["receipts"]["missing"]), (0, 0, 5))
+
+    async def test_successful_transport_needs_complete_engine_and_fresh_host_evidence(self):
+        control = proposal.request(development_cases.exclusion())
+        total = 16 * 1024 * metrics.MIB
+        for mode in ("complete", "stale", "wrong_size", "missing_decode", "missing_queue", "missing_prefill"):
+            worker = Simulated()
+            worker.bad_count = mode == "wrong_size"
+            await worker.backend.start()
+            monitor = metrics.ResourcePeaks()
+            monitor.add((1, 16, 100, 20, total, total // 2), (20475, 5000, 90), monotonic_ns())
+
+            async def observe(packet):
+                response = await worker.exchange(packet)
+                if packet["op"] == "generate":
+                    if mode != "stale":
+                        monitor.add((2, 16, 200, 100, total, total // 2), (20475, 16000, 20), monotonic_ns())
+                    if mode.startswith("missing_"):
+                        name = mode.removeprefix("missing_")
+                        response["stats"]["engine_queue_ns" if name == "queue" else name + "_ns"] = None
+                return response
+
+            worker.backend.exchange = observe
+            with self.subTest(mode=mode):
+                result = await bench.stage(1, 1, self.contexts, backend=worker.backend,
+                                           control=control, monitor=monitor)
+                self.assertEqual(result["outcomes"], {"ok": 1})
+                self.assertEqual(result["passed"], mode == "complete")
+                self.assertEqual(result["engine_complete"], mode in ("complete", "stale"))
+                self.assertEqual(result["resources"]["covered"], mode != "stale")
+                if mode != "stale":
+                    self.assertEqual(result["resources"]["peak_vram_mib"], 4475)
+                self.assertEqual(worker.calls.count("generate"), 1)
 
     async def test_missing_span_and_repeated_request_keys_cannot_pass(self):
         emit = trace.Collector.emit

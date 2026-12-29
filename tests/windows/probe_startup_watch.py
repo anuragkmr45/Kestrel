@@ -13,8 +13,9 @@ async def observe():
             await asyncio.sleep(4)
         async with peaks.interval() as second:
             await asyncio.sleep(6)
-    # Adjacent intervals share one boundary reading. A poll may finish during shutdown.
-    require(not guard.held and peaks.samples - first.samples - second.samples in (0, 1)
+    # Adjacent intervals share a delta origin. Exclude a poll crossing either boundary.
+    require(not guard.held and peaks.samples - first.samples - second.samples
+            - first.crossing - second.crossing in (0, 1)
             and min(first.samples, second.samples) >= 2, "counter_hold")
     return dict(total=peaks.public(), initial=first.public(), second=second.public(),
                 model_started=False, qualification=False)

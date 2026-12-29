@@ -113,7 +113,10 @@ async def stage(users, requests, contexts, *, backend=None, control=None, monito
                 if (not service.gate.ready or any(name != "ok" for name, _ in outcomes)
                         or peaks.pressure or peaks.fault):
                     break
-            elapsed = monotonic_ns() - start
+            end = monotonic_ns()
+            elapsed = end - start
+            if live:
+                stage_resources = peaks.stage_report(end)
             async with asyncio.timeout(3):
                 while service.gate.active or service.gate.depth or service.connections:
                     await asyncio.sleep(0.001)
@@ -121,11 +124,16 @@ async def stage(users, requests, contexts, *, backend=None, control=None, monito
     ledger = receipts(keys[:len(responses)], responses, service.traces)
     row.update(users=users, requested=requests, peak_waiting=service.gate.peak_waiting,
                peak_running=service.gate.peak_running, finished=service.gate.finished, receipts=ledger,
-               generation_limit=1, resources=peaks.public(), gateway_idle=True,
+               generation_limit=1, resources=stage_resources if live else peaks.public(), gateway_idle=True,
                admission=metrics.incidents(service.gate))
     if live:
         require(not backend.stats_dropped, "incomplete_statistics")
-        row["engine"] = metrics.engine(list(backend.stats)[first_stat:])
+        engine = row["engine"] = metrics.engine(list(backend.stats)[first_stat:])
+        row["engine_complete"] = (engine["observed"] == engine["validated"] == requests
+                                  and engine["input_tokens"].get("min") == model_service.CONTROL_TOKENS
+                                  and engine["input_tokens"].get("max") == model_service.CONTROL_TOKENS
+                                  and all(engine[name]["n"] == requests for name in (
+                                      "engine_queue_ms", "prefill_tokens_per_second", "decode_tokens_per_second")))
         if not backend.retired:
             await backend.check()
             row["guest_memory_cumulative"] = backend.memory
@@ -133,7 +141,7 @@ async def stage(users, requests, contexts, *, backend=None, control=None, monito
                      and service.gate.dispatched == service.gate.finished == requests
                      and service.gate.peak_running == 1 and not service.gate.running
                      and ledger == dict(matched=requests, missing=0, unexpected=0, duplicates=0, dropped=0)
-                     and (not live or row["engine"]["observed"] == row["engine"]["validated"] == requests)
+                     and (not live or (row["engine_complete"] and stage_resources["covered"]))
                      and len(service.completed_ms) == requests and not peaks.pressure and not peaks.fault
                      and not service.gate.timing_drops)
     return row

@@ -101,6 +101,27 @@ class LoadWatch(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(first.fault)
         self.assertEqual(second.public()["max_sample_gap_ms"], 6000)
 
+    async def test_busy_baseline_crossing_poll_and_cleanup_do_not_supply_stage_peaks(self):
+        peaks = metrics.ResourcePeaks()
+        peaks.add(*sample(1, free=6000))
+        with patch.object(metrics, "monotonic_ns", return_value=2 * 10**9):
+            async with peaks.interval() as current:
+                peaks.add(*sample(3, free=8000), began=2 * 10**9 - 1)
+                empty = current.stage_report(3 * 10**9)
+                self.assertFalse(empty["covered"])
+                self.assertEqual((empty["in_window_samples"], empty["excluded_crossing"]), (0, 1))
+                self.assertNotIn("peak_vram_mib", empty)
+                peaks.add(*sample(4), began=3 * 10**9)
+                report = current.stage_report(4 * 10**9)
+                self.assertTrue(report["covered"])
+                self.assertEqual(report["in_window_samples"], 1)
+                self.assertEqual(report["peak_cpu_pct"], 10)
+                self.assertFalse(current.stage_report(10 * 10**9)["covered"])
+                peaks.add(*sample(5, free=5000))
+        self.assertEqual(report["peak_vram_mib"], 1475)
+        self.assertEqual(peaks.public()["peak_vram_mib"], 15475)
+        self.assertFalse(empty["covered"])
+
     async def test_benchmark_monitors_load_and_final_withdrawal(self):
         events = []
         peaks = metrics.ResourcePeaks()

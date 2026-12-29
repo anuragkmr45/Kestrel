@@ -70,8 +70,19 @@ class ResourcePeaks:
         self.total_vram = None
         self.last_device = None
         self.window = None
+        self.window_start = None
+        self.crossing = 0
 
-    def add(self, host, device, now):
+    def _baseline(self, parent):
+        """Carry the CPU delta origin only. Never assign a preceding stage's peaks to this one."""
+        require(self.samples <= 1, "late_sample_boundary")
+        self.previous = parent.previous
+        self.last_ns = parent.last_ns
+        self.total_vram = parent.total_vram
+        self.last_device = parent.last_device
+        self.samples = 1
+
+    def add(self, host, device, now, *, began=None):
         _, cpus, ticks, idle, total, free = host
         vram, spare, busy = device
         require(all(type(n) is int and n >= 0 for n in (*host, *device, now)), "invalid_resource")
@@ -95,7 +106,13 @@ class ResourcePeaks:
         self.pressure |= spare < 2048 or free < 3 * 1024 * MIB
         self.samples += 1
         if self.window is not None:
-            self.window.add(host, device, now)
+            if began is not None and began < self.window.window_start:
+                # A single background poll can cross a stage boundary. It still
+                # contributes to lifetime safety and becomes the new delta origin.
+                self.window._baseline(self)
+                self.window.crossing += 1
+            else:
+                self.window.add(host, device, now)
 
     @asynccontextmanager
     async def interval(self):
@@ -103,7 +120,8 @@ class ResourcePeaks:
         require(self.window is None and self.previous and not self.fault and not self.pressure,
                 "invalid_sample_window")
         current = ResourcePeaks()
-        current.add(self.previous, self.last_device, self.last_ns)
+        current.window_start = monotonic_ns()
+        current._baseline(self)
         self.window = current
         try:
             yield current
@@ -115,10 +133,22 @@ class ResourcePeaks:
     def public(self):
         if not self.samples:
             return {"samples": 0, "fault": self.fault}
-        return {"samples": self.samples, "max_sample_gap_ms": round(self.max_gap_ns / 1e6, 3),
-                "peak_cpu_pct": round(self.max_cpu_pct, 2) if self.samples > 1 else None,
-                "peak_ram_mib": ceil(self.peak_ram / MIB), "peak_vram_mib": self.peak_vram,
-                "peak_gpu_pct": self.peak_gpu, "fault": self.fault, "pressure": self.pressure}
+        result = {"samples": self.samples, "fault": self.fault, "pressure": self.pressure}
+        if self.window_start is not None:
+            result.update(in_window_samples=self.samples - 1, excluded_crossing=self.crossing)
+            if self.samples == 1:
+                return result
+        return dict(result, max_sample_gap_ms=round(self.max_gap_ns / 1e6, 3),
+                    peak_cpu_pct=round(self.max_cpu_pct, 2) if self.samples > 1 else None,
+                    peak_ram_mib=ceil(self.peak_ram / MIB), peak_vram_mib=self.peak_vram,
+                    peak_gpu_pct=self.peak_gpu)
+
+    def stage_report(self, end):
+        """Freeze coverage before draining. A late cleanup reading cannot qualify a stage."""
+        require(self.window_start is not None and end >= self.window_start, "invalid_sample_window")
+        covered = (self.samples >= 2 and self.window_start <= self.last_ns <= end
+                   and end - self.last_ns <= SAMPLE_DEADLINE * 10**9 and not self.fault and not self.pressure)
+        return dict(self.public(), covered=covered)
 
 
 def snapshot():
@@ -136,9 +166,10 @@ async def monitor(*, required, active=None):
     done = asyncio.Event()
 
     async def read():
+        began = monotonic_ns()
         try:
             async with asyncio.timeout(SAMPLE_DEADLINE):
-                measured.add(*await asyncio.to_thread(snapshot))
+                measured.add(*await asyncio.to_thread(snapshot), began=began)
         except Exception:
             measured.fault = True
             if measured.window is not None:

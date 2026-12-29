@@ -57,7 +57,7 @@
   },
   "K36": {
     "state": "blocked",
-    "note": "Await K32 K33 after K29 and R07. win-cpu-outage-01 and win-receipts-01 exercised 600 interrupted and 1600 successful CPU control calls. No full chat, GPU saturation, warehouse or live worker interruption evidence."
+    "note": "K32 and K33 pending. win-cpu-outage-01 and win-receipts-01 covered 600 interrupted and 1600 successful CPU calls. win-stage-coverage-01 now requires fresh host samples and complete engine evidence. Need full chat, GPU saturation and live interruption."
   },
   "K30": {
     "state": "verified",
@@ -93,6 +93,6 @@
   },
   "R14": {
     "state": "blocked",
-    "note": "K36 pending. win-receipts-01 measured one peak running operation and checked every local CPU call. Require linked chat, failed attempts, browser, warehouse and GPU evidence per stage before comparing D10."
+    "note": "K36 pending. win-receipts-01 measured single active work. win-stage-coverage-01 withheld incomplete stage measurements. Need linked browser, chat, warehouse, GPU and failure traces for D10."
   }
 }
