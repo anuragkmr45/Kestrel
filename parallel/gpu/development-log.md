@@ -101,3 +101,7 @@ Codex (GPU), 2026-12-29. K03, K12 and R05 dependency checks passed on `7c37673` 
 ## K13 and K27 · Mac 45cc24a
 
 2026-12-29. Closed [MAC-K13-001](handoffs/review.md) after comparing the active thread join, both archived head tests and four fixture states at `1b747ab`. No peer code executed. Confirmed [MAC-K27-001](handoffs/K27.md). `python -B -m deploy.windows.pilot_gates K27` passed. Compared the upstream handler and serializer for four GETs against the proposed checks. Reported the roles shape difference to Mac. Checked Linux/amd64 release metadata and measured available memory and disk. No image downloaded. Next validate staged BI assets and CPU placement independently. Rollback and ownership in [plan](plan.md).
+
+## MAC-K16-001 · Independent review
+
+2026-12-29. Reviewed Mac `92ff646` through `5baf114`. A Windows Python standard-library comparison of the synthetic lines, adjustments and frozen JSON matched all four results and both hashes. No peer code or database access. Returned the [sequential scan estimate gap](handoffs/review.md) for Mac regression coverage before relying on it in R07. K16 remains Mac-owned. Keep current admission and cancellation limits.
