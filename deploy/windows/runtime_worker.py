@@ -225,7 +225,8 @@ async def main(wire):
     await asyncio.get_running_loop().connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader),
                                                         sys.stdin.buffer)
     # The host only sends this after checking the committed prerequisites and the media.
-    require(await reader.readline() == b'{"op":"start"}\n')
+    async with asyncio.timeout(60):
+        require(await reader.readline() == b'{"op":"start"}\n')
     start = monotonic_ns()
     worker = load()
     try:

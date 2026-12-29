@@ -16,6 +16,7 @@ class Backend:
         self.lock = asyncio.Lock()
         self.started = False
         self.retired = False
+        self.run_id = None
         self.load_ns = None
         self.stats = deque(maxlen=4096)
         self.stats_dropped = 0

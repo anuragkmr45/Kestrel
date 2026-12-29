@@ -122,14 +122,61 @@ class Lifecycle(unittest.TestCase):
         with patch.object(host, "docker") as docker:
             for field in (ID, host.NAME, gpu_kit.DIGEST, RUN, "none"):
                 docker.reset_mock()
-                docker.side_effect = (ID, expected.replace(field, "wrong"))
+                docker.side_effect = (ID, ID, expected.replace(field, "wrong"))
                 with self.assertRaisesRegex(ValueError, "container_identity"):
                     host.retire(RUN)
                 self.assertFalse(any(call.args[0] == "stop" for call in docker.call_args_list))
             docker.reset_mock()
-            docker.side_effect = (ID, expected, ID, "")
+            docker.side_effect = (ID, ID, expected, ID, "", "")
             host.retire(RUN)
             docker.assert_any_call("stop", "--time=15", ID)
+
+    def test_container_rename_and_partial_label_views_hold_the_receipt(self):
+        host.mark(self.root, RUN)
+        for named, tagged in (("", ID), (ID, ""), (ID, ID + "\n" + "d" * 64), (ID, "d" * 64)):
+            with patch.object(host, "docker", side_effect=[named, tagged]) as docker:
+                with self.assertRaisesRegex(ValueError, "unexpected_container"):
+                    host.recover(self.root, stop=True)
+                self.assertEqual(docker.call_count, 2)
+                self.assertEqual(host.pending(self.root), RUN)
+
+    def test_bound_id_cannot_be_reused_or_substituted_on_recovery(self):
+        with self.assertRaisesRegex(ValueError, "wrong_admission"):
+            host.bind(self.root, RUN, ID)
+        host.mark(self.root, RUN)
+        host.bind(self.root, RUN, ID)
+        self.assertEqual(host.bound_id(self.root, RUN), ID)
+        with self.assertRaises(FileExistsError):
+            host.bind(self.root, RUN, "d" * 64)
+        with patch.object(host, "existing", return_value="d" * 64), patch.object(host, "docker") as command:
+            with self.assertRaisesRegex(ValueError, "replaced_container"):
+                host.recover(self.root, stop=True)
+            command.assert_not_called()
+        host.binding(self.root, RUN).write_bytes(b"invalid")
+        with self.assertRaisesRegex(ValueError, "invalid_binding"):
+            host.recover(self.root)
+        self.assertEqual(host.pending(self.root), RUN)
+
+    def test_actual_device_and_gate_checks_precede_durable_binding(self):
+        host.mark(self.root, RUN)
+        project = Mock(worker={"deploy": {}}, model="selected")
+        with (patch.object(host, "identity"),
+              patch.object(host, "docker", return_value=fixture.encode([dict(Id=ID)])),
+              patch.object(host.compose, "validate_running") as verify,
+              patch.object(host.pilot_gates, "check") as gate,
+              patch.object(host.driver_media, "probe", return_value=machine())):
+            for guard in (verify, gate):
+                guard.side_effect = ValueError("held")
+                with self.assertRaisesRegex(ValueError, "held"):
+                    host.check_started(self.root, RUN, project, ID)
+                guard.side_effect = None
+                self.assertIsNone(host.bound_id(self.root, RUN))
+            project.worker = {}
+            with self.assertRaisesRegex(ValueError, "device_required"):
+                host.check_started(self.root, RUN, project, ID)
+            project.worker = {"deploy": {}}
+            host.check_started(self.root, RUN, project, ID)
+            self.assertEqual(host.bound_id(self.root, RUN), ID)
 
 
 def readiness():

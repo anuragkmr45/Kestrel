@@ -179,3 +179,31 @@ class NormalizedConfiguration(unittest.TestCase):
             config["services"][item]["volumes"][0]["source"] = "/var/run/docker.sock"
             with self.assertRaises(ValueError):
                 compose.validate(config, self.work, self.model)
+
+    def test_running_gpu_allocation_is_checked_against_the_rendered_profile(self):
+        spec = self.project.worker
+        run = uuid4().hex
+        host = dict(NetworkMode="none", PortBindings={}, PublishAllPorts=False, ReadonlyRootfs=True,
+                    Privileged=False, CapAdd=None, CapDrop=["ALL"], SecurityOpt=["no-new-privileges:true"],
+                    IpcMode="private", PidMode="", Devices=None, LogConfig={"Type": "none"},
+                    RestartPolicy={"Name": "no"}, AutoRemove=True, NanoCpus=6 * 10**9, PidsLimit=384,
+                    Memory=12 * 2**30, MemorySwap=12 * 2**30, ShmSize=2**30, DeviceRequests=compose.GPU_REQUEST,
+                    Tmpfs=dict(row.split(":", 1) for row in spec["tmpfs"]))
+        guest = dict(User="65534:65534", WorkingDir="/work", Tty=False, OpenStdin=True,
+                     Entrypoint=spec["entrypoint"], Cmd=None, Healthcheck={"Test": compose.HEALTH},
+                     Image=spec["image"], Env=[k + "=" + v for k, v in spec["environment"].items()],
+                     Labels={compose.LABEL: run, "com.docker.compose.project": compose.PROJECT})
+        mounts = [dict(Type="bind", Source=row["source"], Destination=row["target"], RW=False)
+                  for row in spec["volumes"]]
+        data = dict(Config=guest, HostConfig=host, Mounts=mounts, Name="/" + compose.RESIDENT,
+                    State={"Running": True}, Image=spec["image"])
+        compose.validate_running(data, spec, compose.PROJECT, run)
+        for field, changed in (("IpcMode", "host"), ("DeviceRequests", None), ("Devices", ["other"]),
+                               ("DeviceRequests", compose.GPU_REQUEST * 2), ("PortBindings", {"bad": True}),
+                               ("PublishAllPorts", True), ("Memory", 0), ("AutoRemove", False),
+                               ("LogConfig", {"Type": "json-file"})):
+            with self.assertRaises(ValueError):
+                compose.validate_running(dict(data, HostConfig={**host, field: changed}), spec, compose.PROJECT, run)
+        mounts[1]["RW"] = True
+        with self.assertRaisesRegex(ValueError, "runtime_mounts"):
+            compose.validate_running(data, spec, compose.PROJECT, run)

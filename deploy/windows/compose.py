@@ -33,6 +33,7 @@ COMMANDS = {
     "resident": [],
 }
 HEALTH = ["CMD", "python3", "-I", "-B", "/work/deploy/windows/worker_health.py"]
+GPU_REQUEST = [{"Driver": "nvidia", "Count": 0, "DeviceIDs": ["0"], "Capabilities": [["gpu"]], "Options": None}]
 
 
 def clean_environment(work, model):
@@ -106,6 +107,36 @@ def validate(config, work, model):
         validate_service(name, service, work, model)
 
 
+def validate_running(data, service, project, run):
+    """Check the created process against the approved spec before writing any startup frame."""
+    host, guest = data["HostConfig"], data["Config"]
+    labels = guest["Labels"]
+    require(data["Name"] == "/" + service["container_name"] and data["State"]["Running"] is True
+            and labels[LABEL] == run and labels["com.docker.compose.project"] == project
+            and data["Image"] == guest["Image"] == service["image"] == gpu_kit.DIGEST, "runtime_identity")
+    require(guest["User"] == "65534:65534" and guest["WorkingDir"] == "/work" and not guest["Tty"]
+            and guest["OpenStdin"] is True and guest["Entrypoint"] == service["entrypoint"]
+            and not guest["Cmd"] and guest["Healthcheck"]["Test"] == HEALTH, "runtime_pipe")
+    require(host["NetworkMode"] == "none" and not host["PortBindings"] and not host["PublishAllPorts"]
+            and host["ReadonlyRootfs"] is True and not host["Privileged"] and not host["CapAdd"]
+            and host["CapDrop"] == ["ALL"] and host["SecurityOpt"] == ["no-new-privileges:true"]
+            and host["IpcMode"] == "private" and not host["PidMode"] and not host["Devices"]
+            and host["LogConfig"]["Type"] == "none" and host["RestartPolicy"]["Name"] == "no"
+            and host["AutoRemove"] is True, "runtime_isolation")
+    require(host["NanoCpus"] == service["cpus"] * 10**9 and host["PidsLimit"] == service["pids_limit"]
+            and host["Memory"] == host["MemorySwap"] == int(service["mem_limit"])
+            and host["ShmSize"] == int(service["shm_size"])
+            and host["DeviceRequests"] == (GPU_REQUEST if "deploy" in service else None), "runtime_budget")
+    require(host["Tmpfs"] == dict(row.split(":", 1) for row in service["tmpfs"])
+            and len(data["Mounts"]) == len(service["volumes"])
+            and all(m["Type"] == "bind" and m["RW"] is False for m in data["Mounts"])
+            and {m["Destination"]: m["Source"] for m in data["Mounts"]}
+            == {m["target"]: m["source"] for m in service["volumes"]}, "runtime_mounts")
+    env = [v.split("=", 1) for v in guest["Env"]]
+    require(all(len(row) == 2 for row in env) and len(dict(env)) == len(env)
+            and service["environment"].items() <= dict(env).items(), "runtime_environment")
+
+
 def runtime_image(digest):
     kit.require_local()
     if digest == gpu_kit.DIGEST:
@@ -143,7 +174,9 @@ class Project:
         response = subprocess.run([*self.base, "--profile", "*", "config", "--format", "json"],
                                   env=self.env, capture_output=True, check=True, timeout=30)
         require(0 < len(response.stdout) <= 65536, "compose_output")
-        validate(gpu_kit.parse(response.stdout), work, model or placeholder)
+        config = gpu_kit.parse(response.stdout)
+        validate(config, work, model or placeholder)
+        self.worker = config["services"]["resident"]
 
     def command(self, job, name, *, run=None):
         require(job in PROFILES and re.fullmatch("[a-z0-9-]{3,80}", name), "unknown_job")

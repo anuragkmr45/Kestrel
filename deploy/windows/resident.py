@@ -14,14 +14,14 @@ import tempfile
 from time import monotonic_ns
 from uuid import uuid4
 
-from . import (checks_image, driver_media, fixture, gpu_kit, offline_checks, pilot_gates,
+from . import (checks_image, compose, driver_media, fixture, gpu_kit, offline_checks, pilot_gates,
                proposal, qualify_cuda, readiness, runtime_worker, stage_model, worker_pipe)
 from .gpu_kit import require
 
 IMAGE_PIN = "cd5cc17f5168818ffa1daa86c652003302a87be3132ce23cdf3ee17478109d92"
 MODEL_PIN = "1f3798743b33857f2a9b4c9b08b42d5e6b87c808c516aa0d33a412459bb41a95"
-NAME = "kestrel-qwen-dev"
-LABEL = "org.kestrel.resident"
+NAME = compose.RESIDENT
+LABEL = compose.LABEL
 CID = re.compile("[0-9a-f]{64}")
 MODULES = ("context_limit", "fixture", "proposal", "runtime_worker", "stage_model", "token_budget", "worker_health")
 INPUTS = ("examples/agent.json", "contracts/agent.schema.json", "contracts/workflow.json",
@@ -84,7 +84,9 @@ def docker(*args):
 
 def existing():
     raw = docker("container", "ls", "-aq", "--no-trunc", "--filter", "name=^/" + NAME + "$")
-    require(not raw or CID.fullmatch(raw), "unexpected_container")
+    tagged = docker("container", "ls", "-aq", "--no-trunc", "--filter", "label=" + LABEL)
+    # A renamed, additional or disappearing worker must never appear to be an empty slot.
+    require((not raw or CID.fullmatch(raw)) and raw == tagged, "unexpected_container")
     return raw
 
 
@@ -96,10 +98,11 @@ def identity(cid, run):
             "container_identity")
 
 
-def retire(run):
+def retire(run, bound=None):
     """Use an immutable container ID. A name collision must never stop someone else's work."""
     cid = existing()
     if cid:
+        require(bound is None or cid == bound, "replaced_container")
         identity(cid, run)
         docker("stop", "--time=15", cid)
     require(not existing(), "container_still_present")
@@ -110,6 +113,7 @@ def receipt(root):
 
 
 def mark(root, run):
+    require(type(run) is str and runtime_worker.IDENTIFIER.fullmatch(run), "invalid_run")
     with receipt(root).open("xb") as handle:
         handle.write(fixture.encode({"image": gpu_kit.DIGEST, "run": run}))
         handle.flush()
@@ -128,6 +132,31 @@ def pending(root):
     return body["run"]
 
 
+def binding(root, run):
+    require(type(run) is str and runtime_worker.IDENTIFIER.fullmatch(run), "invalid_run")
+    return receipt(root).with_name("resident-" + run + "-bound.json")
+
+
+def bound_id(root, run):
+    path = binding(root, run)
+    if not path.exists():
+        return None
+    gpu_kit.regular(path)
+    require(path.stat().st_size == 64, "invalid_binding")
+    cid = path.read_bytes().decode("ascii")
+    require(CID.fullmatch(cid), "invalid_binding")
+    return cid
+
+
+def bind(root, run, cid):
+    require(pending(root) == run and CID.fullmatch(cid), "wrong_admission")
+    with binding(root, run).open("xb") as handle:
+        handle.write(cid.encode("ascii"))
+        handle.flush()
+        os.fsync(handle.fileno())
+    require(bound_id(root, run) == cid, "binding_not_confirmed")
+
+
 def close_receipt(root, run):
     require(pending(root) == run and not existing(), "unsettled")
     current = receipt(root)
@@ -140,8 +169,9 @@ def recover(root, stop=False, expected_run=None):
     """Reconcile only local computation. A failed job never causes an automatic rerun."""
     run = pending(root)
     require(run is not None and (expected_run is None or expected_run == run), "no_matching_receipt")
+    cid = bound_id(root, run)
     if stop:
-        retire(run)
+        retire(run, cid)
     require(not existing(), "still_resident")
     state = driver_media.probe("driver")
     require(state["idle"] is True and state["installer_active"] is False, "confirm_idle")
@@ -172,11 +202,36 @@ async def finish(child, backend, root, run):
         async with asyncio.timeout(30):
             await child.wait()
     except TimeoutError:
-        await asyncio.to_thread(retire, run)
+        await asyncio.to_thread(retire, run, bound_id(root, run))
         await asyncio.wait_for(child.wait(), 10)
     # Confirm retirement independently before clearing the durable admission guard.
     require(child.returncode == 0, "review_worker_exit")
     await asyncio.to_thread(recover, root, expected_run=run)
+
+
+def check_started(root, run, project, cid):
+    """Only this supervisor can release the load frame after Docker creates the worker."""
+    identity(cid, run)
+    data, = json.loads(docker("container", "inspect", cid))
+    require(data["Id"] == cid, "container_identity")
+    compose.validate_running(data, project.worker, compose.PROJECT, run)
+    require(project.model is not None and "deploy" in project.worker, "device_required")
+    pilot_gates.check("K21")
+    check_machine(driver_media.probe("host"))
+    bind(root, run, cid)
+
+
+async def wait_for_worker(child, run):
+    require(runtime_worker.IDENTIFIER.fullmatch(run), "invalid_run")
+    async with asyncio.timeout(45):
+        while child.returncode is None:
+            cid = await asyncio.to_thread(docker, "container", "ls", "-q", "--no-trunc",
+                                          "--filter", "label=" + LABEL + "=" + run)
+            if cid:
+                require(CID.fullmatch(cid) and await asyncio.to_thread(existing) == cid, "unexpected_container")
+                return cid
+            await asyncio.sleep(0.2)
+    raise ValueError("compose_startup_failed")
 
 
 @asynccontextmanager
@@ -188,18 +243,22 @@ async def resident():
         checks_image.copy_inputs(work, INPUTS + tuple(f"deploy/windows/{name}.py" for name in MODULES))
         run = uuid4().hex
         model = root / "models" / stage_model.PIN["revision"]
-        cmd = command(work, model, run)
-        pilot_gates.check("K21")
+        project = await asyncio.to_thread(compose.Project, work, model)
+        cmd = project.command("resident", NAME, run=run)
         mark(root, run)
         start = monotonic_ns()
         child = await asyncio.create_subprocess_exec(
-            *cmd, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+            *cmd, env=project.env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL, limit=runtime_worker.OUT_CAP)
         backend = worker_pipe.Backend(child)
         try:
+            cid = await wait_for_worker(child, run)
+            await asyncio.to_thread(check_started, root, run, project, cid)
             await backend.start()
-            await asyncio.to_thread(identity, await asyncio.to_thread(existing), run)
+            require(await asyncio.to_thread(existing) == cid and bound_id(root, run) == cid, "replaced_container")
+            await asyncio.to_thread(identity, cid, run)
             await backend.check()
+            backend.run_id = run
             backend.startup_ns = monotonic_ns() - start
             yield backend
         finally:
