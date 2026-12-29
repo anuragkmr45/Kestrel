@@ -4,7 +4,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from . import (context_limit, fixture, gateway, gpu_kit, live_endpoint, private_record, stage_model,
+from . import (context_limit, fixture, gateway, live_endpoint, private_endpoint, private_record, stage_model,
                trace, worker_pipe)
 from .gpu_kit import require
 from .private_record import external_id
@@ -58,20 +58,34 @@ class Binding:
                 or request.key != self.reservation.correlation or external_id(run) != self.reservation.worker):
             raise fixture.Rejected("unavailable", 503)
 
+    def records(self, run, raw, *, dispatched=False):
+        names = [("binding", UUID(self.reservation.attempt).hex), ("reserved", run)]
+        if dispatched:
+            names.append(("dispatch", run))
+        stamps = []
+        for kind, key in names:
+            path = self.folder / (kind + "-" + key + ".json")
+            stamp, observed = private_endpoint._read(path)
+            require(observed == raw, "binding_changed")
+            stamps.append(stamp)
+        return stamps
+
     def commit(self, run):
         record = self.reservation.bind(run, self.command)
-        raw = fixture.encode(record)
-        for kind, key in (("binding", UUID(self.reservation.attempt).hex), ("reserved", run)):
-            path = self.folder / (kind + "-" + key + ".json")
-            gpu_kit.regular(path)
-            require(path.stat().st_size == len(raw) and path.read_bytes() == raw, "binding_changed")
+        before = self.records(run, fixture.encode(record))
         # This means possibly dispatched, never proof of execution or retirement.
         private_record.record(self.folder, "dispatch", run, record)
+        return before
 
     async def consume(self, run, request, payload):
         self.match(run, request, payload)
-        await asyncio.to_thread(self.commit, run)
+        before = await asyncio.to_thread(self.commit, run)
         self.match(run, request, payload)
+        # The durable write can block. Check both original reservations and the
+        # marker after resumption, before the final identity and deadline checks.
+        raw = fixture.encode(self.reservation.bind(run, self.command))
+        after = self.records(run, raw, dispatched=True)
+        require(before == after[:2], "binding_replaced")
         return self.command
 
 

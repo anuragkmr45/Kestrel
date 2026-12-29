@@ -180,6 +180,53 @@ class BindingControls(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.worker.calls, ["start"])
         self.assertTrue(self.record("dispatch").exists())
 
+    async def interrupted_commit(self, fault):
+        binding = self.reserve(self.backend)
+        service = self.gateway(self.backend, binding)
+        operation = service.prepare(self.request, self.control, asyncio.get_running_loop().time() + 5)
+        record = drill.private_record.record
+        injected = []
+
+        def after_write(folder, kind, run, value):
+            path = record(folder, kind, run, value)
+            fault()
+            injected.append(kind)
+            return path
+
+        with patch.object(drill.private_record, "record", after_write):
+            with self.assertRaises(admission.Uncertain):
+                await operation()
+        self.assertEqual(injected, ["dispatch"])
+        self.assertTrue(self.backend.retired)
+        self.assertEqual(self.worker.calls, ["start"])
+        self.assertTrue(self.record("dispatch").exists())
+        self.assertEqual(self.backend.unavailable, 1)
+        self.assertFalse(self.backend.stats)
+
+    async def test_changed_reservation_during_dispatch_flush_cannot_send(self):
+        def change():
+            path = self.record("reserved")
+            raw = path.read_bytes()
+            data = fixture.decode(raw)
+            data["command"] = str(uuid4())
+            replacement = fixture.encode(data)
+            self.assertEqual(len(raw), len(replacement))
+            path.write_bytes(replacement)
+
+        await self.interrupted_commit(change)
+
+    async def test_replaced_binding_with_same_bytes_during_flush_cannot_send(self):
+        def change():
+            path = self.record("binding")
+            snapshot = path.read_bytes()
+            path.rename(self.folder / "previous")
+            path.write_bytes(snapshot)
+
+        await self.interrupted_commit(change)
+
+    async def test_changed_dispatch_marker_before_resumption_cannot_send(self):
+        await self.interrupted_commit(lambda: self.record("dispatch").write_bytes(b"{}"))
+
     async def test_rotation_after_flush_keeps_an_unknown_record_and_zero_calls(self):
         binding = self.reserve(self.backend)
         service = self.gateway(self.backend, binding)
