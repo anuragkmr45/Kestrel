@@ -16,12 +16,12 @@
     "note": "Windows starter portion only, win-receiver-01 at 660ca20. Matched independent pin, rejected four pre-install faults, verified OCI layers, rebuilt offline and rechecked originals. Mac 2ba9176 reports mac-receiver-01. Joint review requested."
   },
   "K19": {
-    "state": "blocked",
-    "note": "K03 and K12 accepted. R05 required from both hosts. Six driver signatures and exact INF matches passed. 536.96 remains installed. 621.47 and rollback staged. See handoffs/gpu-staging-status.md for measured transfers, interactive setup and manual restart."
+    "state": "working",
+    "note": "K03, K12 and R05 prerequisites passed at GPU 7c37673 and Mac cce56f5. Signed 621.47 and rollback staged with exact INF matches. 536.96 still installed. Finish image inspection, interactive setup, device checks and manual restart. See handoffs/gpu-staging-status.md."
   },
   "K21": {
     "state": "blocked",
-    "note": "Requires K19, R08 and R05. Approved vLLM 0.33.0 and Qwen3.5-4B transfers started. No serving, model measurements or 9B download."
+    "note": "Requires K19 and R08. R05 starter passed. Official vLLM 0.33.0 and Qwen3.5-4B transfers running. No serving, model measurements or 9B download."
   },
   "R08": {
     "state": "blocked",
