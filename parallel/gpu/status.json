@@ -89,7 +89,7 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "K32 and K33 pending. R05 verified. MAC-K35-002 matched 59 inputs, 23 migrations and two recovery files. 50 layer positions matched. CPU source rollback 11879 ms. Existing receiver 137105 ms with no imports. Need clean host, egress and qualified K21."
+    "note": "K32 and K33 pending. R05 verified. MAC-K35-003 matched 59 inputs, 23 migrations and six separate receiver files. 50 Windows layer positions matched. CPU source rollback 11879 ms. Existing receiver 137105 ms with no imports. Need clean host, egress and qualified K21."
   },
   "R14": {
     "state": "blocked",
