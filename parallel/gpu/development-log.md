@@ -229,3 +229,7 @@ Windows GPU session, 2026-12-29. [CPU transport control](../../docs/windows/benc
 2026-12-29. In a disposable Git checkout a new Mac prerequisite passed a local pilot check before review. GPU `1ddeb9a` corrected pilot_gates.py, tests/windows/test_coordination.py and [notes](../../docs/windows/coordination.md). The same case was held before review and passed afterward. Replaced evidence, decision changes, concurrent commits and revocation also fail closed. Unrelated progress preserves the reviewed evidence. The Windows suite ran 213 tests successfully including concurrent benchmark work now at `69e12e4`. Isolated 3.12 verification, capacity and 192 tests passed with 21 host-only skips. A rollback requires manual predecessor review.
 
 Reviewed the Mac graph and tests as text at `5c1fdb1`. [MAC-K24-001 reply](handoffs/K24.md) proposes binding one authenticated admission to an independent retirement observation. Mac owns K24. Windows records its role under R08. Keep the slot occupied on ambiguity. The existing R08 and K21 gates remain closed.
+
+## MAC-R09-002 · Timing correction accepted for preflight
+
+2026-12-29. Reviewed Mac `d082021` after receipt of the timing and combined-section fixes. Rechecked the three frozen JSON files, protected amounts, citation schedule, wire and decoder sizes and section order independently. [R09 response](handoffs/R09.md) distinguishes Mac PostgreSQL evidence from local CPU checks. Revert to typed state without optional history if the guard cannot be established. K23 live and R09 remain open.
