@@ -52,6 +52,8 @@ def run(bin_dir: Path, scale: bool) -> None:
         invoke(pg_ctl, "-D", cluster, "-o", options, "-l", work / "postgres.log", "-w", "start")
         for suite in ("postgres", "warehouse", "pg_cancel"):
             invoke(sys.executable, "-I", "-B", f"checks/{suite}.py")
+        invoke(binaries / "createdb", "kestrel_discovery")
+        invoke(sys.executable, "-I", "-B", "checks/discovery.py")
         if scale:
             invoke(binaries / "createdb", "kestrel_scale")
             env["PGDATABASE"] = "kestrel_scale"

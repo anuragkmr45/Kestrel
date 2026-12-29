@@ -26,3 +26,11 @@ K03 Mac commit `33090b1`. On 2026-12-29 repeated `python -B checks/isolated_pg.p
 - Mac decision preparation with no predecessors. Anurag Kumar, Project Owner / Acting PM, approved synthetic development in the conversation on 2026-12-29. Transcribed D01 in decisions/D01.md, scope.synthetic.json, planning/Decisions.csv and its SHA256SUMS entry. Updated checks/scope.py, tests/contract/test_scope.py, the Mac plan, cases, status and log.
 - On the K03 Mac with Python 3.12.12 ran `python -B checks/scope.py`, `python -B -m unittest discover -s tests/contract -v`, `python -B checks/verify.py` and `python -B checks/capacity.py --self-test`. All eight tests and both baseline checks passed. Expected and observed INR 400 with a negative test for the wrong period, amount, metric, population and scope. Live data and production approval remain disabled.
 - This resolves the earlier D01 blocker. Provisional workload only. See plan.md for rollback. K02 and K04 are released. K05 remains independent.
+
+K01 approval commit `8dace5b`.
+
+## K02 Warehouse discovery
+
+- Mac, DATA. Requires K01. Recorded D02 under decisions/, planning/Decisions.csv and SHA256SUMS. Added analytics/sales/{README.md,source.sql,fixture.sql} and checks/discovery.py. Extended checks/isolated_pg.py and Mac plan, cases, log and status.
+- Python 3.12.12, PostgreSQL 17.12, arm64. Ran `python -B checks/isolated_pg.py`, `python -B checks/verify.py` and the eight contract tests. Repeated the DB and baseline checks after allowing shorter retention. Passed. INR 400 on the original period and 395 after the late refund. The March business day remained March. The second market was visible to the regional principal alone. Missing identity, wrong tenant, raw access, duplicate events, unsupported currency, null or unknown line, overlong retention, expiry and withdrawal all failed closed.
+- Synthetic mapping only. Roll back by discarding the private test cluster. R01 is next. K06 and K10 also require R01. K04 and K05 remain independent.

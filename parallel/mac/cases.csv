@@ -2,3 +2,4 @@ case_id,run_id,release_id,fixture_revision,role_class,model_revision,tokenizer_r
 K01,mac-scope-01,,K01-sales-synthetic-v1,synthetic,,,,,,,,unit,checks/scope.py,tests/contract/test_scope.py,development-log.md#k01--scope-and-service-targets,,,,0,,,,,,,"PASS preparation only, D01 open",,
 K03,mac-pg-01,,0.3,synthetic,,,,,,,,postgres17,checks/isolated_pg.py --scale,docs/09-Verification.md,development-log.md#k03--verify-both-development-hosts,,,,0,,,,,,,PASS Mac only,,
 K01,mac-scope-02,,K01-sales-synthetic-v2,synthetic,,,,,,,,unit,checks/scope.py,decisions/D01.md,development-log.md#k01-approved-synthetic-scope,,,,0,,,,,,,PASS synthetic only,Anurag Kumar (scope),
+K02,mac-source-01,,sales-v5-1,synthetic,,,,,,,,postgres17,checks/discovery.py,analytics/sales/README.md,development-log.md#k02-warehouse-discovery,,,,0,,,,,,,PASS synthetic,Anurag Kumar (D02 terms),

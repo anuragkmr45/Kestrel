@@ -6,5 +6,9 @@
   "K03": {
     "state": "verified",
     "note": "Mac portion only. M4 16 GiB, 39 GiB free, socket-only PG 17.12, isolated_pg.py --scale passed. Restricted Git fetched 8398115. Await Windows inventory, image-path approval and transfer evidence for joint acceptance."
+  },
+  "K02": {
+    "state": "verified",
+    "note": "D01 and D02 approved for synthetic use only. checks/discovery.py on PG17 verified two scoped projections, late refund, expiry, duplicate and raw table denial. See analytics/sales/README.md."
   }
 }

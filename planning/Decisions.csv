@@ -1,6 +1,6 @@
 ID,Owner,Due_before,Decision,Proposed_default,Required_evidence,Status
 D01,PM,K01,Workload and pilot scope,Sales only,Named participants plus peak distribution and languages,Approved for synthetic development by Anurag Kumar (parallel/mac/decisions/D01.md)
-D02,DATA,K02,Metric and lineage,Net revenue v5 synthetic,Owner approval of refund calendar grain and retention,Open
+D02,DATA,K02,Metric and lineage,Net revenue v5 synthetic,Owner approval of refund calendar grain and retention,Approved for synthetic use only by Anurag Kumar (parallel/mac/decisions/D02.md)
 D03,OPS,K19,Driver and container,One WSL2 Linux container,Administrator approved combination plus offline passthrough result,Open
 D04,BE,K07,Authorization binding,OIDC plus tenant and object checks,Identity mapping and non-owner negative tests,Open
 D05,AI,K21,Serving profile,4B BF16 one sequence,Tokenizer and VRAM test plus runtime license,Open

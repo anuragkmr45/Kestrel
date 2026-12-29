@@ -27,3 +27,7 @@ make install
 Run `python -B checks/isolated_pg.py --bin "$PREFIX/bin" --scale` from the checkout. The runner uses a fresh owner-only directory, Unix peer authentication and no TCP listeners. It removes inherited libpq endpoint settings and runs the database scripts with Python isolated mode. This avoids checks/queue.py hiding the standard library queue module during the psycopg import. Without --scale the million-row probe is skipped. Keep the existing PostgreSQL 18 installation and any system databases untouched.
 
 Normal and failed tests stop and discard only this scratch cluster. If a stop fails, inspect the private data directory and its postmaster before cleanup. Roll back the test tooling by reverting the K03 commit. No service registration, system settings or migration outside the disposable cluster is needed.
+
+## K02 warehouse discovery
+
+The synthetic source uses a security-barrier projection over a private schema. The discovery role cannot read the backing tables. An indexed per-line aggregate preserves both one-to-many event sets without fan-out. [The source map](../../analytics/sales/README.md) documents the stable IDs and D02. Withdraw by revoking source visibility. Roll back tests by discarding the isolated database. Preserve the owner decision. R01 must check one period independently. Request independent DATA review of date boundaries, late refunds and grants before using this mapping beyond the synthetic exercise.
