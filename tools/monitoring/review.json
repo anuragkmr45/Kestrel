@@ -70,10 +70,13 @@
       "mac": "mac-state-02"
     },
     "K17": {
-      "mac": "mac-provenance-01"
+      "mac": "mac-provenance-02"
     },
     "K14": {
       "mac": "mac-pause-01"
+    },
+    "K16": {
+      "mac": "mac-sql-01"
     }
   },
   "holds": {

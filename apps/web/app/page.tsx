@@ -186,11 +186,42 @@ function Conversation({
   const scope = useRef(new AbortController())
   const stream = useRef(new AbortController())
   const pending = useRef(false)
+  function expireResult() {
+    // A dependent comparison may also reference the expired result. Reopen through the server.
+    scope.current.abort()
+    scope.current = new AbortController()
+    pending.current = false
+    lock(false)
+    stream.current.abort()
+    monitor(undefined)
+    setResult(undefined)
+    setTurns([])
+    more(undefined)
+    select(undefined)
+    edit("")
+    notify("This result expired. Reopen the branch to check available messages.")
+  }
+  useEffect(() => {
+    if (!result) return
+    let timer: ReturnType<typeof setTimeout>
+    const check = () => {
+      clearTimeout(timer)
+      const left = Date.parse(result.expires_at) - Date.now()
+      if (!(left > 0)) return expireResult()
+      timer = setTimeout(check, Math.min(left, 2147483647))
+    }
+    check()
+    document.addEventListener("visibilitychange", check)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener("visibilitychange", check)
+    }
+  }, [result])
   const fail = (err: unknown) => {
     if (err instanceof ApiError && [401, 403, 404].includes(err.status)) return logout()
     setResult(undefined)
     if (err instanceof ApiError && err.status === 410 && err.problem.code === "result_expired")
-      return notify("This result expired. Run a new analysis to get a fresh snapshot.")
+      return expireResult()
     warn("Request interrupted. Refresh the branch to confirm its state.")
   }
   const run: Run = async (work) => {
@@ -289,6 +320,7 @@ function Conversation({
       const page = await api.getResult({ result_id, ...(cursor ? { cursor } : {}) }, signal)
       signal.throwIfAborted()
       if (page.result_id !== result_id) throw new ProtocolError("wrong_result")
+      if (!(Date.parse(page.expires_at) > Date.now())) return expireResult()
       setResult(page)
     })
   }

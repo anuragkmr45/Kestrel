@@ -81,7 +81,7 @@
   },
   "K17": {
     "state": "verified",
-    "note": "Six workspace browser cases and nine web contract/recovery tests passed. Synthetic INR 180. Hidden and expired differentiated. K18 owns live journey."
+    "note": "Seven browser cases including expiry with an open page, active response expiry and hidden labels. Nine web contract and recovery cases passed."
   },
   "K16": {
     "state": "verified",
@@ -94,5 +94,9 @@
   "R06": {
     "state": "working",
     "note": "K04 K15 K16. Backend lane running approved PG17 four-operation fixture and denials. R07 available to Mac integration lane. K18 backend will need the scripted private draft adapter."
+  },
+  "R07": {
+    "state": "working",
+    "note": "Mac integration lane owns isolated fact streaming and separate metadata harness after K16 92ff646."
   }
 }

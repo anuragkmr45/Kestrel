@@ -7,7 +7,7 @@ import { KestrelClient } from "../lib/api/generated/client"
 const wire = JSON.parse(readFileSync("../../examples/api/cohort.json", "utf8"))
 const ticket = wire[0].response.payload
 const done = wire[3].response.payload
-const result = wire[4].response.payload
+const result = { ...wire[4].response.payload, expires_at: new Date(Date.now() + 86400000).toISOString() }
 const { thread_id, branch_id, turn_id, created_at } = done
 const running = {
   thread_id,
@@ -155,8 +155,9 @@ test("a stream cannot accumulate an unlimited frame", async () => {
   await expect(frames(new Response("x".repeat(17000))).next()).rejects.toThrow("frame_too_large")
 })
 
-for (const outcome of ["expired", "hidden", "reset"]) {
+for (const outcome of ["expired", "hidden", "reset", "elapsed"]) {
   test("authorized result followed by " + outcome, async ({ page }, testInfo) => {
+    if (outcome === "elapsed") await page.clock.install({time: new Date(Date.now())})
     const root = { thread_id, branch_id, version: 4, created_at }
     const clean = { thread_id, branch_id: randomUUID(), version: 0, created_at }
     let read = false
@@ -206,8 +207,14 @@ for (const outcome of ["expired", "hidden", "reset"]) {
       await click("Original")
       await expect(page.getByText(done.answer)).toBeVisible()
     } else {
-      await click("View results")
-      if (outcome === "expired") await expect(page.getByText(/This result expired/)).toBeVisible()
+      if (outcome === "elapsed") await page.clock.fastForward(86400001)
+      else await click("View results")
+      if (outcome === "expired" || outcome === "elapsed") {
+        await expect(page.getByText(/This result expired/)).toBeVisible()
+        await expect(page.getByText(done.answer)).toHaveCount(0)
+        await expect(page.getByText("Analysis details")).toHaveCount(0)
+        await expect(page.getByLabel("Question")).toBeDisabled()
+      }
       else {
         await expect(page.getByLabel("Test session token")).toBeVisible()
         await expect(page.locator("body")).not.toContainText(/expired|India|Retail review/)
