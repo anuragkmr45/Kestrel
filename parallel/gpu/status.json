@@ -17,7 +17,7 @@
   },
   "K19": {
     "state": "working",
-    "note": "win-cuda-before-01 on 621.47, CUDA API 13050, runtime 13000, PyTorch BF16 passed. Compose device supplement passed on same boot. Earlier failure isolated to NVIDIA OCI prestart SIGSEGV in NVML detection. One open pair. Owner manual boot and matching repeat pending."
+    "note": "621.47, 13050 API and 13000 runtime. win-cuda-before-01 and Compose BF16 passed. win-runtime-device-01 repeated NCCL and native vLLM BF16 with dedicated compiler cache. Two pinned pip findings documented. One pair pending owner boot and repeat."
   },
   "K21": {
     "state": "blocked",

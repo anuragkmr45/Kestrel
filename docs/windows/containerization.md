@@ -73,3 +73,7 @@ After an unexpected exit preserve the private open receipt and binding files. A 
 | `timeout`, `interrupted`, `unavailable`, `docker_failed` or `failed` | Check the open worker receipt and immutable binding. Confirm process absence and device idle. Reconcile the original turn separately. Never replay an uncertain request. |
 
 Use `python -B -m unittest discover -s tests/windows -p test_runtime_log.py` to check redaction, size and retention, exclusive writes and failure classification. To roll back retain the private file and run the prior reviewed controller. Never restore a log as evidence of application state.
+
+## CUDA library preflight
+
+Run the [model-free compatibility checks](compatibility.md#dependency-checks-inside-the-pinned-linux-amd64-image) one at a time after other lifecycle controls stop. The device probe uses the same dedicated compiler cache flags as the resident profile. The rest of the writable data, temporary storage and health flags remain non-executable. The startup checker rejects a missing isolation flag. The separate CPU lifecycle exercise now checks the real kernel mount flags, telemetry settings, readiness, EOF and scoped stop in the pinned image. The worker has no host path for compiled artifacts. Never reuse a compiled cache from another image or a writable model directory.

@@ -15,7 +15,7 @@ from time import monotonic_ns
 from uuid import uuid4
 
 from . import (checks_image, compose, driver_media, fixture, gpu_kit, offline_checks, pilot_gates,
-               proposal, qualify_cuda, readiness, runtime_worker, stage_model, worker_pipe)
+               proposal, qualify_cuda, readiness, runtime_check, runtime_worker, stage_model, worker_pipe)
 from .gpu_kit import require
 
 IMAGE_PIN = "cd5cc17f5168818ffa1daa86c652003302a87be3132ce23cdf3ee17478109d92"
@@ -29,12 +29,18 @@ INPUTS = ("examples/agent.json", "contracts/agent.schema.json", "contracts/workf
 LIMITS = ("--pull=never", "--network=none", "--read-only", "--cap-drop=ALL",
           "--security-opt=no-new-privileges", "--user=65534:65534", "--log-driver=none",
           "--gpus=device=0", "--memory=12g", "--memory-swap=12g", "--cpus=6", "--pids-limit=384",
-          "--shm-size=1g", "--tmpfs=/tmp:rw,nosuid,nodev,size=1g", "--workdir=/work",
-          "--env=HOME=/tmp", "--env=HF_HOME=/tmp/hf", "--env=HF_HUB_OFFLINE=1",
+          "--shm-size=1g", "--tmpfs=/tmp:rw,nosuid,nodev,noexec,size=1g", "--workdir=/work",
+          "--tmpfs=/run/kestrel-cache:rw,exec,nosuid,nodev,size=128m,uid=65534,gid=65534,mode=0700",
+          "--tmpfs=/run/kestrel-data:rw,nosuid,nodev,noexec,size=384m,uid=65534,gid=65534,mode=0700",
+          "--env=TRITON_CACHE_DIR=/run/kestrel-cache/triton", "--env=TORCHINDUCTOR_CACHE_DIR=/run/kestrel-cache/torch",
+          "--env=VLLM_CACHE_ROOT=/run/kestrel-data/vllm", "--env=CUDA_CACHE_PATH=/run/kestrel-data/cuda",
+          "--env=HOME=/tmp", "--env=HF_HOME=/run/kestrel-data/hf", "--env=HF_HUB_OFFLINE=1",
+          "--env=XDG_CACHE_HOME=/run/kestrel-data",
           "--env=HF_HUB_DISABLE_TELEMETRY=1", "--env=TRANSFORMERS_OFFLINE=1",
           "--env=VLLM_NO_USAGE_STATS=1", "--env=DO_NOT_TRACK=1", "--env=OMP_NUM_THREADS=2",
           "--env=TOKENIZERS_PARALLELISM=false", "--env=VLLM_WORKER_MULTIPROC_METHOD=spawn",
           "--env=VLLM_HOST_IP=127.0.0.1", "--env=VLLM_LOGGING_LEVEL=ERROR",
+          *("--env=" + k + "=" + v for k, v in runtime_worker.NO_EXPORT.items()),
           "--env=NVIDIA_DRIVER_CAPABILITIES=compute,utility")
 
 
@@ -192,6 +198,10 @@ def preflight():
     gpu_kit.verify(root, "vllm", IMAGE_PIN)
     gpu_kit.verify(root, "4b", MODEL_PIN)
     driver_media.check("after", root)
+    if runtime_check.current(root, host, boot) is None:
+        runtime_check.run(device=True)
+        require(runtime_check.current(root, host, boot) is not None, "runtime_probe")
+        check_machine(driver_media.probe("host"))
     require(not existing(), "already_resident")
     return root
 

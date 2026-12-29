@@ -14,7 +14,8 @@ from time import monotonic_ns
 from . import gpu_kit
 from .offline_checks import require, store_root
 
-ACTIONS = {"cuda_before", "cuda_after", "compose_validate", "compose_tests", "compose_transport",
+ACTIONS = {"cuda_before", "cuda_after", "runtime_cpu", "runtime_device",
+           "compose_validate", "compose_tests", "compose_transport",
            "compose_device", "compose_benchmark", "r08_loopback", "r08_pair", "model_smoke", "model_restart"}
 DEVICE_ERRORS = {"nvml_prestart_fault", "oci_prestart_fault", "gpu_unavailable", "driver_requirement",
                  "device_memory", "docker_failed"}

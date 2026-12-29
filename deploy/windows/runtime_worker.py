@@ -15,6 +15,8 @@ MODEL_DIR = Path("/models/selected")
 PIN = stage_model.PIN
 VERSIONS = {"vllm": "0.33.0", "transformers": "5.20.2", "torch": "2.14.0+cu130",
             "xgrammar": "0.2.8", "tokenizers": "0.23.3", "jsonschema": "4.26.0"}
+NO_EXPORT = {"OTEL_SDK_DISABLED": "true", "OTEL_TRACES_EXPORTER": "none", "OTEL_METRICS_EXPORTER": "none",
+             "OTEL_LOGS_EXPORTER": "none"}
 IDENTIFIER = re.compile(r"[a-f0-9]{32}")
 MAX_LINE = fixture.MAX_BODY + 512
 OUT_CAP = 20_480
@@ -157,8 +159,20 @@ class Worker:
         return {"id": key, "status": "ok", "stats": stats, "completion": response}
 
 
+def check_telemetry(env, modules):
+    require({k: v for k, v in env.items() if k.startswith("OTEL_")} == NO_EXPORT)
+    require(not any(k.startswith("opentelemetry.exporter.otlp.common") for k in modules))
+
+
 def load():
+    check_telemetry(os.environ, sys.modules)
     require(os.name == "posix" and os.geteuid() == 65534 and Path("/dev/dxg").is_char_device())
+    cache = Path("/run/kestrel-cache")
+    flags = os.statvfs(cache).f_flag
+    require(cache.stat().st_uid == os.geteuid() and cache.stat().st_mode & 0o777 == 0o700
+            and not flags & os.ST_NOEXEC and flags & os.ST_NOSUID and flags & os.ST_NODEV
+            and os.environ.get("TRITON_CACHE_DIR") == str(cache / "triton")
+            and all(os.statvfs(p).f_flag & os.ST_NOEXEC for p in ("/tmp", "/run/kestrel-data")))
     require({p.name for p in Path("/sys/class/net").iterdir()} == {"lo"})
     require({p.name for p in MODEL_DIR.iterdir()} == stage_model.EXPECTED)
     for name, spec in stage_model.expected_files().items():
@@ -174,9 +188,11 @@ def load():
     require(free > total * 0.85)
     engine = AsyncLLM.from_engine_args(args)
     try:
+        check_telemetry(os.environ, sys.modules)
         model = engine.model_config
         require(engine.get_tokenizer().get_vocab() == tokenizer.get_vocab()
                 and model.max_model_len == 8192 and model.dtype == torch.bfloat16
+                and engine.vllm_config.observability_config.otlp_traces_endpoint is None
                 and engine.vllm_config.scheduler_config.max_num_seqs == 1)
         return Worker(engine, tokenizer)
     except BaseException:

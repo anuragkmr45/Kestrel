@@ -168,6 +168,17 @@ class NormalizedConfiguration(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 compose.validate(config, self.work, self.model)
 
+    def test_only_native_compiler_cache_can_map_executable_libraries(self):
+        cache = self.config["services"]["resident"]["tmpfs"]
+        self.assertEqual([v.split(":")[0] for v in cache if "exec" in v.split(":")[1].split(",")],
+                         ["/run/kestrel-cache"])
+        for i, entry in enumerate(cache):
+            config = deepcopy(self.config)
+            changed = entry.replace("noexec,", "exec,") if "noexec," in entry else entry.replace("exec,", "")
+            config["services"]["resident"]["tmpfs"][i] = changed
+            with self.assertRaisesRegex(ValueError, "guest_environment"):
+                compose.validate(config, self.work, self.model)
+
     def test_no_mount_or_device_drift(self):
         for name in ("resident", "device"):
             config = deepcopy(self.config)

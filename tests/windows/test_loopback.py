@@ -14,6 +14,8 @@ class ProbeBoundaries(unittest.IsolatedAsyncioTestCase):
 
     def test_pairing_command_does_not_bypass_prerequisites(self):
         with (patch.object(probe.pilot_gates, "check", side_effect=ValueError) as gate,
+              patch.object(probe.runtime_log, "evidence"),
+              patch.object(probe.runtime_log, "record"),
               patch.object(probe, "paired") as exercise):
             with self.assertRaises(ValueError):
                 probe.main()

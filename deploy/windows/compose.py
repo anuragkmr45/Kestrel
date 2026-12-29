@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from . import (checks_image as kit, driver_media, fixture, gpu_kit, offline_checks, pilot_gates,
-               qualify_cuda, readiness, r08_probe, runtime_log, stage_model)
+               qualify_cuda, readiness, r08_probe, runtime_log, runtime_worker, stage_model)
 from .gpu_kit import require
 
 FILE = kit.HERE / "compose.gpu.yaml"
@@ -85,13 +85,14 @@ def validate_service(name, service, work, model):
                 and not service.get("tty") and int(service["shm_size"]) == 2**30
                 and service["healthcheck"] == dict(test=HEALTH, interval="10s", timeout="3s",
                                                    retries=2, start_period="10m0s"), "resident_control")
-        allowed.update(HF_HOME="/run/kestrel-cache/hf", XDG_CACHE_HOME="/run/kestrel-cache",
-                       VLLM_CACHE_ROOT="/run/kestrel-cache/vllm", TRITON_CACHE_DIR="/run/kestrel-cache/triton",
-                       TORCHINDUCTOR_CACHE_DIR="/run/kestrel-cache/torch", CUDA_CACHE_PATH="/run/kestrel-cache/cuda",
+        allowed.update(runtime_worker.NO_EXPORT, HF_HOME="/run/kestrel-data/hf", XDG_CACHE_HOME="/run/kestrel-data",
+                       VLLM_CACHE_ROOT="/run/kestrel-data/vllm", TRITON_CACHE_DIR="/run/kestrel-cache/triton",
+                       TORCHINDUCTOR_CACHE_DIR="/run/kestrel-cache/torch", CUDA_CACHE_PATH="/run/kestrel-data/cuda",
                        VLLM_HOST_IP="127.0.0.1", VLLM_WORKER_MULTIPROC_METHOD="spawn", VLLM_LOGGING_LEVEL="ERROR",
                        OMP_NUM_THREADS="2", TOKENIZERS_PARALLELISM="false", KESTREL_HEALTH="1")
-        tmpfs = ["/tmp:rw,nosuid,nodev,size=1g,mode=1777",
-                 "/run/kestrel-cache:rw,nosuid,nodev,size=512m,uid=65534,gid=65534,mode=0700",
+        tmpfs = ["/tmp:rw,nosuid,nodev,noexec,size=1g,mode=1777",
+                 "/run/kestrel-cache:rw,exec,nosuid,nodev,size=128m,uid=65534,gid=65534,mode=0700",
+                 "/run/kestrel-data:rw,nosuid,nodev,noexec,size=384m,uid=65534,gid=65534,mode=0700",
                  "/run/kestrel-health:rw,nosuid,nodev,noexec,size=1m,uid=65534,gid=65534,mode=0700"]
     else:
         if not cpu:

@@ -45,3 +45,9 @@ The first run was recorded privately, its temporary container removed and host i
 ## K19 · win-compose-device-01
 
 2026-12-29. Follow-up inspection of the private Docker VM log isolated the first failed launch at 14:05:44 UTC to the NVIDIA container runtime hook. Its NVML library check hit a segmentation fault at OCI prestart. Python never ran. The accompanying CDI warning does not establish the underlying cause. After the manual restart both the direct K19 check and the [Compose supplement](../../../docs/windows/containerization.md#tested-one-shot-profiles) passed without a driver or image change. The second run used the same boot and does not close the open pair. No new download, model launch or endpoint. Mac `27f7b50` reviewed. See [Docker response](docker.md).
+
+## K19 · win-runtime-device-01
+
+2026-12-29 14:57 UTC. Windows OPS to Mac OPS, after `181e65a` and peer `be05f8b`. Two repeats of the [supplemental GPU check](../../../docs/windows/compatibility.md#native-cuda-diagnostic-on-2026-12-29) passed against vLLM 0.33.0. One rank NCCL, native vLLM BF16 RMS normalization, 19,243 MiB free of 20,474 before work. Operations including initialization took 1,036.797751 and 1,005.837730 ms. Resolved the Triton import error with an ephemeral, isolated compiler cache. The image has two recorded pip conflicts. The vendor NCCL override passed this one-device exercise and the inactive telemetry helper stays disabled. Service startup checks the observed package graph and this boot separately. No model loaded. No new downloads.
+
+Retain the existing first K19 observation. One OS restart by the owner and the matching repeat remain. No additional driver install, UAC request or artifact approval. Keep paired MAC-R08-001 and K21 on hold. Mac BI reads are accepted at `be05f8b`.

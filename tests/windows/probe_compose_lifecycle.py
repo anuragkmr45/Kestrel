@@ -24,7 +24,12 @@ from deploy.windows import worker_health
 if (os.geteuid() != 65534 or {p.name for p in Path("/sys/class/net").iterdir()} != {"lo"}
         or any(Path(p).exists() for p in ("/dev/dxg", "/dev/nvidia0", "/var/run/docker.sock",
                                           "/models/selected", "/work/.git"))
-        or not all(os.statvfs(p).f_flag & os.ST_RDONLY for p in ("/work", "/"))):
+        or not all(os.statvfs(p).f_flag & os.ST_RDONLY for p in ("/work", "/"))
+        or not all(os.statvfs(p).f_flag & os.ST_NOEXEC for p in ("/tmp", "/run/kestrel-data", "/run/kestrel-health"))
+        or os.statvfs("/run/kestrel-cache").f_flag & os.ST_NOEXEC
+        or {k: v for k, v in os.environ.items() if k.startswith("OTEL_")} != {
+            "OTEL_SDK_DISABLED": "true", "OTEL_TRACES_EXPORTER": "none", "OTEL_METRICS_EXPORTER": "none",
+            "OTEL_LOGS_EXPORTER": "none"}):
     raise SystemExit(2)
 signal.alarm(60)
 with Path("/run/kestrel-cache/ok").open("xb") as out:

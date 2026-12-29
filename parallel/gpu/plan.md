@@ -59,3 +59,7 @@ The first Windows restart returned to the default Restricted PowerShell policy. 
 ## Docker-first deployment
 
 The owner approved Docker-first development, independent Mac-local CPU Superset and a Windows-owned Compose project under `deploy/windows`. See [gap assessment](../../docs/windows/containerization.md). Reuse the approved images, verified external kit, existing worker protocol and authenticated gateway. Introduce short-lived Compose jobs for CPU tests, gateway controls, benchmarks and device checks before staging the gated model definition. Keep the current K19 command unchanged for the pending restart pair. Compare actual container identity, runtime behavior and isolation before switching the model launcher. Keep prior commands available for recovery without automatic fallback. Mac owns root files and shared application services. No merge or publication.
+
+## K19 and K21 · Native kernel and package controls
+
+The original K19 script and open pair stay unchanged. Add a model-free native library exercise to verify the upstream NCCL override, absence of the unused exporter and the actual vLLM kernel under the container limits. A private executable compiler tmpfs is necessary for Triton. Limit it to 128 MiB and leave the other 384 MiB of cache non-executable. Disable external telemetry and unexpected dependencies. Keep the vendor image immutable and the approval limited to synthetic single-device operation. Review the complete dependency inventory before release.
