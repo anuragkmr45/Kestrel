@@ -1,9 +1,10 @@
 """Load one versioned branch snapshot under the active grant and lease."""
 
+from dataclasses import replace
 from uuid import UUID
 
 from ..control.access import VISIBLE
-from ..domain.analysis import Base, Evidence
+from ..domain.analysis import Base, Evidence, Explicit
 from ..domain.plan import FIRST, SalesPlan
 from ..http.contract import encode
 from .leases import Fenced, Lease
@@ -70,3 +71,16 @@ def authorize(warehouse, lease: Lease, base: Base) -> Evidence:
         with warehouse.session(lease.actor) as c:
             resolve(c, lease.actor, base.cohort, base.plan.snapshot, base.plan.country)
     return Evidence(base, base.plan.snapshot if base.plan else FIRST, base.cohort)
+
+
+def products(warehouse, lease: Lease, evidence: Evidence, request: Explicit) -> Evidence:
+    if evidence.base.turn != lease.turn_id:
+        raise Fenced("foreign_turn")
+    plan = evidence.base.plan or SalesPlan(snapshot=evidence.snapshot)
+    prior = plan.products or plan.excluded
+    edits = request.edit.values if request.edit else ()
+    codes = tuple(dict.fromkeys((*prior, *edits)))
+    if codes:
+        warehouse.require_products(lease.actor, plan, codes)
+        return replace(evidence, product_codes=codes)
+    return evidence

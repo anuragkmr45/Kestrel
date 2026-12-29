@@ -122,5 +122,9 @@
   "R11": {
     "state": "blocked",
     "note": "mac-fallback-01. K22 joint baseline frozen. 6/6 complete and 4/4 abstentions on PG17. K21 and Windows restart and rollback evidence outstanding."
+  },
+  "K23": {
+    "state": "blocked",
+    "note": "mac-edits-01. Explicit product and exclusion edits, undo and branch preservation passed on PG17. K21 and R11 still pending. Preparing guarded context and 100 turns."
   }
 }

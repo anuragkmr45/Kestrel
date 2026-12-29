@@ -101,6 +101,8 @@ class Warehouse:
             if not current:
                 raise PermissionError("source_unavailable")
             captured, until, version, now = current
+            if filters := plan.products or plan.excluded:
+                self._check_products(c, plan, filters)
             expiry = self.policy.result_expiry(now=now, captured_at=captured, source_expiry=until)
             if plan.cohort:
                 group = self.group(c, p, plan)
@@ -125,6 +127,26 @@ class Warehouse:
                     (plan.snapshot, country),
                 ).fetchone()
             )
+
+    def require_products(self, p: Principal, plan: SalesPlan, codes: tuple[str, ...]):
+        """At most twenty explicitly named codes. Return no catalogue or fact rows."""
+        if not p.allows("analyze") or not 1 <= len(codes) <= 20 or len(set(codes)) != len(codes):
+            raise PermissionError("product_unavailable")
+        with self.session(p) as c:
+            self._check_products(c, plan, codes)
+
+    @staticmethod
+    def _check_products(c, plan, codes):
+        missing = c.execute(
+            """SELECT 1 FROM unnest(%s::text[]) AS wanted(code)
+            WHERE NOT EXISTS (
+                SELECT FROM certified.available_products d WHERE d.snapshot_id=%s AND d.country=%s
+                AND d.product_id=wanted.code COLLATE "C"
+            ) LIMIT 1""",
+            (list(codes), plan.snapshot, plan.country),
+        ).fetchone()
+        if missing:
+            raise PermissionError("product_unavailable")
 
     @staticmethod
     def group(c, p, plan):

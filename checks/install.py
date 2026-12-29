@@ -32,6 +32,7 @@ MIGRATIONS = {
         "warehouse/005_sales.sql",
         "warehouse/006_visibility.sql",
         "warehouse/007_cohorts.sql",
+        "warehouse/008_product_refs.sql",
     ),
 }
 OWNERS = {CONTROL: "k_control_owner", WAREHOUSE: "k_warehouse_owner"}

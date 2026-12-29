@@ -14,7 +14,7 @@ from ..http.routes import Problem
 from . import deterministic, questions
 from .effects import Effects
 from .leases import Fenced, Lease, Leases, Stopped, append
-from .state import authorize, head
+from .state import authorize, head, products
 
 
 class PilotWorker:
@@ -46,6 +46,7 @@ class PilotWorker:
             request = deterministic.request(base, row["input_text"], reply)
             if isinstance(request, str):
                 return questions.pause(jobs, lease, request)
+            evidence = products(self.warehouse, lease, evidence, request)
             plan = scripted(base, evidence, request)
         except PermissionError:
             jobs.stop(lease, outcome="denied", code="scope_denied")

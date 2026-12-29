@@ -1,6 +1,8 @@
 """Narrow, deterministic synthetic requests. Unmapped text grants no edits."""
 
-from ..domain.analysis import Base, Explicit
+import re
+
+from ..domain.analysis import Base, Explicit, ProductEdit
 from ..domain.plan import SalesPlan, fixed_request
 from .questions import NET, SALES, words
 
@@ -8,6 +10,34 @@ from .questions import NET, SALES, words
 def request(base: Base, text: str, reply: tuple[str, str] | None) -> Explicit | str:
     ask = words(text)
     previous = base.plan
+    # Full matches only. An instruction quoted in a question or retrieved
+    # from memory cannot become an explicit edit.
+    if match := re.fullmatch(
+        r"show india net revenue in (2024|2025) (excluding|for) product ([a-z])", ask, flags=re.ASCII
+    ):
+        if previous and previous.dimensions:
+            raise ValueError("explicit_reset_required")
+        year, intent, code = match.groups()
+        op = "exclude" if intent == "excluding" else "set"
+        values = (code.upper(),)
+        if previous and op == "exclude":
+            if previous.products:
+                raise ValueError("explicit_reset_required")
+            values = tuple(dict.fromkeys((*previous.excluded, *values)))
+        return Explicit(year=int(year), edit=ProductEdit(op, values))
+    if (
+        ask == "remove my product exclusion"
+        and previous
+        and previous.excluded
+        and not previous.dimensions
+    ):
+        return Explicit(edit=ProductEdit("remove", (), reverse_exclusion=True))
+    if (
+        ask in {"keep these filters for 2024", "keep these filters for 2025"}
+        and previous
+        and not previous.dimensions
+    ):
+        return Explicit(year=int(ask[-4:]))
     if ask in SALES:
         if not reply or reply[0] != "metric" or reply[1] not in NET:
             return "metric"
@@ -65,6 +95,11 @@ def describe(plan: SalesPlan, receipt) -> str:
         note = f" {missing} products have no observation." if missing else ""
         return f"{scope} · India net revenue in {plan.year} was {value}.{note}"
     value = receipt.rows[0][0]
+    qualifier = ""
+    if plan.products:
+        qualifier = " for " + ", ".join(plan.products)
+    if plan.excluded:
+        qualifier = " excluding " + ", ".join(plan.excluded)
     if value is None:
-        return f"India net revenue in {plan.year} is unavailable."
-    return f"India net revenue in {plan.year} was INR {value}."
+        return f"India net revenue in {plan.year}{qualifier} is unavailable."
+    return f"India net revenue in {plan.year}{qualifier} was INR {value}."

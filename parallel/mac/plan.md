@@ -129,3 +129,7 @@ The Mac worker has a single private mutual TLS endpoint and a rotating bearer. U
 ## R11 · Fallback before comparison
 
 Use eval/fallback/v1 and the original K04 freeze. Match exact terms first and recheck each surviving match with the original method. Only switch unresolved terms to lexical once. Withdrawn aliases, changed releases and missing joins cannot be repaired by broadening the original scope. No optional encoder, reranker or runtime switch. Keep 4B selection off until paired readiness and distinct live evaluation. The Mac backend will prepare scoped summary storage in the next numbered control migration and validate it with isolated PG17 before any model integration.
+
+## K23 · Controlled edits
+
+The synthetic pilot admits narrowly phrased single-product selections and exclusions. Require exact user text and prior state. Resolve a maximum of twenty named codes through the approved scoped product dictionary and check again in the transaction obtaining the current warehouse scope version. Use only metadata for code lookup. The dictionary is materialized from the first immutable synthetic snapshots inside the warehouse and has no amount columns. Keep snapshot population in the owner transaction before exposing future snapshots. Append exclusions, keep them on follow-ups, and support only an explicit reversal. History and model proposals confer no edit permission. Preserve original branch state when forking.
