@@ -12,6 +12,12 @@ Run `python -B -m deploy.windows.coordination` at the repository root on `dev/gp
 
 For example, K21 waits on K19 and R08. When a gate clears, examine any other dependencies and the recorded Windows hold. A task can move from waiting to `blocked` because a separate operator approval remains necessary. Review `waiting_for_mac` for outstanding joint evidence. The tool never clears a hold, changes status or starts a job. Run a fresh check before using any hardware gate, since a fetched tracking ref can advance before human or agent review.
 
+### Pilot checks between fetch and review
+
+`python -B -m deploy.windows.pilot_gates K19` reads local Git objects and the reviewed SHA. It checks all required owners, including indirect predecessors. A new Mac withdrawal blocks immediately. A newly verified prerequisite or changed evidence requires review before use. If only unrelated tasks changed, the command can still report the last reviewed SHA with matching prerequisite records and unchanged decision and backlog files. The printed SHA identifies the evidence used. The command does not contact either server or confirm live availability.
+
+On `review_required`, inspect the changed records and decisions, then record the exact reviewed peer SHA as above. A missing review file needs the same review. If either commit moves during the check, inspect the new commits and retry. A prerequisite pass only permits the next documented check. Keep operator approval, installation, device, service and paired evidence requirements in effect. To withdraw this check, pause dependent operations and compare all prerequisite evidence manually before resuming.
+
 Exit 0 means the read succeeded. Check `needs_review` before using the result. Exit 1 means a local validation error or no usable fallback. Exit 2 means stale data. An outage or `--offline` uses the last explicit review and leaves it intact. A status change older than 24 hours or more than five minutes ahead of the local clock is flagged for manual freshness review. Elapsed time alone never changes task status.
 
 Run `python -B -m unittest discover -s tests/windows -p test_coordination.py -v` on Windows for the metadata and disposable Git tests. To retire the utility, stop invoking it. The ignored review file can be archived outside the checkout. A new reviewer can start again from the common baseline without altering any branch.

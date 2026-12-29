@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from deploy.windows import coordination as sync
+from deploy.windows import pilot_gates
 
 
 def row(name, owner, requires=""):
@@ -145,7 +146,7 @@ class LocalCheckout(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(data, encoding="utf-8")
 
-    def candidate(self, raw, handoff=False, parent=None):
+    def candidate(self, raw, handoff=False, parent=None, decision=None):
         # No checkout of peer content. Build a separate tree through an isolated temporary index.
         index = self.root / ".git/peer-test-index"
         with patch.dict(os.environ, {"GIT_INDEX_FILE": str(index)}):
@@ -157,6 +158,9 @@ class LocalCheckout(unittest.TestCase):
                 body = "untrusted marker" if handoff is True else handoff
                 blob = self.git("hash-object", "-w", "--stdin", raw=body)
                 self.git("update-index", "--add", "--cacheinfo", "100644", blob, sync.INBOX + "R03.md")
+            if decision:
+                blob = self.git("hash-object", "-w", "--stdin", raw=decision)
+                self.git("update-index", "--add", "--cacheinfo", "100644", blob, "parallel/mac/decisions/D03.md")
             parent = parent or getattr(self, "first", self.base)
             return self.git("commit-tree", self.git("write-tree"), "-p", parent, "-m", "fixture")
 
@@ -289,6 +293,76 @@ class LocalCheckout(unittest.TestCase):
         self.assertEqual(report["released"], [])
         self.assertEqual(report["ready"], [])
         self.assertEqual(report["waiting_on"], {})
+
+    @patch.object(pilot_gates, "ACTIONS", ("K12",))
+    def test_pilot_rejects_new_and_changed_prerequisites_before_review(self):
+        # K12 is the small fixture's only Windows successor to Mac K05.
+        verified = {"K03": VERIFIED, "K05": VERIFIED}
+        tip = self.candidate(json.dumps(verified))
+        self.remote.return_value = tip
+        self.assertTrue(sync.check()["needs_review"])
+        with self.assertRaisesRegex(sync.Invalid, "review_required"):
+            pilot_gates.check("K12")
+        sync.check(tip)
+        self.assertEqual(pilot_gates.check("K12"), (self.base, tip))
+        verified["K05"] = dict(VERIFIED, note="replaced evidence")
+        revised = self.candidate(json.dumps(verified), parent=tip)
+        self.remote.return_value = revised
+        sync.check()
+        with self.assertRaisesRegex(sync.Invalid, "review_required"):
+            pilot_gates.check("K12")
+        self.assertEqual(sync.local_json(self.root / sync.CACHE)["reviewed"], tip)
+
+    @patch.object(pilot_gates, "ACTIONS", ("K12",))
+    def test_pilot_preserves_review_for_unrelated_progress_but_honors_revocation(self):
+        verified = {"K03": VERIFIED, "K05": VERIFIED}
+        tip = self.candidate(json.dumps(verified))
+        self.remote.return_value = tip
+        sync.check(tip)
+        unrelated = self.candidate(json.dumps(dict(verified, K12=VERIFIED)), parent=tip)
+        self.remote.return_value = unrelated
+        sync.check()
+        self.assertEqual(pilot_gates.check("K12"), (self.base, tip))
+        withdrawn = self.candidate(json.dumps({"K03": VERIFIED}), parent=unrelated)
+        self.remote.return_value = withdrawn
+        sync.check()
+        with self.assertRaisesRegex(sync.Invalid, "waiting_for K05/mac"):
+            pilot_gates.check("K12")
+
+    @patch.object(pilot_gates, "ACTIONS", ("K12",))
+    def test_pilot_requires_review_of_changed_decisions_and_a_valid_review_pin(self):
+        raw = json.dumps({"K03": VERIFIED, "K05": VERIFIED})
+        tip = self.candidate(raw)
+        self.remote.return_value = tip
+        sync.check(tip)
+        update = self.candidate(raw, parent=tip, decision="new review needed")
+        self.remote.return_value = update
+        sync.check()
+        with self.assertRaisesRegex(sync.Invalid, "review_required"):
+            pilot_gates.check("K12")
+        sync.check(update)
+        self.assertEqual(pilot_gates.check("K12"), (self.base, update))
+        self.write(sync.CACHE, '{"reviewed":"not-a-commit"}')
+        with self.assertRaisesRegex(sync.Invalid, "review_required"):
+            pilot_gates.check("K12")
+
+    @patch.object(pilot_gates, "ACTIONS", ("K12",))
+    def test_pilot_detects_changed_head_or_peer_during_gate(self):
+        tip = self.candidate(json.dumps({"K03": VERIFIED, "K05": VERIFIED}))
+        self.remote.return_value = tip
+        sync.check(tip)
+        with (patch.object(sync, "gpu_commit", side_effect=[self.base, "a" * 40]),
+              self.assertRaisesRegex(sync.Invalid, "local_commit_moved")):
+            pilot_gates.check("K12")
+        moved = self.candidate(json.dumps({"K03": VERIFIED}), parent=tip)
+
+        def advance(*args):
+            self.git("update-ref", sync.PEER, moved, tip)
+            return tip
+
+        with (patch.object(pilot_gates, "reviewed_evidence", side_effect=advance),
+              self.assertRaisesRegex(sync.Invalid, "peer_moved")):
+            pilot_gates.check("K12")
 
     def test_invalid_and_missing_status_keep_last_review(self):
         for raw in (None, "{", '{"K03": {"state":"done"}}'):
