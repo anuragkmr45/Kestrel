@@ -299,3 +299,7 @@ Windows BI, 2026-12-29. K15 and joint K27 passed at Mac `be05f8b`. Extended pilo
 ## K19 · win-boot-observation-01
 
 Windows GPU and OPS. Reviewed MAC-K19-REPEAT-001 at `d3cd08f`. K03 K12 R05 verified. Added `--restart-status` to `qualify_cuda.py` without changing the GPU command or `cuda_smoke.py`. Added same, equal, later and closed-pair controls to `test_cuda.py`. Seven native tests passed. Checked Windows uptime, CIM and recent boot events. `--pending` returned one pair. `--restart-status` validated the saved record and reported the same boot. Prior GPU measurements stand. No new timing or model operation. Preserve the records and repeat only after a later owner boot. [Hold and rollback](handoffs/K19.md). Next independent work is K28 comparison and portable offline media.
+
+## R05 and K35 preparation · win-image-inventory-01
+
+Windows OPS, 2026-12-29. Added `inventory_guest.py`, `image_inventory.py` and `test_image_inventory.py`. Read all three pinned local images with `python -B -m deploy.windows.image_inventory` after the K12 and R05 starter. Four tests passed. Identical payloads matched repeat SHA-256 pins. No GPU, service, download or host package installation. [Inventory, notice gaps and rollback](../../docs/windows/offline-manifests.md#image-package-and-notice-inventory). Keep the approved internal kit. K35 requires K32 K33 R05 and a separate release and restore drill. Next verify transfer of the Windows components.

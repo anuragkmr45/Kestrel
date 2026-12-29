@@ -44,3 +44,17 @@ python -B -m deploy.windows.offline_manifest receive bi --trusted-sha256 $BiPin
 The receiver copies only the two validated files and original manifest. It rejects a same-size change to its disposable wheel, restores that byte, verifies the copy inside a read-only, network-disabled CPU container and rechecks the source. No Superset or wheel code executes. Keep K27 open through installation-specific OpenAPI checks, live TLS, independent group and grant review, discovery and two authenticated sessions. On failure preserve the previous accepted media and digest. Retire the candidate and disposable sessions. Do not reuse a prior result for changed media.
 
 See [GPU staging](gpu-media.md) for artifact checks and [R05 results](../../parallel/gpu/handoffs/R05.md) for the accepted scope. Keep manifests, original media, credentials and diagnostic outputs outside Git.
+
+## Image package and notice inventory
+
+Run `python -B -m deploy.windows.image_inventory` on the local Linux AMD64 engine. It validates all three immutable image identities. A read-only, non-root, networkless job for each digest reads installed dpkg and Python metadata, hashes notices and runs `pip check`. Each job has 768 MiB, no GPU and no application mounts. Trusted pins include the exact compact JSON bytes without a trailing newline. External `inventory` files are created exclusively or matched byte for byte. A mismatch leaves the retained copy untouched. Never update a pin merely to make a comparison pass.
+
+| Image | OS packages with copyright / installed | Python records / unique names | Python notice hashes | Inventory SHA-256 |
+|---|---:|---:|---:|---|
+| Debian 12 Python 3.12.16 | 105 / 105 | 1 / 1 | 1 | `6fcab1d181dff8b9ffd3b8c80dc79adf52c94cc80520ad537411fe9cb35e001f` |
+| Kestrel checks 9a87684126608d22 | 105 / 105 | 33 / 33 | 35 | `6199b791db917901fe027cad7cb9d9e709868f150d689902a4faafa08a6ed37c` |
+| Ubuntu 24.04 vLLM 0.33.0 | 496 / 497 | 281 / 277 | 464 | `09f1c623ca0194e72058343dd8769c4d81c95dfabe8db01c9d66d71b6e16b106` |
+
+Collected 2026-12-29. The CPU checks were clean. The runtime has [two pip findings and a restricted Transformers path](compatibility.md#dependency-checks-inside-the-pinned-linux-amd64-image). All distribution records are retained, including multiple copies of cryptography, PyJWT and six. The 14 runtime entries labelled `review` lack a short usable license declaration. Thirteen include notice hashes. [cuda-toolkit 13.0.3.0](https://pypi.org/project/cuda-toolkit/13.0.3.0/) contains metadata only and has no bundled license file. Preserve the [toolkit terms](https://docs.nvidia.com/cuda/archive/13.0.2/eula/index.html) and verify component-specific notices before delivery.
+
+The runtime's `openssl` copyright link targets a missing `libssl3` file. The separate `libssl3t64` notice hash is `6a7da622fe0637a334d2a8fc470852d2ffb77d9a2b2f930f854e32a41ad6ef35`. Both packages are 3.0.13-0ubuntu3.6. The [Ubuntu Noble package listing](https://packages.ubuntu.com/noble/openssl) showed 3.0.13-0ubuntu3.16 for amd64. Retain the gap for review. Keep the image disconnected and do not use its tools as a public TLS endpoint. Require a supported rebuild, complete license review and repeat qualification before external release. This inventory covers package records and available notice hashes. It does not attest to the absence of other software or vulnerabilities. Keep the original archives and inventory on failure.
