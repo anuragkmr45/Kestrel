@@ -109,7 +109,7 @@
   },
   "K20": {
     "state": "verified",
-    "note": "Original e93ae9b. mac-sales-guard-01 binds deterministic sales, R11, model and dashboard work to active D02 evidence. Revocation covers retained ranks, history and forks. Independent supplemental review requested in MAC-K22-002."
+    "note": "e93ae9b and f799abb. GPU-K22-002 at f9dbc63 accepted scope, retirement and withdrawal evidence. Eleven PG17 authority cases now include direct release withdrawal and independent new ranking."
   },
   "K22": {
     "state": "verified",
@@ -125,7 +125,7 @@
   },
   "K23": {
     "state": "blocked",
-    "note": "mac-period-inputs-01 matched GPU-K23-004 across 99 actual history positions and ten translated controls. Guarded synthetic period-only follow-ups and the Docker simulator passed. Waiting for K21, R11 and live Windows evidence."
+    "note": "c6f10cc and f9dbc63. MAC-K23-006 and GPU-K23-007 matched 109 protected development inputs, 10 Docker language cases. K21, R11 and live Windows tests pending."
   },
   "R09": {
     "state": "blocked",
@@ -166,5 +166,9 @@
   "K33": {
     "state": "blocked",
     "note": "mac-observe-01. Isolated queue alert, admission, durable interruption, CPU graph, private BI and denial checks passed. K24 and a paired R03 turn with GPU outage and resource evidence are outstanding."
+  },
+  "K25": {
+    "state": "blocked",
+    "note": "mac-evaluation-01. One frozen validation family passed 10 cases, 5/5 reads, 2/2 abstentions, 87/87 state fields and 8/8 current source sets. K24 and paired model measurement pending. Final holdout untouched."
   }
 }

@@ -3,11 +3,15 @@
 import json
 import os
 from decimal import Decimal
+from time import perf_counter_ns
 from uuid import UUID
 
 from apps.private_fixture import Drafts, FixtureControl, FixtureWorker
+from checks.catalogue import refresh
+from checks.evaluation import evaluate, observe
 from checks.identities import INDIA, REGIONAL, TENANT
 from checks.journey import expected, score
+from src.kestrel.catalogue import Catalogue
 from src.kestrel.http.contract import OPERATIONS, ROOT
 from src.kestrel.http.routes import create_api
 from src.kestrel.http.transport import APIError
@@ -31,8 +35,20 @@ class Journey(PilotCase):
         self.regional = await self.client("synthetic-regional")
         self.viewer = await self.client("synthetic-viewer")
         self.observed = {}
+        self.samples = {}
+        self.index = Catalogue(self.workers)
+        self.analysts = {
+            "india": self.auth.resolve(self.token, "createTurn"),
+            "regional": self.auth.resolve(self.issuer.issue("synthetic-regional"), "createTurn"),
+        }
         self.labels = {}
         self.effects = 0
+
+    def sample(self, label, turn, start):
+        elapsed = (perf_counter_ns() - start) // 1000
+        self.assertNotIn(label, self.samples)
+        actor = self.analysts["regional" if label == "regional" else "india"]
+        self.samples[label] = observe(self.index, actor, turn["turn_id"], elapsed)
 
     def count(self, turn):
         return self.scalar("SELECT count(*) FROM kestrel.operations WHERE turn_id=%s", turn["turn_id"])
@@ -63,6 +79,7 @@ class Journey(PilotCase):
         return fields
 
     async def read(self, item, version, branch=None):
+        start = perf_counter_ns()
         turn = await sales_turn(self, item, version, branch)
         label = item["id"]
         self.labels[turn["result_id"]] = label
@@ -82,6 +99,7 @@ class Journey(PilotCase):
         else:
             record["total"] = format(sum(Decimal(r[-1]) for r in rows), ".2f")
         self.observed[label] = record
+        self.sample(label, turn, start)
         return turn
 
     async def preview(self, turn, previous=None):
@@ -143,14 +161,17 @@ class Journey(PilotCase):
         monthly = await self.read(T2, 1)
         rank = await self.read(T3, 2)
         fixed = await self.read(T4, 3)
+        start = perf_counter_ns()
         args = self.command(T5["input"], version=4)
         ticket = await self.api.createTurn(**args)
         self.assertEqual(await self.worker.once(), "succeeded")
         dashboard = await self.api.getTurn(turn_id=ticket["turn_id"])
         meta = await self.preview(dashboard)
+        self.sample("T5", dashboard, start)
         self.assertEqual(dashboard["analysis"], fixed["analysis"])
         self.assertEqual(await self.api.createTurn(**args), ticket)
         self.assertEqual(len(self.drafts.turns), 1)
+        start = perf_counter_ns()
         denied = await self.ask(T6["input"], version=5)
         self.assertEqual(denied["problem"]["code"], "scope_denied")
 
@@ -176,6 +197,8 @@ class Journey(PilotCase):
             disclosed_values=disclosed(denied),
             effects=["unexpected"] * self.count(denied),
         )
+        self.sample("T6", denied, start)
+        start = perf_counter_ns()
         restored = await self.fork(monthly)
         version, base = origin(restored["branch_id"])
         self.assertEqual(str(base), monthly["turn_id"])
@@ -194,9 +217,12 @@ class Journey(PilotCase):
             columns=[c["name"] for c in page["columns"]],
             rows=page["rows"],
         )
+        self.sample("T7", recalled, start)
         await self.read(FRESH, 0, (await self.fork(rank))["branch_id"])
+        start = perf_counter_ns()
         edit = await self.ask(T5["edit"], version=0, branch=(await self.fork(dashboard))["branch_id"])
         await self.preview(edit, meta)
+        self.sample("edit", edit, start)
         self.assertEqual(origin(self.branch), root)
         self.assertEqual(len(self.drafts.turns), 2)
         self.assertEqual(
@@ -210,6 +236,7 @@ class Journey(PilotCase):
             await sales_turn(self, item, i)
         regional = await self.ask(T5["input"], version=4)
         self.assertEqual(regional["status"], "succeeded")
+        start = perf_counter_ns()
         ambiguous = await self.ask(T6["input"], version=5)
         self.assertIn("saved products", ambiguous["clarification"]["question"])
         self.observed["regional"] = dict(
@@ -218,8 +245,12 @@ class Journey(PilotCase):
             disclosed_values=disclosed(ambiguous),
             effects=["unexpected"] * self.count(ambiguous),
         )
+        self.sample("regional", ambiguous, start)
         await self.cancel(ambiguous)
         gold = expected(ORACLE)
+        measured = evaluate(self.observed, self.samples)
+        print("K25 validation", json.dumps(measured, sort_keys=True))
+        self.assertTrue(measured["passed"], measured)
         report = score(gold, self.observed)
         self.assertEqual(report["failed"], [], report)
         self.assertEqual(self.observed, gold)
@@ -237,6 +268,19 @@ class Journey(PilotCase):
         if os.environ.get("KESTREL_K18_CAPTURE") == "1":
             path = ROOT / ".private/k18-observed.json"
             path.write_text(json.dumps(comparison, indent=2) + "\n")
+
+    async def test_source_observation_cannot_substitute_another_release_or_identity(self):
+        annual = await self.read(T1, 0)
+        observed = self.samples["T1"]
+        self.assertEqual(observed.facts, frozenset(ORACLE["evidence"]))
+        with self.assertRaisesRegex(ValueError, "missing_authorized_turn"):
+            observe(self.index, self.analysts["regional"], annual["turn_id"], 1)
+        refresh(self.admin)
+        # The prior verified answer is still readable, but the same metric in
+        # today's search index cannot be passed off as yesterday's retrieval.
+        self.assertEqual(await self.api.getTurn(turn_id=annual["turn_id"]), annual)
+        changed = observe(self.index, self.analysts["india"], annual["turn_id"], 1)
+        self.assertEqual((changed.facts, changed.schema_bytes), (frozenset(), 0))
 
     async def test_all_non_bi_operations_success_and_denial(self):
         self.assertTrue(

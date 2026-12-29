@@ -173,6 +173,37 @@ class SalesAuthority(PilotCase):
             self.scalar("SELECT count(*) FROM kestrel.branches WHERE thread_id=%s", self.thread), 1
         )
 
+    async def test_withdraw_retired_release_with_an_active_successor(self):
+        from tests.db.test_operations import FRESH, T3, T4
+
+        ranking = await self.ask(T3["input"])
+        refresh(self.admin)
+        fixed = await self.ask(T4["input"], version=1)
+        self.assertIn("180.00", fixed["answer"])
+        with publisher(self.admin):
+            self.assertEqual(
+                self.admin.execute(
+                    """UPDATE catalogue_releases SET status='revoked'
+                       WHERE tenant_id=%s AND catalogue_id=%s AND status='retired'""",
+                    (TENANT, self.release),
+                ).rowcount,
+                1,
+            )
+        for hidden in ranking, fixed:
+            await self.rejected(self.api.getResult(result_id=hidden["result_id"]), 404)
+            await self.rejected(self.api.getTurn(turn_id=hidden["turn_id"]), 404)
+        self.assertEqual(
+            (await self.api.listTurns(thread_id=self.thread, branch_id=self.branch))["items"], []
+        )
+        self.assertEqual(
+            self.scalar("SELECT count(*) FROM kestrel.operations WHERE thread_id=%s", self.thread), 2
+        )
+        # The independent rank on fresh state carries no reference to the retired group.
+        topic = await self.new_thread()
+        self.thread, self.branch = topic["thread_id"], topic["root_branch_id"]
+        fresh = await self.ask(FRESH["input"])
+        self.assertIn("270.00", fresh["answer"])
+
     async def test_upgrade_only_intact_legacy_fixture_once(self):
         from uuid import uuid4
 

@@ -231,3 +231,7 @@ The deterministic path could plan a valid fixed query even after the approved me
 ## K23 · Match the development family at the Mac boundary
 
 Reproduce GPU-K23-004 using actual bound state, prior summaries and independent synthetic application requests. Keep the projection bytes unchanged. Reuse one standalone, period-only parser for the deterministic path and simulator. A translated request does not authorize a filter edit. Test contextual variants against an independent D02 amount and the original Windows aggregate digest. Developer variants remain in one group, separate from K25 validation and frozen holdout.
+
+## K25 · Separate deterministic replay from live inference coverage
+
+Use the existing K18 journey, temporal ledger and K04 projection. Reconstruct current sources under the same bound analyst for each state-bearing observation. Score all cases including omissions, classify refusal and unsafe outcomes independently of prose and preserve the denominator. Keep one family as one session. A period-only model route cannot qualify all critical operations. No final holdout runs during implementation. See MAC-K25-001 for timings and live requirements.
