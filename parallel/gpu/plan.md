@@ -121,3 +121,7 @@ Test the Windows admission and validation boundaries with faulty adapters while 
 ## K25 · Positive membership validation
 
 Keep the reviewed MAC-K25-002 family separate from the K23 development projection and K04 deterministic journey. Preflight successful-path inputs from one pinned source file and reproduce the K21 decoder and prompt token counts offline. Live scoring must follow the actual application head. Use the existing trusted observation window to check one probe and one dispatch per attempted position. Retain measured time for failed work and count every missing position in the denominator. Use one validation family for these ten dependent turns. No additional API or authorization.
+
+## K35 · Windows receiver and rollback
+
+MAC-K35-001 covers a same-host restore on Mac with its own identity and storage. Keep the Windows rehearsal independent. Reuse the previously verified sender media and local AMD64 image store. Confirm the uncompressed filesystem layer digests in order without extracting members or relying on a second daemon. Preserve the proof of the original export. Independently validate any updated source against old and new receipts. This supplements the required clean-machine, egress and live K21 checks. No second BI deployment, database access, image deletion or privileged nested daemon.

@@ -49,8 +49,8 @@
     "status": "ACKNOWLEDGED"
   },
   "K25.md": {
-    "blob": "95249c001253103fdfe98afbd3e009f660e4491d",
-    "reviewed_commit": "c8b8634ee41ae5baefaecbbe4984a95680636678",
+    "blob": "e355c94dae46bb121e2d75b74270649c7bd45fc0",
+    "reviewed_commit": "d231e0142f7e4a2c2904111ba7f1c46dcd43be52",
     "task": "K25",
     "response": "K25.md",
     "status": "IN_PROGRESS"
@@ -111,6 +111,13 @@
     "response": "K34.md",
     "status": "IN_PROGRESS"
   },
+  "K35.md": {
+    "blob": "3197ea3788f68d6f5fcc5ba54abc723f819ef2e6",
+    "reviewed_commit": "d231e0142f7e4a2c2904111ba7f1c46dcd43be52",
+    "task": "K35",
+    "response": "K35.md",
+    "status": "IN_PROGRESS"
+  },
   "R03.md": {
     "blob": "b3e29fe53ed3d19956b2f8ba8f875abf155b5c35",
     "reviewed_commit": "4505a0ef48fa18250ffc420927c9ffc480bb42a6",
@@ -126,8 +133,8 @@
     "status": "COMPLETED"
   },
   "R09.md": {
-    "blob": "5d9f58e3d3adf93905dd80275fa6b22c086fda97",
-    "reviewed_commit": "95a9c3bf188abde1ab4686cafac5b77d697b0e3d",
+    "blob": "8d5cd9fd6c39e9f6305fb44efdff767d1bac08cb",
+    "reviewed_commit": "d231e0142f7e4a2c2904111ba7f1c46dcd43be52",
     "task": "R09",
     "response": "R09.md",
     "status": "IN_PROGRESS"

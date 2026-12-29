@@ -89,7 +89,7 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "K32 and K33 pending. R05 accepted. win-portable-04 at 7fd2964 exported and verified 55 media, 191 source files and one receipt. 423 Docker checks passed, 26 skips. Need clean offline rebuild, restored role and rollback proof."
+    "note": "K32 and K33 pending. R05 verified. win-restore-review-01 matched Mac d231e01 recovery counts and timing boundaries. Windows retained 7fd2964 offline export. Need clean installation, egress, roles and qualified K21 drill."
   },
   "R14": {
     "state": "blocked",
