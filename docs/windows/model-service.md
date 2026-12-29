@@ -25,3 +25,20 @@ python -B -m deploy.windows.schema_probe
 The last command uses the actual vLLM engine argument and sampling classes with the pinned local tokenizer path. It compiles the control schemas and matches known response tokens. It does not construct an engine or access GPUs. No standalone worker launch. The authorized host supervisor must enforce K19, R05 and R08 before mounting the snapshot or attaching a device.
 
 Record host launch duration separately from worker initialization. Per generation, report first-token and total time in monotonic nanoseconds. Scheduler queue, prefill and decode intervals come from engine timestamps. Omit missing intervals and preempted timing samples from speed calculations. No speed, accuracy, sustained capacity or fallback claim from the CPU profile.
+
+## Single resident lifecycle
+
+Use `python -B -m deploy.windows.resident status` for a read-only check of the local container name and outstanding receipt. The status command never implies model readiness. `python -B -m deploy.windows.resident check` first checks the committed dependency closure for K21. It then checks the host and guest, two K19 records spanning a restart, current driver and display state, the immutable local image, the 14-file model and both separately sealed manifests. Check takes no model action. Starting a model from a missing or modified kit is prohibited. Retain the original archives for rollback.
+
+The supervisor uses a unique external run record plus one fixed container name. It passes only the approved worker modules, two contracts, example fixtures, metadata and read-only snapshot to the image. The startup response must match the 4B revision, vLLM version and model alias. Engine health uses a fresh private request ID and the revision before readiness. Results must also match the current command ID. Input closure during generation retires the process. A framing, count, schema or identity failure cannot trigger a second generation. No unverified text or credentials belong in process arguments or counters.
+
+For initial resource control, require at least 85% free VRAM, an idle adapter, a Linux engine with 14 GiB total RAM, 6 GiB of available Windows memory and the existing development disk reserve. The container limits CPU to six cores, confines host memory to 12 GiB without additional swap and caps shared memory at 1 GiB. Observe the guest during loading. Keep the Windows process and WSL responsive. Never raise limits solely because initialization fails.
+
+### Stop and reconcile
+
+1. Withdraw the route. A normal exit closes input, waits up to 30 seconds, checks that the container is gone and verifies idle hardware. The external receipt is retired only after independent observation.
+2. After an interrupted session use `python -B -m deploy.windows.resident status`. If the exact worker still exists and must be stopped, `python -B -m deploy.windows.resident stop` checks the stored run ID, label, name, pinned image and network mode before stopping that immutable container ID. It never stops an unrecognized container. No host, driver or Docker service restart.
+3. If the worker is absent while the receipt is open, `python -B -m deploy.windows.resident reconcile` checks independent device idle and retires the matching local receipt. Keep the service unavailable if state cannot be confirmed. Do not remove the guard file by hand. Reconcile the original operation and permissions on Mac separately. There is no automatic resubmission.
+4. Return to the deterministic route on identity drift, stale output, repeated failure or memory pressure. Recheck stored digests, resource headroom and R08 identity before starting another test.
+
+To check lifecycle plumbing alone, run `python -B -m tests.windows.probe_docker_lifecycle`. This launches two isolated CPU processes inside the retained image without device flags, credentials, weights, host mounts or network. It verifies a wrong label cannot stop either process and exercises EOF and bounded termination. It never uses the resident model name or inference entrypoint.

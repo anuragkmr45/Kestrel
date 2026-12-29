@@ -209,3 +209,7 @@ Windows GPU session, 2026-12-29. Reviewed MAC-K21-002 at `a88ba14`. `qualificati
 ## MAC-K21-002 · Independent renderer comparison
 
 2026-12-29. Compared Mac `a88ba14` with Windows `67ada25` and `fb86e74` in the pinned CPU image. [Results](handoffs/K21-projection-response.md) include the seven-token generation prefix, ten denied changes and exact decoder equality. Repeated schema_probe --projection and history_budget. The old and revised renders differ by 36 tokens. Five history, four qualification and five turn-two tests passed. Live K21 stays closed. Do not turn either test harness into a serving route.
+
+## K21 · win-lifecycle-prep-01
+
+Windows GPU session, 2026-12-29. Added `resident.py`, `worker_pipe.py`, `test_resident.py`, `probe_docker_lifecycle.py` and [recovery procedures](../../docs/windows/model-service.md). K19 and both R08 records are still required. `resident status` observed no named container or outstanding startup. `resident check` held before action. Twelve host/pipe tests passed. Real CPU Docker lifecycle controls exercised two distinct jobs in the pinned image without GPU flags, credentials, host mounts or network. Both rejected a wrong run label, then exited by EOF and bounded stop respectively. No test container remained. Preserve the deterministic path and reconcile a retained receipt before reentry. No model cold-start, device release, R11 or R14 claim.
