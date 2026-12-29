@@ -241,3 +241,7 @@ Windows GPU session, 2026-12-29. Added `context_limit.py` and the CPU limit mode
 ## MAC-K24-002 · Single-admission rehearsal
 
 2026-12-29. Mac `87093a7` accepted the interruption procedure. Added [tests/windows/test_termination.py](../../tests/windows/test_termination.py) and recorded [win-interruption-01](handoffs/K24.md). Ten repetitions of the two tests passed. Confirmed one occupied slot despite a successful health response, exclusive synthetic binding before dispatch and zero dispatches to the replacement. No service or proof issuance. At GPU `8a09a22` plus this test, 222 native tests passed. Locked Python 3.12 passed verification, capacity and 201 tests with 21 host-only skips. Native capacity also passed. Resume with the approved K19 operator step. Keep R08, K21 and K24 live acceptance pending.
+
+## K21 and R11 · win-supervisor-prep-01
+
+Windows GPU session, 2026-12-29. Implemented `model_service.py` and [gated startup and retirement checks](../../docs/windows/model-service.md#first-authorized-local-run). `python -B -m deploy.windows.model_service smoke` and `restart` each failed closed before launch. Status showed no named container or resident receipt. Seven native tests in `test_model_service.py` used local TLS and a simulated pipe. Covered success, wrong count, wrong period, excess input, low resources, incomplete retirement and changed dependencies. No model timings or endpoint approval. R11 needs K21 and K22. K21 needs K19, R05 and paired R08. Use the status and reconcile commands in the same guide if shutdown cannot be confirmed.

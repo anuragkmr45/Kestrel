@@ -48,3 +48,20 @@ To check lifecycle plumbing alone, run `python -B -m tests.windows.probe_docker_
 Use `python -B -m deploy.windows.schema_probe --limits` for the CPU-only test. Supply no arguments, request contents or token estimates beyond the mode flag. Windows verifies the pinned MAC-K21-002 bytes and builds six synthetic sections in the isolated receiver. Inert padding changes neither the authorized state nor the decoder. Count the actual tokenizer section outputs, then measure the complete template including separators and the generation prefix. A one-token overflow must fail before inference even though each individual section remains within its budget. Never offer a padding switch to network clients.
 
 The private supervisor can issue this single, fixed control on an idle worker after the K21 gates. It pins the original request again in the worker and requires a measured 6144 in the returned engine timings. The 2048 reserve is an upper bound. Never request a padded answer or substitute a precomputed model response. Stop on an invalid response, a wrong count, a timeout or pressure. No result from this synthetic window may enter an application session.
+
+## First authorized local run
+
+Once K19 and both R08 reports are verified and both R05 pins are still valid, use the native Windows supervisor.
+
+```powershell
+python -B -m deploy.windows.pilot_gates K21
+if ($LASTEXITCODE) { throw 'Review outstanding K21 evidence' }
+python -B -m deploy.windows.model_service smoke
+if ($LASTEXITCODE) { throw 'Hold the route and inspect resident status' }
+```
+
+The supervisor checks placement, source, driver, manifests and private device observations before a weight mount. Keep the machine free of other inference work. The process uses disposable loopback mutual TLS and a fresh service bearer. A wrong bearer must get 401 without admission. Both health checks must echo valid request IDs. Excess text must fail on the host. A shorter oversized token section must reach only the worker tokenizer. Neither can generate. A separate authenticated request must produce the period-only MAC-K21-002 proposal. Each of the six exchanges needs one matching span. The worker must report 400 input tokens.
+
+Only after closing this listener does the operator control use the private pipe for the exact 6144-token prompt. It must yield the same approved intent. The timeout is 15 seconds per generation, including queue time for HTTP. Inspect initialization, first-token, queue, service, end-to-end, throughput, observed pressure and shutdown separately. The worker load timer includes in-container integrity checks. The startup timer includes Docker launch. The total timer includes the host preflight and reconciliation. Counter failure or low headroom latches withdrawal. An interrupted or invalid result requires investigation. Never automatically resubmit or claim throughput from a single completion. Record sampled peaks with their sample count and maximum gap.
+
+After K21 and K22 have been accepted for R11, `python -B -m deploy.windows.model_service restart` exercises two sequential starts. It requires a clean exit, device idle, closed receipt and another dependency review before the second launch. This exercise does not restart Windows. The operator must still collect the paired K21 trace and fallback comparison. No Mac exposure, live model qualification or generation is established by the tests in `tests/windows/test_model_service.py`.
