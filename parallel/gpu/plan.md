@@ -87,3 +87,7 @@ Recheck static eligibility with the active driver. Exercise FP8 arithmetic in th
 ## K23 and K25 · Frozen development projections
 
 Use MAC-K21-002 as the verified second turn of MAC-K23-001. Generate the 99 follow-ups from independent expected bases to distinguish model mistakes from accumulation in the application. Keep a separate 7/2/1 language slice in the same development family. Compare both tokenizers and both validators before a gated model replay. No new shared schema or inference authority. Mac owns the durable state and independent end-to-end scoring. Never read or tune against holdout labels.
+
+## K30 and R13 · Paired receiver review
+
+At Mac `017d815` the K29 and K28 gates pass. Use the approved Mac CPU BI deployment for authenticated native observations. Compare old and new versions, the two independent edits, the visibility paths and stale refresh locally. No duplicate Windows database, identity store or BI writer. Submit K31 compatibility feedback separately. Retain the original K19 pair without rerunning the same boot.

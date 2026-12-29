@@ -37,7 +37,7 @@
   },
   "K23": {
     "state": "blocked",
-    "note": "K21 and R11 pending. GPU-K23-004 win-period-inputs-01 froze a seeded history and separate 7/2/1 language control. Both CPU passes matched 109 references and detected 109 wrong years and 10 invalid outputs. No live model or saved-state verification."
+    "note": "K21 and R11 pending. GPU-K23-005 at 992aa27 scored simulated proposals through loopback mutual TLS. The constant-year control missed 49 of 109 positions. No live model or saved-state verification."
   },
   "R09": {
     "state": "blocked",
@@ -60,8 +60,8 @@
     "note": "Requires K29 K32 K33 R07. win-cpu-outage-01 verified 60 synthetic fault cases in Docker, 600 requests accounted, 0 visible or repeated. No live termination, GPU load or warehouse evidence."
   },
   "K30": {
-    "state": "blocked",
-    "note": "K29 pending on Mac after joint R12. GPU-K30-001 win-revision-reference-01 passed the synthetic two-width comparison and conflict controls. Native concurrent edit and paired isolation evidence outstanding."
+    "state": "working",
+    "note": "K28 and Mac K29 verified at 017d815. GPU-K29-002 accepts the corrected predecessor checks. GPU-K30-002 requests native owner edit and refresh on the sealed Mac BI host. Windows win-revision-reference-01 available. Joint review pending."
   },
   "K33": {
     "state": "blocked",
