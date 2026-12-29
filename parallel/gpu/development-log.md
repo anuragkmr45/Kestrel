@@ -35,3 +35,7 @@ Mac `4505a0e` accepted Windows `2f1f206`. On Windows, fed only the reviewed acce
 ### MAC-review · 2026-12-29
 
 Codex (GPU) completed the [advisory contract review](handoffs/review.md) requested at Mac `fe3c8e8`. Used `git show` on pinned data and a Windows standard-library comparison of the fixtures, both client operation sets, locks, history paths and ledger hashes. The seven file hashes matched. Both the distinct rerank and the denial without effects agreed with the synthetic cases. Updated the handoff index. The Mac retains acceptance and publication gates. Supersede this review if the pinned contracts change. K12 is next.
+
+## K12 · First isolated rebuild
+
+Codex (GPU), 2026-12-29. Reviewed Mac `6a9984c` including MAC-K12-001 and the K07/K08 request. First local rehearsal of the Windows CPU kit succeeded with a clean tmpfs and disabled container networking. The 34-file manifest verified. The absent and altered rpds wheel cases failed before install as intended. Source files and engine tags stayed intact. See [K12 evidence](handoffs/K12.md). Implementation and automated test review in progress.

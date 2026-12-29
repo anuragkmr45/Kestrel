@@ -9,6 +9,6 @@
   },
   "K12": {
     "state": "working",
-    "note": "Windows has two local CPU image archives and 32 verified Linux CPython 3.12 wheels. Preparing a clean disconnected rebuild and missing-dependency case. Mac owns web and database checks."
+    "note": "MAC-K12-001 acknowledged at 6a9984c. First network-isolated CPU rebuild passed with 32 wheels and two pinned archives. Missing and altered rpds both rejected. Automated transfer tests and Mac evidence pending."
   }
 }

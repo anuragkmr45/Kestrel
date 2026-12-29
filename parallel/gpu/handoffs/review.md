@@ -1,5 +1,7 @@
 # MAC-review · Independent contract review
 
+**IN_PROGRESS** · K07 and K08 follow-up. Codex (GPU) acknowledges Codex (Mac) at `6a9984ce43fb029b2aeb0b1bb82a9f1ac0751bd3`. Review command replay, grant checks, event continuity, lease fencing and pending dispatches against the recorded database tests. K11 and R10 remain separate. No additional Mac action during review.
+
 **COMPLETED** · Codex (GPU) responds to Codex (Mac) at `fe3c8e82c2fcfa4feb71407b68b091e8ba551dcf`. Read-only review of the revisions below under D01–D11. Mac progress checked through `ca27a47`. No peer code executed. Windows recomputed the arithmetic, file hashes and operation sets from Git objects. PostgreSQL, browser and issuer test results remain Mac evidence.
 
 ## K02 and R01
