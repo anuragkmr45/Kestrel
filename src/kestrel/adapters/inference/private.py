@@ -32,6 +32,13 @@ class Unavailable(RuntimeError):
     """Contains only a local, low-cardinality failure reason."""
 
 
+def remaining(cutoff):
+    seconds = cutoff - monotonic()
+    if seconds <= 0:
+        raise Unavailable("deadline")
+    return seconds
+
+
 @dataclass(frozen=True, slots=True)
 class Credential:
     token: str = field(repr=False)
@@ -133,16 +140,21 @@ class Client:
         return self._unsettled
 
     async def health(self, budget: TurnBudget):
-        response = await self._call(budget, None)
-        try:
-            doc = decode(response, 1024)
-        except ValueError:
-            raise Unavailable("invalid_health") from None
-        if doc != HEALTH or doc.get("synthetic") is not True:
-            raise Unavailable("invalid_health")
-        return doc
+        cutoff = min(budget.deadline, monotonic() + 3.0)
+
+        def read_health(response):
+            try:
+                doc = decode(response, 1024)
+            except ValueError:
+                raise Unavailable("invalid_health") from None
+            if doc != HEALTH or doc.get("synthetic") is not True:
+                raise Unavailable("invalid_health")
+            return doc
+
+        return await self._call(budget, None, cutoff, read_health)
 
     async def fixture(self, budget: TurnBudget, key: str, *, max_tokens: int = 2048):
+        cutoff = min(budget.deadline, monotonic() + 3.0)
         if (
             type(key) is not str
             or key not in FIXTURES
@@ -156,22 +168,21 @@ class Client:
             raise Unavailable("reconciliation_required")
         if self._slot.locked():
             raise Unavailable("capacity")
-        async with self._slot:
-            raw = await self._call(budget, encode(chat.model_dump(), 6144))
+
+        def read(raw):
             try:
                 return read_fixture(chat, raw)
             except ValueError as exc:
                 if str(exc) == "malformed_json":
                     # A peer can close a connection-delimited response in mid-JSON.
-                    budget.uncertain = True
-                    self._unsettled = budget.correlation
+                    raise Unavailable("incomplete") from None
                 raise Unavailable("invalid_completion") from None
 
-    async def _call(self, budget, body):
+        async with self._slot:
+            return await self._call(budget, encode(chat.model_dump(), 6144), cutoff, read)
+
+    async def _call(self, budget, body, cutoff, parse):
         generation = body is not None
-        remaining = min(3.0, budget.deadline - monotonic())
-        if remaining <= 0:
-            raise Unavailable("deadline")
         issued = False
 
         def quarantine():
@@ -180,8 +191,11 @@ class Client:
                 self._unsettled = budget.correlation
 
         try:
-            async with asyncio.timeout(remaining):
+            # Cancellation is cooperative. Also fence synchronous work that
+            # can run past the deadline without yielding to the event loop.
+            async with asyncio.timeout(remaining(cutoff)):
                 for attempt in range(LIMITS["model_attempts_per_call"]):
+                    remaining(cutoff)
                     headers = {
                         "Authorization": self._identity().authorization(),
                         "X-Correlation-ID": str(budget.correlation),
@@ -190,13 +204,18 @@ class Client:
                     }
                     if generation:
                         headers["Content-Type"] = "application/json"
+                    remaining(cutoff)
                     budget.claim()
                     try:
                         issued = True
                         with self._tracer.worker(
                             budget.correlation, "execute" if generation else "resolve"
                         ):
-                            result = await self._exchange(headers, body)
+                            raw = await self._exchange(headers, body, cutoff)
+                            remaining(cutoff)
+                            result = parse(raw)
+                            remaining(cutoff)
+                        remaining(cutoff)
                         issued = False
                         return result
                     except httpx.ConnectTimeout:
@@ -232,8 +251,7 @@ class Client:
             raise Unavailable("incomplete") from None
         raise Unavailable("attempts_exhausted")
 
-    async def _exchange(self, headers, body):
-        timeout = httpx.Timeout(3.0, connect=1.0)
+    async def _exchange(self, headers, body, cutoff):
         # The bare transport has no cookie jar, implicit redirects or URL access log.
         async with httpx.AsyncHTTPTransport(
             verify=self._tls,
@@ -243,6 +261,8 @@ class Client:
         ) as transport:
             generation = body is not None
             path = "/v1/chat/completions" if generation else "/health"
+            seconds = remaining(cutoff)
+            timeout = httpx.Timeout(seconds, connect=min(1.0, seconds))
             request = httpx.Request(
                 "POST" if generation else "GET",
                 self._origin + path,
@@ -250,7 +270,9 @@ class Client:
                 headers=headers,
                 extensions={"timeout": timeout.as_dict()},
             )
+            remaining(cutoff)
             async with aclosing(await transport.handle_async_request(request)) as res:
+                remaining(cutoff)
                 if res.status_code in (401, 403):
                     raise PermissionError("service_denied")
                 if res.status_code != 200:

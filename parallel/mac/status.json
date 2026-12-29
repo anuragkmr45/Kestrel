@@ -117,7 +117,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "mac-mtls-01. Nine local mTLS tests passed, including all eight agreed cases. Windows K19, paired private endpoint and fault evidence pending. No network activation."
+    "note": "mac-mtls-02. GPU f5337d6 concerns reproduced and addressed. 13 local tests passed three times. K19, paired service and termination evidence still required."
   },
   "R11": {
     "state": "blocked",

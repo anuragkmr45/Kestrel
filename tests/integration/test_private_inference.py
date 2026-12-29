@@ -11,14 +11,14 @@ import unittest
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from time import monotonic
+from time import monotonic, sleep
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import httpx
 
 from checks.inference_smoke import configured, smoke
-from src.kestrel.adapters.inference.fixture import FIXTURES, Chat, complete
+from src.kestrel.adapters.inference.fixture import ALIAS, FIXTURES, Chat, complete, read_fixture
 from src.kestrel.adapters.inference.private import (
     HEALTH,
     Client,
@@ -58,6 +58,7 @@ def issue(directory):
         (
             ("peer", "issuer", "serverAuth"),
             ("worker", "issuer", "clientAuth"),
+            ("different", "issuer", "clientAuth"),
             ("outsider", "other", "clientAuth"),
         ),
         start=1,
@@ -66,7 +67,11 @@ def issue(directory):
         (directory / (name + ".key")).chmod(0o600)
         (directory / "extensions").write_text(
             f"basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage={purpose}\n"
-            + ("subjectAltName=IP:127.0.0.1\n" if purpose == "serverAuth" else "")
+            + (
+                "subjectAltName=IP:127.0.0.1\n"
+                if purpose == "serverAuth"
+                else f"subjectAltName=DNS:{name}.test\n"
+            )
         )
         openssl(
             "x509",
@@ -177,12 +182,14 @@ class PrivateInference(unittest.IsolatedAsyncioTestCase):
         raw = await reader.readexactly(int(headers.get("content-length", "0")))
         cid = headers["x-correlation-id"]
         self.calls.append((head[0], cid))
-        self.assertIsNotNone(writer.get_extra_info("peercert"))
+        identity = writer.get_extra_info("peercert")["subjectAltName"]
         self.assertNotIn("cookie", headers)
         fault = self.fault
         status = 200
         response = b'{"error":"sensitive diagnostic"}'
-        if not secrets.compare_digest(self.active.authorization(), headers["authorization"]):
+        if identity != (("DNS", "worker.test"),) or not secrets.compare_digest(
+            self.active.authorization(), headers["authorization"]
+        ):
             status = 401
         elif isinstance(fault, int):
             status = fault
@@ -356,6 +363,65 @@ class PrivateInference(unittest.IsolatedAsyncioTestCase):
         self.assertLess(monotonic() - start, 1.5)
         self.assertTrue(turn.uncertain)
         self.assertEqual(self.admitted, 1)
+
+    async def test_correct_issuer_wrong_worker(self):
+        context = replace(
+            self.endpoint, certificate=self.path / "different.crt", key=self.path / "different.key"
+        )
+        with self.assertRaisesRegex(PermissionError, "service_denied"):
+            await self.make_client(context).fixture(budget(), "fixture:t4")
+        self.assertEqual((len(self.calls), self.admitted), (1, 0))
+
+    async def test_no_dispatch_after_delayed_identity_read(self):
+        def delayed():
+            sleep(0.020)
+            return self.current
+
+        self.client._identity = delayed
+        self.client._exchange = AsyncMock(return_value=encode(HEALTH))
+        turn = budget(0.005)
+        with self.assertRaisesRegex(Unavailable, "deadline"):
+            await self.client.health(turn)
+        self.client._exchange.assert_not_awaited()
+        self.assertEqual(turn.attempts, 0)
+        self.assertIsNone(self.client.unsettled)
+
+    async def test_late_success_and_synchronous_parse_are_discarded(self):
+        chat = Chat.model_validate(
+            dict(model=ALIAS, messages=[dict(role="user", content="fixture:t4")], max_tokens=2048)
+        )
+        reply = encode(complete(chat).model_dump())
+        for phase in ("body", "parse"):
+            with self.subTest(phase=phase):
+                client = self.make_client()
+
+                async def exchange(*args):
+                    if phase == "body":
+                        sleep(0.020)
+                    return reply
+
+                def parse(*args):
+                    if phase == "parse":
+                        sleep(0.020)
+                    return read_fixture(*args)
+
+                client._exchange = exchange
+                turn = budget(0.005)
+                with patch("src.kestrel.adapters.inference.private.read_fixture", side_effect=parse):
+                    with self.assertRaisesRegex(Unavailable, "deadline"):
+                        await client.fixture(turn, "fixture:t4")
+                self.assertEqual(turn.attempts, 1)
+                self.assertTrue(turn.uncertain)
+                with self.assertRaisesRegex(Unavailable, "reconciliation_required"):
+                    await client.fixture(budget(), "fixture:t4")
+
+    async def test_retry_does_not_refresh_absolute_cutoff(self):
+        self.client._exchange = AsyncMock(side_effect=httpx.ConnectTimeout("unissued"))
+        turn = budget(0.010)
+        with self.assertRaisesRegex(Unavailable, "deadline"):
+            await self.client.fixture(turn, "fixture:t4")
+        self.assertEqual(self.client._exchange.await_count, 1)
+        self.assertFalse(turn.uncertain)
 
     async def test_r08_busy_and_cancel_after_admission(self):
         self.fault = 429
