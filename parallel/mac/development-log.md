@@ -105,3 +105,11 @@ K06 commit `8598714`.
 - Both OPS, K03 and K05. Read the changes, status and four-field event from GPU `2f1f206`. No peer code executed. Added checks/paired_trace.py and tests/contract/test_paired.py, updated handoff and Mac records.
 - Mac Python 3.12.12. Piped only the reviewed synthetic JSON line to `python -B -m checks.paired_trace` as shown in handoffs/R03.md. Stored and fresh Mac API/worker spans matched. The mutated ID, duration, order, label, outcome and duplicate-key cases were rejected. Baseline and 45 contract tests passed.
 - Withdraw acceptance on fixture drift and rerun paired checks. R03 unblocks the tracing leg of K07, K11, R08 and K33. K19, K21 and live-service tests remain separate. Continuing R04.
+
+Joint R03 commit `4505a0e`.
+
+## R04 Bind authenticated identity
+
+- Mac, BE and OPS. K06 and D04 verified. Added db/004_entitlements.sql, checks/identities.py, src/kestrel/{http/auth,store}.py, tests/{contract/test_auth,db/test_identity}.py and handoffs/review.md. Updated checks/install.py, domain/identity.py, pyproject.toml, uv.lock and Mac records.
+- PG 17.12, Python 3.12.12, PyJWT 2.15.1 and psycopg-pool 3.3.4. Renamed the initial reserved SQL column to can_analyze. Replaced a deprecated test transport with direct ASGI. Ran `uv lock --check`, `python -B checks/verify.py`, `python -B -m unittest discover -s tests/contract` and `python -B checks/isolated_pg.py`. Baseline, 47 contract and 10 app DB tests passed. Invalid issuer, dates, audience, client grants, missing and ambiguous identity, disabled owner and stale revisions failed closed. Independent grants, concurrent revocation fencing, rollback cleanup and 20 requests on one reused backend matched expectations.
+- Development issuer only. Review request and rollback in plan.md. Next K07 uses this binding on each call.

@@ -7,8 +7,10 @@ dependencies = [
     "fastapi==0.170.2",
     "httpx==0.29.0",
     "jsonschema[format-nongpl]==4.26.0",
+    "psycopg-pool==3.3.4",
     "psycopg[binary]==3.3.11",
     "pydantic==2.14.4",
+    "pyjwt==2.15.1",
     "pyyaml==6.0.5",
     "uvicorn==0.58.0",
 ]

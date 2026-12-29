@@ -8,13 +8,14 @@ from pathlib import Path
 import psycopg
 from psycopg import sql
 
+from checks.identities import seed
 from src.kestrel.domain.sales import SyntheticSales
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROL = "kestrel_control"
 WAREHOUSE = "kestrel_warehouse"
 MIGRATIONS = {
-    CONTROL: ("db/001_core.sql", "db/002_recovery.sql", "db/003_runtime.sql"),
+    CONTROL: ("db/001_core.sql", "db/002_recovery.sql", "db/003_runtime.sql", "db/004_entitlements.sql"),
     WAREHOUSE: ("warehouse/001_receipts.sql", "warehouse/002_runtime.sql"),
 }
 OWNERS = {CONTROL: "k_control_owner", WAREHOUSE: "k_warehouse_owner"}
@@ -124,6 +125,7 @@ def install(*, dataset="synthetic_only", environment="development"):
             if name == CONTROL:
                 c.execute((ROOT / "db/smoke.sql").read_text())
                 print("PASS K06 rollback-only owner smoke", flush=True)
+                seed(c)
 
 
 if __name__ == "__main__":

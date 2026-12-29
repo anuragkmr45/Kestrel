@@ -36,7 +36,7 @@
     "note": "K02 K05 R01. PG17.12 separate control and warehouse, hashed ledger, owner smoke and four real-login tests passed. Disabled/missing/peer, cross-connect, branch mutation and third session rejected. See db/Synthetic.md."
   },
   "R04": {
-    "state": "working",
-    "note": "K06 passed. Verifying D04 local OIDC-compatible synthetic subjects, tenant and role checks and transaction-local grants on a one-connection pool."
+    "state": "verified",
+    "note": "K06 and D04. PG17 real logins, synthetic issuer, explicit object actions, grant locks and invalidation. 20 operations across four identities shared one connection without leakage. 47 contract and 10 PG application tests passed."
   }
 }
