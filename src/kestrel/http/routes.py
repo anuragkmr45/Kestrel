@@ -1,5 +1,6 @@
 """OpenAPI v1 route bindings. Inject identity and resource handlers at startup."""
 
+import asyncio
 import re
 from collections.abc import AsyncIterable, Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -146,6 +147,30 @@ async def frames(source: AsyncIterable[dict | None], turn_id: str, last: int):
         yield f"id: {last}\nevent: turn\ndata: ".encode() + encode(event) + b"\n\n"
 
 
+class EventResponse(StreamingResponse):
+    """Stop a stalled transport without collecting an in-memory backlog."""
+
+    def __init__(self, source, turn_id, last):
+        self.source = source
+        super().__init__(
+            frames(source, turn_id, last),
+            media_type="text/event-stream",
+            headers=PRIVATE | {"X-Accel-Buffering": "no"},
+        )
+
+    async def stream_response(self, send):
+        async def bounded(message):
+            async with asyncio.timeout(5):
+                await send(message)
+
+        try:
+            await super().stream_response(bounded)
+        finally:
+            await self.body_iterator.aclose()
+            if hasattr(self.source, "aclose"):
+                await self.source.aclose()
+
+
 def endpoint(op: Operation, authorize: Resolver, handler: Handler | None, slots: BoundedSemaphore):
     async def serve(request: Request) -> Response:
         request_id = request.state.request_id
@@ -164,11 +189,7 @@ def endpoint(op: Operation, authorize: Resolver, handler: Handler | None, slots:
                     return Response(status_code=204, headers=PRIVATE)
                 if not isinstance(result, AsyncIterable):
                     raise InvalidWire("invalid_stream")
-                return StreamingResponse(
-                    frames(result, args["turn_id"], args.get("last_event_id", 0)),
-                    media_type="text/event-stream",
-                    headers=PRIVATE | {"X-Accel-Buffering": "no"},
-                )
+                return EventResponse(result, args["turn_id"], args.get("last_event_id", 0))
             validate(op.response, result)
             return Response(
                 encode(result, MAX_PAGE),

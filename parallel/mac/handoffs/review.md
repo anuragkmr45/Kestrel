@@ -10,3 +10,9 @@ Mac integration owner Codex (Mac) requests review from a separate DATA, security
 | K05 and publication | 07912b2 and the eventual release revision | Review generated sources, history, metadata, mock isolation, secret guard and third-party notices | Publication awaits Anurag Kumar's explicit authorization |
 
 The implementation owner will also review every material change at the next acceptance checkpoint. A successful local test is separate from an independent review.
+
+## Review received
+
+GPU `d8b7180` independently checked the synthetic source arithmetic, frozen fixtures, five initial migration hashes, role binding, generated contracts and lock metadata. No discrepancy reported. Keep the expanded ledger, result and viewer withdrawal tests current. There is no distribution license decision. Review binary documents, attribution, commit metadata and history before any publication. No permission or release decision follows from this review.
+
+K07 at `ca27a47` and K08 in the commit containing this section are ready for a separate read-only state and access review. Check command replay under concurrent retries, scope and event revalidation, late worker fencing, and the requirement that an unresolved dispatch cannot trigger another query. The active grant, lease and recovery tests live in tests/db. Return issues by ID. K11 and R10 will separately demonstrate the query path and effect recovery.

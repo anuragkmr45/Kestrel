@@ -21,6 +21,7 @@ MIGRATIONS = {
         "db/003_runtime.sql",
         "db/004_entitlements.sql",
         "db/005_admission.sql",
+        "db/006_leases.sql",
     ),
     WAREHOUSE: (
         "warehouse/001_receipts.sql",

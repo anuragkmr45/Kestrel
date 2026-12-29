@@ -9,8 +9,9 @@ from psycopg_pool import ConnectionPool
 from ..http.contract import MAX_PAGE, OPERATIONS, encode, validate
 from ..http.routes import Call, Problem
 from ..store import scoped
-from . import access, commands
+from . import access, commands, history
 from .pages import Cursors, instant
+from .stream import Streams
 
 RELEASE = UUID("40000000-0000-4000-8000-000000000001")
 
@@ -33,10 +34,13 @@ class Control:
             raise ValueError("API binding required")
         self.pool, self.release_id = pool, release_id
         self.cursors = cursors or Cursors()
+        self.streams = Streams(pool)
         self.actions = {
             "listThreads": self.threads,
             "getThread": lambda c, call: access.thread(c, call.args["thread_id"]),
             "listBranches": self.branches,
+            "getTurn": history.snapshot,
+            "listTurns": lambda c, call: history.history(c, call, self.cursors),
             "createThread": commands.create_thread,
             "createBranch": commands.create_branch,
             "createTurn": lambda c, call: commands.create_turn(c, call, self.release_id),
@@ -45,7 +49,9 @@ class Control:
         }
 
     def handlers(self):
-        return {operation: self.handle for operation in self.actions}
+        return {operation: self.handle for operation in self.actions} | {
+            "getTurnEvents": self.streams.open
+        }
 
     async def handle(self, call: Call):
         return await asyncio.to_thread(self.run, call)

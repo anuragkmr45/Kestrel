@@ -118,8 +118,9 @@ class TraceHTTP:
             # Never propagate a driver exception with input data into the server logger.
             if status:
                 try:
-                    await send({"type": "http.response.body", "body": b"", "more_body": False})
-                except (OSError, RuntimeError):
+                    async with asyncio.timeout(1):
+                        await send({"type": "http.response.body", "body": b"", "more_body": False})
+                except (OSError, RuntimeError, TimeoutError):
                     pass
             else:
                 from .http.routes import Problem, problem_response

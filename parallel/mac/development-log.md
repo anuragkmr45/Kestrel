@@ -137,3 +137,11 @@ R04 commit `fe3c8e8`. Concurrent Mac changes `44b18d9` (K09), `d68f63e` (monitor
 - Mac, BE. K05 K06 R02 R03 R04 passed. Prepared db/005_admission.sql in `b6eadd4`. Updated checks/install.py, src/kestrel/{http/routes,store}.py. Added src/kestrel/control/{access,commands,pages,service}.py, package initializers, tests/db/{support,test_admission}.py and Mac records.
 - Python 3.12.12, PG 17.12. Ran `python -B checks/verify.py`, `python -B -m unittest discover -s tests/contract` and `python -B checks/isolated_pg.py`. 47 contract, 22 app DB tests and reference suites passed. One ticket on concurrent retries, one winner across contested keys, 409 on conflicting content or version, no mutation after audit failure, same ticket after a dropped response, scoped cursor/peer denial, one feedback, cancellation retention and 429 with safe retry after freeing a slot matched.
 - No real identity, external effects or GPU. Rollback in plan.md. Windows `2b4813c` confirmed the R03 pair and acknowledged review. Next K08.
+
+K07 commit `ca27a47`. Windows `d8b7180` returned its advisory review. See handoffs/review.md.
+
+## K08 Implement leases and event replay
+
+- Mac, BE. K07 passed. Added db/006_leases.sql, src/kestrel/worker/{__init__,leases}.py, control/{history,stream}.py and tests/db/test_leases.py. Updated checks/install.py, control/service.py, http/routes.py, store.py, telemetry.py and Mac records.
+- Python 3.12.12, PG17.12. Ran `python -B checks/isolated_pg.py --app-only --pattern test_leases.py`, `python -B checks/verify.py`, `python -B -m unittest discover -s tests/contract` and `python -B checks/isolated_pg.py`. 55 contract tests including 8 concurrent kit cases, 28 app DB tests and reference checks passed. IDs only for event ordering. Live [1,2,3,4,5], replay from 2 [3,4,5], terminal from 5 [], ahead 409, missing first event 410. One claimant won. Stale callback, interrupted stream after withdrawal, owner drift, late progress, oversize state and unsettled requeue failed closed.
+- K11, R10 and K29 inherit the lease boundary. See plan.md for recovery and rollback. No real query outcome inferred. Next K11.

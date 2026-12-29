@@ -14,7 +14,7 @@ from .domain.identity import Principal
 from .http.routes import Problem
 
 DATABASES = {
-    "k_api": ("kestrel_control", 4),
+    "k_api": ("kestrel_control", 3),  # The fourth login is reserved for LISTEN.
     "k_worker": ("kestrel_control", 4),
     "k_reader": ("kestrel_warehouse", 2),
     "k_executor": ("kestrel_warehouse", 2),
