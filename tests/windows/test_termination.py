@@ -1,7 +1,9 @@
-"""MAC-K24-002 rehearsal with an isolated CPU child. No live evidence or operator authority."""
+"""MAC-K24-002/003 CPU rehearsal and wire checks. No live evidence or operator authority."""
 import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass, replace
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 import os
 from pathlib import Path
 import secrets
@@ -50,6 +52,110 @@ class Reservation:
                 or len({self.attempt, self.correlation, self.worker, external_id(command)}) != 4):
             raise ValueError("unbound_admission")
         return dict(asdict(self), command=external_id(command))
+
+
+IDENTIFIERS = ("challenge", "correlation", "original", "command", "replacement", "proof")
+FENCES = ("process_exited", "container_absent", "no_survivor", "device_idle", "route_disabled", "sender_fenced")
+TIMES = ("admitted_at", "withdrawn_at", "drained_at", "stopped_at", "idle_at", "restarted_at", "checked_at")
+SHAPE = set(IDENTIFIERS + FENCES + TIMES + ("model_revision", "transport", "admissions", "active", "queued"))
+
+
+class RetirementShape(unittest.TestCase):
+    """Private shape compatibility only. Fixed past dates, no operator, no real proof."""
+
+    def setUp(self):
+        run = uuid4().hex
+        reservation = Reservation(str(uuid4()), str(uuid4()), 2, external_id(run), stage_model.PIN["revision"])
+        self.binding = reservation.bind(run, uuid4().hex)
+        self.start = datetime(2000, 1, 1, tzinfo=UTC)
+        stamps = {field: (self.start + timedelta(seconds=i)).isoformat() for i, field in enumerate(TIMES)}
+        self.doc = {
+            "challenge": self.binding["attempt"], "correlation": self.binding["correlation"],
+            "original": self.binding["worker"], "command": self.binding["command"],
+            "replacement": external_id(uuid4().hex), "proof": str(uuid4()),
+            "model_revision": self.binding["revision"], "transport": self.binding["ordinal"],
+            "admissions": 1, "active": 0, "queued": 0, **dict.fromkeys(FENCES, True), **stamps,
+        }
+
+    def check_wire(self, raw):
+        doc = fixture.decode(raw, 4096)
+        if set(doc) != SHAPE or len({trace.correlation(doc[k]) for k in IDENTIFIERS}) != 6:
+            raise ValueError("fields")
+        if any(doc[k] is not True for k in FENCES):
+            raise ValueError("incomplete")
+        if (any(type(doc[k]) is not int for k in ("transport", "admissions", "active", "queued"))
+                or not 1 <= doc["transport"] <= 6 or (doc["admissions"], doc["active"], doc["queued"]) != (1, 0, 0)):
+            raise ValueError("counters")
+        bound = dict(attempt=doc["challenge"], correlation=doc["correlation"], worker=doc["original"],
+                     command=doc["command"], ordinal=doc["transport"], revision=doc["model_revision"])
+        if bound != self.binding:
+            raise ValueError("binding")
+        if any(type(doc[k]) is not str for k in TIMES):
+            raise ValueError("time")
+        times = [datetime.fromisoformat(doc[k]) for k in TIMES]
+        if (any(t.utcoffset() != timedelta() for t in times)
+                or times != sorted(times) or times[4] >= times[5]):
+            raise ValueError("timeline")
+        return times
+
+    def test_private_mapping_and_exact_bytes(self):
+        raw = fixture.encode(self.doc)
+        checked = self.check_wire(raw)
+        self.assertEqual(len(checked), 7)
+        self.assertEqual(len(SHAPE), 24)
+        padded = raw.ljust(4096)
+        self.assertEqual(self.check_wire(padded), checked)
+        self.assertFalse(sha256(raw).digest() == sha256(padded).digest())
+        for invalid in (padded + b" ", b'{"active":0,' + raw[1:], raw + b"\xff", raw + raw):
+            with self.assertRaises(ValueError):
+                self.check_wire(invalid)
+        for key in SHAPE:
+            with self.subTest(missing=key), self.assertRaises(ValueError):
+                self.check_wire(fixture.encode({k: v for k, v in self.doc.items() if k != key}))
+
+    def test_ambiguity_and_rebinding_are_held(self):
+        for key in IDENTIFIERS:
+            for bad in (self.doc["proof" if key != "proof" else "command"], uuid4().hex, str(UUID(int=0))):
+                with self.subTest(identifier=key), self.assertRaises(ValueError):
+                    self.check_wire(fixture.encode(self.doc | {key: bad}))
+        for key in FENCES:
+            for bad in (False, 1):
+                with self.subTest(fence=key), self.assertRaises(ValueError):
+                    self.check_wire(fixture.encode(self.doc | {key: bad}))
+        for field in ("original", "challenge", "correlation", "command"):
+            with self.subTest(unbound=field), self.assertRaises(ValueError):
+                self.check_wire(fixture.encode(self.doc | {field: str(uuid4())}))
+        for change in (dict(transport=1), dict(transport=True), dict(transport=7), dict(admissions=True),
+                       dict(admissions=2), dict(active=False), dict(queued=1), dict(active=1),
+                       dict(model_revision="0" * 40), dict(issuer="self"), dict(clock_verified=True),
+                       dict(checked_at=1), dict(checked_at="2000-01-01T00:00:06"),
+                       dict(idle_at=self.doc["restarted_at"])):
+            with self.subTest(field=next(iter(change))), self.assertRaises(ValueError):
+                self.check_wire(fixture.encode(self.doc | change))
+        for left, right in zip(TIMES, TIMES[1:]):
+            with self.subTest(inversion=left), self.assertRaises(ValueError):
+                self.check_wire(fixture.encode(self.doc | {left: self.doc[right], right: self.doc[left]}))
+
+    def test_freshness_at_settlement(self):
+        # Separate synthetic operator clock and probe. The receipt cannot assert either.
+        *_, restarted, checked = self.check_wire(fixture.encode(self.doc))
+        second = timedelta(seconds=1)
+        probe = checked - second / 2
+        expires = checked + 60 * second
+
+        def fresh(now, seen=probe, until=expires, clocks_agree=True):
+            return (clocks_agree is True and restarted <= seen <= now and checked <= now
+                    and now < min(until, min(seen, checked) + 30 * second))
+
+        self.assertTrue(fresh(checked))
+        self.assertFalse(fresh(checked, clocks_agree=None))
+        self.assertFalse(fresh(checked, clocks_agree=False))
+        self.assertFalse(fresh(checked, seen=restarted - second))
+        self.assertFalse(fresh(checked, seen=checked + second))
+        self.assertFalse(fresh(checked - second / 4))
+        self.assertFalse(fresh(probe + 30 * second))
+        self.assertFalse(fresh(checked + 30 * second, seen=checked + second))
+        self.assertFalse(fresh(checked, until=checked))
 
 
 @asynccontextmanager
