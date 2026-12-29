@@ -247,3 +247,7 @@ Mac after R07 f035798. Added db/007_catalogue.sql, registered checks/install.py,
 ## R10 elapsed-deadline review
 
 Mac BE. Original R10 commit 15068a9f96215a30f44369a94bde7c9e7f8d1c00. Windows 7d2f488 verified the recovery and visibility changes and recommended a wall-clock deadline case. Added and ran the new PostgreSQL regression with python -B checks/isolated_pg.py --app-only --pattern test_reconcile.py. All seven passed. A settled late reply remained inaccessible, no second query or branch advance. Evidence in handoffs/review.md. Test-only change. K24 remains gated.
+
+## K22 mac-evidence-01
+
+Mac e93ae9b and 2680a2f. Added src/kestrel/evidence.py and tests/db/test_evidence.py. Extended checks/catalogue_scale.py. checks/verify.py, checks/isolated_pg.py --app-only --pattern test_evidence.py and python -B -m checks.catalogue passed. Three evidence tests, three catalogue tests. Both methods recovered 20/20 endpoints and 10/10 two-edge paths on 510000 items with no repair, maximum 145 byte-token stub units. Median scoped retrieval 5.333 ms exact and 268.640 ms lexical. Synthetic only. Withdrawn bridge returned no evidence after one repair. Preserve hard stop on incomplete paths on rollback. Keep inference and dense gates. Reconciled supplemental Windows K12 and R05 component checks at 0ea396f against both original joint receipts. No change to starter scope.

@@ -32,3 +32,4 @@ K16,mac-scan-02,,sales-critical-v1,synthetic,,,,,,,,development,tests/db/test_sc
 R10,mac-recovery-01,,sales-critical-v1,synthetic,,,,,,,,recovery,query_receipt,docs/02-Workflow.md,development-log.md#r10-prove-receipt-recovery,,,,0,,,,,,,"PASS original result, one operation, no replay.",,
 R07,mac-scale-01,,sales-synthetic-v2,synthetic,,,,,,,,development,checks/scale_domains.py,contracts/workflow.json,development-log.md#r07-mac-scale-01,,,,0,,,,,,,PASS synthetic only,,
 K20,mac-catalogue-01,,synthetic-sales-v1,synthetic,,,,,,,,development,checks.catalogue,parallel/mac/catalogue.md,development-log.md#k20-mac-catalogue-01,,,,0,,,,,,,PASS synthetic only,,
+K22,mac-evidence-01,,r07-synthetic-v1,synthetic,,,,,,,,development,checks.catalogue_scale,parallel/mac/handoffs/K22.md,development-log.md#k22-mac-evidence-01,,,,0,,,,,,,PASS synthetic only,,

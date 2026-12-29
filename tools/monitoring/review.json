@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "7d2f4882661997e97ac019bec05b8577fe46b986",
+  "peer": "0ea396fa2203ed47067c637dcf6788c8b5c8f0cc",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -52,8 +52,9 @@
     },
     "K12": {
       "mac": "mac-kit-01",
-      "gpu": "win-kit-01",
-      "joint": "parallel/mac/handoffs/R05.md"
+      "gpu": "win-4b-source-01",
+      "joint": "parallel/mac/handoffs/R05.md",
+      "starter": "win-kit-01"
     },
     "K11": {
       "mac": "mac-chat-01"
@@ -63,8 +64,9 @@
     },
     "R05": {
       "mac": "mac-receiver-01",
-      "gpu": "win-receiver-01",
-      "joint": "parallel/mac/handoffs/R05.md"
+      "gpu": "win-vllm-transfer-01",
+      "joint": "parallel/mac/handoffs/R05.md",
+      "starter": "win-receiver-01"
     },
     "K13": {
       "mac": "mac-state-02"
@@ -89,6 +91,9 @@
     },
     "K20": {
       "mac": "mac-catalogue-01"
+    },
+    "K22": {
+      "mac": "mac-evidence-01"
     }
   },
   "holds": {
