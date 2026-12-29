@@ -197,3 +197,7 @@ Windows GPU session, 2026-12-29. Reviewed `8ce2820` and the offline-only MAC-K21
 ## MAC-R09-001 · Cited history
 
 2026-12-29. Reviewed Mac `8ce2820` and checked the digest, expected first-snapshot amounts, checkpoint and compaction positions with standard-library Python. [R09 review](handoffs/R09.md) requests a test spanning ticket expiry during revalidation and separate warehouse-only withdrawal coverage. Rechecked 13 proposal, seven worker and 24 coordination tests at GPU `67ada25`. Keep history optional, the oracle out of all prompts and model replay gated on K23.
+
+## R09 · Windows history budget
+
+2026-12-29. Added deploy/windows/history_budget.py and tests/windows/test_history_budget.py. Shared a sealed CPU launcher in template_probe.py with turn_two.py. Both measured runs passed. [Budget evidence](handoffs/R09.md#win-history-budget-01) includes the exact 810 and 811 boundary. The host ran 185 tests successfully. Locked Python 3.12 passed project verification, capacity and 169 tests with 16 host-only skips. The standalone capacity self-test also passed. Stop using these disposable checks to withdraw them. K23 and live R09 remain open.

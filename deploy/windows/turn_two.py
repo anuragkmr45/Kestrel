@@ -2,13 +2,10 @@
 from copy import deepcopy
 from hashlib import sha256
 import json
-import os
-from pathlib import Path
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
 
-from . import fixture, token_budget
+from . import fixture, template_probe, token_budget
 
 ANCHOR = "11761bb4a4ee169246c9d501d5ae756f2f77771c"
 DIGEST = "22f4e7d3def2518c0c2168fd8c68eeba94b5fbaf728e2c571e88d622181853ee"
@@ -173,40 +170,12 @@ def public_report(raw):
 
 
 def run():
-    from . import catalogue_tokens, checks_image as kit, gpu_kit, stage_model
-
-    raw = original()
-    gpu_kit.inspect_local()
-    folder = Path(os.environ["LOCALAPPDATA"]) / "Kestrel/development/models" / stage_model.PIN["revision"]
-    with TemporaryDirectory(prefix="kestrel-k23-") as tmp:
-        root = Path(tmp).resolve()
-        require(not root.is_relative_to(kit.ROOT))
-        catalogue_tokens.copy_checked(folder, root / "tokenizer")
-        kit.copy_inputs(root / "work", ("contracts/workflow.json", "examples/agent.json",
-                                       "deploy/windows/fixture.py", "deploy/windows/token_budget.py",
-                                       "deploy/windows/turn_two.py"))
-        command = ["docker", "run", "--rm", "-i", "--network=none", "--pull=never", "--read-only",
-                   "--cap-drop=ALL", "--security-opt=no-new-privileges", "--user=65534:65534",
-                   "--memory=3g", "--memory-swap=3g", "--cpus=2", "--pids-limit=96",
-                   "--tmpfs=/tmp:rw,nosuid,nodev,noexec,size=256m", "--workdir=/work",
-                   "--env=HOME=/tmp", "--env=HF_HUB_OFFLINE=1", "--env=HF_HUB_DISABLE_TELEMETRY=1",
-                   "--env=TOKENIZERS_PARALLELISM=false", "--env=OMP_NUM_THREADS=1",
-                   "--env=VLLM_NO_USAGE_STATS=1", "--env=VLLM_LOGGING_LEVEL=ERROR",
-                   "--env=CUDA_VISIBLE_DEVICES=", "--env=VLLM_TARGET_DEVICE=cpu",
-                   kit.mount(root / "tokenizer", "/tokenizer"), kit.mount(root / "work", "/work"),
-                   "--entrypoint=python3", gpu_kit.DIGEST, "-B", "-m", "deploy.windows.turn_two", "--cpu"]
-        result = subprocess.run(command, input=raw, capture_output=True, timeout=180)
-        require(result.returncode == 0)
-        return public_report(result.stdout)
+    return public_report(template_probe.invoke("turn_two"))
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--cpu"]:
-        require({p.name for p in Path("/sys/class/net").iterdir()} == {"lo"})
-        require(not Path("/dev/dxg").exists() and not Path("/dev/nvidia0").exists())
-        require({p.name for p in Path("/tokenizer").iterdir()} ==
-                {"config.json", "tokenizer_config.json", "tokenizer.json", "vocab.json", "merges.txt",
-                 "chat_template.jinja"})
+        template_probe.check_receiver()
         print(json.dumps(measure(vector(sys.stdin.buffer.read(1960))), sort_keys=True))
     elif not sys.argv[1:]:
         try:

@@ -41,7 +41,7 @@
   },
   "R09": {
     "state": "blocked",
-    "note": "Requires K23. Reviewed MAC-R09-001 at 8ce2820. Independent reference totals and citation schedule agree. Requested P2 deadline and withdrawal coverage. No live replay across a branch or scope change."
+    "note": "Requires K23. MAC-R09-001 at 8ce2820 reviewed. CPU win-history-budget-01 verified 100 synthetic positions and the 810 token section boundary. Requested P2 deadline and withdrawal coverage. No live replay across a branch or scope change."
   },
   "K27": {
     "state": "blocked",
