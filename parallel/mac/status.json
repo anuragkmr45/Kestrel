@@ -14,5 +14,9 @@
   "R01": {
     "state": "verified",
     "note": "Anurag Kumar approved D02 and the R01 synthetic-only restriction. Independent 2025 ledger and scope both INR 400. CLI rejects real and production targets. K10 and K37 must preserve the restriction."
+  },
+  "K04": {
+    "state": "verified",
+    "note": "K01 and D08. eval/sales/v1 frozen with T1–T7, fresh, regional and edit pairs. checks/journey.py and 15 mutation cases passed. Application and live evidence remain separate."
   }
 }

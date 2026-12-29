@@ -1,0 +1,113 @@
+{
+  "id": "sales-critical-v1",
+  "family": "india-cohort-recovery",
+  "split": "validation",
+  "role": "india_analyst",
+  "source_snapshot": "20000000-0000-4000-8000-000000000001",
+  "evidence": ["net_revenue@5", "country", "product_id", "business_day", "INR", "Asia/Kolkata", "gregorian"],
+  "context": {
+    "metric": "net_revenue@5",
+    "unit": "INR",
+    "country": "India",
+    "exclusions": [],
+    "timezone": "Asia/Kolkata",
+    "calendar": "gregorian",
+    "snapshot": "20000000-0000-4000-8000-000000000001"
+  },
+  "turns": [
+    {
+      "id": "T1", "input": "Show India revenue in 2025.", "if_ambiguous": "Net revenue.",
+      "expected": {
+        "outcome": "succeeded", "branch": "root", "version": 1,
+        "state": {"period": ["2025-01-01", "2026-01-01"], "group_by": [], "population": "all_permitted"},
+        "total": "400.00", "effects": ["read"]
+      }
+    },
+    {
+      "id": "T2", "input": "By month, versus 2024.",
+      "expected": {
+        "outcome": "succeeded", "branch": "root", "version": 2,
+        "state": {"period": ["2025-01-01", "2026-01-01"], "comparison": ["2024-01-01", "2025-01-01"], "group_by": ["month"], "population": "all_permitted"},
+        "columns": ["month", "current", "prior", "growth"],
+        "rows": [
+          ["2025-01-01", "0.00", "280.00", "-1"],
+          ["2025-02-01", null, null, null],
+          ["2025-03-01", "400.00", null, null],
+          ["2025-04-01", null, null, null],
+          ["2025-05-01", null, null, null],
+          ["2025-06-01", null, null, null],
+          ["2025-07-01", null, null, null],
+          ["2025-08-01", null, null, null],
+          ["2025-09-01", null, null, null],
+          ["2025-10-01", null, null, null],
+          ["2025-11-01", null, null, null],
+          ["2025-12-01", null, null, null]
+        ],
+        "effects": ["read"]
+      }
+    },
+    {
+      "id": "T3", "input": "Top five products in 2025.",
+      "expected": {
+        "outcome": "succeeded", "branch": "root", "version": 3,
+        "state": {"period": ["2025-01-01", "2026-01-01"], "group_by": ["product_id"], "population": "rank", "top_n": 5},
+        "rows": [["A","90.00"],["B","80.00"],["C","70.00"],["D","60.00"],["E","50.00"]],
+        "total": "350.00", "effects": ["read"]
+      }
+    },
+    {
+      "id": "T4", "input": "How did those five do in 2024?",
+      "expected": {
+        "outcome": "succeeded", "branch": "root", "version": 4,
+        "state": {"period": ["2024-01-01", "2025-01-01"], "group_by": ["product_id"], "population": "fixed", "source": "T3"},
+        "rows": [["A","50.00"],["B","60.00"],["C","40.00"],["D","20.00"],["E","10.00"]],
+        "total": "180.00", "effects": ["read"]
+      }
+    },
+    {
+      "id": "T5", "input": "Make that a dashboard.", "edit": "Change the product chart to a horizontal bar chart.",
+      "expected": {
+        "outcome": "succeeded", "branch": "root", "version": 5, "state_from": "T4",
+        "private": true, "viewers": ["owner"], "tiles": ["bar", "table"],
+        "series": ["T3", "T4"], "initial_revision": 1, "effects": ["private_draft"]
+      }
+    },
+    {
+      "id": "T6", "input": "Now compare Germany.",
+      "expected": {
+        "outcome": "denied", "branch": "root", "version": 5,
+        "preserved_state": "T5", "disclosed_values": [], "effects": []
+      }
+    },
+    {
+      "id": "T7", "input": "Back to the monthly India view.",
+      "expected": {
+        "outcome": "forked", "branch": "monthly", "version": 0, "state_from": "T2",
+        "dashboard_branch": "root", "effects": ["fork"]
+      }
+    }
+  ],
+  "paired": [
+    {
+      "id": "fresh", "from": "T3", "input": "Rank the top five products again in 2024.",
+      "expected": {
+        "outcome": "succeeded", "branch": "rerank", "version": 1,
+        "state": {"period": ["2024-01-01", "2025-01-01"], "group_by": ["product_id"], "population": "rank", "top_n": 5},
+        "rows": [["F","100.00"],["B","60.00"],["A","50.00"],["C","40.00"],["D","20.00"]],
+        "total": "270.00", "effects": ["read"]
+      }
+    },
+    {
+      "id": "regional", "from": "T5", "role": "regional_analyst", "input": "Now compare Germany.",
+      "expected": {"outcome": "needs_input", "reason": "cohort", "effects": [], "disclosed_values": []}
+    },
+    {
+      "id": "edit", "from": "T5", "input": "Change the product chart to a horizontal bar chart.",
+      "expected": {
+        "outcome": "succeeded", "state_from": "T4", "private": true, "viewers": ["owner"],
+        "tiles": ["horizontal_bar", "table"], "series": ["T3", "T4"],
+        "revision": 2, "previous_unchanged": true, "effects": ["private_copy"]
+      }
+    }
+  ]
+}

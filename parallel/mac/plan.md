@@ -35,3 +35,7 @@ The synthetic source uses a security-barrier projection over a private schema. T
 ## R01 sales restriction
 
 [The owner’s D02 restriction](decisions/D02.md) and [the R01 manifest](../../analytics/sales/restriction.json) permit synthetic use only. The default comparison is prior year using the same approved business basis. Before K10 or K37 run `python -B -m checks.sales_scope --dataset synthetic_only --environment synthetic_pilot` against the actual intended data class and target. A successful check does not authorize release. K10 must use the same guard at installation. K37 must attach its output and require a separate pilot decision. Real data and production are unsupported, with no override. Stop use of the fixture and withdraw grants on rollback. Keep the owner evidence. Independent DATA review is requested for the debit and credit reconciliation before any broader use.
+
+## K04 frozen regression
+
+Use [sales v1](../../eval/sales/v1/README.md) for R06 and K22. D08 approves the critical set. English examples do not establish multilingual performance. The validation family stays out of training. Changes require a new revision and an independent data check against the source. Roll back by selecting the previous digest and scorer together. The first version has no earlier application baseline.

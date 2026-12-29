@@ -48,3 +48,11 @@ K03 handoff and decisions commit `7ff1b95`.
 - Mac, PM and DATA. Requires K02. Owner Anurag Kumar approved the synthetic-only restriction and D02. Added analytics/sales/restriction.json, src/kestrel/domain/sales.py, checks/sales_scope.py and tests/contract/test_sales_scope.py. Extended checks/discovery.py and Mac records.
 - Same Python and PG17 environment. `python -B -m checks.sales_scope --dataset synthetic_only --environment synthetic_pilot` passed. Substitution of customer failed with exit 2. `python -B -m unittest discover -s tests/contract` passed 11 tests. `python -B checks/verify.py` and `python -B checks/isolated_pg.py` passed. Independent raw ledger using UTC boundaries gave INR 400 for 2025, equal to the scoped reporting-date query. Tested earlier expiry, manifest drift and denied production scope.
 - See plan.md for rollback and K10/K37 enforcement. Real metrics are uncertified. K06 still needs K05. K04 is ready.
+
+R01 commit `bba3bbd`.
+
+## K04 Freeze paired evaluation cases
+
+- Mac, AI. K01 passed. D08 approves the initial critical set. Created eval/sales/v1/{critical.json,families.json,SHA256SUMS,README.md}, checks/journey.py and tests/contract/test_journey.py. Updated Mac records.
+- Python 3.12.12. Ran `python -B checks/journey.py`, `python -B -m unittest discover -s tests/contract -v` and `python -B checks/verify.py`. Fourteen tests and baseline passed. The oracle admitted the complete expected projection and rejected all 15 mutations, including swapped amounts with the same total, month shift, rank order, an incorrect fork and unauthorized values. A modified file, missing and extra case failed. No model or application score is implied.
+- R06 and K22 inherit the fixture when ready. Independent review of the projections is requested for K18. Small holdout only. Rollback in plan.md. Next K05.

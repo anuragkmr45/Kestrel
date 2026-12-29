@@ -1,0 +1,13 @@
+{
+  "development": [
+    {"family": "definition-lookup", "input": "Which currency does this measure use?", "expected": "INR"},
+    {"family": "unsupported-write", "input": "Update the source invoice.", "expected": "denied"}
+  ],
+  "validation": [
+    {"family": "india-cohort-recovery", "fixture": "critical.json"}
+  ],
+  "holdout": [
+    {"family": "unallocated-credit", "input": "Show the product split of an order-only credit with no line mapping.", "expected": "missing_evidence"},
+    {"family": "unapproved-calendar", "input": "Use a fiscal year starting on a day I haven't specified.", "expected": "clarify_calendar"}
+  ]
+}
