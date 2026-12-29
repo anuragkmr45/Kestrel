@@ -25,7 +25,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "K19 pending. win-compose-transport-01 passed eight CPU scenarios. Private ACL checks passed under Restricted policy. Zero of five pairing files. No bind. Need separate development issuer, worker identity, expiring bearer, paired counters and operator evidence."
+    "note": "K19 pending. win-pair-window-01 at 37661b9 confirms health plus four distinct projections over loopback mutual TLS. Zero of five identity files. Need provisioned private route, joint controls and verified Mac counters."
   },
   "K22": {
     "state": "verified",
@@ -60,8 +60,8 @@
     "note": "Requires K29 K32 K33 R07. win-cpu-outage-01 verified 60 synthetic fault cases in Docker, 600 requests accounted, 0 visible or repeated. No live termination, GPU load or warehouse evidence."
   },
   "K30": {
-    "state": "working",
-    "note": "K28 and Mac K29 verified at 017d815. GPU-K29-002 accepts the corrected predecessor checks. GPU-K30-002 requests native owner edit and refresh on the sealed Mac BI host. Windows win-revision-reference-01 available. Joint review pending."
+    "state": "verified",
+    "note": "Windows win-copy-02 accepts Mac 6f08ed2 mac-copy-01, native edit before and after promotion. Pointers 1 and 2, both edits preserved, 8 markers per project, 503 then 409. Windows 350/180 and 2024 refresh twice at two widths. Mac consolidates."
   },
   "K33": {
     "state": "blocked",

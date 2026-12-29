@@ -26,6 +26,43 @@ class CopyChecks(unittest.TestCase):
         self.obs = review.Observation(self.old, self.copy, self.old.digest, self.old.digest,
                                       self.copy.digest, 6, 2, 1, False, False)
 
+    def test_retained_snapshot_and_owner_are_required_for_the_edited_series(self):
+        edit = dict(private=True, previous_unchanged=True, effects=["private_copy"], viewers=["owner"],
+                    state_from="T4", series=["T3", "T4"], tiles=["horizontal_bar", "table"],
+                    revision=2, outcome="succeeded", tile_rows=self.reference["tiles"][0]["rows"])
+        totals = ["350.00", "180.00"]
+        review.compare_edit(edit, totals)
+        for delta in (dict(viewers=["owner", "analyst"]), dict(previous_unchanged=1), dict(private=False),
+                      dict(series=["T3", "fresh"]), dict(revision=2.0), dict(tiles=["bar", "table"]),
+                      dict(effects=["replace"]), dict(tile_rows=edit["tile_rows"][::-1])):
+            with self.assertRaises(ValueError):
+                review.compare_edit(edit | delta, totals)
+        with self.assertRaisesRegex(ValueError, "copy_values"):
+            review.compare_edit(edit, ["350.00", "270.00"])
+
+    def test_disjoint_native_projects_have_distinct_conflict_pointers_and_no_retry(self):
+        observed = (1, 2, (5, 6), (1, 2), (503, 409), (8, 4, 1, 2, 12))
+        result = review.compare_cuts(*observed)
+        self.assertEqual(result["native_markers"], 8)
+        self.assertEqual(result["ledger_steps"], 12)
+        for pos, change in [(0, True), (0, 2), (1, 1), (2, (5, 7)), (3, (1, 3)),
+                            (4, (200, 409)), (4, (503, 202)), (5, (8, 4, 1, 2, 13)),
+                            (5, (9, 4, 1, 2, 12)), (5, (8, 4, 2, 2, 12)),
+                            (5, (7, 3, 1, 2, 11)), (5, (12, 6, 1, 3, 18))]:
+            with self.subTest(field=pos), self.assertRaises(ValueError):
+                review.compare_cuts(*observed[:pos], change, *observed[pos + 1:])
+
+    def test_unpinned_or_reused_evidence_is_held(self):
+        with self.assertRaisesRegex(ValueError, "copy_pin"):
+            review.read_copy(b"unreviewed", b"", {})
+        header = "run_id,case_id,fixture_revision,role_class,unexpected_effects,observed_result_ref,verdict\n"
+        row = "mac-copy-01,K30,MAC-K30-001,synthetic,0," + review.HANDOFF + ",PASS fixture\n"
+        with patch.object(review, "PIN", sha256(b"test").hexdigest()):
+            for body in ("", row * 2, row.replace("K30", "K29"), row.replace("PASS", "FAIL"),
+                         row.replace("synthetic", "other"), row.replace(",0,", ",1,")):
+                with self.assertRaisesRegex(ValueError, "copy_(case|index)"):
+                    review.read_copy(b"test", (header + body).encode(), {})
+
     def test_one_copy_and_distinct_unchanged_table(self):
         self.assertEqual(review.review(self.obs), "preserved_copy")
         for change in (dict(chart=self.old.chart), dict(table=self.old.table), dict(table=self.old.chart),
