@@ -76,11 +76,15 @@
     "note": "Joint starter accepted. Mac 2ba9176 mac-receiver-01 and Windows 7c37673 win-receiver-01 matched separate trusted pins and rejected pre-install faults. Refresh model and BI inventories separately before K35."
   },
   "K14": {
-    "state": "working",
-    "note": "Mac backend implementing clarification admission, expiry and budget tests. K16 next. K17 now available to web lane."
+    "state": "verified",
+    "note": "K13 cce56f5. Four PG17 tests cover duplicate and competing replies, branch isolation, expiry, cancellation, two-question limit and resumed budget. See tests/db/test_clarifications.py."
   },
   "K17": {
     "state": "working",
     "note": "Mac web lane implementing scoped provenance, branch reset and expiry checks after cce56f5."
+  },
+  "K16": {
+    "state": "working",
+    "note": "Backend lane owns SQLGlot lock, warehouse compiler, worker and cancellation. K10 and K13 verified. Web lane can take K27 mapping and R07 harness when eligible."
   }
 }

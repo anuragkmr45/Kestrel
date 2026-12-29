@@ -20,6 +20,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from checks.identities import INDIA, REGIONAL, TENANT, VIEWER
 from checks.install import CONTROL, connect
 from checks.isolated_pg import disposable
+from src.kestrel.control.questions import maintain
 from src.kestrel.control.service import Control
 from src.kestrel.http.auth import Identity, SyntheticIssuer
 from src.kestrel.http.contract import ROOT
@@ -110,6 +111,7 @@ async def serve(scenario):
         origin = "http://127.0.0.1:" + str(sock.getsockname()[1])
         task = asyncio.create_task(server.serve(sockets=[sock]))
         dispatch = asyncio.create_task(worker.serve(halt))
+        expiry = asyncio.create_task(maintain(pool, worker.jobs.owners, halt))
         try:
             async with asyncio.timeout(10):
                 while not server.started:
@@ -123,13 +125,13 @@ async def serve(scenario):
                     session.write(token)
                     session.flush()
                     print(f"Open {origin} and use the temporary session from {session.name}", flush=True)
-                    await asyncio.wait({task, dispatch}, return_when=asyncio.FIRST_COMPLETED)
+                    await asyncio.wait({task, dispatch, expiry}, return_when=asyncio.FIRST_COMPLETED)
             else:
                 await exercise(origin, token, scenario)
         finally:
             halt.set()
             server.should_exit = True
-            await asyncio.gather(task, dispatch)
+            await asyncio.gather(task, dispatch, expiry)
 
 
 def main():

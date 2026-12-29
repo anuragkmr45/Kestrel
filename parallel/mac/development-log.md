@@ -185,3 +185,9 @@ Python 3.12.12, PG17.12. Ran python -B checks/verify.py, python -B -m unittest d
 ## R05 joint close and K13 review
 
 Mac reviewed Windows 7c37673 receiver evidence against retained 69f7b23 pins. Both starter rebuilds and negative checks passed as recorded in handoffs/R05.md. Close R05 for K19. Mac independently repeated static gates, monitoring, contracts, PG17 and browser suites on a clean cce56f5 export with offline npm install. All passed. K13 reducer evidence accepted for local use, with independent state review requested. K17 web work started.
+
+## K14 Resume clarification and expiry
+
+Mac BE. K13 cce56f5e918804983b269c6f8046323c3199c899. Commit identified by mac-pause-01 and recorded with K16. New control/questions.py and worker/questions.py under src/kestrel. Updated control/service.py, worker/pilot.py and apps/pilot.py. Added tests/db/test_clarifications.py. Bind and serialize one accepted reply with the exact question, version and turn. The API never runs the query. Recheck authority and evidence on resume. Sweep idle questions and release the branch. Preserve questions across disconnects and the checkpoint across active leases.
+
+Ran python -B checks/verify.py, python -B -m unittest discover -s tests/contract and python -B checks/isolated_pg.py with Python 3.12 and PG17.12. All 60 contract, 48 database application and reference checks passed. Simulated a 90-second wait with about 40 seconds active time remaining. Resume stayed within the one-second test tolerance. Identical concurrent requests shared one receipt. Competing keys produced 202 and 409 with one effect. Expired keys returned 410 with no accepted receipt. Replays after completion recovered the same ticket. Two unsupported replies stopped without execution. No model enabled. For rollback drain questions first or preserve the reply reader. Next K16. K17 in parallel. R05 accepted by both hosts at b1e276c and 7c37673. K27 now eligible for BI preparation.

@@ -10,6 +10,7 @@ from warehouse.sales import Warehouse
 from ..domain.analysis import Explicit, scripted
 from ..domain.plan import fixed_request
 from ..http.routes import Problem
+from . import questions
 from .effects import Effects
 from .leases import Fenced, Lease, Leases, Stopped, append
 from .state import authorize, head
@@ -28,8 +29,15 @@ class PilotWorker:
         try:
             with jobs.locked(lease) as (c, row):
                 base = head(c, row)
-                initial = fixed_request(row["input_text"])
-            plan = scripted(base, authorize(self.warehouse, lease, base), Explicit(year=initial.year))
+                reply = questions.answer(c, row)
+            evidence = authorize(self.warehouse, lease, base)
+            if questions.words(row["input_text"]) in questions.SALES:
+                if reply is None or reply[0] != "metric" or reply[1] not in questions.NET:
+                    return questions.pause(jobs, lease, "metric")
+                request = Explicit(year=2025)
+            else:
+                request = Explicit(year=fixed_request(row["input_text"]).year)
+            plan = scripted(base, evidence, request)
             if plan.dimensions or plan.products or plan.excluded:
                 raise ValueError("unsupported_request")
         except PermissionError:

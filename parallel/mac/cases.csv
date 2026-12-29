@@ -22,3 +22,4 @@ K11,mac-chat-01,,sales-critical-v1,synthetic,,,,,,,,browser-postgres,apps.pilot 
 K15,mac-cohort-01,,007-cohorts,synthetic,,,,,,,,development,checks/isolated_pg.py,tests/db/test_cohorts.py,development-log.md#k15-mac-cohort-01,,,,0,,,,,,,PASS synthetic only,,
 R05,mac-receiver-01,,69f7b23,synthetic,,,,,,,,development,checks/kit_receiver.py,parallel/mac/handoffs/R05.md,development-log.md#r05-mac-receiver-01,,,,0,,,,,,,PASS synthetic only,,
 K13,mac-state-01,,sales-critical-v1,synthetic,,,,,,,,branch,scripted-reducer,eval/sales/reducer.v1.json,development-log.md#k13-implement-analytical-reducer,,,,0,,,,,,,PASS state only. K18 owns the complete journey.,,
+K14,mac-pause-01,,sales-critical-v1,synthetic,,,,,,,,resume,clarifyTurn,docs/04-API.md,development-log.md#k14-resume-clarification-and-expiry,,,,0,,,,,,,"PASS. 90 s simulated wait, active remainder restored. One operation.",,

@@ -9,7 +9,7 @@ from psycopg_pool import ConnectionPool
 from ..http.contract import MAX_PAGE, OPERATIONS, encode, validate
 from ..http.routes import Call, Problem
 from ..store import scoped
-from . import access, commands, history
+from . import access, commands, history, questions
 from .pages import Cursors, instant
 from .results import Results
 from .stream import Streams
@@ -54,6 +54,7 @@ class Control:
             "createBranch": commands.create_branch,
             "createTurn": lambda c, call: commands.create_turn(c, call, self.release_id),
             "cancelTurn": commands.cancel,
+            "clarifyTurn": questions.reply,
             "submitFeedback": commands.feedback,
         }
 
@@ -73,6 +74,8 @@ class Control:
             if self.results:
                 self.results.before(call)
             with scoped(self.pool, call.principal, call.operation) as c:
+                if call.operation == "getTurn":
+                    questions.expire(c, call.principal, UUID(call.args["turn_id"]))
                 doc = self.actions[call.operation](c, call)
                 # An invalid wire representation must roll back the command.
                 validate(OPERATIONS[call.operation].response, doc)
