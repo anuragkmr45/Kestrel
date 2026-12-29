@@ -449,3 +449,7 @@ Mac integration, after 29e731b. R13 implementation in progress. First native and
 ## R08 · Provisioning agreement and owner update
 
 Mac integration. R03 verified, K19 pending. Owner approved local keys, a separate development issuer and an operator-controlled private encrypted transfer. No actual exchange yet. See MAC-R08-003, RESUME.md and pending-approvals.md. Inspected Windows fcd68ce and the existing publisher after its operator corrected the two exact historical holds. Independent read-only checks found only the reviewed Mac template and a single Windows checksum assignment used by its renderer verification. Confirmed GitHub at Mac 29e731b and Windows fcd68ce, main unchanged. No publisher change or push made here. K23 publication-only request withdrawn. Next R13 and isolated provisioning tools. Keep the live route disabled on rollback.
+
+## R08 and K23 · Paired request compatibility
+
+Mac OPS and QA after 5d6bd2e, peer f7338c6. Checked the Windows CSR generator as text and adopted the existing scoped request in MAC-R08-004. No duplicate key creation. Independently parsed the ordered 109 renderer counts and checked the compact 437-byte digest against the original pinned assignment. Exact match, MAC-K23-005. Confirmed publisher heads at 5d6bd2e and f7338c6, main at original baseline. K19 and real enrollment still pending. Continue isolated qualification.
