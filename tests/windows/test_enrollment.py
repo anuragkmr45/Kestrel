@@ -35,7 +35,7 @@ class Enrollment(unittest.TestCase):
             initial = {f.name: f.stat().st_mtime_ns for f in self.root.iterdir()}
             self.assertEqual(set(initial), {en.KEY, en.REQUEST})
             self.assertTrue(result.pop("created") and result.pop("key_created"))
-            self.assertEqual(result, dict(request_verified=True, requested_extensions=0, credential_issued=False,
+            self.assertEqual(result, dict(request_verified=True, requested_extensions=4, credential_issued=False,
                                           listener_started=False, certificate_installed=False))
             for create in (False, True):
                 self.assertEqual(self.pending(create=create), dict(result, created=False, key_created=False))
@@ -67,11 +67,10 @@ class Enrollment(unittest.TestCase):
         run.assert_not_called()
         self.assertEqual((self.root / en.KEY).stat().st_size, 0)
 
-    def test_request_excludes_addresses_and_rejects_wrong_key_and_invalid_output(self):
+    def test_request_rejects_changed_address_wrong_key_and_invalid_output(self):
         self.pending(create=True)
-        self.assertNotIn(ADDRESS.encode(), en.config(ADDRESS))
-        self.assertEqual(en.config(ADDRESS + "1"), en.config(ADDRESS))
-        self.assertNotIn(b"req_extensions", en.config(ADDRESS))
+        with self.assertRaisesRegex(ValueError, "server_scope"):
+            self.pending(address=ADDRESS + "1")
         other = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.pending(folder=other, create=True)
         shutil.copyfile(other / en.KEY, self.root / en.KEY)
@@ -79,30 +78,27 @@ class Enrollment(unittest.TestCase):
             self.pending()
         for raw in (b"", b"Requested Extensions: \nSignature Algorithm:", b"\xff"):
             with self.assertRaises(ValueError):
-                en.verify_profile(raw)
+                en.verify_profile(raw, ADDRESS)
 
     def test_retired_request_stays_local_with_same_fresh_key(self):
         def run(*args):
             return subprocess.run([self.openssl, *args], cwd=self.root, timeout=8, check=True,
                                   capture_output=True).stdout
 
-        run("genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", en.KEY)
-        run("req", "-new", "-key", en.KEY, "-subj", "/CN=Kestrel synthetic pairing",
-            "-addext", "extendedKeyUsage=serverAuth", "-out", en.RETIRED)
-        with self.assertRaisesRegex(ValueError, "requested_extensions"):
-            en.verify_profile(run("req", "-in", en.RETIRED, "-text", "-noout"))
-        with self.assertRaisesRegex(ValueError, "no_request"):
-            self.pending()
+        self.pending(create=True)
+        run("req", "-new", "-key", en.KEY, "-subj", "/CN=Kestrel synthetic server", "-out", en.RETIRED)
+        with self.assertRaisesRegex(ValueError, "request_usage"):
+            en.verify_profile(run("req", "-in", en.RETIRED, "-text", "-noout"), ADDRESS)
         original = {p.name: p.stat().st_mtime_ns for p in self.root.iterdir()}
         report = self.pending(create=True)
-        self.assertTrue(report["created"] and not report["key_created"])
-        self.assertEqual(report["requested_extensions"], 0)
+        self.assertFalse(report["created"] or report["key_created"])
+        self.assertEqual(report["requested_extensions"], 4)
         self.assertFalse(self.pending()["created"])
         for name, stamp in original.items():
             self.assertEqual((self.root / name).stat().st_mtime_ns, stamp)
-        body = run("req", "-verify", "-in", en.REQUEST, "-noout", "-text")
-        self.assertNotIn(b"X509v3", body)
-        self.assertIn(en.SUBJECT, body)
+        shutil.copyfile(self.root / en.RETIRED, self.root / en.REQUEST)
+        with self.assertRaisesRegex(ValueError, "request_usage"):
+            self.pending()
 
     def test_no_ambiguous_network_or_nonprivate_configuration(self):
         for addr in (None, "localhost", "0.0.0.0", "127.0.0.1", ADDRESS + "\nother"):

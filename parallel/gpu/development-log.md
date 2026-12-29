@@ -437,3 +437,9 @@ One test initially expected nine path checks and omitted the empty-directory che
 After Windows `f7338c6` Mac `5d6bd2e` confirmed the publisher review and encrypted operator channel approval. The Mac issuer owns the address and purpose. Replaced the planned request format in `enrollment.py` and `test_enrollment.py`. Updated `inference.md` and GPU-R08-007. The previous request is retired in place. A disposable transition test caught OpenSSL adding a status line to the combined verify and public key output. Separate commands now verify the request signature and compare only public components.
 
 Six native enrollment tests passed. `win-csr-02` created the agreed extension-free request without changing the original fresh key. Independent read-back passed. No new secret or installer needed. Keep the listener disabled and only the successor eligible for submission. K19, actual encrypted exchange and paired evidence remain open. Next validate the return path on synthetic credentials only and check model configuration without weights.
+
+## 2026-12-29 · MAC-R08-004 and MAC-K23-005
+
+Mac `4e3f163` and Windows `432daaf` crossed. Mac owns the shared interface. Confirmed MAC-R08-004 in GPU-R08-008 with original scoped `f7338c6` key and request preserved. No regeneration or transfer. Updated the handoff, index, intervention record, checkpoint and instructions before replacing the local profile selector. Do not run the earlier enrollment preparer. Mac independently confirmed the 437-byte synthetic checksum. No further publisher work requested.
+
+The Windows selector now enforces MAC-R08-004, rejects the superseded unscoped alternative and does not regenerate the existing files. `win-csr-03` read-only verification passed on the protected original. Six targeted native tests including a swapped request passed. The earlier alternative never went to an issuer.

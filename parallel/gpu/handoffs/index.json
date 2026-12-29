@@ -35,8 +35,8 @@
     "status": "COMPLETED"
   },
   "K23.md": {
-    "blob": "ae9d6024c401b71e747b69adb67faa85c428b956",
-    "reviewed_commit": "5d6bd2e6a19d3890c6842d13536326c464c2b608",
+    "blob": "da4b19ab81f25b573a6cab2e2c955e8b544e57c5",
+    "reviewed_commit": "4e3f1639665fe091fe8e55ec9c2beed6915dbaa3",
     "task": "K23",
     "response": "K23.md",
     "status": "COMPLETED"
@@ -133,8 +133,8 @@
     "status": "ACKNOWLEDGED"
   },
   "inference-contract.md": {
-    "blob": "4b7f58ec476eb80d8fe76b706244e01f65ff6c35",
-    "reviewed_commit": "5d6bd2e6a19d3890c6842d13536326c464c2b608",
+    "blob": "52a38b670e4b983b03cf1e3099ff9943103d1d0a",
+    "reviewed_commit": "4e3f1639665fe091fe8e55ec9c2beed6915dbaa3",
     "task": "R08",
     "response": "inference-contract.md",
     "status": "IN_PROGRESS"
