@@ -158,5 +158,9 @@
   "R13": {
     "state": "verified",
     "note": "MAC-R13-002. Mac c64c798 and Windows 863f145 matched 72 observations across two sessions and both revisions, delayed reads, withdrawal, expiry and disabled cache. K32 to repeat after K25."
+  },
+  "K32": {
+    "state": "blocked",
+    "note": "MAC-K32-001. R02 K30 K31 and R13 satisfied. Chrome passed 15/15 routes and T1-T7 on Docker PostgreSQL and disposable Superset, including excluded direct visit. K25 and paired real-model replay still required."
   }
 }

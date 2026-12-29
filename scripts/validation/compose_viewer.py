@@ -1,39 +1,112 @@
-"""K31 Chrome against loopback production web build, private worker and Superset."""
+"""K31 and K32 Chrome against loopback web, worker, PostgreSQL and private Superset."""
 
+import argparse
 import asyncio
 import json
 import re
 import subprocess
+from uuid import UUID
 
+from checks.journey import frozen
 from scripts.validation.compose_boards import OVERLAYS, fixture, totals
-from scripts.validation.compose_core import require, session
+from scripts.validation.compose_core import boundary, posture, require, session
 from scripts.validation.compose_drafts import sql
 from scripts.validation.project import ROOT, disposable, loopback
+from src.kestrel.domain.plan import SalesPlan
+from src.kestrel.http.contract import OPERATIONS
 
 
-async def verify(trial):
-    async with fixture(trial) as (api, prior, saved):
-        args = dict(
-            owner=session(trial, "analyst"),
-            viewer=session(trial, "viewer"),
-            origin="http://127.0.0.1:" + trial.env["KESTREL_WEB_PORT"],
-        )
-        result = subprocess.run(
-            ["node", "scripts/boards.mjs"],
-            cwd=ROOT / "apps/web",
-            input=json.dumps(args).encode(),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            timeout=140,
-            check=False,
-        )
-        # Only stage names from the local test program may cross this boundary.
-        for line in result.stdout.splitlines():
-            if re.fullmatch(rb"(PASS|FAIL) K31 [a-zA-Z0-9 /.-]{1,96}", line):
-                print(line.decode(), flush=True)
+def chrome(trial, phase):
+    args = dict(
+        owner=session(trial, "analyst"),
+        viewer=session(trial, "viewer"),
+        origin="http://127.0.0.1:" + trial.env["KESTREL_WEB_PORT"],
+        phase=phase,
+        operations=[
+            (name, op.method, re.sub(r"\{[a-z_]+\}", "{}", op.path), op.status)
+            for name, op in OPERATIONS.items()
+        ],
+    )
+    result = subprocess.run(
+        ["node", "scripts/boards.mjs"],
+        cwd=ROOT / "apps/web",
+        input=json.dumps(args).encode(),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        timeout=150,
+        check=False,
+    )
+    routes = set()
+    for line in result.stdout.splitlines():
+        if re.fullmatch(rb"(PASS|FAIL) K31 [a-zA-Z0-9 /.-]{1,96}", line):
+            print(line.decode(), flush=True)
+        if re.fullmatch(rb"ROUTE [a-zA-Z]{1,32}", line):
+            name = line[6:].decode()
+            require(name in OPERATIONS, "operation")
+            routes.add(name)
+    require(result.returncode == 0 and result.stdout.endswith(b"PASS K31 Chrome complete\n"), "browser")
+    return routes
+
+
+async def approved_pair(api):
+    """Identify exactly one synthetic root in this new QA project, never using browser IDs."""
+    threads = await api.listThreads(limit=2)
+    require(len(threads["items"]) == 1 and "next_cursor" not in threads, "single thread")
+    thread = threads["items"][0]
+    history = await api.listTurns(
+        thread_id=thread["thread_id"], branch_id=thread["root_branch_id"], limit=5
+    )
+    turns = history["items"]
+    require(len(turns) == 4 and "next_cursor" not in history, "four turns")
+    require(
+        len({t["turn_id"] for t in turns}) == 4
+        and len({t.get("result_id") for t in turns if t.get("result_id")}) == 4,
+        "separate receipts",
+    )
+    plans = (
+        SalesPlan(),
+        SalesPlan(comparison="prior_year"),
+        SalesPlan(population="rank", top_n=5),
+        SalesPlan(population="fixed", year=2024, cohort=UUID(turns[2]["result_id"])),
+    )
+    for turn, case, plan in zip(turns, frozen()["turns"][:4], plans, strict=True):
+        gold = case["expected"]
         require(
-            result.returncode == 0 and result.stdout.endswith(b"PASS K31 Chrome complete\n"), "browser"
+            turn["thread_id"] == thread["thread_id"]
+            and turn["branch_id"] == thread["root_branch_id"]
+            and turn["status"] == "succeeded"
+            and turn["expected_version"] + 1 == turn["committed_version"] == gold["version"]
+            and turn["analysis"] == plan.analysis()
+            and turn["text"] == case["input"]
+            and "dashboard_id" not in turn,
+            "root " + case["id"],
         )
+        result = await api.getResult(result_id=turn["result_id"])
+        rows = gold["rows"] if "rows" in gold else [[gold["total"]]]
+        require(
+            result["result_id"] == turn["result_id"]
+            and result["analysis"] == turn["analysis"]
+            and result["columns"] == plan.columns()
+            and result["rows"] == rows
+            and "next_cursor" not in result,
+            "verified " + case["id"],
+        )
+    return turns[2]["turn_id"], turns[3]["turn_id"]
+
+
+async def verify(trial, *, journey=False):
+    routes = set()
+
+    async def start(project, api):
+        posture(project.compose)
+        await boundary("http://127.0.0.1:" + project.env["KESTREL_WEB_PORT"])
+        routes.update(chrome(project, "analysis"))
+        pair = await approved_pair(api)
+        print("PASS K32 T1-T4 via Chrome, signed out, ordered results confirmed through API", flush=True)
+        return pair
+
+    async with fixture(trial, browser_start=start if journey else None) as (api, prior, saved):
+        routes.update(chrome(trial, "journey" if journey else "boards"))
         totals(trial.compose, 3)
         require(
             sql(
@@ -49,8 +122,22 @@ async def verify(trial):
             (await api.getTurn(turn_id=prior["turn_id"]))["result_id"] == str(saved.fixed),
             "unchanged source",
         )
+        if journey:
+            missing = set(OPERATIONS) - routes
+            require(
+                len(routes) == 15 and not missing,
+                "missing browser operations " + " ".join(sorted(missing)),
+            )
+            print(
+                "PASS K32 Docker CPU only. T1-T7, fresh rank, edit, conflict, 15/15 browser operations"
+            )
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--journey", action="store_true", help="Start with browser T1-T4 and verify every v1 route"
+    )
+    args = parser.parse_args()
     with disposable(*OVERLAYS, KESTREL_WEB_PORT=loopback()) as trial:
-        asyncio.run(verify(trial))
+        asyncio.run(verify(trial, journey=args.journey))

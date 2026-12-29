@@ -57,6 +57,22 @@ aside {
   flex-direction: column;
   gap: 8px;
 }
+.new-thread {
+  margin: 0 0 10px;
+  padding: 14px;
+  min-width: 0;
+  width: 100%;
+}
+.new-thread button {
+  width: 100%;
+}
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+a:focus-visible {
+  outline: 3px solid #257767;
+  outline-offset: 3px;
+}
 small,
 label {
   font-size: 13px;

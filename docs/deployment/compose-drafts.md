@@ -16,3 +16,13 @@ The runner rejects existing state, uses a spare loopback port and pins BI to a t
 Three read-only files configure this receiver for the test. Mutual TLS is required on a private Unix socket. Only two additional fixed POST bodies for chart data are accepted. Changed limits, publication, SQL Lab and arbitrary endpoints are refused. The observer checks the independent grants, the owner and excluded viewer, bounded responses and unchanged metadata. Chrome receives only the two series verified against the result pages. Expected totals are INR 350 and INR 180. The test withdraws only its own parent receipt, verifies empty data, stops its project and removes just its own labelled test volumes. There is no persistent dashboard or model dependency.
 
 If the test fails, keep the ordinary K27 profile and inspect the named failing check. A failed cleanup requires manual review of that generated project. Preserve all existing environments. Do not delete volumes or enable chart write access as a workaround. R12 and K29 require separate evidence before persistent drafts.
+
+## Run the browser journey from an empty project
+
+After the setup above, use the production web build and installed local Chrome with the web project's pinned Playwright dependency.
+
+```sh
+.venv/bin/python -B -m scripts.validation.compose_viewer --journey
+```
+
+A fresh QA project runs the normal deterministic worker and two separate PostgreSQL data services. Chrome submits T1 through T4, compares every result and signs out. The runner checks the one authorized root and the four original receipts before starting the disposable BI workflow. A second browser signs in, creates the private dashboard, verifies the retained pair and denial, restores a monthly branch and separately ranks 2024 again. It edits the chart, handles a stale revision, checks a direct link under two identities, and tests clarification, feedback and cancellation. Only normalized operation names and bounded stage verdicts leave the browser process. No full recording or credentials are needed. A successful run reports all 15 operations. [MAC-K32-001](../../parallel/mac/handoffs/K32.md) records the deterministic result. Live model acceptance is separate.

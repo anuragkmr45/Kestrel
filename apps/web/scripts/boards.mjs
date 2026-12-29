@@ -4,10 +4,25 @@ import { readFileSync } from "node:fs"
 import { randomUUID } from "node:crypto"
 import assert from "node:assert/strict"
 
-const { origin, owner, viewer } = JSON.parse(readFileSync(0, "utf8"))
+const { origin, owner, viewer, phase, operations = [] } = JSON.parse(readFileSync(0, "utf8"))
 assert.match(origin, /^http:\/\/127\.0\.0\.1:\d{4,5}$/)
-const { turns } = JSON.parse(readFileSync("../../eval/sales/v1/critical.json", "utf8"))
+const { turns, paired } = JSON.parse(readFileSync("../../eval/sales/v1/critical.json", "utf8"))
 const [, monthly, rank, fixed, board, denied] = turns
+const journey = phase === "journey"
+const observed = new Set()
+// Emit operation names only. Never print requests, responses, URLs, headers or browser errors.
+function observe(response) {
+  const path = new URL(response.url()).pathname
+  if (!path.startsWith("/v1/") || !response.ok()) return
+  const normalized = path.replace(/\/[0-9a-f-]{36}(?=\/|$)/g, "/{}")
+  for (const [name, method, template, status] of operations)
+    if (
+      method === response.request().method() &&
+      normalized === template &&
+      status === response.status()
+    )
+      observed.add(name)
+}
 const button = (page, name) => page.getByRole("button", { name, exact: true })
 const browser = await chromium.launch({ channel: "chrome", headless: true })
 let stage = "open",
@@ -28,6 +43,7 @@ async function open(token, path = "/") {
     return route.abort()
   })
   const page = await ctx.newPage()
+  page.on("response", observe)
   page.on("pageerror", () => errors++)
   page.setDefaultTimeout(12000)
   const initial = await page.goto(origin + path)
@@ -88,7 +104,9 @@ async function inspect(page, rev, prior = false) {
   }
 }
 async function submit(page, text, status) {
-  await page.getByLabel("Question", { exact: true }).fill(text)
+  const input = page.getByLabel("Question", { exact: true })
+  await expect(input).toBeEnabled()
+  await input.fill(text)
   await button(page, "Ask").click()
   await expect(article(page, text).getByRole("status")).toHaveText(status, { timeout: 20000 })
 }
@@ -98,7 +116,78 @@ async function noLeak(page) {
   )
   assert(![owner, viewer, "350.00", "180.00", "product_id"].some((v) => stored.includes(v)))
 }
-try {
+async function verifyTable(page, expected) {
+  const rows = page.locator(".results tbody tr")
+  await expect(rows).toHaveCount(expected.length)
+  for (const [i, row] of expected.entries()) {
+    await expect(rows.nth(i).locator("td,th")).toHaveText(row.map((value) => value ?? "Unavailable"))
+  }
+  await button(page, "Close results").click()
+}
+async function verifyAnswer(page, turn) {
+  await submit(page, turn.input, "succeeded")
+  const card = article(page, turn.input)
+  if (turn.expected.total)
+    await expect(card.locator(".answer")).toContainText("INR " + turn.expected.total)
+  await button(card, "View results").click()
+  await verifyTable(page, turn.expected.rows ?? [[turn.expected.total]])
+}
+async function analysis() {
+  const page = await open(owner)
+  await page.getByLabel("Thread name").fill("Private comparison")
+  await page.getByRole("button", { name: /New thread/ }).click()
+  for (const turn of turns.slice(0, 4)) {
+    stage = turn.id
+    await verifyAnswer(page, turn)
+  }
+  await expect(button(page, "Create private dashboard")).toBeEnabled()
+  await noLeak(page)
+  await button(page, "Sign out").click()
+  await expect(page.getByRole("article")).toHaveCount(0)
+}
+async function branches(page) {
+  stage = "T6 denial and T7 restoration"
+  await button(page, "Close preview").click()
+  await submit(page, denied.input, "denied")
+  await expect(article(page, denied.input)).not.toContainText(/INR|[0-9]+\.00/)
+  await button(article(page, monthly.input), "Fork here").click()
+  const restored = page.getByRole("region", { name: "Restored state" })
+  await expect(restored).toContainText("2025-01-01 to before 2026-01-01")
+  await expect(restored).toContainText("2024-01-01 to before 2025-01-01")
+  await button(page, "View restored results").click()
+  await verifyTable(page, monthly.expected.rows)
+  await button(page, "Original").click()
+  stage = "independent prior ranking"
+  await button(article(page, rank.input), "Fork here").click()
+  await expect(restored).toBeVisible()
+  await verifyAnswer(page, paired[0])
+  await button(page, "Original").click()
+  await button(article(page, board.input), "Open private preview").click()
+  await inspect(page, 1)
+}
+async function clarification(page) {
+  stage = "clarification and cancellation"
+  const question = "Show India sales in 2025."
+  await page.getByLabel("Thread name").fill("Clarification")
+  await page.getByRole("button", { name: /New thread/ }).click()
+  await expect(page.getByRole("heading", { name: "Clarification", exact: true })).toBeVisible()
+  await submit(page, question, "needs_input")
+  const card = article(page, question)
+  await page.getByLabel("Clarification", { exact: true }).fill("Net revenue.")
+  await button(page, "Reply").click()
+  await expect(card.getByRole("status")).toHaveText("succeeded", { timeout: 15000 })
+  await expect(card.locator(".answer")).toContainText("INR 400.00")
+  await button(card, "Report incorrect value").click()
+  await expect(page.getByText("Incorrect value reported")).toBeVisible()
+  await page.getByLabel("Thread name").fill("Cancellation")
+  await page.getByRole("button", { name: /New thread/ }).click()
+  await expect(page.getByRole("heading", { name: "Cancellation", exact: true })).toBeVisible()
+  await submit(page, question, "needs_input")
+  await button(card, "Cancel request").click()
+  await expect(card.getByRole("status")).toHaveText("cancelled")
+  await expect(card.locator(".answer,table")).toHaveCount(0)
+}
+async function dashboards() {
   const page = await open(owner)
   await button(page, "Private comparison").click()
   await expect(article(page, fixed.input)).toBeVisible()
@@ -120,6 +209,7 @@ try {
   await inspect(page, 1)
   const path = await panel(page).getByRole("link").getAttribute("href")
   assert.match(path, /^\/bi\/dashboard\/[0-9a-f-]{36}\/$/)
+  if (journey) await branches(page)
   passed("ordered 350 and 180 at 1210 and 390")
   await page.setViewportSize({ width: 390, height: 844 })
   await inspect(page, 1)
@@ -217,12 +307,17 @@ try {
   await expect(page).toHaveURL(origin + path)
   await button(page, "Back to conversations").click()
   await button(page, "Private comparison").click()
-  passed("T6 denial and T7 earlier branch")
-  await submit(page, denied.input, "denied")
-  await expect(article(page, denied.input)).not.toContainText(/INR|[0-9]+\.00/)
-  await button(article(page, monthly.input), "Fork here").click()
-  await button(page, "View restored results").click()
-  await expect(page.locator(".results tbody tr")).toHaveCount(monthly.expected.rows.length)
+  if (journey) {
+    await expect(article(page, fixed.input)).toBeVisible()
+    await clarification(page)
+  } else {
+    passed("T6 denial and T7 earlier branch")
+    await submit(page, denied.input, "denied")
+    await expect(article(page, denied.input)).not.toContainText(/INR|[0-9]+\.00/)
+    await button(article(page, monthly.input), "Fork here").click()
+    await button(page, "View restored results").click()
+    await expect(page.locator(".results tbody tr")).toHaveCount(monthly.expected.rows.length)
+  }
   await noLeak(page)
   passed("owner direct navigation")
   const direct = await open(owner, path)
@@ -234,7 +329,12 @@ try {
   await expect(other.locator("svg,table,article")).toHaveCount(0)
   await expect(other.locator("body")).not.toContainText(/350\.00|180\.00/)
   await noLeak(other)
+}
+try {
+  if (phase === "analysis") await analysis()
+  else await dashboards()
   assert.equal(errors + blocked, 0)
+  for (const name of observed) console.log("ROUTE " + name)
   passed("Chrome complete")
   console.log("PASS K31 Chrome complete")
 } catch (err) {

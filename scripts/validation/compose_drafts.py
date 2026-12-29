@@ -124,7 +124,7 @@ def posture(run, extra=()):
 
 
 @asynccontextmanager
-async def prepared(trial, extra=(), *, full=False):
+async def prepared(trial, extra=(), *, full=False, browser_start=None):
     run = trial.compose
     run("up", "-d", "--wait", "web", "worker")
     origin = "http://127.0.0.1:" + trial.env["KESTREL_WEB_PORT"]
@@ -132,10 +132,14 @@ async def prepared(trial, extra=(), *, full=False):
         client(origin, session(trial, "analyst")) as api,
         client(origin, session(trial, "viewer")) as viewer,
     ):
-        thread = await api.createThread(body={"title": "Private comparison"}, idempotency_key=key())
-        steps = frozen()["turns"][:4] if full else frozen()["turns"][2:4]
-        rank, fixed = (await series(api, thread, steps))[-2:]
-        pair = (rank["turn_id"], fixed["turn_id"])
+        if browser_start is None:
+            thread = await api.createThread(body={"title": "Private comparison"}, idempotency_key=key())
+            steps = frozen()["turns"][:4] if full else frozen()["turns"][2:4]
+            rank, fixed = (await series(api, thread, steps))[-2:]
+            pair = (rank["turn_id"], fixed["turn_id"])
+        else:
+            require(full, "complete journey required")
+            pair = await browser_start(trial, api)
         saved = await comparison(api, *pair)
         await rejected(viewer.getTurn(turn_id=pair[1]), 404)
         run("up", "-d", "bi-init")

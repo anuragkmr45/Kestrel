@@ -40,11 +40,11 @@ def fault(run, *files, clear=False):
 
 
 @asynccontextmanager
-async def fixture(trial):
+async def fixture(trial, *, browser_start=None):
     run = trial.compose
     # Create the two volume roots with their adapter UID/GID before mounting them read-only.
     run("up", "--no-start", "--no-deps", "bi-adapter")
-    async with prepared(trial, MOUNTS, full=True) as (api, pair, saved):
+    async with prepared(trial, MOUNTS, full=True, browser_start=browser_start) as (api, pair, saved):
         root = ROOT / "deploy/docker/superset"
         source = (
             (root / "boards.sql")

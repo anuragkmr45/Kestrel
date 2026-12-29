@@ -150,6 +150,8 @@ function Workspace({
   openDashboard: (id: string) => void
 }) {
   const [threads, setThreads] = useState<Thread[]>([])
+  const [title, setTitle] = useState("")
+  const creation = useRef<{ title: string; idempotency_key: string } | undefined>(undefined)
   const [next, setNext] = useState<string>()
   const [thread, select] = useState<Thread>()
   const [error, warn] = useState("")
@@ -188,24 +190,73 @@ function Workspace({
     <div className="shell">
       <aside>
         <small>THREADS</small>
-        <button
-          disabled={busy}
-          onClick={() =>
+        <form
+          className="new-thread"
+          onSubmit={(event) => {
+            event.preventDefault()
             run(async (signal) => {
-              const t = await api.createThread({ ...key(), body: { title: "Sales analysis" } }, signal)
-              setThreads((items) => [t, ...items])
+              // Stop accepting questions in the previous thread while creation is pending.
+              select(undefined)
+              const name = title.trim() || "Sales analysis"
+              if (creation.current?.title !== name) creation.current = { title: name, ...key() }
+              const t = await api.createThread(
+                {
+                  idempotency_key: creation.current.idempotency_key,
+                  body: { title: name },
+                },
+                signal,
+              )
+              signal.throwIfAborted()
+              creation.current = undefined
+              setTitle("")
               select(t)
+              // Creation is final even if refreshing the bounded first page is interrupted.
+              setThreads([t])
+              setNext(undefined)
+              try {
+                const first = await api.listThreads({}, signal)
+                signal.throwIfAborted()
+                setThreads(first.items)
+                setNext(first.next_cursor)
+              } catch (err) {
+                if (signal.aborted || (err instanceof ApiError && [401, 403, 404].includes(err.status)))
+                  throw err
+                warn("Thread created. Refresh threads to see your other conversations.")
+              }
             })
-          }
+          }}
         >
-          ＋ New thread
-        </button>
+          <label>
+            Thread name
+            <input
+              type="text"
+              autoComplete="off"
+              placeholder="Sales analysis"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              maxLength={200}
+              disabled={busy}
+            />
+          </label>
+          <button className="primary" disabled={busy}>
+            ＋ New thread
+          </button>
+        </form>
         {threads.map((t) => (
           <button
             key={t.thread_id}
             aria-pressed={thread?.thread_id === t.thread_id}
             disabled={busy}
-            onClick={() => select(t)}
+            onClick={() =>
+              run(async (signal) => {
+                select(undefined)
+                const current = await api.getThread({ thread_id: t.thread_id }, signal)
+                signal.throwIfAborted()
+                if (current.thread_id !== t.thread_id || current.root_branch_id !== t.root_branch_id)
+                  throw new ProtocolError("wrong_thread")
+                select(current)
+              })
+            }
           >
             {t.title}
           </button>
@@ -219,10 +270,12 @@ function Workspace({
           Refresh threads
         </button>
       </aside>
-      <section>
+      <section aria-busy={busy}>
         {error && <p role="alert">{error}</p>}
         {thread ? (
           <Conversation key={thread.thread_id} {...{ thread, api, logout, openDashboard }} />
+        ) : busy ? (
+          <p role="status">Opening workspace…</p>
         ) : (
           <h1>Choose a thread or start a new analysis</h1>
         )}

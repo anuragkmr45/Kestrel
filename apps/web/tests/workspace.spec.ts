@@ -76,6 +76,8 @@ test("replay, fork, results, feedback and cancellation remain branch scoped", as
       return send({
         items: [{ thread_id, title: "Retail review", root_branch_id: branch_id, created_at }],
       })
+    if (url.pathname === "/v1/threads/" + thread_id)
+      return send({ thread_id, title: "Retail review", root_branch_id: branch_id, created_at })
     if (url.pathname.endsWith("/branches")) return send({ items: forked ? [branch, child] : [branch] })
     if (url.pathname.endsWith("/turns"))
       return send({
@@ -167,6 +169,8 @@ for (const outcome of ["expired", "hidden", "reset", "elapsed"]) {
       const send = (json: unknown, status = 200) => route.fulfill({status, json})
       if (url.pathname.endsWith("/threads"))
         return send({ items: [{ thread_id, root_branch_id: branch_id, title: "Retail review", created_at }] })
+      if (url.pathname === "/v1/threads/" + thread_id)
+        return send({ thread_id, title: "Retail review", root_branch_id: branch_id, created_at })
       if (url.pathname.endsWith("/branches")) {
         if (req.method() === "GET") return send({items: [root]})
         expect(req.postDataJSON()).toEqual({})
@@ -225,3 +229,117 @@ for (const outcome of ["expired", "hidden", "reset", "elapsed"]) {
     await expect(panel).toHaveCount(0)
   })
 }
+
+test("retry a lost thread receipt, then deny a mismatched thread before reading its history", async ({
+  page,
+}) => {
+  const created = { thread_id, root_branch_id: branch_id, title: "Winter review", created_at }
+  const admissions: string[] = []
+  let lists = 0,
+    reads = 0,
+    branches = 0
+  await page.route("**/v1/**", async (route) => {
+    const req = route.request(),
+      path = new URL(req.url()).pathname
+    if (path === "/v1/threads" && req.method() === "POST") {
+      expect(req.postDataJSON()).toEqual({ title: created.title })
+      admissions.push(req.headers()["idempotency-key"])
+      if (admissions.length === 1) return route.abort()
+      return route.fulfill({ status: 201, json: created })
+    }
+    if (path === "/v1/threads") {
+      lists++
+      return route.fulfill({ json: { items: lists === 1 ? [] : [created] } })
+    }
+    if (path.endsWith("/branches")) {
+      branches++
+      return route.fulfill({ json: { items: [{ thread_id, branch_id, version: 0, created_at }] } })
+    }
+    if (path.endsWith("/turns")) return route.fulfill({ json: { items: [] } })
+    if (path === "/v1/threads/" + thread_id) {
+      reads++
+      if (reads === 1)
+        return route.fulfill({ json: { ...created, title: "Foreign thread", thread_id: randomUUID() } })
+      return route.fulfill({
+        status: 404,
+        json: { code: "not_found", detail: "Private", request_id: randomUUID() },
+      })
+    }
+    throw Error("unexpected request")
+  })
+  await page.goto("/")
+  await page.getByLabel("Test session token").fill(randomUUID())
+  await page.getByRole("button", { name: "Open workspace" }).click()
+  const title = page.getByLabel("Thread name")
+  await title.fill("  Winter review  ")
+  await title.press("Enter")
+  const alert = page.getByRole("main").getByRole("alert")
+  await expect(alert).toContainText("Refresh before trying")
+  await page.getByRole("button", { name: /New thread/ }).click()
+  await expect(page.getByLabel("Question")).toBeEnabled()
+  expect(admissions).toHaveLength(2)
+  expect(admissions[0]).toBeTruthy()
+  expect(admissions[0]).toBe(admissions[1])
+  await expect(title).toHaveValue("")
+  const thread = page.getByRole("button", { name: created.title })
+  await thread.click()
+  await expect(alert).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Foreign thread" })).toHaveCount(0)
+  await expect(page.getByLabel("Question")).toHaveCount(0)
+  expect(branches).toBe(1)
+  await thread.click()
+  await expect(page.getByLabel("Test session token")).toBeVisible()
+  await expect(page.locator("body")).not.toContainText(created.title)
+  expect(branches).toBe(1)
+})
+
+test("pending thread creation removes the previous composer before admission", async ({ page }) => {
+  const first = { thread_id, root_branch_id: branch_id, title: "Prior", created_at }
+  const next = {
+    ...first,
+    thread_id: randomUUID(),
+    root_branch_id: randomUUID(),
+    title: "New analysis",
+  }
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route("**/v1/**", async (route) => {
+    const req = route.request(),
+      path = new URL(req.url()).pathname
+    const send = (json: unknown, status = 200) => route.fulfill({ json, status })
+    if (path === "/v1/threads" && req.method() === "POST") {
+      await gate
+      return send(next, 201)
+    }
+    if (path === "/v1/threads") return send({ items: [first] })
+    if (path.endsWith(first.thread_id)) return send(first)
+    if (path.endsWith("/branches")) {
+      const t = path.includes(first.thread_id) ? first : next
+      return send({
+        items: [{ thread_id: t.thread_id, branch_id: t.root_branch_id, version: 0, created_at }],
+      })
+    }
+    if (path.endsWith("/turns") && req.method() === "GET") return send({ items: [] })
+    throw Error("unexpected request")
+  })
+  await page.goto("/")
+  await page.getByLabel("Test session token").fill(randomUUID())
+  await page.getByRole("button", { name: "Open workspace" }).click()
+  await page.getByRole("button", { name: "Prior" }).click()
+  const input = page.getByLabel("Question")
+  await input.fill("Do not copy")
+  await page.getByLabel("Thread name").fill(next.title)
+  await page.getByRole("button", { name: /New thread/ }).click()
+  try {
+    await expect(page.getByText("Opening workspace…")).toBeVisible()
+    await expect(input).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Ask", exact: true })).toHaveCount(0)
+  } finally {
+    release()
+  }
+  await expect(page.getByRole("heading", { name: next.title })).toBeVisible()
+  await expect(input).toBeEnabled()
+  await expect(input).toHaveValue("")
+})
