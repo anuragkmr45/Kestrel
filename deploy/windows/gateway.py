@@ -30,16 +30,22 @@ PUBLIC = {
 }
 
 
+def private_address(value):
+    if type(value) is not str:
+        return False
+    try:
+        a, b, _, _ = IPv4Address(value).packed
+    except ValueError:
+        return False
+    return a == 10 or (a == 172 and 16 <= b <= 31) or (a, b) == (192, 168)
+
+
 def private_pair(address, peer, port):
     """Allow only two different unicast LAN endpoints in the standard private ranges."""
     if type(port) is not int or not 1024 <= port <= 65535 or address == peer:
         raise ValueError("private_route")
-    for value in (address, peer):
-        if type(value) is not str:
-            raise ValueError("private_route")
-        a, b, _, _ = IPv4Address(value).packed
-        if not (a == 10 or (a == 172 and 16 <= b <= 31) or (a, b) == (192, 168)):
-            raise ValueError("private_route")
+    if not private_address(address) or not private_address(peer):
+        raise ValueError("private_route")
 
 
 @dataclass(frozen=True, slots=True)

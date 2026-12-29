@@ -10,10 +10,10 @@ import ssl
 import subprocess
 import sys
 
-from . import fixture, gateway, pilot_gates
-from .offline_checks import require, store_root
+from . import fixture, gateway, identity_store, pilot_gates
+from .offline_checks import require
 
-FILES = ("endpoint.json", "identity.json", "root.crt", "server.crt", "server.key")
+FILES = identity_store.FILES
 CONFIG = {"protocol", "enabled", "address", "source", "port", "worker"}
 
 
@@ -35,19 +35,9 @@ def parse(config, secret, now):
             "credential")
     expires = datetime.fromisoformat(secret["expires_at"])
     require(expires.utcoffset() is not None, "expiry")
-    lifetime = int((expires - now).total_seconds())
+    lifetime = (expires - now).total_seconds()
     require(1 <= lifetime <= 3600 and type(config["worker"]) is str, "expiry_or_worker")
-    return gateway.ServiceIdentity(secret["token"], config["worker"], lifetime=lifetime), expires
-
-
-def access():
-    """Require Windows access checks before reading credentials and before each bind."""
-    require(os.name == "nt", "windows_only")
-    powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-    script = Path(__file__).with_name("Test-KestrelIdentityStore.ps1")
-    result = subprocess.run([str(powershell), "-NoProfile", "-NonInteractive", "-File",
-                             str(script), "-Endpoint"], capture_output=True, timeout=20, check=True)
-    require(result.stdout.strip() == b"PASS", "restricted_store")
+    return gateway.ServiceIdentity(secret["token"], config["worker"], lifetime=int(lifetime)), expires
 
 
 def stamp(folder):
@@ -76,10 +66,14 @@ def context(folder, address, openssl):
 
 
 def configured():
-    access()
-    folder = store_root(Path(os.environ["LOCALAPPDATA"]) / "Kestrel/development/service")
+    folder = identity_store.verify()
     before = stamp(folder)
-    config, secret = (fixture.decode((folder / name).read_bytes(), 2048) for name in FILES[:2])
+    config = fixture.decode((folder / FILES[0]).read_bytes(), 2048)
+    require(set(config) == CONFIG and config["enabled"] is True and config["protocol"] == "MAC-R08-001",
+            "disabled")
+    gateway.private_pair(config["address"], config["source"], config["port"])
+    identity_store.network(config["address"])
+    secret = fixture.decode((folder / FILES[1]).read_bytes(), 2048)
     identity, expires = parse(config, secret, datetime.now(timezone.utc))
     openssl = Path(os.environ["ProgramFiles"]) / "Git/usr/bin/openssl.exe"
     tls = context(folder, config["address"], openssl)
@@ -115,10 +109,13 @@ async def serve(seconds):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--inventory", action="store_true", help="Check folder and count candidates without secrets")
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--serve-seconds", type=int)
     args = parser.parse_args()
-    if args.serve_seconds is not None:
+    if args.inventory:
+        print(json.dumps(identity_store.inventory(), sort_keys=True))
+    elif args.serve_seconds is not None:
         print(json.dumps(asyncio.run(serve(args.serve_seconds)), sort_keys=True))
     elif args.check:
         configured()

@@ -21,11 +21,11 @@
   },
   "K21": {
     "state": "blocked",
-    "note": "Requires K19 and both R08 reports. Verified 4B and vLLM offline media. CPU controls at 8a09a22 passed 400, 6144 and rejected 6145. Supervisor a690f5f held before launch. No live model or 9B download."
+    "note": "Blocked on K19 and both R08 reports. R05 GPU kit verified. 443c653 supervised Compose lifecycle passed with a CPU control. 400 and 6144 rendered. 6145 rejected. No live model or challenger."
   },
   "R08": {
     "state": "blocked",
-    "note": "K19 pending. win-compose-transport-01 passed eight synthetic exercises. MAC-K24-004 clock agreement acknowledged. Need paired private identities, route, real counts and independent operator evidence. No enabled endpoint."
+    "note": "K19 pending. win-compose-transport-01 passed eight CPU scenarios. Private ACL checks passed under Restricted policy. Zero of five pairing files. No bind. Need separate development issuer, worker identity, expiring bearer, paired counters and operator evidence."
   },
   "K22": {
     "state": "verified",
