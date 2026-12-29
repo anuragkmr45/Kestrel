@@ -25,7 +25,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "MAC-R08-008 accepted. win-reservation-review-01 confirmed non-issue and unknown outcomes by source. Eight Windows transport faults passed. Need K19, permitted route, one paired operation and retirement. No issuance or pairing."
+    "note": "MAC-R08-008 accepted. win-request-01 rejected trailing data before a claim. Original enrollment verified read-only. 11 isolated sender and eight transport controls passed. No issuance. Need K19, effective private permission, a paired operation and confirmed retirement."
   },
   "K22": {
     "state": "verified",

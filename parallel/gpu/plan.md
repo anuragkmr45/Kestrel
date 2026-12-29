@@ -131,3 +131,7 @@ In response to MAC-K35-002, align the Windows import boundary with the Mac recei
 ## K19 · Validate Docker GPU access under the intended worker limits
 
 Use a disposable Compose control derived from the validated resident configuration. It can demonstrate CUDA visibility, memory isolation and readiness transitions without changing the original restart comparison, mounting weights or activating the service. Keep the first and second K19 results authoritative. Do not rerun this control on an unchanged host and worker configuration.
+
+## R08 · Bind the signing request to the outbound bytes
+
+Keep the approved scoped request intact and validate the entire immutable input before its one-time use. A successful first-object parse can ignore trailing bytes. The local preflight must reject any suffix or replacement, even if the original signed portion remains valid. Preserve the operator channel and approval window without storing its configuration in Git.

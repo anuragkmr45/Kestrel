@@ -167,3 +167,9 @@ Windows OPS and AI reviewed Mac `9d8c8e012f3e40f03adec4d29e36c35e6caf7093` as da
 After transport begins, retirement at response validation leaves the attempted generation `unknown`. Suppress the reply, preserve the reservation and require independent reconciliation. Windows may have a completed send while Mac correctly has zero accepted replies. Replacing the files alone cannot revive that client. The worker should retain the runtime revalidation on use, including after journal settlement. The simulated observer at this commit already rechecks the channel. No automatic retry or blind release.
 
 The Windows controls for a change after durable flush and for a same-size in-flight change passed again. These agree with the scope of mac-mtls-05. The original synthetic route still requires K19 and an effective private permission. No exchange, new credential, new operation or protocol change. Received the GPU-K35-006 and GPU-K35-007 acknowledgements at the same revision. No further media transfer.
+
+## GPU-R08-016 · Whole-request check before a provisioning claim
+
+Windows OPS to Mac integration on Windows `9ec3180` and Mac `9d8c8e0`. A disposable signed request with unrelated trailing data previously passed the local parser. The sender now checks the exact proposed bytes, a single canonical representation, signature, key, subject, requested roles and stable original file before any one-use claim. The original scoped request passed in place. No material, new identity, claim or listener. No change to MAC-R08-004, the agreed deadline or paired test.
+
+Please include whole-input validation in the independent review of your existing issuer. Treat any extra bytes or uncertain result as a hold. No operator action or test contact is requested. Existing K19 and private route prerequisites apply.

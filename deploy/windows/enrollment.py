@@ -34,9 +34,11 @@ def verify_profile(output, address):
     private_endpoint.server_extensions("\n".join(lines[1:]).encode("ascii"), address)
 
 
-def prepare(folder, owner, address, openssl, *, create):
+def prepare(folder, owner, address, openssl, *, create, expected_request=None):
     """Caller supplies the protected store and a unique preferred private host address."""
     settings = config(address)
+    require(expected_request is None or (not create and type(expected_request) is bytes
+                                         and 0 < len(expected_request) <= 4096), "request_candidate")
     require(folder.resolve(strict=True) == folder and not folder.is_relative_to(fixture.ROOT), "service_directory")
     store.check_path(folder, owner, directory=True)
     names = {f.name for f in folder.iterdir()}
@@ -67,16 +69,28 @@ def prepare(folder, owner, address, openssl, *, create):
     public = run("pkey", "-in", KEY, "-pubout")
     if REQUEST not in names:
         emit(REQUEST, "req", "-new", "-key", KEY, "-sha256", "-config", "-", source=settings)
-    verify_profile(run("req", "-in", REQUEST, "-noout", "-verify", "-text"), address)
-    subject = run("req", "-in", REQUEST, "-noout", "-subject", "-nameopt", "RFC2253").strip()
+    # The parser can accept the first PEM object and ignore extra bytes. Check the
+    # exact send buffer, not just the first parsed request or a succession of files.
+    source = folder / REQUEST
+    stamp, raw = private_endpoint._read(source)
+    require(0 < len(raw) <= 4096 and (expected_request is None or expected_request == raw),
+            "request_changed")
+    require(run("req", "-inform", "PEM", "-outform", "PEM", source=raw) == raw, "request_encoding")
+    verified = subprocess.run([str(openssl), "req", "-noout", "-verify"], cwd=folder, input=raw,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=8)
+    require(verified.returncode == 0 and verified.stdout.strip() == b"Certificate request self-signature verify OK",
+            "request_signature")
+    verify_profile(run("req", "-noout", "-text", source=raw), address)
+    subject = run("req", "-noout", "-subject", "-nameopt", "RFC2253", source=raw).strip()
     require(subject == b"subject=CN=" + SUBJECT, "request_subject")
-    require(public and public == run("req", "-in", REQUEST, "-noout", "-pubkey"), "request_key")
+    require(public and public == run("req", "-noout", "-pubkey", source=raw), "request_key")
+    require(private_endpoint._read(source)[0] == stamp, "request_changed")
     require({p.name for p in folder.iterdir()} == names | {KEY, REQUEST}, "review_existing_store")
     return dict(created=REQUEST not in names, key_created=not names, request_verified=True,
                 requested_extensions=4, credential_issued=False, listener_started=False, certificate_installed=False)
 
 
-def request(*, create=False):
+def request(*, create=False, expected_request=None):
     # Only offline preparation. The R08 gate still guards every pairing listener.
     pilot_gates.check("K19")
     folder, owner = store.directory()
@@ -86,7 +100,7 @@ def request(*, create=False):
     require(openssl.is_file() and openssl.resolve() == openssl
             and not any(os.environ.get(k) for k in ("OPENSSL_CONF", "OPENSSL_MODULES", "OPENSSL_ENGINES")),
             "openssl_required")
-    result = prepare(folder, owner, choices[0], openssl, create=create)
+    result = prepare(folder, owner, choices[0], openssl, create=create, expected_request=expected_request)
     store.network(choices[0])
     return result
 

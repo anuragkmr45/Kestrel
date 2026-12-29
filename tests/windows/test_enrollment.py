@@ -23,8 +23,67 @@ class Enrollment(unittest.TestCase):
         self.acl = self.enterContext(patch.object(store, "query", return_value=ACL))
         self.check = self.enterContext(patch.object(store, "check_path"))
 
-    def pending(self, *, create=False, folder=None, address=ADDRESS):
-        return en.prepare(folder or self.root, OWNER, address, self.openssl, create=create)
+    def pending(self, *, create=False, folder=None, address=ADDRESS, expected_request=None):
+        return en.prepare(folder or self.root, OWNER, address, self.openssl, create=create,
+                          expected_request=expected_request)
+
+    def test_only_one_whole_canonical_request_may_leave_the_store(self):
+        self.pending(create=True)
+        path = self.root / en.REQUEST
+        raw = path.read_bytes()
+        self.assertTrue(self.pending(expected_request=raw)["request_verified"])
+        with self.assertRaisesRegex(ValueError, "request_changed"):
+            self.pending(expected_request=raw + b"other")
+        for extra in (b"unrelated synthetic text", b"\n", b"\x00", raw):
+            for direction in ("before", "after"):
+                content = extra + raw if direction == "before" else raw + extra
+                path.write_bytes(content)
+                with self.subTest(side=direction, length=len(extra)), self.assertRaises(
+                        (ValueError, subprocess.CalledProcessError)):
+                    self.pending(expected_request=content)
+                self.assertEqual(path.read_bytes(), content)
+
+    def test_candidate_requires_bounded_immutable_bytes_and_read_only_mode(self):
+        with patch.object(en.subprocess, "run") as run:
+            for data in (b"", b"x" * 4097, bytearray(b"x"), "x"):
+                with self.assertRaisesRegex(ValueError, "request_candidate"):
+                    self.pending(expected_request=data)
+            with self.assertRaisesRegex(ValueError, "request_candidate"):
+                self.pending(create=True, expected_request=b"x")
+            run.assert_not_called()
+        self.assertFalse(list(self.root.iterdir()))
+
+    def test_verification_requires_an_affirmative_self_signature_check(self):
+        self.pending(create=True)
+        real = subprocess.run
+
+        def indeterminate(args, **kwargs):
+            if "-verify" in args:
+                return subprocess.CompletedProcess(args, 0, b"verification failure")
+            return real(args, **kwargs)
+
+        with patch.object(en.subprocess, "run", side_effect=indeterminate), self.assertRaisesRegex(
+                ValueError, "request_signature"):
+            self.pending()
+
+    def test_changed_request_during_openssl_checks_is_held(self):
+        self.pending(create=True)
+        path = self.root / en.REQUEST
+        original = path.read_bytes()
+        before = path.stat()
+        real = subprocess.run
+
+        def change_after_read(args, **kwargs):
+            if args[1] == "req":
+                self.assertEqual(kwargs["input"], original)
+            if "-verify" in args:
+                path.write_bytes(original[:-1] + b"!")
+                os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+            return real(args, **kwargs)
+
+        with patch.object(en.subprocess, "run", side_effect=change_after_read), self.assertRaisesRegex(
+                ValueError, "request_changed"):
+            self.pending(expected_request=original)
 
     def test_key_stays_local_verified_once_and_check_is_read_only(self):
         with self.assertRaisesRegex(ValueError, "no_request"):
