@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from psycopg_pool import PoolTimeout, TooManyRequests
 
 from apps.health import HTTP, PULSE
+from apps.monitor import observe
 from apps.session import operator
 from checks.identities import INDIA, REGIONAL, TENANT, VIEWER
 from src.kestrel.adapters import board_socket
@@ -49,8 +50,12 @@ class OptionalSimulation(ModelRoute):
         return SOCKET.is_socket() and ModelRoute.eligible(base, request)
 
 
-def model_route():
-    return OptionalSimulation(SimulatedClient, reserve) if mode() == "mock" else None
+def model_route(tracer=None):
+    if tracer is not None:
+        tracer = tracer.component("simulation")
+    return (
+        OptionalSimulation(lambda: SimulatedClient(tracer=tracer), reserve) if mode() == "mock" else None
+    )
 
 
 def connected(*pools):
@@ -66,10 +71,10 @@ def connected(*pools):
     return True
 
 
-def bound_api(identity, control, warehouse):
+def bound_api(identity, control, warehouse, tracer=None):
     data = Warehouse(warehouse)
     service = Control(control, warehouse=data, dashboards=board_socket.mode())
-    api = create_api(identity, service.handlers())
+    api = create_api(identity, service.handlers(), tracer=tracer)
 
     @api.get("/healthz", include_in_schema=False)
     def health():
@@ -96,31 +101,32 @@ async def serve_api():
     # Reserve one API login for LISTEN and one for the optional private observer.
     slots = 2 if board_socket.mode() else 3
     with service_pool("k_api", size=slots) as control, service_pool("k_results") as warehouse:
-        identity = Identity(SyntheticIssuer(environment="development"), control)
-        api = bound_api(identity, control, warehouse)
-        server = uvicorn.Server(
-            uvicorn.Config(
-                api,
-                uds=HTTP,
-                access_log=False,
-                server_header=False,
-                proxy_headers=False,
-                ws="none",
-                limit_concurrency=64,
-                timeout_graceful_shutdown=10,
-                log_level="critical",
+        async with observe("api", control, OWNERS, mode()) as tracer:
+            identity = Identity(SyntheticIssuer(environment="development"), control)
+            api = bound_api(identity, control, warehouse, tracer)
+            server = uvicorn.Server(
+                uvicorn.Config(
+                    api,
+                    uds=HTTP,
+                    access_log=False,
+                    server_header=False,
+                    proxy_headers=False,
+                    ws="none",
+                    limit_concurrency=64,
+                    timeout_graceful_shutdown=10,
+                    log_level="critical",
+                )
             )
-        )
-        halt = asyncio.Event()
-        async with operator(identity):
-            maintenance = asyncio.create_task(maintain(control, OWNERS, halt))
-            try:
-                await server.serve()
-                if not server.started:
-                    raise RuntimeError("API failed to start")
-            finally:
-                halt.set()
-                await maintenance
+            halt = asyncio.Event()
+            async with operator(identity):
+                maintenance = asyncio.create_task(maintain(control, OWNERS, halt))
+                try:
+                    await server.serve()
+                    if not server.started:
+                        raise RuntimeError("API failed to start")
+                finally:
+                    halt.set()
+                    await maintenance
 
 
 async def serve_worker():
@@ -131,33 +137,34 @@ async def serve_worker():
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, halt.set)
     with service_pool("k_worker") as control, service_pool("k_executor") as warehouse:
-        worker = PilotWorker(
-            Leases(control, OWNERS),
-            Warehouse(warehouse),
-            model=model_route(),
-            dashboards=board_socket.mode(),
-        )
-        work = asyncio.create_task(worker.serve(halt))
+        async with observe("worker", control, OWNERS, mode()) as tracer:
+            worker = PilotWorker(
+                Leases(control, OWNERS, tracer=tracer),
+                Warehouse(warehouse),
+                model=model_route(tracer),
+                dashboards=board_socket.mode(),
+            )
+            work = asyncio.create_task(worker.serve(halt))
 
-        async def heartbeat():
-            while not halt.is_set() and not work.done():
-                try:
-                    if await asyncio.to_thread(connected, control, warehouse):
-                        PULSE.write_text(str(monotonic()))
-                except (psycopg.Error, OSError, PoolTimeout, TooManyRequests):
-                    PULSE.unlink(missing_ok=True)
-                try:
-                    await asyncio.wait_for(halt.wait(), timeout=5)
-                except TimeoutError:
-                    pass
+            async def heartbeat():
+                while not halt.is_set() and not work.done():
+                    try:
+                        if await asyncio.to_thread(connected, control, warehouse):
+                            PULSE.write_text(str(monotonic()))
+                    except (psycopg.Error, OSError, PoolTimeout, TooManyRequests):
+                        PULSE.unlink(missing_ok=True)
+                    try:
+                        await asyncio.wait_for(halt.wait(), timeout=5)
+                    except TimeoutError:
+                        pass
 
-        monitor = asyncio.create_task(heartbeat())
-        try:
-            await asyncio.wait({work, monitor}, return_when=asyncio.FIRST_COMPLETED)
-        finally:
-            halt.set()
-            PULSE.unlink(missing_ok=True)
-            await asyncio.gather(work, monitor)
+            monitor = asyncio.create_task(heartbeat())
+            try:
+                await asyncio.wait({work, monitor}, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                halt.set()
+                PULSE.unlink(missing_ok=True)
+                await asyncio.gather(work, monitor)
 
 
 if __name__ == "__main__":

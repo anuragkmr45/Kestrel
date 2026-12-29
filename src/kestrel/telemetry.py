@@ -4,7 +4,7 @@ import asyncio
 import json
 import logging
 from collections.abc import Callable
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from time import monotonic_ns
 from uuid import UUID, uuid4
 
@@ -56,6 +56,21 @@ class Tracer:
         except Exception:
             # A telemetry outage cannot turn a committed operation into an uncertain retry.
             self.dropped += 1
+
+    def http(self, request_id: UUID, operation: str | None, outcome: str, status: int, start_ns: int):
+        # R03 remains a four-field span. The private observer may also count HTTP classes.
+        self.emit(request_id, "accepted", outcome, start_ns)
+
+    def queued(self, request_id: UUID, elapsed_ms: int) -> None:
+        """Queue timing is local only. Do not introduce a new R03 stage."""
+
+    def authorizing(self, request_id: UUID):
+        # Optional private timings never expand the exported R03 vocabulary.
+        return nullcontext()
+
+    def component(self, name: str) -> "Tracer":
+        # Component names are a local aggregation dimension only.
+        return self
 
     @contextmanager
     def worker(self, request_id: UUID, stage: str):
@@ -129,4 +144,5 @@ class TraceHTTP:
                     scope, receive, forward
                 )
         finally:
-            self.tracer.emit(request_id, "accepted", outcome, start)
+            operation = getattr(scope.get("route"), "operation_id", None)
+            self.tracer.http(request_id, operation, outcome, status, start)

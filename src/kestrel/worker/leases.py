@@ -130,11 +130,17 @@ class Leases:
                 phase = "running" if old == "queued" else "reconciling"
                 token = uuid4()
                 c.execute("SELECT set_config('kestrel.lease_token',%s,true)", (str(token),))
-                attempt, deadline = c.execute(
+                # The last queued event restarts the wait after a clarification, excluding user time.
+                attempt, deadline, wait_ms = c.execute(
                     """UPDATE turns SET status=%s,stage=%s,
                     lease_token=%s,lease_until=clock_timestamp()+%s*interval '1 second', attempt=attempt+1,
                     deadline_at=coalesce(deadline_at,clock_timestamp()+%s*interval '1 second')
-                    WHERE tenant_id=%s AND turn_id=%s RETURNING attempt,deadline_at""",
+                    WHERE tenant_id=%s AND turn_id=%s RETURNING attempt,deadline_at,
+                      (SELECT greatest(0, floor(extract(epoch FROM
+                         (statement_timestamp()-e.created_at))*1000))::bigint
+                       FROM turn_events e
+                       WHERE (e.tenant_id,e.turn_id,e.event_id)=(turns.tenant_id,turns.turn_id,turns.event_seq)
+                         AND e.status='queued')""",
                     (
                         phase,
                         "resolve" if old == "queued" else "reconcile",
@@ -156,7 +162,9 @@ class Leases:
                     self.record(c, current, lease, "resolve")
                 # Recovery remains possible even after the dispatch budget has expired.
                 append(c, lease)
-                return lease
+            if wait_ms is not None and old == "queued":
+                self.tracer.queued(trace, wait_ms)
+            return lease
         return None
 
     @contextmanager
@@ -206,7 +214,10 @@ class Leases:
                         await task
 
     def checkpoint(self, lease: Lease, stage: str, **changes):
-        with self.tracer.worker(lease.correlation, stage), self.locked(lease) as (c, row):
+        with (
+            self.tracer.component("checkpoint").worker(lease.correlation, stage),
+            self.locked(lease) as (c, row),
+        ):
             self.record(c, row, lease, stage, **changes)
             return append(c, lease)
 

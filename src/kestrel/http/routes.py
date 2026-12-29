@@ -188,15 +188,18 @@ class EventResponse(StreamingResponse):
                 await self.source.aclose()
 
 
-def endpoint(op: Operation, authorize: Resolver, handler: Handler | None, slots: BoundedSemaphore):
+def endpoint(
+    op: Operation, authorize: Resolver, handler: Handler | None, slots: BoundedSemaphore, tracer: Tracer
+):
     async def serve(request: Request) -> Response:
         request_id = request.state.request_id
         if not slots.acquire(blocking=False):
             return problem_response(Problem(429, "admission_limited"), request_id)
         try:
-            principal = await authorize(_token(request), op.name)
-            if not isinstance(principal, Principal):
-                raise Problem(401, "unauthenticated")
+            with tracer.authorizing(request_id):
+                principal = await authorize(_token(request), op.name)
+                if not isinstance(principal, Principal):
+                    raise Problem(401, "unauthenticated")
             args = await arguments(op, request)
             if handler is None:
                 raise Problem(503, "dependency_offline")
@@ -240,7 +243,8 @@ def create_api(
     if set(handlers) - OPERATIONS.keys():
         raise ValueError("Unknown handler")
     api = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False)
-    api.add_middleware(TraceHTTP, tracer=tracer or Tracer())
+    tracer = tracer or Tracer()
+    api.add_middleware(TraceHTTP, tracer=tracer)
     api.openapi = lambda: SPEC
 
     @api.exception_handler(HTTPException)
@@ -251,7 +255,7 @@ def create_api(
     for name, op in OPERATIONS.items():
         api.add_api_route(
             op.path,
-            endpoint(op, authorize, handlers.get(name), slots),
+            endpoint(op, authorize, handlers.get(name), slots, tracer),
             methods=[op.method],
             name=name,
             operation_id=name,

@@ -73,7 +73,8 @@ class Analysis:
     def visit(self, stage: str) -> str:
         try:
             # Stage names come only from the static graph, never a model.
-            return getattr(self, "_" + stage)()
+            with self.jobs.tracer.component("graph").worker(self.lease.correlation, stage):
+                return getattr(self, "_" + stage)()
         except AwaitingTermination:
             return "deferred"
         except Unavailable:
@@ -165,7 +166,7 @@ class Analysis:
         try:
             with self.jobs.locked(lease):
                 pass
-            with self.jobs.tracer.worker(lease.correlation, "execute"):
+            with self.jobs.tracer.component("warehouse").worker(lease.correlation, "execute"):
                 self.receipt = self.warehouse.receipt(
                     lease.actor,
                     self.op,
@@ -219,7 +220,7 @@ class Analysis:
             self.jobs.stop(lease, code="recovery_exhausted")
             return "stopped"
         try:
-            with self.jobs.tracer.worker(lease.correlation, "reconcile"):
+            with self.jobs.tracer.component("warehouse").worker(lease.correlation, "reconcile"):
                 self.receipt = self.warehouse.receipt(lease.actor, self.op, self.source)
                 if self.receipt.status == "unknown" and status in ("dispatching", "unknown"):
                     # A missing receipt is never permission to submit the job again.

@@ -95,3 +95,5 @@ With INFERENCE_MODE=remote, use only the core profile. The private paired route 
 Use `.venv/bin/python -B -m scripts.validation.compose_mock` for the disposable fault suite. Only its test overlay accepts service fault names. After an ambiguous generation, preserve the original attempt and use the retirement procedure. Ordinary restart, timeout or a replacement worker cannot free the reservation. The fault tests deliberately leave such attempts unsettled in their isolated test projects before scoped cleanup.
 
 For an isolated analyst demonstration with chart creation and copy-on-write editing, see [Explore the disposable workspace](compose-drafts.md#explore-the-disposable-workspace). Its data, approvals and dashboard history never attach to this persistent project.
+
+For private API and worker timing summaries, queue alerts and read-only incident checks see [local observations](../operations/observations.md). The optional overlay runs inside the two existing services.

@@ -162,5 +162,9 @@
   "K32": {
     "state": "blocked",
     "note": "CPU replay fa4e473 with review 7bf6fd9. All 15 browser routes, both R13 browser scenarios, workspace check and mac-bars-01 geometry passed. K25 and paired real-model replay outstanding."
+  },
+  "K33": {
+    "state": "blocked",
+    "note": "mac-observe-01. Isolated queue alert, admission, durable interruption, CPU graph, private BI and denial checks passed. K24 and a paired R03 turn with GPU outage and resource evidence are outstanding."
   }
 }

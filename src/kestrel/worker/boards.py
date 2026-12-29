@@ -63,7 +63,7 @@ class Boards:
 
     def visit(self, stage):
         try:
-            with self.jobs.tracer.worker(self.lease.correlation, stage):
+            with self.jobs.tracer.component("bi").worker(self.lease.correlation, stage):
                 return getattr(self, "_" + stage)()
         except Conflict:
             if stage in ("verify", "complete"):

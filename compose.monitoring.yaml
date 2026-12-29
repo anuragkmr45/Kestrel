@@ -1,0 +1,8 @@
+# Private, on-demand in-process observations. No additional service, port or mounted socket.
+services:
+  api:
+    environment:
+      KESTREL_OBSERVE: local
+  worker:
+    environment:
+      KESTREL_OBSERVE: local

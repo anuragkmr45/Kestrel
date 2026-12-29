@@ -89,10 +89,10 @@ class SimulatedClient(AnalysisClient):
     runtime_type = Simulation
     health = HEALTH
 
-    def __init__(self):
+    def __init__(self, *, tracer=None):
         runtime, secret = trusted()
         try:
-            channel = Channel(endpoint(), lambda: secret)
+            channel = Channel(endpoint(), lambda: secret, tracer=tracer)
         except (OSError, ValueError) as exc:
             raise Unavailable("simulation_offline") from exc
 
