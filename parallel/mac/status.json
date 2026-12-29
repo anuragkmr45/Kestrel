@@ -61,7 +61,7 @@
   },
   "K12": {
     "state": "verified",
-    "note": "Joint synthetic starter only. mac-kit-01 and win-kit-01 reviewed at e4f8a1b and e78a51d. GPU and BI remain separate. See handoffs/R05.md."
+    "note": "Joint starter accepted at 69f7b23. mac-oci-01 verified five ARM64 base images. Separate BI, GPU and portable release receipts still required."
   },
   "K13": {
     "state": "verified",

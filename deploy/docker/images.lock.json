@@ -1,0 +1,42 @@
+{
+  "bi": {
+    "source": "apache/superset:6.1.0-py312",
+    "index": "sha256:477b16cf3c28bf573e6686605564bf1c680b5febac50c036d49566f5e59c4ca9",
+    "platforms": {
+      "amd64": "sha256:e2a10798e1a71e67bace07e6bc01971948dcc41db4dca597399374979b29a7f8",
+      "arm64": "sha256:dbc725166a2000c85b28ccef3a98bf696114d439fdc68692a3700b5c9c009242"
+    }
+  },
+  "postgres": {
+    "source": "postgres:17-bookworm",
+    "index": "sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8",
+    "platforms": {
+      "amd64": "sha256:c971265bf9c7e0a53d124a8d1d08ec8ced4d51476eba8ae119301a925f8b83f5",
+      "arm64": "sha256:b8c48310284a3933076303c9dec9aaab124e08ffd58d974a6241487a8860f23f"
+    }
+  },
+  "python": {
+    "source": "python:3.12-slim-bookworm",
+    "index": "sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2",
+    "platforms": {
+      "amd64": "sha256:139b4d7d7a59d354cc889099e972f4b3e1652b71ee03209024e74c76660d8ac7",
+      "arm64": "sha256:413bab3bc2e1bc14f71d29c71d145ea22d68feec25963f766508908417faec71"
+    }
+  },
+  "node": {
+    "source": "node:24-bookworm-slim",
+    "index": "sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202",
+    "platforms": {
+      "amd64": "sha256:1e2a191da7ef812346099744c3eabe9206ad21fdde53e9c2f5d2eaa76aeb60e0",
+      "arm64": "sha256:d7c0d0e26a08caae4633b9be54935402065f0fa12746fbeabc4ce59a2e19c365"
+    }
+  },
+  "uv": {
+    "source": "ghcr.io/astral-sh/uv:0.9.18",
+    "index": "sha256:5713fa8217f92b80223bc83aac7db36ec80a84437dbc0d04bbc659cae030d8c9",
+    "platforms": {
+      "amd64": "sha256:1f2af0857cdeac11a70fd1cea66c5b06bcdac804ea4147690816468f5bf9cea2",
+      "arm64": "sha256:6f3328d3d4f240e2ef8c7eefb9bac463c5e12f2417ee89c0d4c82f79ce2bc081"
+    }
+  }
+}
