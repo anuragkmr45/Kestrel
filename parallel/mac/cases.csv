@@ -10,3 +10,4 @@ K03,mac-joint-03,,07912b2+7b5b2d4,synthetic,,,,,,,,inventory,restricted Git fetc
 R02,mac-contract-02,,0.3,synthetic,,,,,,,,http,checks.api_map,parallel/mac/operations.csv,development-log.md#r02-assign-all-api-operations,,,,0,,,,,,,PASS contract only,,
 R03,mac-trace-01,,MAC-R03-001,synthetic,,,,,,,,stub,checks.trace_case,handoffs/R03.md,development-log.md#r03-establish-safe-tracing,,,,0,,,,,,handoffs/R03.md,PASS Mac only,,
 K06,mac-install-01,,003-control+002-warehouse,synthetic,,,,,,,,postgres17,checks/isolated_pg.py,db/Synthetic.md,development-log.md#k06-install-two-postgresql-17-databases,,,,0,,,,,,,PASS synthetic only,,
+R03,mac-joint-trace-01,,MAC-R03-001,synthetic,,,,,,,,stub,checks.paired_trace,handoffs/R03.md,development-log.md#r03-paired-review,,,,0,,,,,,handoffs/R03.md,PASS both synthetic traces,,

@@ -29,10 +29,14 @@
   },
   "R03": {
     "state": "verified",
-    "note": "Mac-only. checks.trace_case and tests/contract/test_trace.py verified bounded API and worker spans, failure redaction, and unique server IDs. See handoffs/R03.md. Await Windows stub comparison."
+    "note": "Joint R03 reviewed. Mac 1c93999, GPU 2f1f206. checks.paired_trace matched both saved and fresh Mac spans to the Windows stub. See handoffs/R03.md. R08, K21 and K33 remain live gates."
   },
   "K06": {
     "state": "verified",
     "note": "K02 K05 R01. PG17.12 separate control and warehouse, hashed ledger, owner smoke and four real-login tests passed. Disabled/missing/peer, cross-connect, branch mutation and third session rejected. See db/Synthetic.md."
+  },
+  "R04": {
+    "state": "working",
+    "note": "K06 passed. Verifying D04 local OIDC-compatible synthetic subjects, tenant and role checks and transaction-local grants on a one-connection pool."
   }
 }

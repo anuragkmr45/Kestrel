@@ -97,3 +97,11 @@ R03 Mac commit `1c93999`. Separately authored monitoring work at `ce4c4e2` prese
 - Mac, DATA. K02 K05 R01 and D11 confirmed. Added checks/install.py, db/{003_runtime.sql,Synthetic.md}, warehouse/002_runtime.sql and tests/db/test_install.py. Updated checks/isolated_pg.py and Mac records. Kept existing 001 and 002 control migrations unchanged.
 - Python 3.12.12, PG17.12. The first installer probe reached smoke and reported no application tests before cases were added. Ran `python -B checks/isolated_pg.py`, `python -B checks/verify.py` and `python -B -m unittest discover -s tests/contract`. Expected separate migrations and owner-only visibility. Baseline suites, 44 contract tests, reference PG checks and four new database tests passed. Verified migration digests, active ownership, disabled/missing identity, denied cross-connections, receipt scope, two warehouse logins accepted and a third denied, plus reuse.
 - Deployment is isolated and synthetic. See db/Synthetic.md for ledger and rollback. R04, K07, K10 and K20 inherit the role matrix. Next R04 and K10.
+
+K06 commit `8598714`.
+
+## R03 Paired review
+
+- Both OPS, K03 and K05. Read the changes, status and four-field event from GPU `2f1f206`. No peer code executed. Added checks/paired_trace.py and tests/contract/test_paired.py, updated handoff and Mac records.
+- Mac Python 3.12.12. Piped only the reviewed synthetic JSON line to `python -B -m checks.paired_trace` as shown in handoffs/R03.md. Stored and fresh Mac API/worker spans matched. The mutated ID, duration, order, label, outcome and duplicate-key cases were rejected. Baseline and 45 contract tests passed.
+- Withdraw acceptance on fixture drift and rerun paired checks. R03 unblocks the tracing leg of K07, K11, R08 and K33. K19, K21 and live-service tests remain separate. Continuing R04.
