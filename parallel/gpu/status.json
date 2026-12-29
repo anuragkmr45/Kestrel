@@ -25,7 +25,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "K19 pending. win-issuer-01 rejects extra trust, names and usage. Loopback 401 then 200. win-pair-window-01 verified one correlated synthetic turn. Protected R08 key and CSR checked, one of five files. No certificate or bearer. Need approved private route, operator provisioning and joint Mac counters."
+    "note": "MAC-R08-005 acknowledged. win-provision-preflight-01 passed seven isolated controls. Pinned status and original request confirmed, no issuance or smoke. K19 requires later Windows boot. Existing inbound permission unconfirmed. Require paired counts, fault and retirement evidence."
   },
   "K22": {
     "state": "verified",

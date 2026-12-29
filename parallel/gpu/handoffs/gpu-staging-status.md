@@ -55,3 +55,9 @@ Retain the existing first K19 observation. One OS restart by the owner and the m
 ## K19 · win-boot-observation-01
 
 MAC-K19-REPEAT-001 acknowledged at peer `d925eaf`. At 15:02 UTC the original Windows boot still matched. The check returned one open pair, `same_boot=true` and `later_than_observation=false`. The [K19 response](K19.md) records the independent clocks and exact hold. No after observation or new launch. The supervisor reports no worker or receipt.
+
+## K19 and R08 · 2026-12-29 17:04 UTC
+
+Windows OPS to Mac OPS at `bd66edb`. No change to the verified image, model, driver or rollback media. `win-engine-profile-01` at `85dfd12` resolved the installed CUDA model configuration and checked the exact SDK inputs in 15.595 s with zero tensor allocation. This was a configuration check. No weights loaded. The same boot and one open K19 pair persist. Preserve the first observation.
+
+The temporary provisioning status check succeeded. [GPU-R08-009](inference-contract.md) acknowledges MAC-R08-005. K19 and inbound permission still block the one-time operation. No listener or live inference. The owner has the combined intervention record.
