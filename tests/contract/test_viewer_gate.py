@@ -6,7 +6,9 @@ import runpy
 import socket
 import struct
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
+from threading import Event
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
@@ -118,7 +120,9 @@ class Boundary(unittest.TestCase):
             check.assert_not_called()
 
     def test_socket_only_accepts_exact_private_sender_and_verb(self):
+        window = board_acl.WriteWindow()
         with (
+            window.issuing(lambda: True),
             patch.object(socket, "SO_PEERCRED", 17, create=True),
             patch.object(board_acl, "granted", return_value=True) as ask,
         ):
@@ -133,9 +137,48 @@ class Boundary(unittest.TestCase):
                 sock = MagicMock()
                 sock.getsockopt.return_value = struct.pack("3i", 11, uid, 101)
                 sock.makefile.return_value = io.BytesIO(verb)
-                self.assertEqual(board_acl.answer(sock, None, None, None), ok)
+                self.assertEqual(board_acl.answer(sock, None, None, None, window), ok)
             self.assertEqual(ask.call_count, 2)
             self.assertTrue(ask.call_args.args[-1])
+
+    def test_expired_check_cannot_approve_a_reopened_write_window(self):
+        window = board_acl.WriteWindow()
+        self.assertFalse(window.current())
+        began, resume = Event(), Event()
+
+        def blocked():
+            began.set()
+            return resume.wait(2)
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with window.issuing(blocked):
+                verdict = pool.submit(window.current)
+                self.assertTrue(began.wait(1))
+                with self.assertRaises(PermissionError), window.issuing(blocked):
+                    self.fail("concurrent write")
+            with window.issuing(blocked):
+                resume.set()
+                self.assertFalse(verdict.result(1))
+                self.assertTrue(window.current())
+        self.assertFalse(window.current())
+        for value in (1, {}, None, False):
+            with window.issuing(lambda: value):
+                self.assertFalse(window.current())
+        with self.assertRaises(TimeoutError), window.issuing(MagicMock(side_effect=TimeoutError)):
+            window.current()
+        self.assertFalse(window.current())
+
+    def test_without_an_issuer_only_reads_may_pass(self):
+        window = board_acl.WriteWindow()
+        with (
+            patch.object(socket, "SO_PEERCRED", 17, create=True),
+            patch.object(board_acl, "granted", return_value=True),
+        ):
+            for verb in (b"read\n", b"write\n"):
+                sock = MagicMock()
+                sock.getsockopt.return_value = struct.pack("3i", 11, 1000, 101)
+                sock.makefile.return_value = io.BytesIO(verb)
+                self.assertEqual(board_acl.answer(sock, None, None, None, window), verb == b"read\n")
 
     def test_unavailable_native_authority_is_not_a_grant(self):
         launch = runpy.run_path

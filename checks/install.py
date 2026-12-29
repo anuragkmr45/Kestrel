@@ -29,6 +29,7 @@ MIGRATIONS = {
         "db/010_inference.sql",
         "db/011_dashboard.sql",
         "db/012_sales_evidence.sql",
+        "db/013_draft_release.sql",
     ),
     WAREHOUSE: (
         "warehouse/001_receipts.sql",

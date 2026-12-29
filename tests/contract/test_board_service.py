@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from time import time
 from unittest.mock import Mock, patch
@@ -14,10 +15,12 @@ from pydantic import ValidationError
 from apps import board_bi
 from apps.board_bi import active, match_chart, match_dashboard, permit, witness
 from apps.board_service import read_request
+from checks.install import CONTROL, MIGRATIONS, ROOT
 from src.kestrel.adapters.board_socket import Call, mode
 from src.kestrel.adapters.layout import Completed, positions, request
 from src.kestrel.adapters.superset import Tile
 from src.kestrel.domain.dashboard import STEPS, TITLE, Binding, Conflict, Intent, Pending, Receipt, Spec
+from src.kestrel.worker import review
 
 
 class BoardServiceTests(unittest.TestCase):
@@ -45,6 +48,29 @@ class BoardServiceTests(unittest.TestCase):
         self.layout = self.history["layout"].intent
         self.draft = self.history["draft"].intent
         self.row = ("layout", self.layout.wire, self.draft.marker, 8, True, [11, 12], "b" * 64)
+
+    def test_control_migrations_are_registered_once_in_order(self):
+        present = tuple(
+            str(path.relative_to(ROOT)) for path in sorted((ROOT / "db").glob("[0-9][0-9][0-9]_*.sql"))
+        )
+        self.assertEqual(MIGRATIONS[CONTROL], present)
+
+    def test_review_rejects_unbound_targets_even_with_a_matching_digest(self):
+        actor = Mock()
+        actor.allows.return_value = True
+        completed = {}
+        for step, entry in self.history.items():
+            intent = entry.intent
+            wire = request(intent.spec, step, intent.marker, completed)
+            self.assertTrue(review.draft(actor, intent, wire, completed))
+            for changed in (
+                replace(wire, method="DELETE"),
+                replace(wire, path=wire.path + "?share=true"),
+                replace(wire, body=b'{"published":true}'),
+            ):
+                altered = intent.model_copy(update={"wire": changed.digest})
+                self.assertFalse(review.draft(actor, altered, changed, completed))
+            completed[step] = entry
 
     def test_mode_isolated_to_disposable_project(self):
         with patch.dict(os.environ, clear=True):

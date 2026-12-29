@@ -59,6 +59,8 @@ def inspect(control, uid, call):
             """SELECT t.turn_id,t.thread_id,t.status,
            t.lease_token=%s AND t.lease_until>clock_timestamp() AND t.deadline_at>clock_timestamp()
            AND t.cancel_requested_at IS NULL AND t.status='running' AND o.status='dispatching'
+           AND kestrel.current_sales_evidence(t.catalogue_id),
+           kestrel.sales_evidence(t.catalogue_id)
            FROM operations o JOIN turns t USING(tenant_id,thread_id,turn_id)
            JOIN threads h USING(tenant_id,thread_id)
            WHERE o.operation_id=%s AND t.admitted_policy=%s AND t.admitted_scope=%s
@@ -67,7 +69,7 @@ def inspect(control, uid, call):
         ).fetchone()
         if not row:
             raise PermissionError
-        turn, thread, status, can_send = row
+        turn, thread, status, can_send, readable = row
         log = Journal.read(c, turn)
         if call.verb == "verify":
             if (
@@ -75,6 +77,7 @@ def inspect(control, uid, call):
                 or log.completed["layout"].intent.marker != call.marker
                 or (uid == 11001 and status != "succeeded")
                 or status not in ("succeeded", "running")
+                or readable is not True
             ):
                 raise PermissionError
         elif (
@@ -88,7 +91,7 @@ def inspect(control, uid, call):
         return actor, log, manifests(c, thread, spec.cohort, spec.result)
 
 
-def dispatch(control, warehouse, native, uid, call):
+def dispatch(control, warehouse, native, uid, call, window):
     actor, log, pages = inspect(control, uid, call)
     with observer() as meta:
         link, ranked, fixed = active(meta)
@@ -107,7 +110,14 @@ def dispatch(control, warehouse, native, uid, call):
             wire = request(spec, intent.step, intent.marker, log.completed)
             if wire.digest != intent.wire:
                 raise PermissionError
-            native.issue(intent, log.completed, wire)
+            if not intent.read:
+                # Re-bind the exact lease and pin at the receiver's permission
+                # check, after preparing the request and before consuming it.
+                def current():
+                    return inspect(control, uid, call) == (actor, log, pages)
+
+                with window.issuing(current):
+                    native.issue(intent, log.completed, wire)
         elif call.verb == "observe":
             return native.observe(meta, log.pending, log.completed, saved)
         elif call.verb == "verify":
@@ -118,7 +128,7 @@ def dispatch(control, warehouse, native, uid, call):
             raise PermissionError
 
 
-def process(conn, control, warehouse, native):
+def process(conn, control, warehouse, native, window):
     _, uid, _ = struct.unpack("3i", conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
     conn.settimeout(2)
     with conn.makefile("rb") as f:
@@ -127,7 +137,7 @@ def process(conn, control, warehouse, native):
         return b"ok\n"
     try:
         call = read_request(uid, raw)
-        answer = dispatch(control, warehouse, native, uid, call)
+        answer = dispatch(control, warehouse, native, uid, call, window)
         return (answer.model_dump_json() if answer is not None else "ok").encode() + b"\n"
     except (PermissionError, ValidationError):
         return b"denied\n"
@@ -186,7 +196,7 @@ def serve():
         listener.listen(8)
         warehouse = Warehouse(results)
         try:
-            with gate(control, warehouse):
+            with gate(control, warehouse) as window:
                 while not stopped:
                     try:
                         conn, _ = listener.accept()
@@ -194,7 +204,7 @@ def serve():
                         continue
                     with conn:
                         try:
-                            conn.sendall(process(conn, control, warehouse, native))
+                            conn.sendall(process(conn, control, warehouse, native, window))
                         except OSError:
                             pass
         finally:

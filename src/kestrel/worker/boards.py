@@ -12,6 +12,7 @@ from ..domain.dashboard import STEPS, Binding, Conflict, Intent, Pending, Receip
 from ..domain.identity import Principal
 from ..domain.plan import SalesPlan
 from ..http.routes import Problem
+from . import review
 from .catalogue import require_sales
 from .leases import Lease, Leases, Stopped, bound
 from .questions import statement
@@ -192,6 +193,8 @@ class Boards:
         key = uuid4()
         wire = request(self.spec, step, key, done)
         intent = Intent(spec=self.spec, step=step, marker=key, wire=wire.digest)
+        if review.draft(p, intent, wire, done) is not True:
+            raise PermissionError("unapproved_draft")
         self.store.dispatch(self.log, intent, self.base)
         self.pending = True
         self.port.issue(p, intent, wire, self.series, lease=self.lease.token)

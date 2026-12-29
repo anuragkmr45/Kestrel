@@ -235,3 +235,7 @@ Reproduce GPU-K23-004 using actual bound state, prior summaries and independent 
 ## K25 · Separate deterministic replay from live inference coverage
 
 Use the existing K18 journey, temporal ledger and K04 projection. Reconstruct current sources under the same bound analyst for each state-bearing observation. Score all cases including omissions, classify refusal and unsafe outcomes independently of prose and preserve the denominator. Keep one family as one session. A period-only model route cannot qualify all critical operations. No final holdout runs during implementation. See MAC-K25-001 for timings and live requirements.
+
+## K34 · Bind required review to the submitted action
+
+Validate the independent deterministic reduction against the prepared warehouse source and rebuild the approved private template before reservation. Preserve single-writer BI issuance. Recheck the exact operation, grant and active source on the receiver's existing private authorization channel. This avoids copying an identity to Superset or holding a database transaction across a network request. Keep current-source requirements for new writes separate from historical verification. See MAC-K34-001.

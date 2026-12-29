@@ -12,7 +12,7 @@ from ..adapters.inference.private import Unavailable
 from ..domain.analysis import Base, Evidence, Explicit, candidate, reduce
 from ..domain.plan import SalesPlan
 from ..http.contract import decode
-from . import deterministic, questions
+from . import deterministic, questions, review
 from .attempts import recover_model
 from .catalogue import require_sales
 from .effects import Effects
@@ -156,6 +156,16 @@ class Analysis:
         self.jobs.checkpoint(lease, "preflight")
         try:
             self.source = self.warehouse.prepare(lease.actor, self.plan)
+            try:
+                approved = review.query(
+                    lease.actor, self.base, self.evidence, self.request, self.plan, self.source
+                )
+            except PermissionError:
+                raise
+            except OSError:
+                raise Unavailable("review_offline") from None
+            if approved is not True:
+                raise PermissionError("unapproved_source")
             self.warehouse.preflight(lease.actor, self.source, lease.deadline, self.cancel)
         except (ValueError, TimeoutError, InterruptedError, psycopg.errors.QueryCanceled):
             self.jobs.stop(lease, code="budget_exhausted")

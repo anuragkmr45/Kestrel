@@ -15,8 +15,10 @@ from checks.install import CONTROL, connect
 from src.kestrel.adapters.inference.analysis import BASELINE, AnalysisClient, Runtime
 from src.kestrel.adapters.inference.projection import LIVE_HEALTH
 from src.kestrel.control.termination import retire
+from src.kestrel.domain.plan import period
 from src.kestrel.domain.proposal import BYTE_FIXTURE
 from src.kestrel.http.contract import ROOT, decode, encode
+from src.kestrel.worker import review
 from src.kestrel.worker.leases import Leases
 from src.kestrel.worker.model import ModelRoute, Reservation
 from src.kestrel.worker.pilot import PilotWorker
@@ -55,6 +57,14 @@ class Peer(Loopback):
                 message["content"] = encode(
                     decode(message["content"].encode()) | dict(action="edit_draft")
                 ).decode()
+            if self.fault in ("wrong_year", "silent_removal"):
+                message = doc["choices"][0]["message"]
+                delta = (
+                    dict(period=period(2025))
+                    if self.fault == "wrong_year"
+                    else dict(changes=[dict(field="e2", operation="remove", values=[])])
+                )
+                message["content"] = encode(decode(message["content"].encode()) | delta).decode()
             body = encode(doc)
             self.entered.set()
             if self.fault == "drop":
@@ -157,6 +167,44 @@ class Integrated(PilotCase):
         self.assertEqual(await self.worker.once(), "failed")
         self.assertEqual(self.peer.admitted, 2)
         self.assertEqual(self.attempts()[-1], ("repair", "invalid"))
+        self.no_effect()
+
+    async def rejected_decision(self, fault):
+        self.peer.fault = fault
+        before = self.source.execute("SELECT count(*) FROM kestrel_jobs.receipts").fetchone()
+        with patch.object(self.warehouse, "preflight", wraps=self.warehouse.preflight) as explain:
+            self.assertEqual(await self.worker.once(), "failed")
+        explain.assert_not_called()
+        self.assertEqual(
+            self.attempts(),
+            [("health", "probe"), ("analysis", "invalid"), ("health", "probe"), ("repair", "invalid")],
+        )
+        self.assertEqual((len(self.peer.calls), self.peer.admitted), (4, 2))
+        self.assertEqual(len({cid for _, cid in self.peer.calls}), 1)
+        self.assertEqual(await self.api.createTurn(**self.args), self.ticket)
+        self.assertIsNone(await self.worker.once())
+        self.assertEqual(len(self.peer.calls), 4)
+        self.assertEqual(
+            self.source.execute("SELECT count(*) FROM kestrel_jobs.receipts").fetchone(), before
+        )
+        self.no_effect()
+
+    async def test_semantically_wrong_year_cannot_authorize_a_query(self):
+        await self.rejected_decision("wrong_year")
+
+    async def test_silent_removal_cannot_authorize_a_query(self):
+        await self.rejected_decision("silent_removal")
+
+    async def test_valid_model_cannot_override_required_review_outage(self):
+        with (
+            patch.object(review, "query", side_effect=TimeoutError),
+            patch.object(self.warehouse, "receipt", wraps=self.warehouse.receipt) as effects,
+        ):
+            self.assertEqual(await self.worker.once(), "failed")
+        self.assertEqual(self.attempts(), [("health", "probe"), ("analysis", "answered")])
+        self.assertEqual((await self.status())["problem"]["code"], "dependency_offline")
+        self.assertEqual(self.peer.admitted, 1)
+        effects.assert_not_called()
         self.no_effect()
 
     async def test_catalogue_withdrawn_after_model_acceptance(self):

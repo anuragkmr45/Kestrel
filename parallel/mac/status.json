@@ -169,6 +169,10 @@
   },
   "K25": {
     "state": "blocked",
-    "note": "mac-evaluation-01. One frozen validation family passed 10 cases, 5/5 reads, 2/2 abstentions, 87/87 state fields and 8/8 current source sets. K24 and paired model measurement pending. Final holdout untouched."
+    "note": "d6a80f7 mac-evaluation-01. Deterministic 10/10 cases, 87/87 protected fields and 8/8 source sets matched Windows 2717842 with 121 mutations held. K24 and qualified paired model comparison pending. Holdout untouched."
+  },
+  "K34": {
+    "state": "blocked",
+    "note": "mac-guard-01. Required review and independent effects verified in PG17, isolated TLS and Docker BI. GPU-K34-001 local CPU counts reviewed. K23, K32 and paired qualified model still required."
   }
 }

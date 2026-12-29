@@ -21,3 +21,7 @@ A new install grants the HTTP process read-only result access. Only the worker m
 ## Sales metadata
 
 The control installer applies migration 012 and seeds the synthetic sales v2 catalogue on new projects. Existing pristine sales v1 metadata has a guarded forward upgrade. Withdrawn or unexpected metadata stays untouched and blocks work that lacks a valid current definition. The PostgreSQL major, warehouse schema and model contract are unchanged. Review the [read, recovery and rollback rules](../../parallel/mac/catalogue.md#cpu-operation-binding-and-historical-reads) before starting a previous release. Do not change a ledger digest to install older software.
+
+## Draft issuance
+
+Migration 013 adds one tenant-scoped boolean check to the control database. The private adapter must verify an active synthetic sales release immediately before a new native write. Historical verification may use a previously readable release. Withdrawal prevents both. The API gains no catalogue table access. Deploy the adapter, worker and migration together with consumers stopped. If migration or validation fails, keep writes stopped, inspect unresolved markers and restore the matching verified images and database set in isolation.
