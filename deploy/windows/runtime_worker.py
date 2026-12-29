@@ -1,6 +1,8 @@
 """Single-model K21 worker. Offline on private container pipes with no listening sockets."""
 import asyncio
 from contextlib import aclosing
+from copy import deepcopy
+from dataclasses import dataclass
 from importlib.metadata import version
 import math
 import os
@@ -88,7 +90,7 @@ def sampling(job):
 
     return SamplingParams(n=1, temperature=0, max_tokens=job.output, seed=0,
                           output_kind=RequestOutputKind.CUMULATIVE,
-                          structured_outputs=StructuredOutputsParams(json=job.schema))
+                          structured_outputs=StructuredOutputsParams(json=deepcopy(job.schema)))
 
 
 def engine_input(job):
@@ -112,6 +114,26 @@ def stats_valid(stats):
     require(stats["first_ns"] <= stats["total_ns"])
     token_budget.enforce_count(stats["input_tokens"], stats["output_tokens"])
     return stats
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class Completion:
+    text: str
+    token_ids: tuple[int, ...]
+    finish_reason: str | None
+
+
+def engine_times(m, count):
+    """Read the final SDK metrics before returning control to the stream."""
+    times = dict(engine_queue_ns=None, prefill_ns=None, decode_ns=None)
+    if m is not None:
+        require(m.is_corrupted is False and type(m.num_preemptions) is int and m.num_preemptions >= 0
+                and type(m.num_generation_tokens) is int and m.num_generation_tokens == count)
+        if not m.num_preemptions:
+            times.update(engine_queue_ns=delta_ns(m.scheduled_ts, m.queued_ts),
+                         prefill_ns=delta_ns(m.first_token_ts, m.scheduled_ts),
+                         decode_ns=delta_ns(m.last_token_ts, m.first_token_ts))
+    return times
 
 
 async def collect(stream, job, key, start):
@@ -138,20 +160,18 @@ async def collect(stream, job, key, start):
             if first is None and tokens:
                 first = monotonic_ns()
             if step.finished:
-                final = step
+                # The SDK may reuse objects during the final iteration or aclose().
+                # Freeze data before either can run. Check the full type sequence once.
+                require(all(type(v) is int for v in step.prompt_token_ids)
+                        and all(type(v) is int for v in tokens)
+                        and (output.finish_reason is None or type(output.finish_reason) is str))
+                final = Completion(output.text, tokens, output.finish_reason)
+                timing = engine_times(step.metrics, len(tokens))
     end = monotonic_ns()
     require(first is not None and final is not None)
-    m = final.metrics
     details = {"input_tokens": len(job.ids), "output_tokens": len(tokens), "first_ns": first - start,
-               "total_ns": end - start, "engine_queue_ns": None, "prefill_ns": None, "decode_ns": None}
-    if m is not None:
-        require(m.is_corrupted is False and type(m.num_preemptions) is int and m.num_preemptions >= 0
-                and type(m.num_generation_tokens) is int and m.num_generation_tokens == len(tokens))
-        if not m.num_preemptions:
-            details.update(engine_queue_ns=delta_ns(m.scheduled_ts, m.queued_ts),
-                           prefill_ns=delta_ns(m.first_token_ts, m.scheduled_ts),
-                           decode_ns=delta_ns(m.last_token_ts, m.first_token_ts))
-    return final.outputs[0], stats_valid(details)
+               "total_ns": end - start, **timing}
+    return final, stats_valid(details)
 
 
 class Worker:
@@ -203,7 +223,7 @@ class Worker:
             value = proposal.validate_output(job, self.tokenizer, output.text,
                                              len(output.token_ids), output.finish_reason)
             response = proposal.completion(key, value)
-            proposal.verify(payload, response)
+            proposal.require(proposal.approved(payload, response) is True)
         except fixture.Rejected:
             return {"id": key, "status": "invalid_output", "stats": stats}
         return {"id": key, "status": "ok", "stats": stats, "completion": response}

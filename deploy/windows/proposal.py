@@ -340,3 +340,14 @@ def verify(payload, reply):
     require(reply == completion(reply["id"].removeprefix("chatcmpl-"), value))
     guard(context, value)
     return value
+
+
+def approved(payload, reply):
+    """Require a matching decision. Never give review callbacks ownership of a pending frame."""
+    request, response = encode(payload), encode(reply)
+    packet = fixture.decode(request)
+    envelope = fixture.decode(response, 16_384)
+    decision = verify(packet, envelope)
+    return (type(decision) is dict and bool(decision)
+            and encode(packet) == request and encode(envelope) == response
+            and envelope["choices"][0]["message"]["content"] == encode(decision).decode())

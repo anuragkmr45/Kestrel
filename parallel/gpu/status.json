@@ -85,7 +85,7 @@
   },
   "K34": {
     "state": "blocked",
-    "note": "MAC-K34-001 at d09cf90 reviewed. Five reads, four previews and eight writes reconcile the Mac Docker controls. Windows 43c882f held six pre-dispatch requests and one missing review. Need K23, K32 and joint real-model effect evidence."
+    "note": "MAC-K34-001 reconciled. win-frame-01 holds missing, changed or late response review. Nine schema and 13 SDK controls passed. K23, K32 and paired live effects remain open."
   },
   "K35": {
     "state": "blocked",

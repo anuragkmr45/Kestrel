@@ -159,6 +159,65 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(prompt, {"type": "token", "prompt_token_ids": [3, 4, 5]})
             self.assertEqual(settings, {"reasoning_ended": True})
 
+    async def test_final_frame_cannot_be_rewritten_by_stream_cleanup(self):
+        final = step()
+
+        async def mutated_after_yield():
+            yield final
+            final.outputs[0].text = "different"
+            final.outputs[0].token_ids[:] = [8] * 8
+            final.metrics.first_token_ts = 1.3
+
+        output, stats = await worker.collect(mutated_after_yield(), self.job, KEY, monotonic_ns())
+        self.assertEqual(output.text, "{}")
+        self.assertEqual(list(output.token_ids), [1] * 8)
+        self.assertEqual(stats["prefill_ns"], 100_000_000)
+        self.assertNotIn(output.text, repr(output))
+
+    async def test_received_corruption_and_numeric_substitution_cannot_be_repaired_by_cleanup(self):
+        final = step()
+        final.metrics.is_corrupted = True
+
+        async def late_change():
+            yield final
+            final.metrics.is_corrupted = False
+
+        for stream in (late_change(), sequence(step(prompt_token_ids=[3.0, 4, 5]))):
+            with self.assertRaises(RuntimeError):
+                await worker.collect(stream, self.job, KEY, monotonic_ns())
+
+    async def test_worker_receives_an_explicit_matching_review_before_sending_the_frame(self):
+        accepted = dict(fixture.FIXTURES["fixture:t4"], dimensions=[], population="all_permitted", source=None)
+        for decision in (None, False, True, {}, {"disallowed": 1}, dict(accepted, metric="e2")):
+            with (patch.object(worker, "sampling", return_value=object()),
+                  patch.object(proposal, "validate_output", return_value=accepted),
+                  patch.object(proposal, "verify", return_value=decision)):
+                result = await self.model.generate(KEY, self.request)
+            self.assertEqual(set(result), {"status", "id", "stats"})
+            self.assertEqual(result["status"], "invalid_output")
+            self.assertEqual(result["stats"]["output_tokens"], 8)
+
+    async def test_worker_review_cannot_edit_admitted_request_or_reviewed_response(self):
+        accepted = dict(fixture.FIXTURES["fixture:t4"], dimensions=[], population="all_permitted", source=None)
+        original = proposal.verify
+
+        def drift(payload, response):
+            decision = original(payload, response)
+            if field == "request":
+                payload["temperature"] = False
+            else:
+                response["choices"][0]["index"] = False
+            return decision
+
+        for field in ("request", "response"):
+            packet = proposal.request(development_cases.exclusion())
+            with (patch.object(worker, "sampling", return_value=object()),
+                  patch.object(proposal, "validate_output", return_value=accepted),
+                  patch.object(proposal, "verify", side_effect=drift)):
+                result = await self.model.generate(KEY, packet)
+            self.assertEqual(result["status"], "invalid_output")
+            self.assertNotIn("completion", result)
+
     async def test_contradictory_text_or_hidden_token_never_reaches_the_proposal_parser(self):
         for token_ids in ([1] * 7, [1] * 7 + [8], [1, 9, 1], [1, 2]):
             sample = step(count=len(token_ids))

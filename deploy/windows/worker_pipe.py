@@ -111,8 +111,7 @@ class Backend:
         return generate
 
     def validate(self, payload, result):
-        value = proposal.verify(payload, result)
-        return type(value) is dict and bool(value)
+        return proposal.approved(payload, result) is True
 
     def _record(self, stats, valid):
         if len(self.stats) == self.stats.maxlen:

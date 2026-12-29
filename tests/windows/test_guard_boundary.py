@@ -126,6 +126,51 @@ class Review(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(simulated.backend.stats)
         self.assertEqual(simulated.calls, ["start", "generate"])
 
+    async def test_different_or_mutating_nested_verdict_cannot_credit_worker_stats(self):
+        original = proposal.verify
+
+        def changed(packet, reply):
+            result = original(packet, reply)
+            if drift == "envelope":
+                reply["choices"][0]["index"] = False
+                return result
+            if drift == "argument":
+                packet["temperature"] = False
+                return result
+            return dict(result, metric="e2")
+
+        for drift in ("envelope", "argument", "decision"):
+            simulated = Simulated()
+            await simulated.backend.start()
+            with patch.object(proposal, "verify", side_effect=changed), self.assertRaises(admission.Uncertain):
+                await simulated.backend.prepare(control())()
+            self.assertTrue(simulated.backend.retired)
+            self.assertFalse(simulated.backend.stats)
+            self.assertEqual(simulated.calls, ["start", "generate"])
+
+    async def test_scheduled_nested_change_does_not_own_the_approved_frame(self):
+        original = proposal.verify
+        changed = asyncio.Event()
+
+        def deferred(packet, response):
+            def alter():
+                packet.clear()
+                response.clear()
+                changed.set()
+            decision = original(packet, response)
+            asyncio.get_running_loop().call_soon(alter)
+            return decision
+
+        simulated = Simulated()
+        await simulated.backend.start()
+        packet = control()
+        with patch.object(proposal, "verify", side_effect=deferred):
+            reply = await simulated.backend.prepare(packet)()
+            await asyncio.wait_for(changed.wait(), 1)
+        self.assertEqual(proposal.verify(packet, reply)["action"], "analysis")
+        self.assertEqual(packet, control())
+        self.assertEqual(len(simulated.backend.stats), 1)
+
     async def test_valid_model_shape_still_needs_final_host_review(self):
         simulated = Simulated()
         pipe = simulated.backend
