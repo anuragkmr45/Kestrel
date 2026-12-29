@@ -17,6 +17,7 @@ from .pages import instant
 @dataclass(frozen=True, slots=True)
 class Revision:
     thread: UUID
+    turn: UUID
     changed: datetime
     digest: str
     spec: Spec
@@ -90,7 +91,7 @@ def _version(c, key, row):
         }
     ):
         raise Problem(404, "not_found")
-    return Revision(thread, changed, digest, spec, log)
+    return Revision(thread, turn, changed, digest, spec, log)
 
 
 def manifests(c, thread, cohort, result):

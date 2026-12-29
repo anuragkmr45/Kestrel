@@ -13,7 +13,7 @@ from checks.api_map import verify
 from src.kestrel.domain.identity import Principal
 from src.kestrel.http.contract import ROOT, decode
 from src.kestrel.http.generated.client import KestrelClient
-from src.kestrel.http.routes import Problem, create_api
+from src.kestrel.http.routes import DashboardPresentation, Problem, create_api
 from src.kestrel.http.transport import APIError
 
 CASES = json.loads((ROOT / "examples/api/cohort.json").read_text())
@@ -59,6 +59,40 @@ class Endpoints(unittest.IsolatedAsyncioTestCase):
         return KestrelClient(
             "http://localhost", lambda: self.current, transport=httpx.ASGITransport(app=app)
         )
+
+    async def test_presentation_bound_to_successful_read_only(self):
+        logical, turn = uuid4(), uuid4()
+        path = f"/v1/dashboards/{logical}"
+        doc = dict(
+            dashboard_id=str(logical),
+            revision=1,
+            title="Private",
+            url_path=f"/bi/dashboard/{logical}/",
+            updated_at=NOW,
+        )
+        orientation = "vertical"
+
+        async def present(call):
+            return DashboardPresentation(doc, turn, orientation)
+
+        app = create_api(self.resolve, {"getDashboard": present})
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://localhost"
+        ) as http:
+            for token, status in ((self.good, 200), (self.bad, 403), (self.good, 503)):
+                if status == 503:
+                    orientation = "changed"
+                response = await http.get(path, headers={"Authorization": "Bearer " + token})
+                self.assertEqual(response.status_code, status)
+                self.assertIn("no-store", response.headers["cache-control"])
+                if status == 200:
+                    self.assertEqual(response.json(), doc)
+                    self.assertEqual(response.headers["link"], f'</v1/turns/{turn}>; rel="via"')
+                    self.assertEqual(response.headers["kestrel-chart-orientation"], orientation)
+                else:
+                    self.assertNotIn("link", response.headers)
+                    self.assertNotIn("kestrel-chart-orientation", response.headers)
+                    self.assertNotIn(str(turn), response.text)
 
     async def exercise(self, name, expected, **kwargs):
         async def mock(call):

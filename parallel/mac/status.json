@@ -152,7 +152,11 @@
     "note": "Joint MAC-K30-002, 6f08ed2 and Windows 2975c72. Both native edit cuts, disjoint copies and reviewed ordered 350/180 values. Viewer revocation in R13."
   },
   "K31": {
+    "state": "verified",
+    "note": "K17 K28 K29 verified. MAC-K31-002. Chrome via production web export and private Superset. One turn, new copy, 409 and reload, current and direct links, denied login, original and ordered 350/180."
+  },
+  "R13": {
     "state": "working",
-    "note": "K17 K28 K29 verified. Building authenticated logical link and editing with current branch and dashboard preconditions. See MAC-K31-001."
+    "note": "K30 and K31 complete. GPU-R13-001 review at 0cd96d0. Checking warm responses and revoked sessions on the Mac CPU receiver."
   }
 }

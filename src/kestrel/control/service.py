@@ -7,7 +7,7 @@ import psycopg
 from psycopg_pool import ConnectionPool
 
 from ..http.contract import MAX_PAGE, OPERATIONS, encode, validate
-from ..http.routes import Call, Problem
+from ..http.routes import Call, DashboardPresentation, Problem
 from ..store import scoped
 from . import access, commands, history, questions
 from .pages import Cursors, instant
@@ -96,7 +96,11 @@ class Control:
                 # An invalid wire representation must roll back the command.
                 validate(OPERATIONS[call.operation].response, doc)
                 encode(doc, MAX_PAGE)
-            return self.results.after(call, doc) if self.results else doc
+            if self.results:
+                doc = self.results.after(call, doc)
+            if call.operation == "getDashboard" and revision is not None:
+                return DashboardPresentation(doc, revision.turn, revision.spec.orientation)
+            return doc
         except psycopg.errors.UniqueViolation as exc:
             if exc.diag.constraint_name in ("one_open_turn", "one_open_dashboard_edit"):
                 raise Problem(

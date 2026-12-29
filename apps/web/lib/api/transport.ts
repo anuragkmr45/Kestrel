@@ -1,21 +1,46 @@
 import validators from "./generated/validation.cjs"
-import type { Problem, ResultPage, TurnTicket } from "./generated/client"
+import type { Dashboard, Problem, ResultPage, TurnTicket } from "./generated/client"
 
 type Route = [
-  string, "GET" | "POST", string, [string, string, "path" | "query" | "header"][],
-  number, string, number[],
+  string,
+  "GET" | "POST",
+  string,
+  [string, string, "path" | "query" | "header"][],
+  number,
+  string,
+  number[],
 ]
 type Input = Record<string, unknown>
 const requestLimit = 65536
 const responseLimit = 1048576
 
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly problem: Problem, readonly retryAfter: string | null) {
+  constructor(
+    readonly status: number,
+    readonly problem: Problem,
+    readonly retryAfter: string | null,
+  ) {
     super(problem.code)
   }
 }
 
 export class ProtocolError extends Error {}
+
+// A response may carry the presentation context for this exact validated
+// document. Concurrent reads must never overwrite one another's turn binding.
+type Source = { turn: string; orientation: "horizontal" | "vertical" }
+const sources = new WeakMap<object, Source>()
+export const dashboardSource = (board: Dashboard) => sources.get(board)
+
+function rememberSource(result: Dashboard, headers: Headers) {
+  const via = headers.get("link")
+  const orientation = headers.get("kestrel-chart-orientation")
+  if (!via && !orientation) return // Legacy v1 representation
+  const source = via?.match(/^<\/v1\/turns\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})>; rel="via"$/)
+  if (!source || (orientation !== "vertical" && orientation !== "horizontal"))
+    throw new ProtocolError("invalid_dashboard_source")
+  sources.set(result, { turn: source[1], orientation })
+}
 
 function safeText(value: unknown): boolean {
   if (typeof value === "string") return !/[\u0000\uD800-\uDFFF]/u.test(value)
@@ -29,7 +54,8 @@ export function validate(schema: string, data: unknown): void {
   if (!validators[schema]?.(data) || !safeText(data)) throw new ProtocolError("invalid_fields")
   if (schema === "ResultPage") {
     const page = data as ResultPage
-    if (page.rows.some(row => row.length !== page.columns.length)) throw new ProtocolError("row_width")
+    if (page.rows.some((row) => row.length !== page.columns.length))
+      throw new ProtocolError("row_width")
   }
   if (schema === "TurnTicket") {
     const ticket = data as TurnTicket
@@ -66,7 +92,10 @@ async function page(response: Response, max: number): Promise<unknown> {
 
 // A fresh token is obtained on every attempt. This layer never retries a mutation.
 export abstract class Transport {
-  constructor(private readonly token: () => string, private readonly request: typeof fetch = (url, init) => fetch(url, init)) {}
+  constructor(
+    private readonly token: () => string,
+    private readonly request: typeof fetch = (url, init) => fetch(url, init),
+  ) {}
 
   protected async send<T>(route: Route, input: Input, signal?: AbortSignal): Promise<T> {
     const [name, method, template, params, success, schema, errors] = route
@@ -86,13 +115,21 @@ export abstract class Transport {
     }
     const body = JSON.stringify(input.body)
     if (body !== undefined) {
-      if (new TextEncoder().encode(body).byteLength > requestLimit) throw new ProtocolError("payload_too_large")
+      if (new TextEncoder().encode(body).byteLength > requestLimit)
+        throw new ProtocolError("payload_too_large")
       headers.set("Content-Type", "application/json")
     }
     const target = query.size ? path + "?" + query.toString() : path
     const response = await this.request(target, {
-      method, headers, body, signal, redirect: "error", mode: "same-origin", credentials: "omit",
-      cache: "no-store", referrerPolicy: "no-referrer",
+      method,
+      headers,
+      body,
+      signal,
+      redirect: "error",
+      mode: "same-origin",
+      credentials: "omit",
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
     })
     const media = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase()
     if (errors.includes(response.status) && media === "application/json") {
@@ -108,6 +145,7 @@ export abstract class Transport {
     if (schema === "stream") return response as T
     const result = await page(response, responseLimit)
     validate(schema, result)
+    if (name === "getDashboard") rememberSource(result as Dashboard, response.headers)
     return result as T
   }
 }

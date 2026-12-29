@@ -114,6 +114,17 @@ function proxy(req, res, api) {
       ]) {
         if (r.headers[k]) outgoing[k] = r.headers[k]
       }
+      if (api && r.statusCode === 200 && /^\/v1\/dashboards\/[0-9a-f-]{36}$/.test(req.url)) {
+        const via = r.headers.link
+        const orientation = r.headers["kestrel-chart-orientation"]
+        if (
+          /^<\/v1\/turns\/[0-9a-f-]{36}>; rel="via"$/.test(via || "") &&
+          ["horizontal", "vertical"].includes(orientation)
+        ) {
+          outgoing.link = via
+          outgoing["kestrel-chart-orientation"] = orientation
+        }
+      }
       res.writeHead(r.statusCode, outgoing)
       r.on("error", () => res.destroy())
       r.pipe(res)
@@ -141,6 +152,14 @@ const server = createServer(
         .writeHead(200, { ...headers, "Content-Type": "application/json" })
         .end('{"status":"ready"}')
     if (path === "/favicon.ico") return res.writeHead(204, headers).end()
+    // Return only the public login shell. No dashboard data or raw Superset redirect.
+    if (/^\/bi\/dashboard\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\/$/.test(req.url)) {
+      if (dev) {
+        req.url = "/"
+        return proxy(req, res, false)
+      }
+      return res.writeHead(200, { ...headers, "Content-Type": "text/html; charset=utf-8" }).end(index)
+    }
     if (dev)
       return path === "/" || path.startsWith("/_next/static/") ? proxy(req, res, false) : fail(res, 404)
     if (path === "/")

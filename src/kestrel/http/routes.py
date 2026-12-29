@@ -25,6 +25,23 @@ class Call:
     request_id: UUID
 
 
+@dataclass(frozen=True, slots=True)
+class DashboardPresentation:
+    """Optional internal viewer context. Keep the public v1 JSON unchanged."""
+
+    document: dict
+    source_turn: UUID
+    orientation: str
+
+    def headers(self):
+        if type(self.source_turn) is not UUID or self.orientation not in ("horizontal", "vertical"):
+            raise InvalidWire("invalid_dashboard_context")
+        return {
+            "Link": f'</v1/turns/{self.source_turn}>; rel="via"',
+            "Kestrel-Chart-Orientation": self.orientation,
+        }
+
+
 class Problem(Exception):
     """Only code and version counters may cross the display boundary."""
 
@@ -49,7 +66,7 @@ class Problem(Exception):
 
 
 Resolver = Callable[[str, str], Awaitable[Principal]]
-Handler = Callable[[Call], Awaitable[dict | AsyncIterable[dict | None] | None]]
+Handler = Callable[[Call], Awaitable[dict | DashboardPresentation | AsyncIterable[dict | None] | None]]
 PRIVATE = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 DETAIL = {
     400: "Check the request and its command key.",
@@ -190,11 +207,17 @@ def endpoint(op: Operation, authorize: Resolver, handler: Handler | None, slots:
                 if not isinstance(result, AsyncIterable):
                     raise InvalidWire("invalid_stream")
                 return EventResponse(result, args["turn_id"], args.get("last_event_id", 0))
+            headers = PRIVATE
+            if isinstance(result, DashboardPresentation):
+                if op.name != "getDashboard":
+                    raise InvalidWire("unexpected_dashboard_context")
+                headers = PRIVATE | result.headers()
+                result = result.document
             validate(op.response, result)
             return Response(
                 encode(result, MAX_PAGE),
                 status_code=op.status,
-                headers=PRIVATE,
+                headers=headers,
                 media_type="application/json",
             )
         except Problem as error:

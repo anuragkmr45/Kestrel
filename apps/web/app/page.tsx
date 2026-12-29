@@ -1,10 +1,17 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { AnalysisView, Branch, KestrelClient, ResultPage, Thread, Turn } from "../lib/api/generated/client"
+import {
+  AnalysisView,
+  Branch,
+  KestrelClient,
+  ResultPage,
+  Thread,
+  Turn,
+} from "../lib/api/generated/client"
 import { ApiError, ProtocolError } from "../lib/api/transport"
 import { finished, follow, scoped } from "../lib/replay"
-import { Comparison, loadPreview, Preview } from "./comparison"
+import { Comparison, loadPreview, pathPattern, Preview, useViewerChecks, Viewer } from "./comparison"
 import "./workspace.css"
 
 const key = () => ({ idempotency_key: crypto.randomUUID() })
@@ -12,10 +19,19 @@ type Run = (work: (signal: AbortSignal) => Promise<void>) => void
 
 function Provenance({ analysis: a, page }: { analysis: AnalysisView; page?: ResultPage }) {
   const period = (p: AnalysisView["period"]) => p.start + " to before " + p.end_exclusive
-  const filters = a.filters.map(f => [f.field, f.operator === "eq" ? "=" : f.operator, f.values.join(", ")].join(" "))
-  const group = a.cohort || a.population === "fixed" ? "Fixed membership"
-    : a.population === "rank" ? (a.top_n ? "Ranked top " + a.top_n : "Ranked")
-    : a.population === "all_permitted" ? "All permitted records" : "Unspecified"
+  const filters = a.filters.map((f) =>
+    [f.field, f.operator === "eq" ? "=" : f.operator, f.values.join(", ")].join(" "),
+  )
+  const group =
+    a.cohort || a.population === "fixed"
+      ? "Fixed membership"
+      : a.population === "rank"
+        ? a.top_n
+          ? "Ranked top " + a.top_n
+          : "Ranked"
+        : a.population === "all_permitted"
+          ? "All permitted records"
+          : "Unspecified"
   const fields = [
     ["Measure", [a.metric, "revision " + a.metric_revision, a.currency].filter(Boolean).join(" · ")],
     ["Scope", ["Authorized rows", ...filters].join(" · ")],
@@ -29,15 +45,35 @@ function Provenance({ analysis: a, page }: { analysis: AnalysisView; page?: Resu
   ]
   return (
     <dl className="provenance">
-      {fields.map(([label, value]) => value && (
-        <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
-      ))}
+      {fields.map(
+        ([label, value]) =>
+          value && (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ),
+      )}
     </dl>
   )
 }
 
 export default function Home() {
   const [api, connect] = useState<KestrelClient>()
+  const [dashboard, view] = useState<string>()
+  useEffect(() => {
+    const resolve = () => view(pathPattern.exec(window.location.pathname)?.[1])
+    resolve()
+    window.addEventListener("popstate", resolve)
+    return () => window.removeEventListener("popstate", resolve)
+  }, [])
+  function open(id?: string) {
+    const path = id ? "/bi/dashboard/" + id + "/" : "/"
+    if (id && !pathPattern.test(path)) return
+    window.history.pushState(null, "", path)
+    view(id)
+    window.scrollTo(0, 0)
+  }
   function logout() {
     connect(undefined)
     try {
@@ -55,7 +91,11 @@ export default function Home() {
         {api && <button onClick={logout}>Sign out</button>}
       </header>
       {api ? (
-        <Workspace api={api} logout={logout} />
+        dashboard ? (
+          <Viewer key={dashboard} id={dashboard} api={api} back={() => open()} logout={logout} />
+        ) : (
+          <Workspace api={api} logout={logout} openDashboard={open} />
+        )
       ) : (
         <form
           className="entry"
@@ -68,11 +108,17 @@ export default function Home() {
           }}
         >
           <small>DEVELOPMENT WORKSPACE</small>
-          <h1>Explore synthetic sales</h1>
-          <p>Use a temporary test session for this tab. Model behavior is simulated. Calculations run on synthetic sales in PostgreSQL.</p>
+          <h1>{dashboard ? "Open a private dashboard" : "Explore synthetic sales"}</h1>
+          <p>
+            Use a temporary test session for this tab. Model behavior is simulated. Calculations run on
+            synthetic sales in PostgreSQL.
+          </p>
           <details>
             <summary>Get a local Docker session</summary>
-            <p>Run this command in your private development terminal. Paste the result below and keep it out of logs and shared files.</p>
+            <p>
+              Run this command in your private development terminal. Paste the result below and keep it
+              out of logs and shared files.
+            </p>
             <code>docker compose --profile core exec -T api python -B -m apps.session analyst</code>
           </details>
           <label>
@@ -86,7 +132,15 @@ export default function Home() {
   )
 }
 
-function Workspace({ api, logout }: { api: KestrelClient; logout: () => void }) {
+function Workspace({
+  api,
+  logout,
+  openDashboard,
+}: {
+  api: KestrelClient
+  logout: () => void
+  openDashboard: (id: string) => void
+}) {
   const [threads, setThreads] = useState<Thread[]>([])
   const [next, setNext] = useState<string>()
   const [thread, select] = useState<Thread>()
@@ -160,7 +214,7 @@ function Workspace({ api, logout }: { api: KestrelClient; logout: () => void }) 
       <section>
         {error && <p role="alert">{error}</p>}
         {thread ? (
-          <Conversation key={thread.thread_id} {...{ thread, api, logout }} />
+          <Conversation key={thread.thread_id} {...{ thread, api, logout, openDashboard }} />
         ) : (
           <h1>Choose a thread or start a new analysis</h1>
         )}
@@ -173,10 +227,12 @@ function Conversation({
   thread,
   api,
   logout,
+  openDashboard,
 }: {
   thread: Thread
   api: KestrelClient
   logout: () => void
+  openDashboard: (id: string) => void
 }) {
   const { thread_id } = thread
   const [branches, setBranches] = useState<Branch[]>([])
@@ -184,6 +240,8 @@ function Conversation({
   const [turns, setTurns] = useState<Turn[]>([])
   const [result, setResult] = useState<ResultPage>()
   const [preview, showPreview] = useState<Preview>()
+  const [conflict, setConflict] = useState<Turn>()
+  const [checking, setChecking] = useState<string>()
   const [restored, restore] = useState<Turn>()
   const [cursor, more] = useState<string>()
   const [draft, edit] = useState("")
@@ -204,6 +262,8 @@ function Conversation({
     monitor(undefined)
     setResult(undefined)
     showPreview(undefined)
+    setConflict(undefined)
+    setChecking(undefined)
     restore(undefined)
     setTurns([])
     more(undefined)
@@ -216,8 +276,10 @@ function Conversation({
     let timer: ReturnType<typeof setTimeout>
     const check = () => {
       clearTimeout(timer)
-      const left = (preview ? Math.min(Date.parse(preview.ranked.expires_at), Date.parse(preview.fixed.expires_at))
-        : Date.parse(result!.expires_at)) - Date.now()
+      const left =
+        (preview
+          ? Math.min(Date.parse(preview.ranked.expires_at), Date.parse(preview.fixed.expires_at))
+          : Date.parse(result!.expires_at)) - Date.now()
       if (!(left > 0)) return expireResult()
       timer = setTimeout(check, Math.min(left, 2147483647))
     }
@@ -232,10 +294,37 @@ function Conversation({
     if (err instanceof ApiError && [401, 403, 404].includes(err.status)) return logout()
     setResult(undefined)
     showPreview(undefined)
+    setChecking(undefined)
+    if (err instanceof ApiError && err.problem.code === "revision_conflict") {
+      if (err.status === 503) {
+        warn(
+          "A private chart changed outside this conversation. Both copies are preserved. Ask the BI owner to review them.",
+        )
+      } else {
+        setConflict(preview?.source)
+        warn(
+          "The dashboard changed. Your edit was not applied. Reload the current revision before editing.",
+        )
+      }
+      return
+    }
+    if (err instanceof ApiError && err.status === 409) {
+      setConflict(preview?.source)
+      warn("The branch or dashboard changed. Refresh it to see the latest saved version.")
+      return
+    }
     if (err instanceof ApiError && err.status === 410 && err.problem.code === "result_expired")
       return expireResult()
     warn("Request interrupted. Refresh the branch to confirm its state.")
   }
+  const revalidating = useViewerChecks(api, preview, (err) => {
+    showPreview(undefined)
+    if (err instanceof ApiError) fail(err)
+    else if (err instanceof ProtocolError) {
+      setConflict(preview?.source)
+      warn("A newer dashboard revision is available. Reload to review the change.")
+    } else notify("Reopen the private preview to check access.")
+  })
   const run: Run = async (work) => {
     const signal = scope.current.signal
     if (signal.aborted || pending.current) return
@@ -288,7 +377,7 @@ function Conversation({
       track(scoped(t, thread_id, branch_id, b.active_turn_id))
     }
   }
-  function open(id: string, fresh?: Branch) {
+  function open(id: string, fresh?: Branch, reload?: Turn) {
     scope.current.abort()
     stream.current.abort()
     scope.current = new AbortController()
@@ -296,6 +385,8 @@ function Conversation({
     setTurns([])
     setResult(undefined)
     showPreview(undefined)
+    setConflict(undefined)
+    setChecking(undefined)
     restore(undefined)
     monitor(undefined)
     edit("")
@@ -319,14 +410,19 @@ function Conversation({
       const b = all.find((x) => x.branch_id === id)
       if (!b) throw new ProtocolError("missing_branch")
       if (b.version === 0 && b.from_turn_id) {
-        const prior = await api.getTurn({ turn_id: b.from_turn_id },signal)
+        const prior = await api.getTurn({ turn_id: b.from_turn_id }, signal)
         signal.throwIfAborted()
-        if (prior.thread_id !== thread_id || prior.turn_id !== b.from_turn_id || prior.status !== "succeeded")
+        if (
+          prior.thread_id !== thread_id ||
+          prior.turn_id !== b.from_turn_id ||
+          prior.status !== "succeeded"
+        )
           throw new ProtocolError("invalid_parent")
         restore(prior)
       }
       select(b)
       await load(b, signal)
+      if (reload && !b.active_turn_id) await inspect(reload, signal)
     })
   }
   useEffect(() => {
@@ -344,6 +440,69 @@ function Conversation({
       if (!(Date.parse(page.expires_at) > Date.now())) return expireResult()
       showPreview(undefined)
       setResult(page)
+    })
+  }
+  async function inspect(t: Turn, signal: AbortSignal) {
+    setChecking(t.turn_id)
+    setResult(undefined)
+    showPreview(undefined)
+    const data = await loadPreview(api, t, signal)
+    signal.throwIfAborted()
+    setChecking(undefined)
+    if (!document.hidden) showPreview(data)
+  }
+  function createBoard(t: Turn) {
+    if (!branch || !t.result_id || t.committed_version !== branch.version) return
+    run(async (signal) => {
+      const ticket = await api.createTurn(
+        {
+          ...key(),
+          thread_id,
+          body: {
+            text: "Make that a dashboard.",
+            branch_id: branch.branch_id,
+            expected_version: branch.version,
+            referenced_result_id: t.result_id,
+          },
+        },
+        signal,
+      )
+      if (ticket.thread_id !== thread_id || ticket.branch_id !== branch.branch_id)
+        throw new ProtocolError("wrong_ticket")
+      const turn = await api.getTurn({ turn_id: ticket.turn_id }, signal)
+      signal.throwIfAborted()
+      setResult(undefined)
+      showPreview(undefined)
+      track(scoped(turn, thread_id, branch.branch_id, ticket.turn_id))
+    })
+  }
+  function revise() {
+    if (!preview || !branch || preview.fixture || preview.source.thread_id !== thread_id) return
+    const { board, orientation } = preview
+    const next = orientation === "horizontal" ? "vertical" : "horizontal"
+    run(async (signal) => {
+      const ticket = await api.reviseDashboard(
+        {
+          ...key(),
+          dashboard_id: board.dashboard_id,
+          body: {
+            thread_id,
+            branch_id: branch.branch_id,
+            expected_version: branch.version,
+            base_revision: board.revision,
+            text: "Change the product chart to a " + next + " bar chart.",
+          },
+        },
+        signal,
+      )
+      if (ticket.thread_id !== thread_id || ticket.branch_id !== branch.branch_id)
+        throw new ProtocolError("wrong_ticket")
+      const turn = await api.getTurn({ turn_id: ticket.turn_id }, signal)
+      signal.throwIfAborted()
+      setResult(undefined)
+      showPreview(undefined)
+      setConflict(undefined)
+      track(scoped(turn, thread_id, branch.branch_id, ticket.turn_id))
     })
   }
   const active = turns.find((t) => !finished(t.status))
@@ -369,25 +528,43 @@ function Conversation({
         </button>
         <button
           disabled={blocked || !!active}
-          onClick={() => run(async signal => {
-            const b = await api.createBranch({ thread_id, ...key(), body: {} }, signal)
-            signal.throwIfAborted()
-            if (b.thread_id !== thread_id || b.version !== 0 || b.from_turn_id || b.active_turn_id ||
-                branches.some(old => old.branch_id === b.branch_id))
-              throw new ProtocolError("invalid_reset")
-            open(b.branch_id, b)
-          })}
+          onClick={() =>
+            run(async (signal) => {
+              const b = await api.createBranch({ thread_id, ...key(), body: {} }, signal)
+              signal.throwIfAborted()
+              if (
+                b.thread_id !== thread_id ||
+                b.version !== 0 ||
+                b.from_turn_id ||
+                b.active_turn_id ||
+                branches.some((old) => old.branch_id === b.branch_id)
+              )
+                throw new ProtocolError("invalid_reset")
+              open(b.branch_id, b)
+            })
+          }
         >
           Reset analysis
         </button>
       </nav>
       {error && <p role="alert">{error}</p>}
+      {conflict && branch && (
+        <button disabled={busy} onClick={() => open(branch.branch_id, undefined, conflict)}>
+          Reload dashboard
+        </button>
+      )}
       {notice && <p role="status">{notice}</p>}
-      {restored?.analysis && branch?.version === 0 && <section aria-label="Restored state">
-        <h2>Restored analysis</h2>
-        <Provenance analysis={restored.analysis} />
-        {restored.result_id && <button disabled={busy} onClick={() => results(restored.result_id!)}>View restored results</button>}
-      </section>}
+      {restored?.analysis && branch?.version === 0 && (
+        <section aria-label="Restored state">
+          <h2>Restored analysis</h2>
+          <Provenance analysis={restored.analysis} />
+          {restored.result_id && (
+            <button disabled={busy} onClick={() => results(restored.result_id!)}>
+              View restored results
+            </button>
+          )}
+        </section>
+      )}
       {turns.map((t) => (
         <article key={t.turn_id}>
           <h2>{t.text}</h2>
@@ -395,19 +572,63 @@ function Conversation({
             {t.cancel_requested_at && !finished(t.status) ? "Cancellation pending" : t.status}
           </p>
           {t.status === "succeeded" && t.analysis && (
-            <details><summary>Analysis details</summary><Provenance analysis={t.analysis} /></details>
+            <details>
+              <summary>Analysis details</summary>
+              <Provenance analysis={t.analysis} />
+            </details>
           )}
           {t.answer && <p className="answer">{t.answer}</p>}
           {t.problem && <p className="problem">{t.problem.detail}</p>}
-          {t.status === "succeeded" && t.dashboard_id && t.analysis?.cohort && (
-            <button className="primary" disabled={busy} onClick={() => run(async signal => {
-              const data = await loadPreview(api,t,signal)
-              setResult(undefined)
-              showPreview(data)
-            })}>Open private preview</button>
+          {t.status === "reconciling" && (
+            <p>
+              Checking the existing operation. Keep this request open or return to this thread for its
+              outcome.
+            </p>
           )}
-          {preview && preview.board.dashboard_id === t.dashboard_id &&
-            <Comparison preview={preview} close={() => showPreview(undefined)} />}
+          {t.status === "succeeded" &&
+            t.analysis?.cohort &&
+            t.analysis.population === "fixed" &&
+            !t.dashboard_id &&
+            t.committed_version === branch?.version &&
+            t.result_id && (
+              <button disabled={blocked || !!active} className="primary" onClick={() => createBoard(t)}>
+                Create private dashboard
+              </button>
+            )}
+          {t.status === "succeeded" && t.dashboard_id && t.analysis?.cohort && (
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => run((signal) => inspect(t, signal))}
+            >
+              {checking === t.turn_id ? "Checking private access…" : "Open private preview"}
+            </button>
+          )}
+          {t.problem?.code === "revision_required" && (
+            <button
+              disabled={busy}
+              onClick={() => {
+                const last = turns.findLast(
+                  (candidate) => candidate.dashboard_id && candidate.status === "succeeded",
+                )
+                if (last) run((signal) => inspect(last, signal))
+                else notify("Open a saved dashboard in the conversation to edit its current revision.")
+              }}
+            >
+              Review dashboard edit
+            </button>
+          )}
+          {preview && preview.origin === t.turn_id && (
+            <Comparison
+              key={preview.board.revision}
+              preview={preview}
+              checking={revalidating}
+              open={openDashboard}
+              busy={blocked || !!active}
+              revise={revise}
+              close={() => showPreview(undefined)}
+            />
+          )}
           {t.clarification && t.status === "needs_input" && <p>{t.clarification.question}</p>}
           {t.result_id && (
             <button disabled={busy} onClick={() => results(t.result_id!)}>
@@ -553,6 +774,7 @@ function Conversation({
             signal.throwIfAborted()
             edit("")
             setResult(undefined)
+            showPreview(undefined)
             track(scoped(t, thread_id, branch.branch_id, ticket.turn_id))
           })
         }}

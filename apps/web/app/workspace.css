@@ -204,7 +204,7 @@ summary {
 .comparison h2 {
   margin-bottom: 4px;
   font-size: 24px;
-  letter-spacing: -.025em;
+  letter-spacing: -0.025em;
 }
 .comparison p {
   margin-top: 0;
@@ -213,11 +213,14 @@ summary {
 .comparison svg {
   width: 100%;
   display: block;
-  font: 14px system-ui, sans-serif;
+  font:
+    14px system-ui,
+    sans-serif;
   fill: #395650;
   margin: 10px 0;
 }
-.comparison th:not(:first-child), .comparison td {
+.comparison th:not(:first-child),
+.comparison td {
   text-align: right;
 }
 .legend {
@@ -228,9 +231,9 @@ summary {
 }
 .legend span::before {
   content: "";
-  margin-right: .5em;
-  width: .75em;
-  height: .75em;
+  margin-right: 0.5em;
+  width: 0.75em;
+  height: 0.75em;
   border-radius: 3px;
   display: inline-block;
   background: #136158;
@@ -264,5 +267,54 @@ summary {
   }
   .comparison th:first-child {
     white-space: nowrap;
+  }
+}
+
+.board-heading,
+.board-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+}
+.board-heading a {
+  color: #12584a;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  font-size: 14px;
+}
+.legend strong {
+  display: block;
+  font-size: 23px;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.edit-chart {
+  border-top: 1px solid #d4ded7;
+  padding: 16px 0;
+}
+.edit-chart p {
+  margin: 4px 0 8px;
+  max-width: 55ch;
+}
+.direct-view {
+  max-width: 780px;
+  margin: 36px auto;
+}
+.direct-view .comparison {
+  padding: clamp(18px, 4vw, 36px);
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid #247364;
+  outline-offset: 3px;
+}
+@media (max-width: 700px) {
+  .board-tools button {
+    padding: 8px 10px;
+  }
+  .legend strong {
+    font-size: 20px;
   }
 }
