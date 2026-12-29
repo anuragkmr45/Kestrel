@@ -7,3 +7,23 @@ The reviewed 0.3 tracker, contracts and graph stay at the baseline. Work on dev/
 [Sales assumptions](scope.synthetic.json) are an unsigned development proposal. PM must supply named participants, languages, expected traffic, peak and a signed decision on the example, service targets and critical errors. The English-only workload, one turn per user per minute and burst mix are synthetic test inputs. The proposed latency thresholds apply at agreed peak. They are unmeasured. Metric changes require DATA review under D02. Ranking uses full-period net descending, then product ID ascending. A retained group keeps its exact order and membership. Missing data is unavailable. A withdrawn member withholds the comparison. No access can be inferred from the example.
 
 A signed K01 unlocks K02 and K04. R01 separately requires owner evidence or a signed synthetic-only restriction before K06 and K10. Revert the K01 commit to remove this proposal and its test without changing the register. Store approvals separately from fixtures. No public release, hardware decision or production scope follows from a development test.
+
+## K03 · Mac host and transfer agreement
+
+Codex (Mac) owns the Mac inventory. Codex (GPU) supplies Windows evidence. The agreed source transfer is restricted Git fetch by branch and commit. The receiver checks ancestry against the last reviewed commit, reviews paths, diff and status, and runs only its own reviewed tests. Both push URLs stay disabled. Private bundles are fallback snapshots. Verify the digest in a separate approved channel before importing. No database credentials, runtime images or model files cross via Git. Windows OPS must confirm a local image path, administrator approval, driver, WSL2, GPU and transfer evidence before combined completion.
+
+Mac mini measured 2026-12-29, macOS 26.5.2 arm64, Apple M4, 10 CPUs, 16 GiB unified memory. Disk free was 39.0 GiB at the database run. Protect 20 GiB free and limit disposable data to 10 GiB. Plan 1 GiB for PostgreSQL, 2 GiB for API and worker and 3 GiB for UI and browser. Cluster settings use 128 MiB shared buffers, 4 MiB work memory and a 256 MiB per-process temporary file limit. Two active warehouse sessions are the application budget. The database also needs separate control and admin connections. These settings are tuning inputs, not evidence of concurrent headroom at peak.
+
+### Repeat the local checks
+
+Use a trusted PostgreSQL 17 tool directory and the locked Python environment. A local build can use the upstream PostgreSQL 17.12 source archive, SHA-256 `9cf136a703d8ee2f83465c43be4e9e8e7930c82b0bfba13be7e2537be769ac55`. In the extracted source directory, with the Mac command line tools installed, set PREFIX to the absolute checkout path ending in /.private/pg17 and run the following.
+
+```sh
+./configure --prefix="$PREFIX" --without-icu --without-readline
+make -j4
+make install
+```
+
+Run `python -B checks/isolated_pg.py --bin "$PREFIX/bin" --scale` from the checkout. The runner uses a fresh owner-only directory, Unix peer authentication and no TCP listeners. It removes inherited libpq endpoint settings and runs the database scripts with Python isolated mode. This avoids checks/queue.py hiding the standard library queue module during the psycopg import. Without --scale the million-row probe is skipped. Keep the existing PostgreSQL 18 installation and any system databases untouched.
+
+Normal and failed tests stop and discard only this scratch cluster. If a stop fails, inspect the private data directory and its postmaster before cleanup. Roll back the test tooling by reverting the K03 commit. No service registration, system settings or migration outside the disposable cluster is needed.

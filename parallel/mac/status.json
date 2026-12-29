@@ -1,3 +1,10 @@
 {
-  "K01": {"state": "blocked", "note": "D01 open. Named PM must sign scope, roles, language and peak assumptions. Draft scope.synthetic.json, checked by checks/scope.py. Synthetic only."}
+  "K01": {
+    "state": "blocked",
+    "note": "D01 open. Named PM must sign scope, roles, language and peak assumptions. Draft scope.synthetic.json, checked by checks/scope.py. Synthetic only."
+  },
+  "K03": {
+    "state": "verified",
+    "note": "Mac portion only. M4 16 GiB, 39 GiB free, socket-only PG 17.12, isolated_pg.py --scale passed. Restricted Git fetched 8398115. Await Windows inventory, image-path approval and transfer evidence for joint acceptance."
+  }
 }
