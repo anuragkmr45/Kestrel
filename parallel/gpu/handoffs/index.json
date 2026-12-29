@@ -91,11 +91,11 @@
     "status": "COMPLETED"
   },
   "K32.md": {
-    "blob": "7bcc39c4e66ffa409cdf15ba9f703ca501b259ad",
-    "reviewed_commit": "e501a07294e696851e1b190ed4fa76f14795a6b4",
+    "blob": "22e1a64ca216dc3c09662472aed48b6a5e2f8211",
+    "reviewed_commit": "69e81683ba3a25aabb45627a99b437ee7b666661",
     "task": "K32",
     "response": "K32.md",
-    "status": "IN_PROGRESS"
+    "status": "CHANGE_PROPOSED"
   },
   "K33.md": {
     "blob": "d007eb5a3da5cd0718b4bf1328c55e7e62c5fe3e",
