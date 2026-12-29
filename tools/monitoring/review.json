@@ -80,6 +80,12 @@
     },
     "R06": {
       "mac": "mac-sales-ops-01"
+    },
+    "R07": {
+      "mac": "mac-scale-01"
+    },
+    "R10": {
+      "mac": "mac-recovery-01"
     }
   },
   "holds": {

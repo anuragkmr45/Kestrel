@@ -96,8 +96,8 @@
     "note": "K04 K15 K16. PG17 generated API and real worker verified 400, monthly zero and missing, tied 350, fixed 180 and fresh 270. Parent withdrawal and unsupported scopes denied. Six tests/db/test_operations.py cases."
   },
   "R07": {
-    "state": "working",
-    "note": "Mac integration lane owns 5bc5f5e K16 selective scan correction in warehouse/compiler.py, execution.py and test_scan_budget.py, then isolated scale tests."
+    "state": "verified",
+    "note": "One million rows streamed in batches of 256. Independent metadata stub projected six fields from 500000. No model, BI or production capacity claim."
   },
   "R10": {
     "state": "verified",
@@ -106,5 +106,9 @@
   "K18": {
     "state": "working",
     "note": "Backend lane owns private BI stub and full paired API and Chrome tests in apps/pilot.py and apps/web/scripts. K17 web lane retains UI code and R07 scale work."
+  },
+  "K20": {
+    "state": "working",
+    "note": "Mac integration lane owns PG17 versioned catalogue, alias withdrawal and independent scale index. K22 handoff next."
   }
 }
