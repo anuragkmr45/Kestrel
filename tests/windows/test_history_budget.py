@@ -1,9 +1,10 @@
 """Use a fake meter to test the checks. Only the sealed CPU run measures token counts."""
 import re
+from hashlib import sha256
 import unittest
 from unittest.mock import patch
 
-from deploy.windows import fixture, history_budget as probe, proposal, template_probe
+from deploy.windows import context_limit, fixture, history_budget as probe, proposal, schema_probe, template_probe
 
 
 class Meter:
@@ -20,6 +21,51 @@ class Meter:
 
 
 class HistoryBudget(unittest.TestCase):
+    def test_every_lagged_or_coalesced_window_through_one_hundred(self):
+        checked = 0
+        for head in range(101):
+            for saved in [0, *range(4, head + 1)]:
+                # Independently filter the allowed intervals in descending branch order.
+                expected = [n for n in range(head, 0, -1) if n > head - 3 or saved - 11 < n <= saved - 3]
+                self.assertEqual(probe.cited(head, saved), expected)
+                self.assertLessEqual(len(expected), 11)
+                checked += 1
+            self.assertEqual(probe.cited(head, None), [])
+        self.assertEqual(checked, 4854)
+        self.assertEqual(probe.cited(9, 8), [9, 8, 7, 5, 4, 3, 2, 1])
+        self.assertEqual(probe.cited(9, 9), list(range(9, 0, -1)))
+        self.assertEqual(probe.cited(9, 0), [9, 8, 7])
+        self.assertEqual(len(probe.cited(2**53 - 1, 2**53 - 1)), 11)
+        for args in ((True, 0), (4, True), (3, 3), (8, 9), (-1, None), (2**53, 8)):
+            with self.assertRaises(ValueError):
+                probe.cited(*args)
+
+    def test_schedule_drops_only_optional_history_and_preserves_the_exclusion(self):
+        control = probe.payload([dict(source=1, topic="annual")])
+        pin = sha256(fixture.encode(control) + b"\n").hexdigest()
+        with patch.object(context_limit, "REQUEST_SHA256", pin):
+            counts = probe.schedule(Meter(), control)
+            self.assertEqual(counts["new_branch"], counts["withdrawn"])
+            self.assertEqual(counts["idle_pending"][0], 3)
+            self.assertEqual(counts["full_window"][0], 11)
+            control["max_tokens"] -= 1
+            with self.assertRaises(fixture.Rejected):
+                probe.schedule(Meter(), control)
+        for row in (dict(counts, saved=[8, 512, 80, 6145]), dict(counts, early=[True, 100, 60, 100]),
+                    dict(counts, content="untrusted"), dict(counts, withdrawn=counts["idle_pending"]),
+                    dict(counts, coalesced=counts["recalled"])):
+            with self.assertRaises((ValueError, fixture.Rejected)):
+                probe.schedule_report(row)
+
+    def test_history_mode_cannot_be_mixed_or_selected_by_a_number(self):
+        with patch.object(schema_probe.qualification_case, "read") as read:
+            for options in (dict(limits=True), dict(paired=True), dict(history=True), dict(stream=True)):
+                with self.assertRaisesRegex(ValueError, "single_check"):
+                    schema_probe.run(schedule=True, **options)
+            with self.assertRaisesRegex(ValueError, "single_check"):
+                schema_probe.run(schedule=1)
+            read.assert_not_called()
+
     def test_recent_and_compacted_ordinals_never_include_a_future_or_duplicate_turn(self):
         self.assertEqual(probe.sources(0), [])
         self.assertEqual(probe.sources(7), [7, 6, 5])

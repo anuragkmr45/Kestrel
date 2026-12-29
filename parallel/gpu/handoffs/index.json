@@ -105,8 +105,8 @@
     "status": "IN_PROGRESS"
   },
   "K34.md": {
-    "blob": "59037ef181fa57e12947bca1e9c0d6f3447de26c",
-    "reviewed_commit": "d09cf906d267c055323d43ecfd216382eab787a9",
+    "blob": "28c4631029eeca48c2014bbc065e33f06c4a8781",
+    "reviewed_commit": "95a9c3bf188abde1ab4686cafac5b77d697b0e3d",
     "task": "K34",
     "response": "K34.md",
     "status": "IN_PROGRESS"
@@ -126,11 +126,11 @@
     "status": "COMPLETED"
   },
   "R09.md": {
-    "blob": "bcb79f32a8def5e73723ea81e2709fd821838c96",
-    "reviewed_commit": "d082021cf013409c28ab94ed52646a0ac1f6e888",
+    "blob": "5d9f58e3d3adf93905dd80275fa6b22c086fda97",
+    "reviewed_commit": "95a9c3bf188abde1ab4686cafac5b77d697b0e3d",
     "task": "R09",
     "response": "R09.md",
-    "status": "BLOCKED"
+    "status": "IN_PROGRESS"
   },
   "R11.md": {
     "blob": "e404aea3d317d6e48c3141d587c3a6eb1e6693b4",

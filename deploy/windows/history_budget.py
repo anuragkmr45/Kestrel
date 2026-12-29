@@ -10,15 +10,63 @@ SECTION = "recent_and_summary"
 CAP = fixture.PROFILE["allocations"][SECTION]
 FIELDS = {"positions", "peak_cues", "empty_input", "peak_input", "peak_recent",
           "wide_recent", "boundary_recent", "boundary_input", "negative_controls", "output_reserve"}
+SCHEDULE = {
+    "new_branch": (0, 0), "early": (4, 4), "pressure_carried": (5, 5),
+    "idle_pending": (8, 0), "saved": (8, 8), "recalled": (9, 8),
+    "coalesced": (9, 9), "superseded": (10, 10), "full_window": (16, 16),
+    "withdrawn": (9, None),
+}
+
+
+def cited(head, saved):
+    """A missing accepted summary leaves recent topics. Failed citation authorization drops both."""
+    require(type(head) is int and 0 <= head < 2**53)
+    if saved is None:
+        return []
+    require(type(saved) is int and (saved == 0 or 4 <= saved <= head))
+    recent = range(head, max(0, head - 3), -1)
+    older = range(max(0, saved - 3), max(0, saved - 11), -1)
+    return [*recent, *older]
 
 
 def sources(head):
     """Simulate ordinary idle compaction after each eight turns, without early pressure."""
     require(type(head) is int and 0 <= head < 100)
-    saved = head - head % 8
-    recent = range(head, max(0, head - 3), -1)
-    older = range(max(0, saved - 3), max(0, saved - 11), -1)
-    return [*recent, *older]
+    return cited(head, head - head % 8)
+
+
+def schedule(tokenizer, control):
+    """MAC-R09-003. Only vary authorized optional cues on the original development control."""
+    from . import context_limit
+
+    base = context_limit.control(control)
+    expected = proposal.prepare(tokenizer, control)
+    counts = {}
+    for name, (head, saved) in SCHEDULE.items():
+        history = [dict(source=n, topic="annual") for n in cited(head, saved)]
+        data = dict(base, summary=fixture.encode(history).decode() if history else "")
+        packet = proposal.request(data)
+        require(proposal.servable(packet) == data and proposal.summary(data["summary"]) == history)
+        job = proposal.prepare(tokenizer, packet)
+        require(job.schema == expected.schema and job.output == expected.output
+                and job.context == dict(expected.context, summary=data["summary"])
+                and job.context["state"]["excluded"] == ["e8"] and job.context["editable"] == ["period"])
+        counts[name] = [len(history), len(fixture.encode(packet)), job.sections[SECTION], len(job.ids)]
+    return schedule_report(counts)
+
+
+def schedule_report(counts):
+    require(type(counts) is dict and counts.keys() == SCHEDULE.keys())
+    for key, values in counts.items():
+        require(type(values) is list and len(values) == 4 and all(type(n) is int for n in values))
+        cues, size, section, tokens = values
+        require(cues == len(cited(*SCHEDULE[key])) and 0 < size <= fixture.MAX_BODY
+                and 0 < section <= CAP and section < tokens)
+        token_budget.enforce_count(tokens, fixture.PROFILE["output_cap"])
+    require(counts["withdrawn"] == counts["new_branch"]
+            and counts["idle_pending"][3] < counts["saved"][3] < counts["full_window"][3]
+            and counts["recalled"][3] < counts["coalesced"][3])
+    return counts
 
 
 def payload(cues, request="fixture:analysis"):

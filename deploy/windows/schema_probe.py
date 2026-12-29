@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-from . import (catalogue_tokens, checks_image, context_limit, development_cases, fixture,
+from . import (catalogue_tokens, checks_image, context_limit, development_cases, fixture, history_budget,
                gpu_kit, period_cases, proposal, qualification_case, runtime_worker, stage_model, stream_probe, token_budget)
 from .gpu_kit import require
 
@@ -85,11 +85,17 @@ def report(data):
     return data
 
 
-def run(paired=False, *, limits=False, history=False, stream=False, from_kit=False):
-    require(sum((paired, limits, history, stream)) <= 1, "single_check")
-    require(not from_kit or any((paired, limits, history, stream)), "control_required")
+def run(paired=False, *, limits=False, history=False, stream=False, schedule=False, from_kit=False):
+    modes = ((paired, "--projection", qualification_case.report), (limits, "--limits", context_limit.report),
+             (history, "--history", period_cases.report), (stream, "--stream", stream_probe.report),
+             (schedule, "--schedule", history_budget.schedule_report))
+    require(type(from_kit) is bool and all(type(enabled) is bool for enabled, *_ in modes), "single_check")
+    selected = [(option, check) for enabled, option, check in modes if enabled]
+    require(len(selected) <= 1, "single_check")
+    require(not from_kit or selected, "control_required")
+    option, reporting = selected[0] if selected else (None, report)
     control = None
-    if paired or limits or history or stream:
+    if option is not None:
         control = qualification_case.cpu_control() if from_kit else qualification_case.read()
     gpu_kit.inspect_local()
     folder = Path(os.environ["LOCALAPPDATA"]) / "Kestrel/development/models" / stage_model.PIN["revision"]
@@ -117,7 +123,7 @@ def run(paired=False, *, limits=False, history=False, stream=False, from_kit=Fal
                "--entrypoint=python3", gpu_kit.DIGEST, "-B", "-m", "deploy.windows.schema_probe", "--receiver"]
         if control is not None:
             (work / "control.json").write_bytes(fixture.encode(control) + b"\n")
-            cmd.append("--stream" if stream else "--history" if history else "--limits" if limits else "--projection")
+            cmd.append(option)
         result = subprocess.run(cmd, capture_output=True, timeout=180)
         if result.returncode:
             # Report only exception types and fixed check names. Do not copy logs or vector content.
@@ -131,20 +137,21 @@ def run(paired=False, *, limits=False, history=False, stream=False, from_kit=Fal
                         reason = detail
                     raise ValueError("grammar_probe_" + reason)
             raise ValueError("grammar_receiver")
-        reporting = (stream_probe.report if stream else period_cases.report if history else context_limit.report if limits
-                     else qualification_case.report if paired else report)
         return reporting(fixture.decode(result.stdout.splitlines()[-1], 4096))
 
 
 if __name__ == "__main__":
     try:
         if sys.argv[1:] in (["--receiver"], ["--receiver", "--projection"], ["--receiver", "--limits"],
-                            ["--receiver", "--history"], ["--receiver", "--stream"]):
+                            ["--receiver", "--history"], ["--receiver", "--stream"], ["--receiver", "--schedule"]):
             require({p.name for p in Path("/sys/class/net").iterdir()} == {"lo"}, "network")
             require(not Path("/dev/dxg").exists() and not Path("/dev/nvidia0").exists(), "unexpected_device")
             require({p.name for p in Path("/tokenizer").iterdir()} == set(catalogue_tokens.FILES), "unexpected_file")
             tokenizer = token_budget.load_local("/tokenizer")
-            if "--stream" in sys.argv:
+            if "--schedule" in sys.argv:
+                control = qualification_case.validate(Path("/work/control.json").read_bytes(), "adapter")
+                result = history_budget.schedule(tokenizer, control)
+            elif "--stream" in sys.argv:
                 control = qualification_case.validate(Path("/work/control.json").read_bytes(), "adapter")
                 result = asyncio.run(stream_probe.measure(tokenizer, control))
             elif "--limits" in sys.argv:
@@ -162,10 +169,11 @@ if __name__ == "__main__":
             from_kit = args[:1] == ["--from-kit"]
             if from_kit:
                 args = args[1:]
-            if args not in ([], ["--projection"], ["--limits"], ["--history"], ["--stream"]):
-                sys.exit("Use [--from-kit] with one of --projection, --limits, --history or --stream")
+            if args not in ([], ["--projection"], ["--limits"], ["--history"], ["--stream"], ["--schedule"]):
+                sys.exit("Use [--from-kit] with one of --projection, --limits, --history, --schedule or --stream")
             print(json.dumps(run("--projection" in args, limits="--limits" in args, history="--history" in args,
-                                 stream="--stream" in args, from_kit=from_kit), sort_keys=True))
+                                 stream="--stream" in args, schedule="--schedule" in args, from_kit=from_kit),
+                             sort_keys=True))
     except (OSError, ValueError, IndexError, subprocess.SubprocessError) as error:
         if "--receiver" in sys.argv:
             raise
