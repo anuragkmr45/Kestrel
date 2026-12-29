@@ -18,6 +18,10 @@ Resumed clean Windows commit `19d9c04`. Restricted fetch advanced the reviewed M
 
 Rechecked the host and staging directory, 32 wheel hashes, eight native tests and the portable Python 3.12.16 suite (seven passed, one Windows-only test skipped). Repository verification, capacity and peer queue passed. [K03 response](handoffs/K03.md) records the native Python limitation and working approved alternative. R03 and K12 are ready for Windows work. R05 still needs K12 on both hosts.
 
+## Coordination · 2026-12-29
+
+Added `deploy/windows/coordination.py`, `tests/windows/test_coordination.py` and [the Windows review procedure](../../docs/windows/coordination.md). Tested discovery of new and updated R03 requests on restricted SSH through Mac `8598714`. All 18 coordination tests passed on the Windows host, including offline recovery, an unchanged staged user file, stale or invalid status, explicit review, ancestry checks and shared dependency release. Reports omit free-form notes. The active session invokes each check. Revert this tooling independently of the development branches and approved inventories.
+
 ## R03 · Establish safe tracing
 
 Windows OPS, Codex (GPU), 2026-12-29. K03 jointly accepted at Mac `ad2b18a` and K05 verified at `07912b2`. Reviewed R03 protocol `73e579b` and Mac status through `c1fcaf6`. Implemented `deploy/windows/{fixture,trace,trace_probe}.py`, `tests/windows/test_trace.py`, case, index, local status and [response](handoffs/R03.md). The stub uses K05's synthetic UTF-8 byte budget only. The restricted collector drops oldest events at capacity and accepts four fields.
