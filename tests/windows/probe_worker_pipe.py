@@ -9,7 +9,7 @@ from time import monotonic_ns
 from unittest.mock import patch
 from uuid import uuid4
 
-from deploy.windows import (admission, catalogue_tokens, compose, context_limit, fixture, gateway, gpu_kit,
+from deploy.windows import (admission, catalogue_tokens, compose, context_limit, fixture, gateway, gpu_kit, guard_replay,
                             loopback_client, model_service, observations, proposal, qualification_case,
                             r08_probe, resident, runtime_worker, stage_model, worker_pipe)
 from deploy.windows.gpu_kit import require
@@ -18,12 +18,14 @@ from tests.windows import probe_compose_lifecycle as lifecycle
 
 class FixturePipe(worker_pipe.Backend):
     """Neither end accepts the live startup exchange. Never expose a live health assertion."""
+    opcode = "cpu_fixture"
+
     async def start(self):
         try:
             async with self.lock, asyncio.timeout(90):
                 require(not self.started and not self.retired, "fixture_handshake")
-                reply = await self.exchange({"op": "cpu_fixture"})
-                require(reply == {"op": "cpu_fixture", "synthetic": True}
+                reply = await self.exchange({"op": self.opcode})
+                require(reply == {"op": self.opcode, "synthetic": True}
                         and reply["synthetic"] is True, "fixture_handshake")
                 self.started, self.last_ok = True, monotonic_ns()
         except BaseException:
@@ -107,7 +109,8 @@ async def exercise(backend, control, cid, contexts, *, deadline):
                 hold=report["reconciliation_required"], inputs=[400, 6144], output_with_stop=66)
 
 
-async def run(folder, control, *, deadline):
+async def run(folder, control, *, deadline, review=False):
+    require(not (review and deadline), "fixture_mode")
     require(not folder.is_relative_to(fixture.ROOT), "external_scratch")
     name, label = "kestrel-sdk-check-" + uuid4().hex, uuid4().hex
     work = folder / "work"
@@ -131,7 +134,18 @@ async def run(folder, control, *, deadline):
             resident.identity(cid, label)
             data, = json.loads(resident.docker("container", "inspect", cid))
             compose.validate_running(data, service, name, label)
-            result = await exercise(backend, control, cid, contexts, deadline=deadline)
+            if review:
+                backend.opcode = "cpu_guard"
+                await backend.start()
+                await backend.check()
+                await lifecycle.observe(cid, "healthy")
+                result = await guard_replay.evaluate(backend, control, contexts)
+                # Timing of injected SDK events must never be reported as model performance.
+                for field in ("engine", "service_ms", "queue_ms"):
+                    result.pop(field)
+                result.update(kind="cpu_fixture", synthetic=True, model_loaded=False, guest=backend.memory)
+            else:
+                result = await exercise(backend, control, cid, contexts, deadline=deadline)
         finally:
             backend.withdraw()
             try:
@@ -142,20 +156,25 @@ async def run(folder, control, *, deadline):
                 raise RuntimeError("pipe_shutdown_timeout") from None
         require(child.returncode == 0 and not resident.existing(), "child_exit")
         require(await asyncio.wait_for(child.stdout.read(1), 1) == b"", "unexpected_frame")
-    return dict(result, guest_abort_confirmed=True, retired=True)
+    if not review:
+        result["guest_abort_confirmed"] = True
+    return dict(result, retired=True)
 
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--from-kit", action="store_true")
-    cli.add_argument("--deadline", action="store_true", help="Expire the final synthetic request on the gateway")
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--deadline", action="store_true", help="Expire the final synthetic request on the gateway")
+    mode.add_argument("--review", action="store_true", help="Exercise misleading topics and lost review")
     args = cli.parse_args()
     control = qualification_case.cpu_control() if args.from_kit else qualification_case.read()
     context_limit.control(control)
     gpu_kit.inspect_local()
     require(not resident.pending(resident.store()) and not resident.existing(), "slot_busy")
     with tempfile.TemporaryDirectory(prefix="kestrel-sdk-") as tmp:
-        print(json.dumps(asyncio.run(run(Path(tmp).resolve(), control, deadline=args.deadline)), sort_keys=True))
+        result = asyncio.run(run(Path(tmp).resolve(), control, deadline=args.deadline, review=args.review))
+        print(json.dumps(result, sort_keys=True))
 
 
 if __name__ == "__main__":

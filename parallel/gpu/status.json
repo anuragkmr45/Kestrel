@@ -85,7 +85,7 @@
   },
   "K34": {
     "state": "blocked",
-    "note": "K23 and K32 pending. win-required-review-01 held all six failed review cases. Seven boundary checks passed locally. GPU-K34-001 requests independent Mac effect counts. No live model result."
+    "note": "K23 and K32 pending. win-required-review-01 held six adverse reviews. win-topic-guard-01 checked 12 positions with the real tokenizer and SDK events. Six refused before dispatch, one withheld, five visible. Need live behavior and independent Mac tool evidence."
   },
   "K35": {
     "state": "blocked",
