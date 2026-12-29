@@ -55,3 +55,7 @@ Reviewed the Mac K12 case, runbook and updated request at `e4f8a1b`. The CPU reh
 Windows OPS, Codex (GPU). Added `deploy/windows/offline_checks.py`, `offline_install.py`, a narrower input selection for `checks_image.py`, `tests/windows/test_offline_checks.py` and [the procedure](../../docs/windows/offline-checks.md). The revised clean run passed twice with the same digest. The transfer rejected absent and corrupt rpds before installation. Two immutable images and 32 wheels validated inside the isolated receiver. The fresh target passed pip check, imports, repository verification and capacity. The ready image also passed verification. All 11 transfer tests passed. Full Windows suite 56/56. Linux CPython 3.12.16 ran 56 with 47 passes and nine host-only skips. No host configuration changes.
 
 Also reviewed MAC-K08-002 at `754ffcf`. The Mac reproduced the P0 slow-reader issue on a synthetic case and changed grant checks from batch to event. The [review](handoffs/review.md) records the new regression and remaining R14 cost measurement.
+
+### K12 · Windows starter portion verified
+
+After commit `514c0f5`, ran `python -B -m deploy.windows.offline_checks rehearse` again. Same 34-file digest and all checks passed. Case win-kit-01 and [MAC-K12-001](handoffs/K12.md) pair the Windows outcome with Mac `e4f8a1b`. Mac `ef58995` also confirms the updated per-event K08 plan. Next verify the offline manifest and rejection before use at R05. GPU and BI media refreshes remain separate.
