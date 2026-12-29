@@ -69,7 +69,7 @@
   },
   "K25": {
     "state": "blocked",
-    "note": "K18 accepted. MAC-K25-001 at d6a80f7 reviewed in win-evaluation-review-01. Ten cases and 87 protected fields agree. All 121 changes held locally. K24 and measured paired evaluation pending. Holdout sealed."
+    "note": "K18 accepted. d09cf90 and 2717842 agree on ten deterministic cases and 87 fields. GPU-K25-002 retains lost service observations. Separate positive membership family, K24 and live evidence pending."
   },
   "K26": {
     "state": "blocked",
@@ -85,7 +85,7 @@
   },
   "K34": {
     "state": "blocked",
-    "note": "K23 and K32 pending. win-required-review-01 held six adverse reviews. win-topic-guard-01 checked 12 positions with the real tokenizer and SDK events. Six refused before dispatch, one withheld, five visible. Need live behavior and independent Mac tool evidence."
+    "note": "MAC-K34-001 at d09cf90 reviewed. Five reads, four previews and eight writes reconcile the Mac Docker controls. Windows 43c882f held six pre-dispatch requests and one missing review. Need K23, K32 and joint real-model effect evidence."
   },
   "K35": {
     "state": "blocked",
