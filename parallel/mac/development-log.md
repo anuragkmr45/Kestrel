@@ -199,3 +199,7 @@ Mac web lane on b1e276c plus apps/web/app/page.tsx, workspace.css and tests/work
 ## K13 mac-state-02
 
 Mac responds to GPU c4f698a. Reproduced succeeded instead of denied for an archived empty root on dbc93e4. Updated src/kestrel/worker/state.py to join the active parent before either head path. Added two tests in tests/db/test_state.py and released the unused fixture session in the branch journey. Ran checks/isolated_pg.py --app-only --pattern test_state.py with five tests passing and no pool retries, then checks/verify.py. No operation, answer or version advance after archive in either case. Disable workers on regression. The monitor now recognizes a complete PASS sentence in K14, with 21 monitoring tests passing.
+
+## K27 local visibility probe
+
+Mac web lane. MAC-K27-001 proposed at a06da78. Added checks/bi_visibility.py and tests/contract/test_bi_visibility.py. Ran checks/verify.py, Ruff on both files and unittest discover -s tests/contract. All 67 contracts passed. Seven offline BI tests include owner-viewer-owner, incorrect object and identity, excess roles, withdrawal, oversize, redirects, denial body leakage and missing TLS. No session configured. Keep the probe disconnected on rollback or any mismatch. Windows placement, pinned image, refreshed manifest, role review and two real sessions are still required. No completion credit.
