@@ -3,6 +3,7 @@
 import re
 from collections.abc import AsyncIterable, Awaitable, Callable, Mapping
 from dataclasses import dataclass
+from threading import BoundedSemaphore
 from uuid import UUID
 
 from fastapi import FastAPI, Request
@@ -145,9 +146,11 @@ async def frames(source: AsyncIterable[dict | None], turn_id: str, last: int):
         yield f"id: {last}\nevent: turn\ndata: ".encode() + encode(event) + b"\n\n"
 
 
-def endpoint(op: Operation, authorize: Resolver, handler: Handler | None):
+def endpoint(op: Operation, authorize: Resolver, handler: Handler | None, slots: BoundedSemaphore):
     async def serve(request: Request) -> Response:
         request_id = request.state.request_id
+        if not slots.acquire(blocking=False):
+            return problem_response(Problem(429, "admission_limited"), request_id)
         try:
             principal = await authorize(_token(request), op.name)
             if not isinstance(principal, Principal):
@@ -179,6 +182,8 @@ def endpoint(op: Operation, authorize: Resolver, handler: Handler | None):
         except Exception:
             # A broken dependency must never expose a stack, payload or a false success.
             return problem_response(Problem(503, "dependency_offline"), request_id)
+        finally:
+            slots.release()
         return problem_response(Problem(503, "dependency_offline"), request_id)
 
     serve.__name__ = re.sub(r"(?<!^)([A-Z])", r"_\1", op.name).lower()
@@ -198,10 +203,11 @@ def create_api(
     async def unavailable(_request, _error):
         return problem_response(Problem(404, "not_found"), _request.state.request_id)
 
+    slots = BoundedSemaphore(20)
     for name, op in OPERATIONS.items():
         api.add_api_route(
             op.path,
-            endpoint(op, authorize, handlers.get(name)),
+            endpoint(op, authorize, handlers.get(name), slots),
             methods=[op.method],
             name=name,
             operation_id=name,

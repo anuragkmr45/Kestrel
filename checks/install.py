@@ -15,7 +15,13 @@ ROOT = Path(__file__).resolve().parents[1]
 CONTROL = "kestrel_control"
 WAREHOUSE = "kestrel_warehouse"
 MIGRATIONS = {
-    CONTROL: ("db/001_core.sql", "db/002_recovery.sql", "db/003_runtime.sql", "db/004_entitlements.sql"),
+    CONTROL: (
+        "db/001_core.sql",
+        "db/002_recovery.sql",
+        "db/003_runtime.sql",
+        "db/004_entitlements.sql",
+        "db/005_admission.sql",
+    ),
     WAREHOUSE: (
         "warehouse/001_receipts.sql",
         "warehouse/002_runtime.sql",

@@ -14,3 +14,4 @@ R03,mac-joint-trace-01,,MAC-R03-001,synthetic,,,,,,,,stub,checks.paired_trace,ha
 R04,mac-auth-01,,004-entitlements,synthetic,,,,,,,,identity,checks/isolated_pg.py,db/004_entitlements.sql,development-log.md#r04-bind-authenticated-identity,,,,0,,,,,,,PASS synthetic provider,,
 K09,mac-browser-01,,0.3,synthetic,,,,,,,,browser,playwright.workspace.ts,apps/web/tests/workspace.spec.ts,development-log.md#k09-thread-workspace,,,,0,,,,,,,PASS mocked browser only,,
 K10,mac-sales-view-01,,005-sales,synthetic,,,,,,,,postgres17,checks/isolated_pg.py --scale,tests/db/test_sales_view.py,development-log.md#k10-synthetic-sales-view,,,,0,,,,,,,PASS synthetic views only,,
+K07,mac-admit-01,,005-admission,synthetic,,,,,,,,http-postgres,tests/db/test_admission.py,docs/04-API.md,development-log.md#k07-implement-request-admission,,,,0,,,,,,,PASS synthetic service,,

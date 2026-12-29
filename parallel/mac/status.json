@@ -46,5 +46,9 @@
   "K10": {
     "state": "verified",
     "note": "R01 K02 K06. Synthetic scoped daily view and five PG17 tests including withdrawal, month gaps, refunds, ties and member-first plans. See analytics/sales/README.md."
+  },
+  "K07": {
+    "state": "verified",
+    "note": "K05 K06 R02 R03 R04. Seven real PG17 admission tests including concurrent retries, lost response after commit, conflicts, scoped cursors, cancel, feedback and a 20-slot bound. See tests/db/test_admission.py."
   }
 }

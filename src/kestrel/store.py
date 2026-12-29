@@ -113,7 +113,12 @@ def bind(conn: Connection, tenant_id: UUID, principal_id: UUID, expires_at: date
         allowed.add("history")
     else:
         allowed -= {"analyze", "edit_dashboard"}
-    conn.execute("SELECT set_config('kestrel.scope_ref',%s,true)", (scope,))
+    conn.execute(
+        """SELECT set_config('kestrel.scope_ref',%s,true),
+                           set_config('kestrel.policy_revision',%s,true),
+                           set_config('kestrel.view_dashboard',%s,true)""",
+        (scope, revision, "true" if "view_dashboard" in allowed else "false"),
+    )
     return Principal(tenant_id, principal_id, role, scope, revision, expires_at, frozenset(allowed))
 
 
