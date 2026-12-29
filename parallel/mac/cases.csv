@@ -8,3 +8,4 @@ K04,mac-oracle-01,,sales-critical-v1,synthetic,,,,,,,,unit,checks/journey.py,eva
 K05,mac-workspace-01,,0.3,synthetic,,,,,,1,OpenAPI 0.3.0,contract,checks/offline.sh,docs/04-API.md,development-log.md#k05-contract-and-repository-bootstrap,,,,0,,,,,,,PASS offline cache,,
 K03,mac-joint-03,,07912b2+7b5b2d4,synthetic,,,,,,,,inventory,restricted Git fetch,handoffs/K03.md,handoffs/R03.md,,,,0,,,,,,,PASS both inventories only,,
 R02,mac-contract-02,,0.3,synthetic,,,,,,,,http,checks.api_map,parallel/mac/operations.csv,development-log.md#r02-assign-all-api-operations,,,,0,,,,,,,PASS contract only,,
+R03,mac-trace-01,,MAC-R03-001,synthetic,,,,,,,,stub,checks.trace_case,handoffs/R03.md,development-log.md#r03-establish-safe-tracing,,,,0,,,,,,handoffs/R03.md,PASS Mac only,,

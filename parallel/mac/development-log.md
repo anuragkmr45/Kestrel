@@ -81,3 +81,11 @@ Joint K03 record `ad2b18a`.
 - Mac, BE and UI. K05 passed. Added parallel/mac/operations.csv, src/kestrel/{domain/identity,http/routes}.py, checks/api_map.py and tests/contract/test_routes.py. Added the inventory check to checks/offline.sh and updated Mac records.
 - Python 3.12.12. Ran `python -B checks/verify.py`, `python -B -m checks.api_map` and `python -B -m unittest discover -s tests/contract`. Baseline, exact one-to-one map and 40 tests passed including 15 named endpoints, peer denial, map drift, malformed bytes, replay, lost response and display-safe errors. Resource doubles are in-process. Live data and viewer acceptance remain K18 and K32.
 - Rollback and owner map in plan.md. Pass the bindings to K07, K09, K18 and K32. Next R03 and K06.
+
+R02 commit `c1fcaf6`.
+
+## R03 Establish safe tracing
+
+- Mac, OPS. K03 joint and K05 passed. Added src/kestrel/telemetry.py, integrated http/routes.py, added checks/trace_case.py and tests/contract/test_trace.py and updated Mac records and handoff. API, queue worker and response share one server ID.
+- Python 3.12.12. Ran `python -B -m checks.trace_case`, `python -B -m unittest discover -s tests/contract` and `python -B checks/verify.py`. Expected two safe fixture spans, two redacted error paths, malformed and extra fields rejected and unique IDs under concurrency. All matched. 44 tests and baseline passed.
+- Synthetic worker only. See plan.md for rollback. GPU stub still needed for joint K07/K11/R08/K33 handoff. Next K06.

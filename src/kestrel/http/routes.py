@@ -3,13 +3,14 @@
 import re
 from collections.abc import AsyncIterable, Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.exceptions import HTTPException
 
 from ..domain.identity import Principal
+from ..telemetry import TraceHTTP, Tracer
 from .body import body
 from .contract import MAX_PAGE, OPERATIONS, SPEC, InvalidWire, Operation, encode, validate
 
@@ -146,7 +147,7 @@ async def frames(source: AsyncIterable[dict | None], turn_id: str, last: int):
 
 def endpoint(op: Operation, authorize: Resolver, handler: Handler | None):
     async def serve(request: Request) -> Response:
-        request_id = uuid4()
+        request_id = request.state.request_id
         try:
             principal = await authorize(_token(request), op.name)
             if not isinstance(principal, Principal):
@@ -184,15 +185,18 @@ def endpoint(op: Operation, authorize: Resolver, handler: Handler | None):
     return serve
 
 
-def create_api(authorize: Resolver, handlers: Mapping[str, Handler]) -> FastAPI:
+def create_api(
+    authorize: Resolver, handlers: Mapping[str, Handler], *, tracer: Tracer | None = None
+) -> FastAPI:
     if set(handlers) - OPERATIONS.keys():
         raise ValueError("Unknown handler")
     api = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False)
+    api.add_middleware(TraceHTTP, tracer=tracer or Tracer())
     api.openapi = lambda: SPEC
 
     @api.exception_handler(HTTPException)
     async def unavailable(_request, _error):
-        return problem_response(Problem(404, "not_found"), uuid4())
+        return problem_response(Problem(404, "not_found"), _request.state.request_id)
 
     for name, op in OPERATIONS.items():
         api.add_api_route(

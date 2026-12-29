@@ -49,3 +49,7 @@ The Mac reference scripts named checks/queue.py and checks/warehouse.py shadow s
 ## R02 operation inventory
 
 [All 15 operations](operations.csv) have named FastAPI bindings, generated Python and TypeScript calls and named in-process HTTP tests. Codex (Mac) owns BE, UI, DATA and the BI client in this lane. The implementation column tracks the resource service. Missing services fail closed. K18 exercises the deterministic service, K32 the live dashboard path. Re-run `python -B -m checks.api_map` and `python -B -m unittest discover -s tests/contract` with regeneration checks. Roll back the bindings, clients and inventory together on incompatibility. No wire changes.
+
+## R03 local tracing
+
+A fresh server UUID travels to the worker in the trusted job. No inbound trace context, headers, SQL, data, exception strings, user or object IDs enter the four-field sink. The HTTP stage covers the response lifetime. Disable access logging on synthetic service launchers. Use only local span sinks and count dropped spans separately. [Replay evidence](handoffs/R03.md) covers the synthetic queue. K07 persists the correlation across admission, K08 retrieves it after restart. K21 and K33 still need live spans. Roll back by disabling the local sink and reverting the middleware with its callers. Keep redaction and payload logging disabled.

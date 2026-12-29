@@ -26,5 +26,9 @@
   "R02": {
     "state": "verified",
     "note": "K05. All 15 FastAPI bindings, generated clients, owners and named tests match OpenAPI. checks/api_map.py and 40 tests passed. Resource services, K18 and K32 remain separate."
+  },
+  "R03": {
+    "state": "verified",
+    "note": "Mac-only. checks.trace_case and tests/contract/test_trace.py verified bounded API and worker spans, failure redaction, and unique server IDs. See handoffs/R03.md. Await Windows stub comparison."
   }
 }
