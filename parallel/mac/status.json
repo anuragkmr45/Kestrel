@@ -129,7 +129,7 @@
   },
   "R09": {
     "state": "blocked",
-    "note": "8ce2820, mac-memory-02. Real lock wait and late insert rejected, prior scope still denied after regrant. 900/900 protected fields. Windows 7ce104c CPU only. K23 and paired live replay pending."
+    "note": "mac-memory-03. Idle scheduling, version race, regrant and Docker replacement with withdrawn citation passed. Prior 900/900 protected fields and twelve summaries. K23 and live scope-change replay pending."
   },
   "K24": {
     "state": "blocked",
@@ -173,6 +173,6 @@
   },
   "K34": {
     "state": "blocked",
-    "note": "mac-guard-01. Required review and independent effects verified in PG17, isolated TLS and Docker BI. GPU-K34-001 local CPU counts reviewed. K23, K32 and paired qualified model still required."
+    "note": "d09cf90 mac-guard-01 PG17, TLS and Docker BI controls passed. 17 operations independently reconciled by Windows c6086df. K23, K32 and qualified model replay pending."
   }
 }

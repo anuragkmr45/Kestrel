@@ -12,6 +12,7 @@ from warehouse.sales import Receipt, Source
 from ..control.pages import instant
 from ..http.contract import encode
 from .catalogue import require_sales
+from .idle import enqueue
 from .leases import LIMITS, Lease, Leases, Stopped, append, bound
 from .state import document, head
 
@@ -216,7 +217,9 @@ class Effects:
                     )
                     append(c, lease)
 
-    def complete(self, lease: Lease, source: Source, receipt: Receipt, answer: str, *, cohort=None):
+    def complete(
+        self, lease: Lease, source: Source, receipt: Receipt, answer: str, *, cohort=None, input_units=0
+    ):
         with self.jobs.locked(lease) as (c, row):
             require_sales(c, row)
             if (
@@ -236,7 +239,7 @@ class Effects:
                 raise Stopped("unverified_cohort")
             state = document(source.plan, receipt.result_id)
             self.jobs.record(c, row, lease, "complete")
-            return c.execute(
+            version = c.execute(
                 """SELECT commit_success(%s,%s,%s,%s,%s,%s,%s,%s,2)""",
                 (
                     lease.actor.tenant_id,
@@ -249,3 +252,5 @@ class Effects:
                     cohort,
                 ),
             ).fetchone()[0]
+            enqueue(c, lease.actor, row["branch_id"], version, input_units=input_units)
+            return version

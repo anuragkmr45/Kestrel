@@ -25,3 +25,9 @@ The control installer applies migration 012 and seeds the synthetic sales v2 cat
 ## Draft issuance
 
 Migration 013 adds one tenant-scoped boolean check to the control database. The private adapter must verify an active synthetic sales release immediately before a new native write. Historical verification may use a previously readable release. Withdrawal prevents both. The API gains no catalogue table access. Deploy the adapter, worker and migration together with consumers stopped. If migration or validation fails, keep writes stopped, inspect unresolved markers and restore the matching verified images and database set in isolation.
+
+## Conversation summaries
+
+Install control migration 014 before starting the new worker. It adds one indexed, owner-scoped work row per pending branch and no API grants. The worker persists a reference alongside successful actions, then rotates through owners when foreground claims find nothing. The delay after an abandoned claim is 15 seconds. Late or repeated work is safe because the summary references a specific branch version and is validated again inside the transaction. The default summary lifetime is one day. The latest three accepted topics and at most eight older citations are considered. Keep typed state and original result checks independent of this optional context.
+
+Run `.venv/bin/python -B -m scripts.validation.compose_memory` with the current local images for the synthetic replacement and revocation test. Do not run fixture mutations against an existing deployment. The prior worker can ignore outstanding hints but must use a matching migration ledger. Use the coordinated image and database restore procedure for rollback.

@@ -301,6 +301,11 @@ class Analysis:
 
     def _complete(self):
         self.effects.complete(
-            self.lease, self.source, self.receipt, self.answer, cohort=self.plan.cohort
+            self.lease,
+            self.source,
+            self.receipt,
+            self.answer,
+            cohort=self.plan.cohort,
+            input_units=self.model_reply.prompt.input_tokens if self.model_reply else 0,
         )
         return "succeeded"

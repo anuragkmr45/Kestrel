@@ -10,6 +10,7 @@ from ..domain.dashboard import STEPS, Conflict, Intent, Receipt, Spec
 from ..http.contract import encode
 from ..store import scoped
 from .catalogue import require_sales
+from .idle import enqueue
 from .leases import LIMITS, Lease, Leases, Stopped, append, bound, context
 from .state import document, head
 
@@ -252,7 +253,7 @@ class Revisions:
             self.jobs.record(c, row, lease, "complete")
             orientation = "horizontal" if spec.orientation == "horizontal" else "vertical"
             text = f"Private product comparison with a {orientation} bar chart and values table."
-            c.execute(
+            version = c.execute(
                 """SELECT commit_success(%s,%s,%s,%s,%s,%s,%s,%s,2)""",
                 (
                     p.tenant_id,
@@ -264,4 +265,5 @@ class Revisions:
                     base.result,
                     base.cohort,
                 ),
-            )
+            ).fetchone()[0]
+            enqueue(c, p, row["branch_id"], version)

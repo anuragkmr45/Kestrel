@@ -239,3 +239,7 @@ Use the existing K18 journey, temporal ledger and K04 projection. Reconstruct cu
 ## K34 · Bind required review to the submitted action
 
 Validate the independent deterministic reduction against the prepared warehouse source and rebuild the approved private template before reservation. Preserve single-writer BI issuance. Recheck the exact operation, grant and active source on the receiver's existing private authorization channel. This avoids copying an identity to Superset or holding a database transaction across a network request. Keep current-source requirements for new writes separate from historical verification. See MAC-K34-001.
+
+## R09 · Schedule cited context from a durable branch reference
+
+The earlier tests called compaction explicitly. Schedule it during normal worker idle time. PostgreSQL keeps one coalesced row per pending branch so a process restart loses no pending context and requires no separate message service. Independent review and retirement checks remain in the existing summary path. Preserve the accepted turn and use the authorized typed state if optional context is unavailable.
