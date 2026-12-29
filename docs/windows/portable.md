@@ -111,3 +111,17 @@ Expect the reference to render 400 input tokens, 6,144 at the exact cap and a re
 The [sender and receiver record](../../parallel/gpu/handoffs/portable.md) pins the tested snapshot at `c92b54f`. Packing, isolated verification, component verification, the already-installed import path and all commands in the receiver example ran successfully on this machine. The archived source also ran `python -B -m deploy.windows.compose benchmark`. Keep those exact bits and pins together across repeat checks. Updates on `dev/gpu` outside this snapshot require a new source revision and release pin.
 
 The CPU dependency drill used `offline_manifest.receive` on the copied media in the isolated development environment. It copied the approved CPU components into a new temporary directory, exercised four failures on disposable files and rebuilt against the local Python base with networking off. An import into a clean Docker store and restoration of Mac databases or secret material were outside this run.
+
+## Rehearse source rollback on the existing engine
+
+The local sender can rehearse `64cd185` followed by `7fd2964` using the reviewed [release records](../../parallel/gpu/handoffs/portable.md). Both use the same approved media. Start in the reviewed Windows checkout containing `tests/windows/probe_release_rollback.py`. Keep the receiver, sender cache, driver and Docker images intact. Leave the model slot empty.
+
+```powershell
+$carrier = Read-Host 'Absolute private sender cache with both pinned releases'
+python -B -m tests.windows.probe_release_rollback --carrier $carrier
+if ($LASTEXITCODE) { throw 'Preserve the releases and reconcile the failed control before any further work' }
+```
+
+The command requires both embedded Windows release identities and rechecks the complete common media. Each version runs from a fresh, independently verified copy of its source, with site packages and Python environment overrides disabled and fixed CPU-only commands. It validates all eight transport controls and the stream counts, then checks the source again. The private model slot must stay empty at each transition. A missing image, different media set, failed control, changed file or changed outcome holds the drill. No automatic retry or tag replacement. Check for retained containers and receipts before any further action.
+
+The output separates shared verification, candidate execution and previous-version execution. Each execution includes source staging and validation. The drill measures a CPU source rollback with already installed images. A verified clean host, database restore, model activation and end-to-end recovery still need separate evidence.

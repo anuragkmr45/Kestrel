@@ -89,7 +89,7 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "K32 and K33 pending. R05 verified. Mac d231e01 recovery reviewed. Windows matched 50 filesystem layers at 7fd2964. win-isolation-01 checked two CPU workers, mount denials and effective roles. Need clean host, continuous egress and qualified K21."
+    "note": "K32 and K33 pending. R05 verified. Mac d231e01 recovery reviewed. Matched 50 layer positions and two isolated workers. win-source-rollback-01 switched 64cd185 to 7fd2964 with matching CPU controls in 11879 ms. Need clean host, egress and qualified K21."
   },
   "R14": {
     "state": "blocked",
