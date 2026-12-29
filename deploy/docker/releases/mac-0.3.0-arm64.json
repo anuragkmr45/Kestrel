@@ -3,7 +3,7 @@
   "scope": "synthetic_only",
   "platform": "linux/arm64",
   "release": "0.3.0",
-  "source": "b60d98b49c043825e40a81f1c06f0131a717aa1c",
+  "source": "e501a07294e696851e1b190ed4fa76f14795a6b4",
   "previous": "f9d0cd0cceb7fc6f3f858d0a77dc9b0b6041df6f",
   "images": {
     "api": {
@@ -15,8 +15,8 @@
       "manifest": "sha256:d8245ccd8b94e79b32dcb1932ac0c9dba313da970efcfd31d928a0a897dccd19"
     },
     "web": {
-      "index": "sha256:07c859f5bd231e444e7202ccd0bfa5c3ae2e252369df4f5133d481869dd554d8",
-      "manifest": "sha256:dcd913f5c06b21ed7d373225082ab34240c0660ea0b3b0b7945d9e736b838076"
+      "index": "sha256:b893c4d06e64762134f651c98ce65c23f0898c7ecb7ac60e9fd9f022d22c68cc",
+      "manifest": "sha256:29bfb51e6cad66e0b8829fe4778d52e8356132e6d83de8ae6f3b7f1333fb3ed5"
     },
     "postgres": {
       "index": "sha256:2bba3752314b21d0fddf3ecb2463313596b9a0f92673dab9f7249cc40d49d2fe",
@@ -45,9 +45,10 @@
     "apps/bi/pyproject.toml": "30a2c7c51dd140492022b1667251554579fcadcb1e6be8a9c89047cf28ee751e",
     "apps/bi/uv.lock": "192996604fdf823599a7993d4679c3a04337ce487ba05a699d5c54482c679fb4",
     "apps/web/.npmrc": "f6d1e8dce896f0edbef3f55571514aab2bc1b7330945ed835667e1fba522be8f",
-    "apps/web/app/page.tsx": "390c40bb0643a7fd7289851baabca807c35dc5438b4c866f5929a34d06203657",
+    "apps/web/app/page.tsx": "38682279dbe93c1ebf2656fda8738496684f8a9cd587e11b10bc06086f9b53f8",
     "apps/web/lib/api/generated/client.ts": "c1e5fe7945b6fc7fbfdcf5e700ef964a160f295e2d726ed2c0e5220def2fca73",
     "apps/web/lib/api/generated/schemas.json": "b5ce0a93d100cfe30ff36f1cea1e4bcb04811cefc74c490d3eed52cb44a8d792",
+    "apps/web/lib/turn-window.ts": "a4cde0b86260e5e1ef7c3247886b59f8dc0f936a390ba5c29e63d2348998e853",
     "apps/web/next.config.ts": "126d27f664e59a7ce21d9b3a1e5648e84a8926629723e994d70a4494d0b48f16",
     "apps/web/package-lock.json": "290916ef1918e32639117049a22e0bb4bface61853211c23a102575a49af337d",
     "apps/web/package.json": "90d39a9407356cca91fc751ba5c1a7e2bb94222da26bf85b7510a2ae2d780498",
@@ -144,6 +145,7 @@
   },
   "web_overlay": [
     "apps/web/app/page.tsx",
+    "apps/web/lib/turn-window.ts",
     "apps/web/next.config.ts",
     "deploy/docker/web/server.mjs"
   ],

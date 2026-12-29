@@ -11,6 +11,7 @@ import {
 } from "../lib/api/generated/client"
 import { ApiError, ProtocolError } from "../lib/api/transport"
 import { finished, follow, scoped } from "../lib/replay"
+import { applyTurn, readWindow, TurnWindow } from "../lib/turn-window"
 import { checkRows, Rows } from "./rows"
 import {
   Comparison,
@@ -141,7 +142,9 @@ export default function Home() {
             {/* Never include a session in a native form submission, including before hydration. */}
             <input ref={session} disabled={!ready} type="password" required autoComplete="off" />
           </label>
-          <button className="primary" disabled={!ready}>Open workspace</button>
+          <button className="primary" disabled={!ready}>
+            Open workspace
+          </button>
           <noscript>Enable JavaScript to open a private workspace.</noscript>
         </form>
       )}
@@ -296,6 +299,8 @@ function Workspace({
   )
 }
 
+const emptyWindow: TurnWindow = { items: [], historical: false, legacy: false }
+
 function Conversation({
   thread,
   api,
@@ -310,7 +315,9 @@ function Conversation({
   const { thread_id } = thread
   const [branches, setBranches] = useState<Branch[]>([])
   const [branch, select] = useState<Branch>()
-  const [turns, setTurns] = useState<Turn[]>([])
+  const [timeline, changePage] = useState<TurnWindow>(emptyWindow)
+  const { items: turns, historical, cursor, legacy, shifted } = timeline
+  const messageNav = useRef<HTMLDivElement>(null)
   const [result, setResult] = useState<ResultPage>()
   const [readingRows, readRows] = useState(false)
   const [preview, showPreview] = useState<Preview>()
@@ -318,7 +325,6 @@ function Conversation({
   const [checking, setChecking] = useState<string>()
   const [covered, cover] = useState(false)
   const [restored, restore] = useState<Turn>()
-  const [cursor, more] = useState<string>()
   const [draft, edit] = useState("")
   const [error, warn] = useState("")
   const [notice, notify] = useState("")
@@ -341,8 +347,7 @@ function Conversation({
     setConflict(undefined)
     setChecking(undefined)
     restore(undefined)
-    setTurns([])
-    more(undefined)
+    changePage(emptyWindow)
     select(undefined)
     edit("")
     notify("This result expired. Reopen the branch to check available messages.")
@@ -371,6 +376,14 @@ function Conversation({
     setResult(undefined)
     showPreview(undefined)
     setChecking(undefined)
+    if (err instanceof ApiError && err.problem.code === "invalid_cursor") {
+      warn("This history page expired. Refresh the branch to see current messages.")
+      return
+    }
+    if (err instanceof ProtocolError && err.message === "stale_branch") {
+      warn("This branch changed while you were reading. Refresh the branch to continue.")
+      return
+    }
     if (err instanceof ApiError && err.problem.code === "revision_conflict") {
       if (err.status === 503) {
         warn(
@@ -427,7 +440,7 @@ function Conversation({
     }
   }
   function apply(t: Turn) {
-    setTurns((prev) => [...prev.filter((old) => old.turn_id !== t.turn_id), t])
+    changePage((previous) => applyTurn(previous, t))
     if (finished(t.status)) {
       monitor(undefined)
       select((b) => b && { ...b, active_turn_id: undefined, version: t.committed_version ?? b.version })
@@ -444,21 +457,65 @@ function Conversation({
       })
     }
   }
-  async function load(b: Branch, signal: AbortSignal, after?: string) {
-    const { branch_id } = b
-    const page = await api.listTurns(
-      { thread_id, branch_id, ...(after ? { cursor: after } : {}) },
-      signal,
-    )
+  async function readBranches(signal: AbortSignal, fresh?: Branch) {
+    const all: Branch[] = fresh ? [fresh] : []
+    let cursor: string | undefined
+    let pages = 0
+    do {
+      const page = await api.listBranches({ thread_id, ...(cursor ? { cursor } : {}) }, signal)
+      signal.throwIfAborted()
+      for (const b of page.items) {
+        if (b.thread_id !== thread_id) throw new ProtocolError("wrong_thread")
+        if (!all.some((x) => x.branch_id === b.branch_id)) all.push(b)
+      }
+      cursor = page.next_cursor
+      if (++pages > 40 || all.length > 1000) throw new ProtocolError("too_many_branches")
+    } while (cursor)
+
+    return all
+  }
+  async function load(b: Branch, signal: AbortSignal, previous?: TurnWindow) {
+    const page = await readWindow(api, b, signal, previous)
     signal.throwIfAborted()
-    const items = page.items.map((t) => scoped(t, thread_id, branch_id, t.turn_id))
-    setTurns(items)
-    more(page.next_cursor)
-    if (b.active_turn_id) {
+    if (previous?.legacy && !page.historical) {
+      // Only the final page of a forward-only reader can become writable.
+      // Recheck the head after paging, even when every displayed turn is terminal.
+      const all = await readBranches(signal)
+      signal.throwIfAborted()
+      const latest = all.find((item) => item.branch_id === b.branch_id)
+      if (!latest || latest.version !== b.version || latest.active_turn_id !== b.active_turn_id)
+        throw new ProtocolError("stale_branch")
+      setBranches(all)
+    }
+    if (!page.historical && b.active_turn_id) {
       const t = await api.getTurn({ turn_id: b.active_turn_id }, signal)
       signal.throwIfAborted()
-      track(scoped(t, thread_id, branch_id, b.active_turn_id))
-    }
+      const snapshot = scoped(t, thread_id, b.branch_id, b.active_turn_id)
+      const prior = page.items.find((item) => item.turn_id === snapshot.turn_id)
+      if (
+        prior &&
+        (prior.last_event_id > snapshot.last_event_id ||
+          (finished(prior.status) && !finished(snapshot.status)))
+      )
+        throw new ProtocolError("stale_branch")
+      changePage(page)
+      track(snapshot)
+    } else changePage(page)
+    return page
+  }
+  function continueHistory() {
+    if (!branch || !cursor || busy || watch || error || draft) return
+    run(async (signal) => {
+      // Do not retain private rows, previews or a previous page across a read.
+      setResult(undefined)
+      showPreview(undefined)
+      setConflict(undefined)
+      restore(undefined)
+      changePage({ ...emptyWindow, historical: true })
+      await load(branch, signal, timeline)
+      signal.throwIfAborted()
+      messageNav.current?.focus()
+    })
   }
   function open(id: string, fresh?: Branch, reload?: Turn) {
     cover(false)
@@ -466,7 +523,7 @@ function Conversation({
     stream.current.abort()
     scope.current = new AbortController()
     pending.current = false
-    setTurns([])
+    changePage(emptyWindow)
     readRows(false)
     setResult(undefined)
     showPreview(undefined)
@@ -475,22 +532,9 @@ function Conversation({
     restore(undefined)
     monitor(undefined)
     edit("")
-    more(undefined)
     select(undefined)
     run(async (signal) => {
-      const all: Branch[] = fresh ? [fresh] : []
-      let cursor: string | undefined
-      let pages = 0
-      do {
-        const page = await api.listBranches({ thread_id, ...(cursor ? { cursor } : {}) }, signal)
-        signal.throwIfAborted()
-        for (const b of page.items) {
-          if (b.thread_id !== thread_id) throw new ProtocolError("wrong_thread")
-          if (!all.some((x) => x.branch_id === b.branch_id)) all.push(b)
-        }
-        cursor = page.next_cursor
-        if (++pages > 40 || all.length > 1000) throw new ProtocolError("too_many_branches")
-      } while (cursor)
+      const all = await readBranches(signal, fresh)
       setBranches(all)
       const b = all.find((x) => x.branch_id === id)
       if (!b) throw new ProtocolError("missing_branch")
@@ -506,8 +550,9 @@ function Conversation({
         restore(prior)
       }
       select(b)
-      await load(b, signal)
-      if (reload && !b.active_turn_id) await inspect(reload, signal)
+      const page = await load(b, signal)
+      signal.throwIfAborted()
+      if (reload && !b.active_turn_id && !page.historical) await inspect(reload, signal)
     })
   }
   useEffect(() => {
@@ -571,7 +616,7 @@ function Conversation({
     }
   }
   function createBoard(t: Turn) {
-    if (!branch || !t.result_id || t.committed_version !== branch.version) return
+    if (historical || !branch || !t.result_id || t.committed_version !== branch.version) return
     run(async (signal) => {
       const ticket = await api.createTurn(
         {
@@ -596,7 +641,8 @@ function Conversation({
     })
   }
   function revise() {
-    if (!preview || !branch || preview.fixture || preview.source.thread_id !== thread_id) return
+    if (historical || !preview || !branch || preview.fixture || preview.source.thread_id !== thread_id)
+      return
     const { board, orientation } = preview
     const next = orientation === "horizontal" ? "vertical" : "horizontal"
     run(async (signal) => {
@@ -626,7 +672,8 @@ function Conversation({
   }
   const active = turns.find((t) => !finished(t.status))
   const question = active?.status === "needs_input" ? active.clarification : undefined
-  const blocked = busy || !!active?.cancel_requested_at || !!error || !branch || (!!watch && !question)
+  const blocked =
+    historical || busy || !!active?.cancel_requested_at || !!error || !branch || (!!watch && !question)
   if (covered)
     return (
       <section aria-label="Private conversation">
@@ -692,6 +739,38 @@ function Conversation({
             </button>
           )}
         </section>
+      )}
+      {branch && (cursor || historical || shifted || legacy) && (
+        <div ref={messageNav} role="group" tabIndex={-1} aria-label="Message history">
+          <p role="status">
+            {historical
+              ? legacy
+                ? "Earlier messages are read-only. Continue to the last page to reply."
+                : "Earlier messages are read-only. Return to the latest messages to reply."
+              : shifted
+                ? "Refresh history to include earlier messages."
+                : legacy
+                  ? "This server shows messages oldest first."
+                  : `Showing the latest ${turns.length} messages.`}
+          </p>
+          {cursor && (
+            <button
+              disabled={busy || !!watch || !!active || !!draft || !!error}
+              onClick={continueHistory}
+            >
+              {legacy ? "Next messages" : "Older messages"}
+            </button>
+          )}
+          {((historical && !legacy) || shifted || (legacy && !historical)) && (
+            <button
+              disabled={busy || !!watch || !!active || !!draft}
+              onClick={() => open(branch.branch_id)}
+            >
+              {historical ? "Latest messages" : "Refresh history"}
+            </button>
+          )}
+          {draft && <p>Send or clear your draft before browsing history.</p>}
+        </div>
       )}
       {turns.map((t) => (
         <article key={t.turn_id}>
@@ -765,7 +844,7 @@ function Conversation({
           )}
           {t.status === "succeeded" && (
             <button
-              disabled={busy}
+              disabled={busy || historical}
               onClick={() =>
                 run(async (signal) => {
                   const b = await api.createBranch(
@@ -784,7 +863,7 @@ function Conversation({
           )}
           {finished(t.status) ? (
             <button
-              disabled={busy}
+              disabled={busy || historical}
               onClick={() =>
                 run(async (signal) => {
                   const receipt = await api.submitFeedback(
@@ -800,7 +879,7 @@ function Conversation({
             </button>
           ) : (
             <button
-              disabled={busy || !!t.cancel_requested_at}
+              disabled={busy || historical || !!t.cancel_requested_at}
               onClick={() =>
                 run(async (signal) => {
                   stream.current.abort()
@@ -827,11 +906,6 @@ function Conversation({
           )}
         </article>
       ))}
-      {cursor && branch && (
-        <button disabled={busy} onClick={() => run((signal) => load(branch, signal, cursor))}>
-          Next messages
-        </button>
-      )}
       {readingRows && <p role="status">Checking access and loading results…</p>}
       {result && (
         <section className="results" aria-label="Query results">

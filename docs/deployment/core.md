@@ -70,10 +70,19 @@ With the optional native development dependencies, Chrome and the web test packa
 ```sh
 .venv/bin/python -B -m scripts.validation.context
 .venv/bin/python -B -m scripts.validation.compose_core
+.venv/bin/python -B -m scripts.validation.compose_history --browser
 .venv/bin/python -B -m scripts.validation.compose_hot
 ```
 
 The browser test checks real result pages, persistence, authorization, event replay, idempotency, a stopped worker and cold restart. The hot reload test modifies a temporary source copy and verifies that Chrome preserved an unsent field. See [Superset checks](bi.md) for the independent CPU reader. No Windows credentials or model files are needed.
+
+The history rehearsal also needs the compatible prior API from the [recovery guide](../operations/recovery.md). It reads 100 private messages through Chrome, switches the isolated API to its previous reader, records one more admission and returns to the current reader. No worker starts in this rehearsal.
+
+### Long conversations
+
+Open a saved thread to see up to 25 recent messages in reading order. **Older messages** replaces the page and clears any displayed result or private preview. Earlier messages are read-only. Choose **Latest messages** to refresh the branch and reply. If new messages push earlier ones off the screen, choose **Refresh history** before browsing back. Send or clear any unsent text before changing pages.
+
+The prior API opens at the beginning. Choose **Next messages** to reach the end. Replies become available after a final check of the branch version and active request. A changed branch or expired page requires a fresh read. A withdrawn session requires signing in again.
 
 ## Optional CPU simulation
 

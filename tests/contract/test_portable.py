@@ -20,7 +20,12 @@ from tests.contract.test_stage_inputs import source_layer, source_pins
 class Release(unittest.TestCase):
     def test_all_web_and_testing_sources_are_pinned_before_import(self):
         doc = kit.release()
-        expected = ("apps/web/app/page.tsx", "apps/web/next.config.ts", "deploy/docker/web/server.mjs")
+        expected = (
+            "apps/web/app/page.tsx",
+            "apps/web/lib/turn-window.ts",
+            "apps/web/next.config.ts",
+            "deploy/docker/web/server.mjs",
+        )
         self.assertEqual(tuple(doc["web_overlay"]), expected)
         original = kit.digest
         self.assertEqual(tuple(doc["history_overlay"]), kit.HISTORY_OVERLAY)

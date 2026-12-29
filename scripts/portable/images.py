@@ -23,7 +23,7 @@ from scripts.validation.project import ROOT, docker
 from scripts.validation.software import inventory, system_inventory
 
 LOCK = "deploy/docker/releases/mac-0.3.0-arm64.json"
-LOCK_PIN = "78be07acad94f44df41d9adc5874be5b1d3ab624ae6f3a97413042cdf52d6999"
+LOCK_PIN = "e59afc6db019cd7f5003135a003a994cd163a4d40970479e2a41c2fa0e72b537"
 USERS = {
     "api": "11001:11001",
     "tests": "11001:11001",
@@ -102,7 +102,12 @@ def release(root=ROOT):
         and doc["scope"] == "synthetic_only"
         and doc["version"] == 1
         and doc["web_overlay"]
-        == ["apps/web/app/page.tsx", "apps/web/next.config.ts", "deploy/docker/web/server.mjs"]
+        == [
+            "apps/web/app/page.tsx",
+            "apps/web/lib/turn-window.ts",
+            "apps/web/next.config.ts",
+            "deploy/docker/web/server.mjs",
+        ]
         and doc["api_overlay"] == ["deploy/docker/api/Dockerfile"]
         and doc["history_overlay"] == list(HISTORY_OVERLAY)
         and doc["rollback_overlay"] == list(ROLLBACK_OVERLAY)

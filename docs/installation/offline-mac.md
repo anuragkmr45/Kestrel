@@ -1,6 +1,6 @@
 # Offline ARM64 development package
 
-This kit runs the synthetic pilot on a local Linux ARM64 Docker engine. The tested host is an Apple Silicon Mac. The [release descriptor](../../deploy/docker/releases/mac-0.3.0-arm64.json) binds seven immutable platform manifests, both application releases, 74 inputs and 24 ordered migration files. The [upstream pin set](../../deploy/docker/images.lock.json) records separate Linux architectures. Keep the AMD64 Windows kit, development provisioning and live serving qualification independent.
+This kit runs the synthetic pilot on a local Linux ARM64 Docker engine. The tested host is an Apple Silicon Mac. The [release descriptor](../../deploy/docker/releases/mac-0.3.0-arm64.json) binds seven immutable platform manifests, both application releases, 75 inputs and 24 ordered migration files. The [upstream pin set](../../deploy/docker/images.lock.json) records separate Linux architectures. Keep the AMD64 Windows kit, development provisioning and live serving qualification independent.
 
 **Retire the d231e01 browser image from interactive use.** Keep its media as historical evidence. An earlier shell permitted the browser to serialize the sign-in field before JavaScript took control. The updated shell disables both controls until ready, excludes the field from native form data and forbids native submission. The current receiver rejects the older receipt. Do not substitute the older web image when rolling the application back.
 
