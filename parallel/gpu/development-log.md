@@ -169,3 +169,7 @@ Windows GPU session, 2026-12-29. Read Mac `de1e111`, GPU `54d847f` and the K19 h
 ## K27 · Bounded Windows and WSL2 observations
 
 2026-12-29. Added deploy/windows/bi_sample.py and tests/windows/test_bi_sample.py with [usage](../../docs/windows/bi-placement.md). The `--seconds 10` local run returned eleven Windows and eleven guest counter readings with no GPU assigned to the observer. Zero seconds failed with exit 2. The read-only placement decision remained on hold. [K27 evidence](handoffs/K27.md) records the aggregated measurements. Thirteen focused BI tests passed. All 155 Windows tests passed and the isolated 3.12 image passed verification, capacity and 139 tests with 16 host-only skips. No model, BI or machine configuration changes. Stop using the disposable observer for rollback.
+
+## MAC-K23-002 · Renderer and constrained analysis
+
+2026-12-29. Ran deploy/windows/turn_two.py as a module with the pinned Mac `11761bb` vector and XGrammar 0.2.8. The original was rejected as expected. The optional year-only decoder accepted the tokenized reference and failed all five negative inputs. Eight protected-state checks passed. The explicit vLLM renderer matched the 224 Transformers IDs. Five tests in tests/windows/test_turn_two.py passed. No inference, activation or use of holdout records. [Results and rollback](handoffs/K23.md) retain authoritative validation and the deterministic path.

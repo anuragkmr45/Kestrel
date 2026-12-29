@@ -41,3 +41,7 @@ Reuse one authenticated gateway, the agreed K05 fixtures and an independent sing
 ## K21 · Proposed development boundary
 
 Match MAC-R08-002 at Mac `de1e111` without changing K05 or shared schemas. See [GPU-K21-001](handoffs/K21.md). Use a constrained inner JSON message with a short alias list, current question, untrusted summary, protected references and permitted edit classes. Keep explicit intents, policy checks, database decisions and actual alias resolution on Mac. Validate one complete typed proposal on both hosts. Plan a single model worker using the installed vLLM Python interface over local container pipes, no public model port and no GPU or weight mount for CPU checks. That keeps all network authentication at the Windows gateway and provides a process boundary for stopping an uncertain generation. Verify the exact packaged interface and CPU tokenizer before any gated device work. If compatibility fails, withdraw this extension and retain K05.
+
+## K23 · Independent fixture checks
+
+The coordination session checks Mac review pins, protected-field expectations and [turn two](handoffs/K23.md) with the packaged CPU renderer. The hardware session owns the general K21 decoder profile and engine. Keep the fixture-specific experiment separate. Never replace the full validation schema or deploy a fixture specialization without agreement. On mismatch retain deterministic behavior. Resume paired live checks only after K19, R08, K21 and R11.

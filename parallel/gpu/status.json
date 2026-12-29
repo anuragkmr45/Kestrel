@@ -37,7 +37,7 @@
   },
   "K23": {
     "state": "blocked",
-    "note": "P1. K21 and R11 pending. Reviewed MAC-K23-001 at 8eefba1 and reconstructed the hundred expected amounts. Requested explicit undo grammar checks. No model replay."
+    "note": "P1. MAC-K23-002 at 11761bb rendered 224 tokens. XGrammar refused two uniqueItems predicates. Turn-specific narrower copy, five decoder and eight state controls passed on CPU. K21 and R11 still gate model replay. Explicit undo review pending."
   },
   "R09": {
     "state": "blocked",
