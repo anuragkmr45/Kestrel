@@ -59,3 +59,17 @@ The K21 supervisor now uses Compose for the resident command. The Windows contro
 `python -B -m tests.windows.probe_compose_lifecycle` passed on Docker Desktop. The test derives a separate disposable project with no device or model, two CPU checks of readiness and withdrawal, reduced limits, a placeholder child and a short health interval. Actual Docker inspection, marker creation, refusal of a foreign label, stdin EOF, controlled stop by ID and final absence passed. The child writes to a volatile cache with a read-only root and no network except loopback. Observed Docker's real GPU reservation separately on a weightless diagnostic. It had driver `nvidia`, device ID 0, one GPU capability set and no other devices. That BF16 repeat took 335.711304 ms. Still the same boot. Neither exercise establishes real model startup.
 
 After an unexpected exit preserve the private open receipt and binding files. A renamed, additional or mismatched worker holds recovery. Do not stop an unrelated container. Resolve the cause and verify zero active work before attempting reconciliation. An unavailable Compose runtime leaves the inference route closed. Retain the original standalone Docker control for offline comparison only. No automatic fallback or second launch.
+
+## Diagnostic retention and incident handling
+
+`python -B -m deploy.windows.runtime_log` returns aggregate counts for the most recent 256 foreground operations. The supervisor writes structured JSON lines outside Git under the development store's `evidence` directory. Each row contains UTC time, one fixed action, one fixed outcome and integer duration in milliseconds. The canonical file is capped at 49,152 bytes. A byte lock excludes parallel writers. Each replacement is complete before it becomes visible. A damaged, redirected or busy log produces a fixed warning. The controller preserves the original command result. No credentials, command arguments, container IDs, payloads, URLs, client traces or raw exception strings are recorded. Docker log capture stays disabled. Runtime logs never constitute a qualification receipt.
+
+| Outcome | Operator action |
+|---|---|
+| `prerequisites` or `restart_required` | Keep the same private evidence. Recheck the dependency queue and boot change. Never restart automatically. |
+| `nvml_prestart_fault` or `oci_prestart_fault` | Stop the run. Check driver state and WSL2. Inspect private Docker VM diagnostics. No model was admitted by a failed prestart hook. |
+| `driver_requirement` or `gpu_unavailable` | Confirm the pinned driver, platform, local engine and the exact single device assignment. No automatic upgrades or pulls. |
+| `device_memory` or `pressure` | Withdraw readiness, stop generation, retain uncertain work and verify headroom before another run. |
+| `timeout`, `interrupted`, `unavailable`, `docker_failed` or `failed` | Check the open worker receipt and immutable binding. Confirm process absence and device idle. Reconcile the original turn separately. Never replay an uncertain request. |
+
+Use `python -B -m unittest discover -s tests/windows -p test_runtime_log.py` to check redaction, size and retention, exclusive writes and failure classification. To roll back retain the private file and run the prior reviewed controller. Never restore a log as evidence of application state.

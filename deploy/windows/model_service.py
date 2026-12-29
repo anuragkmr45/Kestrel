@@ -7,7 +7,7 @@ from time import monotonic_ns
 from uuid import uuid4
 
 from . import (context_limit, fixture, gateway, loopback_client as client, metrics, pilot_gates,
-               proposal, qualification_case, r08_probe, resident, worker_pipe)
+               proposal, qualification_case, r08_probe, resident, runtime_log, worker_pipe)
 from .gpu_kit import require
 
 HEALTH = {"model": proposal.MODEL, "synthetic": False, "ready": True}
@@ -137,7 +137,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("smoke", "restart"))
     args = parser.parse_args()
-    result = asyncio.run(smoke() if args.action == "smoke" else restart())
+    with runtime_log.measure("model_" + args.action):
+        result = asyncio.run(smoke() if args.action == "smoke" else restart())
     print(json.dumps(result, allow_nan=False, sort_keys=True))
 
 

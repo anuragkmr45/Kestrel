@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from . import (checks_image as kit, driver_media, fixture, gpu_kit, offline_checks, pilot_gates,
-               qualify_cuda, readiness, r08_probe, stage_model)
+               qualify_cuda, readiness, r08_probe, runtime_log, stage_model)
 from .gpu_kit import require
 
 FILE = kit.HERE / "compose.gpu.yaml"
@@ -302,6 +302,8 @@ def run(job):
             finish_job(name, job, interrupted=True)
             raise
         finish_job(name, job, interrupted=False)
+        if job == "device" and data.returncode:
+            raise ValueError(runtime_log.device_error(data.stderr))
         require(data.returncode == 0 and len(data.stdout) < 262144, "job_" + job)
         if job == "device":
             require(qualify_cuda.check_stability(driver_media.probe("stability")) == boot, "device_stability")
@@ -319,7 +321,9 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("job", choices=sorted(CPU | {"validate", "device"}))
     args = cli.parse_args()
-    print(json.dumps(run(args.job), sort_keys=True, allow_nan=False))
+    with runtime_log.measure("compose_" + args.job):
+        report = run(args.job)
+    print(json.dumps(report, sort_keys=True, allow_nan=False))
 
 
 if __name__ == "__main__":

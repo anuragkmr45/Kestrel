@@ -9,7 +9,7 @@ import subprocess
 import sys
 from uuid import uuid4
 
-from . import checks_image as engine, driver_media, gpu_kit, pilot_gates, readiness
+from . import checks_image as engine, driver_media, gpu_kit, pilot_gates, readiness, runtime_log
 from .gpu_kit import require
 from .offline_checks import store_root
 from .runtime_worker import VERSIONS
@@ -106,6 +106,8 @@ def run_device():
            "-I", "-B", "/probe.py"]
     try:
         result = subprocess.run(cmd, timeout=180, check=True, capture_output=True)
+    except subprocess.CalledProcessError as exc:
+        raise ValueError(runtime_log.device_error(exc.stderr)) from None
     except (subprocess.TimeoutExpired, KeyboardInterrupt):
         inspect = json.loads(engine.docker("container", "inspect", name, capture=True, timeout=10))[0]
         require(inspect["Config"]["Labels"].get("org.kestrel.smoke") == name
@@ -160,8 +162,9 @@ if __name__ == "__main__":
         if opts.pending:
             report = {"open_pairs": len(open_pairs(folder))}
         else:
-            report = resume(folder) if opts.resume else qualify(folder, opts.after)
-            del report["pair"]
+            with runtime_log.measure("cuda_after" if opts.resume or opts.after else "cuda_before"):
+                report = resume(folder) if opts.resume else qualify(folder, opts.after)
+                del report["pair"]
         print(json.dumps(report, sort_keys=True))
     except (OSError, ValueError, IndexError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         reason = str(exc) if type(exc) in (ValueError, pilot_gates.peer.Invalid) else type(exc).__name__

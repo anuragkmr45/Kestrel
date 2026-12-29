@@ -10,7 +10,7 @@ import ssl
 import subprocess
 import sys
 
-from . import fixture, gateway, identity_store, pilot_gates
+from . import fixture, gateway, identity_store, pilot_gates, runtime_log
 from .offline_checks import require
 
 FILES = identity_store.FILES
@@ -116,7 +116,9 @@ def main():
     if args.inventory:
         print(json.dumps(identity_store.inventory(), sort_keys=True))
     elif args.serve_seconds is not None:
-        print(json.dumps(asyncio.run(serve(args.serve_seconds)), sort_keys=True))
+        with runtime_log.measure("r08_pair"):
+            report = asyncio.run(serve(args.serve_seconds))
+        print(json.dumps(report, sort_keys=True))
     elif args.check:
         configured()
         print("Private configuration verified. Listener disabled.")

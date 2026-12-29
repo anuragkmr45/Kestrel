@@ -7,7 +7,7 @@ import tempfile
 from time import monotonic_ns
 from uuid import uuid4
 
-from . import fixture, gateway, loopback_client as client, pilot_gates, trace, trace_probe
+from . import fixture, gateway, loopback_client as client, pilot_gates, runtime_log, trace, trace_probe
 
 
 # Test-only substitutions after server validation. No wire option can select a fault.
@@ -186,8 +186,10 @@ async def paired():
 
 
 def main():
-    pilot_gates.check("R08")
-    print(json.dumps(asyncio.run(paired()), separators=(",", ":")))
+    with runtime_log.measure("r08_loopback"):
+        pilot_gates.check("R08")
+        report = asyncio.run(paired())
+    print(json.dumps(report, separators=(",", ":")))
 
 
 if __name__ == "__main__":
