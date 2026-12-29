@@ -25,7 +25,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "K19 pending. Mac de1e111 and 24 Windows CPU tests addressed transport preflight. MAC-K24-001 at 5c1fdb1 received. Proposed per-attempt operator evidence for termination. Await paired counts, receipt binding, identities and route verification. No enabled endpoint."
+    "note": "K19 pending. MAC-K24-002 agreed at 87093a7. Ten authenticated CPU interruption trials confirmed that health alone cannot prove retirement. Live association, paired counts, identities, route and operator evidence pending. No enabled endpoint."
   },
   "K22": {
     "state": "verified",

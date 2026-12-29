@@ -35,11 +35,11 @@
     "status": "BLOCKED"
   },
   "K24.md": {
-    "blob": "d69fd27f4310fe20a20f87596a6cd72e364803a9",
-    "reviewed_commit": "5c1fdb130b8eca6771d12cad8823b4b6d87ce29a",
+    "blob": "12610a4aba9ceea39f4f9c4994eddbb2ebe0d973",
+    "reviewed_commit": "87093a788a8193275f5249c5cbea6d4b3f218f98",
     "task": "K24",
     "response": "K24.md",
-    "status": "CHANGE_PROPOSED"
+    "status": "BLOCKED"
   },
   "K27.md": {
     "blob": "e3489ed27d80791c70e68047e23e7a3cab9a2eed",

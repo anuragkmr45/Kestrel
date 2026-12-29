@@ -45,3 +45,9 @@ Match MAC-R08-002 at Mac `de1e111` without changing K05 or shared schemas. See [
 ## K23 · Independent fixture checks
 
 The coordination session checks Mac review pins, protected-field expectations and [turn two](handoffs/K23.md) with the packaged CPU renderer. The hardware session owns the general K21 decoder profile and engine. Keep the fixture-specific experiment separate. Never replace the full validation schema or deploy a fixture specialization without agreement. On mismatch retain deterministic behavior. Resume paired live checks only after K19, R08, K21 and R11.
+
+## Recovery and resumption
+
+The K24 scheduler and durable attempt ledger are Mac-owned. Windows returns R08 and K21 evidence under the [single-admission procedure](handoffs/K24.md). Keep exercising only synthetic controls until K19 passes, R08 has paired authentication, the model is qualified and an independent operator path is available. No drill releases a live slot. Stop the route and keep unresolved work quarantined when rolling back. The offline observer and synthetic rehearsal require no service or configuration.
+
+On resumption, check the current driver and existing setup first. Avoid a second install and leave restart to the operator. Refresh the [reviewed peer evidence](../../docs/windows/coordination.md), recheck the queue and reconcile any outstanding local receipt. Resume K19 device checks only when the approved driver and Windows servicing state permit. Keep the two device observations on opposite sides of the manual restart. Then pair R08 before any live K21 execution. K27 needs an independent placement decision and approved BI media.
