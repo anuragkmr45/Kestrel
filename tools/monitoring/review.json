@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "c5256e2df3e02ead53c8db4ed24ca26ca26989e1",
+  "peer": "d8b718073d153dbb15835288b20e27b4a1be72fb",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -40,6 +40,15 @@
     },
     "R04": {
       "mac": "mac-auth-01"
+    },
+    "K10": {
+      "mac": "mac-sales-view-01"
+    },
+    "K07": {
+      "mac": "mac-admit-01"
+    },
+    "K08": {
+      "mac": "mac-leases-01"
     }
   },
   "holds": {

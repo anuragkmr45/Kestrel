@@ -11,7 +11,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from dependency_tracker import counts, freshness, inventory, released, resolve
+from dependency_tracker import claims, counts, freshness, inventory, released, resolve
 from peer_status import ROOT, git, read, snapshot, synchronize
 
 OUT = ROOT / ".local/monitoring"
@@ -33,6 +33,17 @@ def report(prev, review):
     if len(rows) != 60 or sum(r["phase"] <= 5 for r in rows.values()) != 52:
         raise ValueError("unexpected scope")
     local = snapshot(mac, "mac", rows)
+    local["working_tree"] = []
+    try:
+        path = ROOT / "parallel/mac/status.json"
+        if git("branch", "--show-current") == "dev/mac" and not path.is_symlink():
+            observed = claims(path.read_text(), rows, "mac")
+            for k, state in observed.items():
+                if state in ("working", "blocked") and local["states"].get(k) != state:
+                    local["working_tree"].append(k)
+                    local["states"][k] = state
+    except (OSError, ValueError, TypeError):
+        local["working_tree"] = ["invalid status"]
     cached = prev.get("gpu") or snapshot(review["peer"], "gpu", rows)
     peer, error = synchronize(cached, review, rows)
     reviewed = snapshot(review["peer"], "gpu", rows)
@@ -143,6 +154,15 @@ def render(d):
         lines.append(show([f"{k} {v}" for k, v in d[label].items() if k != "percent"]))
     lines += [
         "Released dependencies " + show(d["released"]),
+        "Uncommitted Mac status (provisional) " + show(d["mac"]["working_tree"]),
+        "Pending Windows handoff changes "
+        + show(
+            [
+                p.split("/")[-1]
+                for p in d["gpu"].get("changes", [])
+                if re.fullmatch(r"parallel/gpu/handoffs/[A-Za-z0-9_.-]+", p)
+            ]
+        ),
         "Peer evidence stale, retained snapshot · " + d["error"]
         if d["error"]
         else "Restricted fetch succeeded. Activity outside Git unknown.",
@@ -206,6 +226,16 @@ def render(d):
         )
     lines += [
         "## Quality and integration",
+        "Pending review " + show([k for k, t in d["tasks"].items() if t["state"] == "partial"]),
+        "Inconsistent claims "
+        + show(
+            [
+                k
+                for k, t in d["tasks"].items()
+                if "premature claim" in t["gaps"]
+                or any(h in t["failed"] and status == "verified" for h, status in t["hosts"].items())
+            ]
+        ),
         f"Decision register matches reviewed authorization {d['approved']}. Synthetic use only.",
         "Latest nonpassing tasks " + show([k for k, t in d["tasks"].items() if t["failed"]]),
         "Reviewed peer " + d["reviewed"] + ". Pending commits " + show(d["gpu"].get("new", [])),
@@ -240,6 +270,7 @@ def main():
             "freshness": [d[h]["freshness"] for h in ("mac", "gpu")],
             "overall": d["overall"],
             "issues": d["issues"],
+            "provisional": d["mac"]["working_tree"],
         }
         hist = OUT / "monitoring-history.jsonl"
         if event != prev.get("event"):

@@ -13,7 +13,7 @@ GPU = ("parallel/gpu/", "docs/windows/", "deploy/windows/", "tests/windows/")
 
 def git(*args):
     return subprocess.run(
-        ["git", "-c", "core.hooksPath=/dev/null", "--no-pager", *args],
+        ["git", "-c", "core.hooksPath=/dev/null", "--no-pager", "--no-optional-locks", *args],
         check=True,
         cwd=ROOT,
         capture_output=True,
