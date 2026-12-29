@@ -319,3 +319,7 @@ Windows OPS, 2026-12-29. Packed `c92b54f` using `portable pack`. Verified the st
 ## R12 · win-draft-loss-01
 
 Windows BI, 2026-12-29. K27 and K28 jointly accepted through `661e032`. Added `draft_review.py` and `test_draft_review.py` and ran the [bounded synthetic lookup](handoffs/R12.md). Four controls and eight K28 tests passed. One simulated effect survived reply loss and five inspections without redispatch. No BI timing, live lookup or authenticated visibility claim. Disable the draft profile on drift and preserve the unknown reservation. Await Mac BI sandbox evidence before K29. Continue Windows transport checks independently.
+
+## R08 and K21 · win-live-separation-01
+
+Windows AI, 2026-12-29. Reviewed MAC-K24-005 through `bf9a617`. Tightened `model_service.py` live health checks and extended the gateway and model service suites. All 24 focused gateway, model service and termination tests passed. [Handoff](handoffs/K24.md). No Windows simulation claim route, latency claim or remote admission. Preserve the CPU route on Mac. Real checks still require K19, paired R08 and the independent runtime. Next prepare the protected single-use command and private model window.

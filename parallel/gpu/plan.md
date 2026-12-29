@@ -67,3 +67,7 @@ The original K19 script and open pair stay unchanged. Add a model-free native li
 ## R05 and K35 · Portable transfer
 
 Reuse the approved 32 wheels, CPU images, vLLM, Qwen snapshot and three software inventories separately from immutable source revisions. The receipt and standalone verifier each require a trusted independent hash. Do not repackage private host logs, Git history, installer packages or credentials. Protect existing environments through exact comparisons and selective imports. Rehearse offline CPU controls from the transfer on this host. A new machine, paired Mac restore and production delivery remain separate.
+
+## R08 and K21 · Model window and interruption controls
+
+Review MAC-K24-005 with actual loopback authentication. Keep Mac simulation entirely separate. Prepare the existing Windows supervisor for a bounded, explicitly configured live pairing after a successful local smoke test on the same boot and runtime. Bind interrupted commands before dispatch on a separate single-use exercise. Windows cannot settle a Mac reservation. Use CPU tests while K19 and R08 are incomplete. Keep model network access disabled and retain all approval, TLS, cancellation and independent verification boundaries.

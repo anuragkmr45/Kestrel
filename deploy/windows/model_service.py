@@ -27,8 +27,14 @@ def last_stat(backend, count, expected):
     return metrics.engine([stat])
 
 
+def live_health(value):
+    """A CPU fixture or a JSON number cannot identify the qualified model service."""
+    return (type(value) is dict and value.keys() == HEALTH.keys() and value["model"] == proposal.MODEL
+            and value["synthetic"] is False and value["ready"] is True)
+
+
 def healthy(backend, peaks):
-    require(not peaks.pressure and not peaks.fault and backend.health() == HEALTH, "resource_or_engine")
+    require(not peaks.pressure and not peaks.fault and live_health(backend.health()), "resource_or_engine")
 
 
 async def check_local(backend, control, contexts, peaks):
@@ -47,7 +53,7 @@ async def check_local(backend, control, contexts, peaks):
         require(wrong.status == 401 and not instance.gate.dispatched, "identity_denial")
         for ready in (False, True):
             response = await client.exchange(address, tls, token, ready=ready)
-            require(response.status == 200 and response.echoed and fixture.decode(response.body) == HEALTH,
+            require(response.status == 200 and response.echoed and live_health(fixture.decode(response.body)),
                     "authenticated_health")
         # First reject on the host, then on the worker's actual section tokenizer.
         for text, expected in (("x" * 4097, 0), (" x" * 900, 1)):

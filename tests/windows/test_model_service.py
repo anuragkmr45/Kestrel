@@ -55,6 +55,17 @@ class Probe(unittest.IsolatedAsyncioTestCase):
     async def local(self):
         return await service.check_local(self.worker.backend, self.control, self.contexts, self.peaks)
 
+    async def test_mock_responses_cannot_qualify_the_worker(self):
+        valid = dict(service.HEALTH)
+        self.assertTrue(service.live_health(valid))
+        for value in (None, [], {"ready": True}, dict(valid, synthetic=True, fixture="cpu"),
+                      dict(valid, fixture="cpu"), dict(valid, synthetic=0), dict(valid, ready=1),
+                      dict(valid, model="other"), dict(valid, ready=False), dict(valid, synthetic=True)):
+            with self.subTest(value=value), patch.object(self.worker.backend, "health", return_value=value):
+                with self.assertRaisesRegex(ValueError, "resource_or_engine"):
+                    await self.local()
+        self.assertEqual(self.worker.calls, ["start"])
+
     async def test_real_tls_denial_and_oversize_before_frozen_control_and_operator_job(self):
         result = await self.local()
         self.assertEqual(self.worker.calls, ["start", "generate", "generate", "health", "boundary", "health"])

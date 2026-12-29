@@ -95,6 +95,19 @@ class ServiceBoundary(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 identity.rotate("a" * 64, lifetime=3601)
 
+    async def test_simulation_reservation_has_no_windows_route_even_with_credentials(self):
+        async with self.service.loopback(self.server) as addr:
+            for method in (None, b"{}"):
+                for token, expected in ((self.token, 404), (secrets.token_hex(32), 401)):
+                    raw = packet(self.key, token, body=method, path="/_fixture/reserve")
+                    status, fields, body = await call(addr, self.client, raw)
+                    self.assertEqual(status, expected)
+                    self.assertEqual(fields["Cache-Control"], "private, no-store")
+                    self.assertEqual(fixture.decode(body),
+                                     {"error": "not_found" if expected == 404 else "unauthenticated"})
+            self.assertEqual(self.service.gate.dispatched, 0)
+            self.assertEqual(self.service.responses, 0)
+
     async def test_protected_synthetic_and_health(self):
         async with self.service.loopback(self.server) as addr:
             self.assertEqual(addr[0], "127.0.0.1")
