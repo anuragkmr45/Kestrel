@@ -248,6 +248,39 @@ class PrivateInference(Loopback):
         )
         self.assertEqual(await smoke(client), 5)
         self.assertEqual((self.admitted, len(self.calls)), (8, 11))
+        endpoint.write_bytes(encode(dict(config, enabled=False)))
+        with self.assertRaisesRegex(PermissionError, "route_disabled"):
+            await smoke(client)
+        self.assertEqual((self.admitted, len(self.calls)), (8, 11))
+
+    async def test_reject_multiple_issuers_before_contact(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            mixed = Path(scratch) / "mixed.crt"
+            mixed.write_bytes(self.endpoint.root.read_bytes() + (self.path / "other.crt").read_bytes())
+            with self.assertRaisesRegex(PermissionError, "issuer_scope"):
+                self.make_client(replace(self.endpoint, root=mixed))
+        self.assertEqual(self.calls, [])
+
+    async def test_worker_identity_has_no_server_purpose(self):
+        # Ask OpenSSL to evaluate the existing disposable leaf for each purpose.
+        for purpose, expected in (("sslclient", 0), ("sslserver", 2)):
+            proc = await asyncio.create_subprocess_exec(
+                "openssl",
+                "verify",
+                "-purpose",
+                purpose,
+                "-CAfile",
+                str(self.endpoint.root),
+                str(self.endpoint.certificate),
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            try:
+                self.assertEqual(await asyncio.wait_for(proc.wait(), 5), expected)
+            finally:
+                if proc.returncode is None:
+                    proc.kill()
+                    await proc.wait()
 
     async def test_r08_deny_and_rotate(self):
         turn = budget()

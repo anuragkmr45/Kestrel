@@ -93,6 +93,9 @@ class Endpoint:
         tls.minimum_version = ssl.TLSVersion.TLSv1_2
         tls.hostname_checks_common_name = False
         tls.load_verify_locations(cafile=str(self.root))
+        # A second trust anchor would silently admit another issuer on the same IP.
+        if tls.cert_store_stats() != {"x509": 1, "x509_ca": 1, "crl": 0}:
+            raise PermissionError("issuer_scope")
         tls.load_cert_chain(self.certificate, self.key, password=lambda: "")
         return tls
 

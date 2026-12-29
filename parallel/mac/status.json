@@ -117,7 +117,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "mac-mtls-02. GPU f5337d6 concerns reproduced and addressed. 13 local tests passed three times. K19, paired service and termination evidence still required."
+    "note": "mac-mtls-03, MAC-R08-005. 17 isolated tests including single trust and retirement passed. One temporary operator window, Windows initiates only after K19. Paired counters, fault and termination evidence pending."
   },
   "R11": {
     "state": "blocked",
