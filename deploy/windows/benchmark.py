@@ -7,7 +7,7 @@ import secrets
 from time import monotonic_ns
 from uuid import uuid4
 
-from . import (fixture, gateway, loopback_client as client, metrics, pilot_gates, proposal,
+from . import (fixture, gateway, loopback_client as client, metrics, model_service, pilot_gates, proposal,
                qualification_case, r08_probe, resident)
 from .gpu_kit import require
 
@@ -57,12 +57,12 @@ async def attempt(address, tls, token, payload, live):
     return ("timeout" if duration >= seconds * 1000 else outcome), duration
 
 
-async def stage(users, requests, contexts, *, backend=None, control=None):
+async def stage(users, requests, contexts, *, backend=None, control=None, monitor=None):
     """At most one outstanding call per synthetic user. Stop after a failed wave."""
     require(type(users) is int and users in LOADS and type(requests) is int and users <= requests <= 4096
             and requests % users == 0, "unbalanced_load")
     live = backend is not None
-    require(live == (control is not None), "missing_fixture")
+    require(live == (control is not None) == (monitor is not None), "missing_fixture")
     token = secrets.token_hex(32)
     service = gateway.Gateway(gateway.ServiceIdentity(token), backend if live else gateway.Synthetic(),
                               waiting=19, timeout_ms=15_000 if live else 3000)
@@ -74,7 +74,9 @@ async def stage(users, requests, contexts, *, backend=None, control=None):
         ready = await client.exchange(address, tls, token, ready=True, key=key)
         require(ready.status == 200 and ready.echoed and fixture.decode(ready.body) == service.backend.health(),
                 "readiness")
-        async with metrics.monitor(required=live, active=lambda: service.gate.available(False)) as peaks:
+        resources = monitor.interval() if live else metrics.monitor(
+            required=False, active=lambda: service.gate.available(False))
+        async with resources as peaks:
             start = monotonic_ns()
             for offset in range(0, requests, users):
                 wave = []
@@ -104,7 +106,7 @@ async def stage(users, requests, contexts, *, backend=None, control=None):
     return row
 
 
-async def stages(samples, *, backend=None):
+async def stages(samples, *, backend=None, monitor=None):
     require(type(samples) is int and 20 <= samples <= 1000 and samples % 20 == 0, "sample_size")
     if backend is not None:
         pilot_gates.check("K36")
@@ -114,7 +116,7 @@ async def stages(samples, *, backend=None):
     for users in LOADS:
         if backend is not None:
             await backend.check()
-        row = await stage(users, samples, contexts, backend=backend, control=control)
+        row = await stage(users, samples, contexts, backend=backend, control=control, monitor=monitor)
         observations.append(row)
         if not row["passed"]:
             break
@@ -124,8 +126,15 @@ async def stages(samples, *, backend=None):
 
 async def live(samples):
     pilot_gates.check("K36")
-    async with resident.resident() as backend:
-        return await stages(samples, backend=backend)
+    watch = model_service.Watch()
+    async with metrics.monitor(required=True, active=watch.withdraw) as peaks:
+        async with resident.resident(watch) as backend:
+            require(not watch.held, "launch_pressure")
+            result = await stages(samples, backend=backend, monitor=peaks)
+        watch.worker = None
+    result["lifetime_resources"] = peaks.public()
+    result["withdrawn"] = watch.held or peaks.fault or peaks.pressure
+    return result
 
 
 def main():
@@ -138,7 +147,8 @@ def main():
     require(20 <= args.samples <= 1000 and args.samples % 20 == 0, "sample_size")
     results = asyncio.run(live(args.samples) if args.live else stages(args.samples))
     print(json.dumps(results, sort_keys=True, allow_nan=False))
-    if len(results["stages"]) != len(LOADS) or not all(row["passed"] for row in results["stages"]):
+    if (results.get("withdrawn") or len(results["stages"]) != len(LOADS)
+            or not all(row["passed"] for row in results["stages"])):
         raise SystemExit(1)
 
 

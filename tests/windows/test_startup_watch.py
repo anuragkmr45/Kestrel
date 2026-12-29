@@ -1,0 +1,135 @@
+"""Host pressure before/while loading. These cases must not start Docker or a device."""
+import asyncio
+from contextlib import asynccontextmanager
+import unittest
+from unittest.mock import AsyncMock, Mock, patch
+
+from deploy.windows import benchmark, metrics, model_service, resident, worker_pipe
+
+
+def sample(second, *, free=19000):
+    t = 16 * 1024 * metrics.MIB
+    return (second, 16, second * 100, second * 90, t, t // 2), (20475, free, 10), second * 10**9
+
+
+class LoadWatch(unittest.IsolatedAsyncioTestCase):
+    async def test_pressure_before_preflight_or_between_verification_and_launch(self):
+        for when in ("before", "during"):
+            watch = model_service.Watch()
+            if when == "before":
+                watch.withdraw()
+            with (patch.object(resident, "preflight", side_effect=watch.withdraw) as preflight,
+                  patch.object(resident.compose, "Project") as docker,
+                  patch.object(resident, "mark") as claim):
+                with self.assertRaisesRegex(ValueError, "launch_pressure"):
+                    async with resident.resident(watch):
+                        self.fail("unsafe admission")
+                self.assertEqual(preflight.call_count, int(when == "during"))
+                docker.assert_not_called()
+                claim.assert_not_called()
+
+    async def test_pressure_unblocks_waiting_for_load_ack_and_prevents_restart(self):
+        watch = model_service.Watch()
+        process = Mock(returncode=None)
+        process.stdin.is_closing.return_value = False
+        process.stdin.drain = AsyncMock()
+        sent = asyncio.Event()
+        process.stdin.write.side_effect = lambda _: sent.set()
+        process.stdout = asyncio.StreamReader()
+        backend = worker_pipe.Backend(process)
+        async with asyncio.timeout(2):
+            starting = asyncio.create_task(watch.start(backend))
+            await sent.wait()
+            watch.withdraw()
+            with self.assertRaisesRegex(ValueError, "launch_pressure"):
+                await starting
+        self.assertTrue(watch.held and backend.retired)
+        self.assertFalse(backend.started)
+        self.assertIsNone(watch.starting)
+        with self.assertRaisesRegex(ValueError, "launch_pressure"):
+            await watch.start(backend)
+        process.stdin.write.assert_called_once_with(b'{"op":"start"}\n')
+
+    async def test_external_cancellation_is_not_a_resource_fault(self):
+        watch = model_service.Watch()
+        worker = Mock()
+        launched = asyncio.Event()
+
+        async def wait():
+            launched.set()
+            await asyncio.Event().wait()
+
+        worker.start = wait
+        task = asyncio.create_task(watch.start(worker))
+        await asyncio.wait_for(launched.wait(), 1)
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        self.assertFalse(watch.held)
+        self.assertIsNone(watch.starting)
+
+    async def test_dead_counter_invalidates_window_and_ends_service(self):
+        watch = model_service.Watch()
+        with (patch.object(metrics, "os", Mock(name="nt")) as platform,
+              patch.object(metrics, "snapshot", side_effect=[sample(1), RuntimeError("gone")])):
+            platform.name = "nt"
+            async with metrics.monitor(required=True, active=watch.withdraw) as peaks:
+                async with peaks.interval() as current:
+                    async with asyncio.timeout(2):
+                        while not watch.held:
+                            await asyncio.sleep(0.02)
+        self.assertTrue(watch.held and peaks.fault and current.fault)
+
+    async def test_resource_windows_share_one_stream_with_no_hidden_gap(self):
+        peaks = metrics.ResourcePeaks()
+        peaks.add(*sample(1, free=17000))
+        peaks.add(*sample(2))
+        async with peaks.interval() as first:
+            peaks.add(*sample(3, free=18000))
+            with self.assertRaisesRegex(ValueError, "invalid_sample_window"):
+                async with peaks.interval():
+                    self.fail("nested measurement")
+        self.assertEqual(first.public()["peak_vram_mib"], 2475)
+        self.assertFalse(first.fault)
+        async with peaks.interval() as second:
+            peaks.add(*sample(9))
+        self.assertEqual(peaks.samples, 4)
+        self.assertEqual(first.samples, 2)
+        self.assertEqual(second.samples, 2)
+        self.assertEqual(peaks.public()["peak_vram_mib"], 3475)
+        self.assertTrue(peaks.fault and second.fault)
+        self.assertFalse(first.fault)
+        self.assertEqual(second.public()["max_sample_gap_ms"], 6000)
+
+    async def test_benchmark_monitors_load_and_final_withdrawal(self):
+        events = []
+        peaks = metrics.ResourcePeaks()
+        worker = Mock()
+
+        @asynccontextmanager
+        async def monitor(*, required, active):
+            self.assertTrue(required)
+            events.append("start")
+            peaks.add(*sample(1))
+            yield peaks
+            active()
+            peaks.add(*sample(2, free=1100))
+            events.append("closed")
+
+        @asynccontextmanager
+        async def fake(watch):
+            events.append("load")
+            self.assertFalse(watch.held)
+            yield worker
+            events.append("retire")
+
+        with (patch.object(benchmark.pilot_gates, "check") as gate,
+              patch.object(benchmark.metrics, "monitor", monitor),
+              patch.object(benchmark.resident, "resident", fake),
+              patch.object(benchmark, "stages", AsyncMock(return_value={"stages": []})) as stages):
+            result = await benchmark.live(20)
+        gate.assert_called_once_with("K36")
+        stages.assert_awaited_once_with(20, backend=worker, monitor=peaks)
+        self.assertEqual(events, ["start", "load", "retire", "closed"])
+        self.assertTrue(result["withdrawn"])
+        self.assertTrue(result["lifetime_resources"]["pressure"])

@@ -246,8 +246,10 @@ async def wait_for_worker(child, run):
 
 
 @asynccontextmanager
-async def resident():
+async def resident(watch):
+    require(not watch.held and watch.worker is None, "launch_pressure")
     root = await asyncio.to_thread(preflight)
+    require(not watch.held, "launch_pressure")
     with tempfile.TemporaryDirectory(prefix="kestrel-service-") as tmp:
         work = Path(tmp).resolve() / "work"
         require(not work.is_relative_to(fixture.ROOT), "use_external_store")
@@ -256,6 +258,7 @@ async def resident():
         model = root / "models" / stage_model.PIN["revision"]
         project = await asyncio.to_thread(compose.Project, work, model)
         cmd = project.command("resident", NAME, run=run)
+        require(not watch.held, "launch_pressure")
         mark(root, run)
         start = monotonic_ns()
         child = await asyncio.create_subprocess_exec(
@@ -265,7 +268,7 @@ async def resident():
         try:
             cid = await wait_for_worker(child, run)
             await asyncio.to_thread(check_started, root, run, project, cid)
-            await backend.start()
+            await watch.start(backend)
             require(await asyncio.to_thread(existing) == cid and bound_id(root, run) == cid, "replaced_container")
             await asyncio.to_thread(identity, cid, run)
             await backend.check()

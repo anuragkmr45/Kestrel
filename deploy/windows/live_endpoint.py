@@ -160,9 +160,8 @@ async def serve(seconds):
     watch = model_service.Watch()
     start = monotonic_ns()
     async with metrics.monitor(required=True, active=watch.withdraw) as peaks:
-        async with resident.resident() as backend:
+        async with resident.resident(watch) as backend:
             require(type(backend) is worker_pipe.Backend and not watch.held, "launch_pressure")
-            watch.worker = backend
             local = await model_service.check_local(backend, control, contexts, peaks)
             require(not watch.held and peaks.samples >= 2, "insufficient_monitoring")
             paired = await pair(backend, peaks, control, private, seconds)

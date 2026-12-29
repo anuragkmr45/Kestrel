@@ -60,3 +60,11 @@ Across 60 trials, 600 unique request IDs were accounted for in memory. All 540 i
 Times start at the injected event. Withdrawal includes waiting for responses, process exit, local ID checks, negative health and shutdown. Recovery ends at the successful authenticated probe of the fresh CPU process. Across the balanced sample the combined p50 and p95 were 4.056 and 5.954 ms to withdraw, 14.583 and 17.174 ms to the probe. No per-load p95 or overall p99 from this small set. No model initialization, database restore, GPU saturation, service availability target or R14 result.
 
 A separate `compose benchmark` regression issued 100 successful synthetic calls per stage with zero timeouts or errors. End-to-end p50, p95 and p99 in milliseconds were 1.925/2.386/2.585, 7.966/9.234/9.708, 14.986/16.296/17.215 and 30.574/33.517/33.852 at the respective loads. The eight transport controls also passed. Keep one active generation.
+
+## Lifetime sampling and load withdrawal
+
+Use `python -B -m tests.windows.probe_startup_watch` on the Windows host. It checks the actual sampler over two consecutive intervals without loading a model or opening a port. The recorded control on 2026-12-29 returned 35 samples with a 304.954 ms maximum gap. Peaks were 12.42% host CPU, 10,285 MiB system RAM, 0% GPU utilization and 306 MiB VRAM. This reflects the whole workstation during that check.
+
+Live smoke, pairing and staged measurements require a healthy host before preflight, before releasing the worker load frame and through teardown. Either a five-second sampling timeout or a longer inter-sample gap holds the route. Pressure during startup cancels the wait for acknowledgement. The supervisor closes the pipe and independently checks retirement. A forced stop or missing receipt still needs reconciliation.
+
+One lifetime stream supplies all live stages. Each stage includes its last baseline reading to calculate CPU deltas. Linux worker memory is cumulative since launch. Do not add counts from overlapping intervals, interpret an unobserved interval as zero or assume a short stage captured a peak. On failure stop testing, retain the evidence and return to the prior verified controller after checking worker absence.

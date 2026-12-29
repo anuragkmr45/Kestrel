@@ -9,6 +9,7 @@ from . import bi_sample, runtime_worker
 from .gpu_kit import require
 
 MIB = 2**20
+SAMPLE_DEADLINE = 5
 
 
 def quantiles(data):
@@ -58,6 +59,8 @@ class ResourcePeaks:
         self.fault = False
         self.pressure = False
         self.total_vram = None
+        self.last_device = None
+        self.window = None
 
     def add(self, host, device, now):
         _, cpus, ticks, idle, total, free = host
@@ -71,15 +74,34 @@ class ResourcePeaks:
                     and now > self.last_ns and dt > 0 and 0 <= di <= dt, "invalid_sample_delta")
             self.max_cpu_pct = max(self.max_cpu_pct, 100 * (dt - di) / dt)
             self.max_gap_ns = max(self.max_gap_ns, now - self.last_ns)
+            self.fault |= self.max_gap_ns > SAMPLE_DEADLINE * 10**9
         else:
             self.total_vram = vram
         self.last_ns = now
         self.previous = host
+        self.last_device = device
         self.peak_vram = max(self.peak_vram, vram - spare)
         self.peak_gpu = max(self.peak_gpu, busy)
         self.peak_ram = max(self.peak_ram, total - free)
         self.pressure |= spare < 2048 or free < 3 * 1024 * MIB
         self.samples += 1
+        if self.window is not None:
+            self.window.add(host, device, now)
+
+    @asynccontextmanager
+    async def interval(self):
+        """One benchmark stage shares the lifetime sampler. Include its last pre-stage reading."""
+        require(self.window is None and self.previous and not self.fault and not self.pressure,
+                "invalid_sample_window")
+        current = ResourcePeaks()
+        current.add(self.previous, self.last_device, self.last_ns)
+        self.window = current
+        try:
+            yield current
+        finally:
+            self.window = None
+            current.fault |= self.fault
+            current.pressure |= self.pressure
 
     def public(self):
         if not self.samples:
@@ -106,9 +128,12 @@ async def monitor(*, required, active=None):
 
     async def read():
         try:
-            measured.add(*await asyncio.to_thread(snapshot))
+            async with asyncio.timeout(SAMPLE_DEADLINE):
+                measured.add(*await asyncio.to_thread(snapshot))
         except Exception:
             measured.fault = True
+            if measured.window is not None:
+                measured.window.fault = True
         if (measured.fault or measured.pressure) and active:
             active()
 

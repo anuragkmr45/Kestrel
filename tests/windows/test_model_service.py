@@ -133,7 +133,7 @@ class Probe(unittest.IsolatedAsyncioTestCase):
         attempts = []
 
         @asynccontextmanager
-        async def simulated():
+        async def simulated(watch):
             attempts.append(1)
             self.worker.backend.startup_ns = 12000000
             yield self.worker.backend

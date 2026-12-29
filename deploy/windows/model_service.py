@@ -101,11 +101,29 @@ class Watch:
     def __init__(self):
         self.worker = None
         self.held = False
+        self.starting = None
 
     def withdraw(self):
         self.held = True
+        if self.starting is not None and not self.starting.done():
+            self.starting.cancel()
         if self.worker is not None:
             self.worker.withdraw()
+
+    async def start(self, backend):
+        """Watch from before the first load frame, including a blocked acknowledgement."""
+        require(not self.held and self.worker is None, "launch_pressure")
+        self.worker = backend
+        self.starting = asyncio.create_task(backend.start())
+        try:
+            await self.starting
+            require(not self.held, "launch_pressure")
+        except asyncio.CancelledError:
+            if self.held and not asyncio.current_task().cancelling():
+                raise ValueError("launch_pressure") from None
+            raise
+        finally:
+            self.starting = None
 
 
 async def smoke():
@@ -115,9 +133,8 @@ async def smoke():
     watch = Watch()
     start = monotonic_ns()
     async with metrics.monitor(required=True, active=watch.withdraw) as peaks:
-        async with resident.resident() as backend:
+        async with resident.resident(watch) as backend:
             require(isinstance(backend, worker_pipe.Backend) and not watch.held, "launch_pressure")
-            watch.worker = backend
             result = await check_local(backend, control, contexts, peaks)
             result.update(startup_ms=round(backend.startup_ns / 1e6, 3),
                           worker_load_ms=round(backend.load_ns / 1e6, 3))

@@ -191,7 +191,7 @@ class LiveControls(unittest.IsolatedAsyncioTestCase):
         self.engine.bad_count = True
 
         @asynccontextmanager
-        async def simulated():
+        async def simulated(watch):
             try:
                 yield self.backend
             finally:
@@ -219,7 +219,7 @@ class LiveControls(unittest.IsolatedAsyncioTestCase):
         retired = []
 
         @asynccontextmanager
-        async def simulated():
+        async def simulated(watch):
             try:
                 yield self.backend
             finally:
