@@ -52,6 +52,18 @@ class CopyChecks(unittest.TestCase):
             with self.subTest(field=pos), self.assertRaises(ValueError):
                 review.compare_cuts(*observed[:pos], change, *observed[pos + 1:])
 
+    def test_joint_receipt_binds_each_ordered_pair(self):
+        rows = self.reference["tiles"][0]["rows"]
+        def receipt(values):
+            digest = sha256(fixture.encode(values)).hexdigest()
+            return ("## MAC-K30-002\nfour matches, two chart types on each revision: `" + digest + "`").encode()
+        good = receipt(rows)
+        self.assertEqual(review.joint_series(good), "70a018b7fadd34f2199398ca1ed7a5d669bb76dd70534e65de26eae816bfb1c0")
+        for bad in (good.replace(b"four", b"two"), receipt(rows[::-1]), good + receipt(rows),
+                    receipt([row[:2] + [rows[-1-i][2]] for i, row in enumerate(rows)])):
+            with self.assertRaisesRegex(ValueError, "ordered_receipts"):
+                review.joint_series(bad)
+
     def test_unpinned_or_reused_evidence_is_held(self):
         with self.assertRaisesRegex(ValueError, "copy_pin"):
             review.read_copy(b"unreviewed", b"", {})

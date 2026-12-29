@@ -13,6 +13,7 @@ from .coordination import require
 
 APP = "017d81545b6673ae904e6447fc059d16a0be1c1c"
 PEER = "6f08ed251315fffcba92f5b7c1193a3ae5057b06"
+JOINT = "00f6536a06e1ab6f00b910aeef8c112caa133e34"
 HANDOFF = "parallel/mac/handoffs/K30.md"
 PIN = "84d3e2af76592dce2c7596d186863d1e538dd9e72873e5facad7e688acf5e1d3"
 
@@ -156,16 +157,28 @@ def read_copy(raw, cases, edit):
     return compare_cuts(*pointers, versions[:2], versions[2:], status, counts)
 
 
+def joint_series(report):
+    """Check the four native preview receipts against the independently computed ordered values."""
+    block = report.decode("utf8").partition("## MAC-K30-002")[2]
+    digest = sha256(fixture.encode(tile_review.series()[0])).hexdigest()
+    require("four matches" in block and "two chart types on each revision" in block
+            and re.findall(r"`([0-9a-f]{64})`", block) == [digest], "ordered_receipts")
+    return digest
+
+
 def review_mac():
     pilot_gates.check("K30")
     coordination.require_reviewed(PEER, APP)
+    coordination.require_reviewed(JOINT, PEER)
     tile_review.frozen(PEER)
     edit = journey.projection(coordination.document(journey.read_blob(PEER, "v1/critical.json")))["edit"]
     source = coordination.git("cat-file", "blob", PEER + ":" + HANDOFF)
     cases = coordination.git("cat-file", "blob", PEER + ":parallel/mac/cases.csv")
     cuts = read_copy(source, cases, edit)
     tiles = tile_review.review_mac()
-    return dict(peer=PEER, reported=cuts, run="mac-copy-01", k28_reference_values=tiles["compared_values"],
+    digest = joint_series(coordination.git("cat-file", "blob", JOINT + ":" + HANDOFF))
+    return dict(peer=PEER, joint=JOINT, ordered_rows_sha256=digest, reported=cuts,
+                run="mac-copy-01", k28_reference_values=tiles["compared_values"],
                 totals=tiles["totals"], native_session_on_windows=False, writes_on_windows=0)
 
 

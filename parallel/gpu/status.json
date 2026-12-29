@@ -21,7 +21,7 @@
   },
   "K21": {
     "state": "blocked",
-    "note": "K19 and both R08 observations required. win-model-window-01 exercised the same-worker lifecycle with a simulated model on loopback TLS. Pinned 474-byte body. Zero model identity files. No real worker or endpoint started."
+    "note": "K19 and both R08 observations required. f2d8464 SDK checks passed twice at 400/6144 on a synthetic queue. No live worker. Model identity files absent."
   },
   "R08": {
     "state": "blocked",
@@ -61,7 +61,7 @@
   },
   "K30": {
     "state": "verified",
-    "note": "Windows win-copy-02 accepts Mac 6f08ed2 mac-copy-01, native edit before and after promotion. Pointers 1 and 2, both edits preserved, 8 markers per project, 503 then 409. Windows 350/180 and 2024 refresh twice at two widths. Mac consolidates."
+    "note": "Joint at Mac 00f6536 and Windows 2975c72. win-copy-02 and win-copy-digest-01 reproduced the ordered digest of four preview receipts per project. 503/409 conflict cuts preserved both copies."
   },
   "K33": {
     "state": "blocked",
@@ -76,8 +76,8 @@
     "note": "K21 K25 and R11 pending. 4B only. No 9B acquisition authorization or residency. Test the optional path only after fit checks, a measured comparison and a working 4B rollback are possible."
   },
   "R13": {
-    "state": "blocked",
-    "note": "K30 peer and K31 pending. GPU-R13-001 asks for native, warm-cache, discovery, previous link and revoked session evidence from the approved Mac BI deployment."
+    "state": "working",
+    "note": "K30 and K31 confirmed at 29e731b. Windows 4badb0f sensitivity tests passed. Await native cache, viewer revocation and in-flight preview evidence. See GPU-R13-003."
   },
   "K32": {
     "state": "blocked",

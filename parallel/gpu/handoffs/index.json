@@ -70,18 +70,18 @@
     "status": "COMPLETED"
   },
   "K30.md": {
-    "blob": "ffa83c6d11183110f6afb192e8abb0fd5b8e84c4",
-    "reviewed_commit": "6f08ed251315fffcba92f5b7c1193a3ae5057b06",
+    "blob": "82329f77187bcb8aca0348d544b132e9a590ee58",
+    "reviewed_commit": "29e731ba15aa0c50042bf145ef1942e511d1281a",
     "task": "K30",
     "response": "K30.md",
     "status": "COMPLETED"
   },
   "K31.md": {
-    "blob": "e7df218c4830c6b91eb6545a700a7db7b8f70e25",
-    "reviewed_commit": "017d81545b6673ae904e6447fc059d16a0be1c1c",
+    "blob": "eee8d6aef5667cb36ea4aeb54c29843dbcbe6795",
+    "reviewed_commit": "29e731ba15aa0c50042bf145ef1942e511d1281a",
     "task": "K31",
     "response": "K31.md",
-    "status": "ACKNOWLEDGED"
+    "status": "COMPLETED"
   },
   "R03.md": {
     "blob": "b3e29fe53ed3d19956b2f8ba8f875abf155b5c35",
