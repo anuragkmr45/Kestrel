@@ -7,11 +7,12 @@ from uuid import UUID
 
 STAGES = frozenset({"execute", "health"})
 OUTCOMES = frozenset({"ok", "denied", "invalid", "timeout", "unavailable", "cancelled", "capacity"})
+MAX_DURATION_MS = 120_000
 HEADER = "X-Correlation-ID"
 
 
 def correlation(value: str) -> str:
-    if not isinstance(value, str) or len(value) != 36:
+    if type(value) is not str or len(value) != 36:
         raise ValueError("correlation")
     try:
         key = UUID(value)
@@ -31,9 +32,10 @@ class Span:
 
     def __post_init__(self):
         correlation(self.correlation_id)
-        if self.stage not in STAGES or self.outcome not in OUTCOMES:
+        if (type(self.stage) is not str or self.stage not in STAGES
+                or type(self.outcome) is not str or self.outcome not in OUTCOMES):
             raise ValueError("label")
-        if type(self.duration_ms) is not int or not 0 <= self.duration_ms <= 120_000:
+        if type(self.duration_ms) is not int or not 0 <= self.duration_ms <= MAX_DURATION_MS:
             raise ValueError("duration")
 
 

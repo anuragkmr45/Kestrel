@@ -10,13 +10,16 @@ import secrets
 import shutil
 import ssl
 import subprocess
+import sys
 import tempfile
 import threading
 from time import monotonic_ns
 from uuid import uuid4
 
 from . import fixture
-from .trace import Collector, HEADER, Span, correlation
+from .trace import Collector, HEADER, MAX_DURATION_MS, Span, correlation
+
+REPLAY_ID = "34c76e6c-83ef-43f1-84ab-e62357061438"
 
 
 def tls_pair(folder: Path):
@@ -147,7 +150,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ConnectionError, ssl.SSLError):
             outcome = "cancelled"
         finally:
-            elapsed = min(120_000, (monotonic_ns() - start) // 1_000_000)
+            elapsed = min(MAX_DURATION_MS, (monotonic_ns() - start) // 1_000_000)
             self.server.traces.emit(Span(key, stage, outcome, elapsed))
 
     do_POST = dispatch
@@ -213,8 +216,37 @@ def probe(key):
     return rows
 
 
+def paired_event(mac_lines):
+    """Validate two reviewed data records, then return only the successful local event."""
+    if len(mac_lines) != 2:
+        raise ValueError("expected two records")
+    for raw, stage in zip(mac_lines, ("accepted", "resolve"), strict=True):
+        row = fixture.decode(raw, limit=256)
+        duration = row.get("duration_ms")
+        if (type(duration) is not int or not 0 <= duration <= MAX_DURATION_MS or
+                row != {"correlation_id": REPLAY_ID, "stage": stage, "outcome": "ok",
+                        "duration_ms": duration}):
+            raise ValueError("Mac fixture mismatch")
+    result = probe(REPLAY_ID)[0]
+    if result["stage"] != "execute":
+        raise ValueError("Windows fixture mismatch")
+    return result
+
+
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--correlation-id", type=correlation, default=str(uuid4()))
-    print(json.dumps(probe(parser.parse_args().correlation_id), indent=2))
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--correlation-id", type=correlation, default=str(uuid4()))
+    mode.add_argument("--match-mac", action="store_true", help="Read the two reviewed v1 event lines on stdin")
+    args = parser.parse_args()
+    if args.match_mac:
+        data = sys.stdin.buffer.read(517)
+        try:
+            if len(data) > 516:
+                raise ValueError("oversize")
+            print(fixture.encode(paired_event(data.splitlines())).decode("ascii"))
+        except ValueError:
+            sys.exit("Rejected synthetic trace exchange")
+    else:
+        print(json.dumps(probe(args.correlation_id), indent=2))

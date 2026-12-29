@@ -7,7 +7,7 @@ import unittest
 from uuid import uuid4
 
 from deploy.windows import fixture, trace_probe
-from deploy.windows.trace import Collector, HEADER, Span, correlation
+from deploy.windows.trace import Collector, HEADER, MAX_DURATION_MS, Span, correlation
 
 
 class Projection(unittest.TestCase):
@@ -19,7 +19,7 @@ class Projection(unittest.TestCase):
                 correlation(item)
         for stage, outcome, duration in [
             ("execute", "text", 1), ("input", "ok", 1), ("health", "ok", -1),
-            ("health", "ok", True), ("execute", "timeout", 120001),
+            ("health", "ok", True), ("execute", "timeout", 120001), ([], "ok", 0), ("execute", {}, 0),
         ]:
             with self.assertRaises(ValueError):
                 Span(key, stage, outcome, duration)
@@ -33,13 +33,32 @@ class Projection(unittest.TestCase):
         self.assertEqual(collector.evicted, 1)
         self.assertEqual([r["outcome"] for r in json.loads(collector.encode())], ["timeout", "cancelled"])
 
+    def test_shared_v1_trace_contract(self):
+        key = "34c76e6c-83ef-43f1-84ab-e62357061438"
+        api = {"correlation_id": key, "stage": "accepted", "outcome": "ok", "duration_ms": 1}
+        worker = api | {"stage": "resolve", "duration_ms": 0}
+        lines = [fixture.encode(api), fixture.encode(worker)]
+        result = trace_probe.paired_event(lines)
+        self.assertEqual(result, api | {"stage": "execute", "duration_ms": result["duration_ms"]})
+        self.assertEqual(MAX_DURATION_MS, 120_000)
+        for change in ({"duration_ms": True}, {"duration_ms": -1}, {"duration_ms": 120_001},
+                       {"payload": "synthetic"}, {"stage": "execute"}, {"outcome": "invalid"},
+                       {"correlation_id": str(uuid4())}):
+            with self.assertRaises(ValueError):
+                trace_probe.paired_event([lines[0], fixture.encode(worker | change)])
+        for broken in (lines[::-1], lines[:1], lines + lines, [lines[0], b" " * 257],
+                       [lines[0], lines[1][:-1] + b',"duration_ms":0}']):
+            with self.assertRaises(ValueError):
+                trace_probe.paired_event(broken)
+
     def test_redirect_and_request_content_absent(self):
         with redirect_stderr(StringIO()) as err, redirect_stdout(StringIO()) as out:
             key = "34c76e6c-83ef-43f1-84ab-e62357061438"
             rows = trace_probe.probe(key)
         self.assertEqual(out.getvalue() + err.getvalue(), "")
         self.assertEqual(rows[0]["correlation_id"], key)
-        self.assertEqual(rows[0]["stage"], "execute")
+        self.assertEqual([(r["stage"], r["outcome"]) for r in rows],
+                         [("execute", "ok"), ("execute", "invalid"), ("health", "denied")])
         self.assertTrue(all(set(r) == {"correlation_id", "stage", "outcome", "duration_ms"} for r in rows))
 
 

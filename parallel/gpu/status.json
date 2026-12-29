@@ -5,7 +5,7 @@
   },
   "R03": {
     "state": "verified",
-    "note": "Windows only. MAC-R03-001 from 73e579b replayed on a mutually authenticated local TLS stub. Four-field trace and redaction negatives passed. See handoffs/R03.md. Mac to compare API and worker evidence."
+    "note": "Paired synthetic trace accepted by Mac 4505a0e. Mac 1c93999 and GPU 2f1f206 matched on UUID and four fields. Windows repeated the comparison with a fresh stub. Live R08, K21 and K33 gates remain."
   },
   "K12": {
     "state": "working",
