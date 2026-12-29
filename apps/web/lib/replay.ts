@@ -89,7 +89,12 @@ export async function follow(
       /* Storage disabled. The current in-memory snapshot remains authoritative. */
     }
   }
-  const refresh = async () => commit(await api.getTurn({ turn_id }, signal))
+  async function refresh(minimum = turn.last_event_id, terminal = false) {
+    const snapshot = await api.getTurn({ turn_id }, signal)
+    if (snapshot.last_event_id < minimum || (terminal && !finished(snapshot.status)))
+      throw new ProtocolError("missing_snapshot")
+    commit(snapshot)
+  }
   // Stored positions never authorize replay past the freshly verified snapshot.
   let stored: string | null = null
   try {
@@ -98,8 +103,7 @@ export async function follow(
     /* In-memory only. */
   }
   if (stored && Number(stored) > initial.last_event_id) {
-    await refresh()
-    if (Number(stored) > turn.last_event_id) throw new ProtocolError("cursor_ahead")
+    await refresh(Number(stored))
   } else commit(initial)
   for (let attempt = 0; attempt < 5; attempt++) {
     if (finished(turn.status)) return
@@ -113,7 +117,7 @@ export async function follow(
     try {
       const response = await api.getTurnEvents({ turn_id, last_event_id: turn.last_event_id }, signal)
       if (response.status === 204) {
-        await refresh()
+        await refresh(turn.last_event_id, true)
         return
       }
       for await (const event of frames(response)) {
@@ -121,8 +125,7 @@ export async function follow(
         if (event.event_id <= turn.last_event_id) continue
         if (event.event_id !== turn.last_event_id + 1) break
         if (finished(event.status) || event.status === "needs_input") {
-          await refresh()
-          if (turn.last_event_id < event.event_id) throw new ProtocolError("missing_snapshot")
+          await refresh(event.event_id, finished(event.status))
           if (finished(turn.status) || String(turn.status) === "needs_input") return
           break
         }
