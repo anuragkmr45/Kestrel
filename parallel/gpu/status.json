@@ -49,6 +49,10 @@
   },
   "K28": {
     "state": "verified",
-    "note": "win-tiles-02 matched all 20 reported Mac 50e2320 values, four totals and 270 negative. Reviewed native disposable source, two authenticated denials, Chrome displays and withdrawal. Mac to consolidate. Docker draft parity, R12 and persistent writes excluded."
+    "note": "win-tiles-02 matched all 20 reported Mac 50e2320 values, four totals and 270 negative. Reviewed native disposable source, two authenticated denials, Chrome displays and withdrawal. Joint MAC-K28-003 at 661e032. Docker draft parity, R12 and persistent writes excluded."
+  },
+  "R12": {
+    "state": "working",
+    "note": "K27 K28 jointly verified. win-draft-loss-01 held ten ambiguous and rejected twelve unsafe synthetic outcomes. Awaiting independent sandbox lookup and loss evidence from Mac BI. K29 still required."
   }
 }

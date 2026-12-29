@@ -315,3 +315,7 @@ Windows OPS, 2026-12-29. Added `portable.py`, `verify_package.py`, both matching
 ## R05 and K35 preparation · win-portable-01
 
 Windows OPS, 2026-12-29. Packed `c92b54f` using `portable pack`. Verified the standalone script against Git, checked all 206 copied artifacts with `verify_package.py` and the component verifier and ran `portable import` with the same local IDs. No images loaded. Repeated Compose config, test, mTLS and benchmark controls outside Git. A clean target installation of 32 Python distributions and four independent refusal checks passed. [Pin, measurements and rollback](handoffs/portable.md). [Loopback percentiles](../../docs/windows/benchmarks.md#repeated-from-the-windows-transfer). No new service or clean-machine claim. The carrier remains external. Continue R12 and K24 controls. No shared restore until K32 K33 R05.
+
+## R12 · win-draft-loss-01
+
+Windows BI, 2026-12-29. K27 and K28 jointly accepted through `661e032`. Added `draft_review.py` and `test_draft_review.py` and ran the [bounded synthetic lookup](handoffs/R12.md). Four controls and eight K28 tests passed. One simulated effect survived reply loss and five inspections without redispatch. No BI timing, live lookup or authenticated visibility claim. Disable the draft profile on drift and preserve the unknown reservation. Await Mac BI sandbox evidence before K29. Continue Windows transport checks independently.
