@@ -17,3 +17,9 @@ Use [case records](cases.csv) for verification and [decisions](decisions.md) for
 Resumed clean Windows commit `19d9c04`. Restricted fetch advanced the reviewed Mac record from `4c23212` to `07912b2`. The shared tracker, fixtures, contracts and backlog match the baseline. Reviewed the K05 implementation, negative tests, Mac decisions and the K03 request. Indexed the original response with its request blob. Joint acceptance belongs to the Mac.
 
 Rechecked the host and staging directory, 32 wheel hashes, eight native tests and the portable Python 3.12.16 suite (seven passed, one Windows-only test skipped). Repository verification, capacity and peer queue passed. [K03 response](handoffs/K03.md) records the native Python limitation and working approved alternative. R03 and K12 are ready for Windows work. R05 still needs K12 on both hosts.
+
+## R03 · Establish safe tracing
+
+Windows OPS, Codex (GPU), 2026-12-29. K03 jointly accepted at Mac `ad2b18a` and K05 verified at `07912b2`. Reviewed R03 protocol `73e579b` and Mac status through `c1fcaf6`. Implemented `deploy/windows/{fixture,trace,trace_probe}.py`, `tests/windows/test_trace.py`, case, index, local status and [response](handoffs/R03.md). The stub uses K05's synthetic UTF-8 byte budget only. The restricted collector drops oldest events at capacity and accepts four fields.
+
+Ran `python -B -m deploy.windows.trace_probe --correlation-id 34c76e6c-83ef-43f1-84ab-e62357061438`, Windows trace tests and Docker Python 3.12.16 regression. All seven trace tests passed, including credential rotation, untrusted TLS, oversize input, invalid output, exact UUID, marker and stdout/stderr checks. Observed the expected execute event, invalid 422 and denied 401. No durable credentials, raw prompt or service deployment. Mac comparison required before combined credit. Rollback and unblocked IDs in handoff. Next K12 independently.

@@ -1,11 +1,11 @@
 {
   "K03": {
     "state": "verified",
-    "note": "Windows portion verified at 19d9c04 and rechecked against Mac 07912b2. Inventory, approved store, Linux CPU checks and restricted fetch passed. See handoffs/K03.md for joint review and the K19 driver dependency."
+    "note": "Windows inventory 19d9c04 and Mac 33090b1 jointly accepted at ad2b18a. GPU compatibility and restart remain K19."
   },
   "R03": {
-    "state": "working",
-    "note": "K03 inventories and Mac K05 reviewed. Implementing the Windows synthetic tracing stub with one UUID and bounded telemetry. Mac API and worker evidence pending."
+    "state": "verified",
+    "note": "Windows only. MAC-R03-001 from 73e579b replayed on a mutually authenticated local TLS stub. Four-field trace and redaction negatives passed. See handoffs/R03.md. Mac to compare API and worker evidence."
   },
   "K12": {
     "state": "working",
