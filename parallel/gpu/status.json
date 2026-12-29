@@ -17,7 +17,7 @@
   },
   "K19": {
     "state": "blocked",
-    "note": "MAC-K19-REPEAT-002 acknowledged. win-boot-review-01 matched the orderly earlier Windows startup only. One pair and no after record. Before passed on 621.47, device supplement twice. Resume only after a later OS boot. Compare runtime and events before acceptance."
+    "note": "MAC-K19-REPEAT-002 acknowledged. Before passed on 621.47. win-device-role-01 verified Compose GPU limits, BF16 and health transitions with no model. win-boot-review-01 found only the earlier boot. One original pair remains. Resume after a later clean boot and compare runtime and events."
   },
   "K21": {
     "state": "blocked",

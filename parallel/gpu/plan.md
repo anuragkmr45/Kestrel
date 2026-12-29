@@ -127,3 +127,7 @@ Keep the reviewed MAC-K25-002 family separate from the K23 development projectio
 MAC-K35-001 covers a same-host restore on Mac with its own identity and storage. Keep the Windows rehearsal independent. Reuse the previously verified sender media and local AMD64 image store. Confirm the uncompressed filesystem layer digests in order without extracting members or relying on a second daemon. Preserve the proof of the original export. Independently validate any updated source against old and new receipts. This supplements the required clean-machine, egress and live K21 checks. No second BI deployment, database access, image deletion or privileged nested daemon.
 
 In response to MAC-K35-002, align the Windows import boundary with the Mac receipt check. Keep each authenticated Windows archive open with read-only sharing until Docker has consumed the original handle. Check existing layer order before the first load and each new order after loading. Reuse the existing local images for verification. A clean-store import still belongs to a separate receiver.
+
+## K19 · Validate Docker GPU access under the intended worker limits
+
+Use a disposable Compose control derived from the validated resident configuration. It can demonstrate CUDA visibility, memory isolation and readiness transitions without changing the original restart comparison, mounting weights or activating the service. Keep the first and second K19 results authoritative. Do not rerun this control on an unchanged host and worker configuration.
