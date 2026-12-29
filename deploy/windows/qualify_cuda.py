@@ -12,6 +12,7 @@ from uuid import uuid4
 from . import checks_image as engine, driver_media, gpu_kit, pilot_gates, readiness
 from .gpu_kit import require
 from .offline_checks import store_root
+from .runtime_worker import VERSIONS
 
 SMOKE = Path(__file__).resolve().with_name("cuda_smoke.py")
 PAIR = re.compile("[a-f0-9]{32}")
@@ -27,13 +28,12 @@ def validate_device(data, host):
     """Only return the expected small counters and version strings."""
     gpu = host["gpu"][0]
     require(data["wsl_device"] is True and data["bf16_equal"] is True
-            and data["shape"] == [512, 512], "bf16_or_wsl")
+            and data["shape"] == [512, 512] and all(type(n) is int for n in data["shape"]), "bf16_or_wsl")
     require(data["name"] == gpu["model"] == driver_media.SPEC["product"]
             and data["driver"] == gpu["driver"] == driver_media.SPEC["release"]["version"]
             and data["compute"] == gpu["compute"] == "8.9", "device_mismatch")
-    require(data["vllm"] == readiness.RUNTIME["vllm"]
-            and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[+.a-z0-9-]+)?", data["torch"])
-            and readiness.version(data["torch_cuda"])[:2] == (13, 0), "runtime_drift")
+    require(data["vllm"] == readiness.RUNTIME["vllm"] == VERSIONS["vllm"]
+            and data["torch"] == VERSIONS["torch"] and data["torch_cuda"] == "13.0", "runtime_drift")
     require(type(data["cuda_api"]) is int and type(data["cuda_runtime"]) is int
             and 13000 == data["cuda_runtime"] <= data["cuda_api"] < 14000, "cuda_version")
     require(type(data["total_mib"]) is int and type(data["free_before_mib"]) is int
@@ -42,7 +42,7 @@ def validate_device(data, host):
     require(type(data["operation_ns"]) is int and 0 < data["operation_ns"] < 120 * 10**9
             and type(data["peak_tensor_bytes"]) is int and 0 < data["peak_tensor_bytes"] <= 512 * 2**20,
             "probe_counters")
-    keys = ("driver", "compute", "vllm", "torch", "torch_cuda", "cuda_api", "cuda_runtime",
+    keys = ("name", "shape", "driver", "compute", "vllm", "torch", "torch_cuda", "cuda_api", "cuda_runtime",
             "total_mib", "free_before_mib", "operation_ns", "peak_tensor_bytes", "bf16_equal", "wsl_device")
     return {key: data[key] for key in keys}
 
@@ -54,13 +54,47 @@ def check_stability(state):
     return state["boot_utc"]
 
 
-def check_pair(prior, boot):
-    require(prior["phase"] == "before" and prior["image"] == gpu_kit.IMAGE
-            and prior["script_sha256"] == engine.hash_file(SMOKE)
-            and prior["device"]["driver"] == driver_media.SPEC["release"]["version"]
-            and prior["device"]["bf16_equal"] is True and prior["device"]["wsl_device"] is True,
-            "unmatched_initial_run")
-    require(datetime.fromisoformat(prior["boot_utc"]) < datetime.fromisoformat(boot), "manual_restart_required")
+def recorded(row, phase, host):
+    require(set(row) == {"phase", "image", "script_sha256", "device", "boot_utc", "observed"}
+            and row["phase"] == phase and row["image"] == gpu_kit.IMAGE
+            and row["script_sha256"] == engine.hash_file(SMOKE), "unmatched_device_run")
+    device = row["device"]
+    require(validate_device(device, host) == device, "device_fields")
+    boot, seen = (datetime.fromisoformat(row[k]) for k in ("boot_utc", "observed"))
+    require(boot.tzinfo == seen.tzinfo == timezone.utc and boot <= seen <= datetime.now(timezone.utc),
+            "invalid_observation_time")
+    return boot, seen
+
+
+def check_pair(prior, boot, host):
+    earlier, seen = recorded(prior, "before", host)
+    current = datetime.fromisoformat(boot)
+    require(current.tzinfo == timezone.utc and earlier < current and seen < current, "manual_restart_required")
+
+
+def read_record(path):
+    gpu_kit.regular(path)
+    require(0 < path.stat().st_size <= 16384, "device_evidence_size")
+    return gpu_kit.parse(path.read_bytes())
+
+
+def open_pairs(store):
+    """Discover incomplete records without displaying private IDs or inferring success."""
+    evidence = store_root(store_root(store) / "evidence")
+    found = set()
+    for path in evidence.glob("cuda-*-before.json"):
+        match = re.fullmatch(r"cuda-([a-f0-9]{32})-before\.json", path.name)
+        require(match is not None, "unexpected_device_record")
+        if not path.with_name("cuda-" + match[1] + "-after.json").exists():
+            gpu_kit.regular(path)
+            found.add(match[1])
+    return sorted(found)
+
+
+def resume(store):
+    pairs = open_pairs(store)
+    require(len(pairs) == 1, "need_one_open_pair")
+    return qualify(store, pairs[0])
 
 
 def run_device():
@@ -95,9 +129,9 @@ def qualify(store, pair=None):
     boot = check_stability(driver_media.probe("Get-KestrelStability.ps1"))
     if phase == "after":
         reference = evidence / f"cuda-{pair}-before.json"
-        gpu_kit.regular(reference)
-        require(reference.stat().st_size <= 16384, "oversized_private_record")
-        check_pair(gpu_kit.parse(reference.read_bytes()), boot)
+        check_pair(read_record(reference), boot, driver_media.probe("Get-KestrelHost.ps1"))
+    else:
+        require(not open_pairs(store), "initial_run_already_recorded")
     driver_media.check("after", store)
     host = driver_media.probe("Get-KestrelHost.ps1")
     require(not readiness.evaluate(host)["static_blockers"]
@@ -106,18 +140,29 @@ def qualify(store, pair=None):
     require(check_stability(driver_media.probe("Get-KestrelStability.ps1")) == boot, "unexpected_boot_change")
     payload = {"phase": phase, "image": gpu_kit.IMAGE, "script_sha256": engine.hash_file(SMOKE),
                "device": device, "boot_utc": boot, "observed": datetime.now(timezone.utc).isoformat()}
+    recorded(payload, phase, host)
     with record.open("x", encoding="utf8") as f:
         json.dump(payload, f, sort_keys=True)
+        f.flush()
+        os.fsync(f.fileno())
     return {"phase": phase, "pair": pair, "device": device, "restart_observed": phase == "after"}
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--after", metavar="PAIR", help="Reference a private pre-restart run after a manual restart")
+    actions = cli.add_mutually_exclusive_group()
+    actions.add_argument("--after", metavar="PAIR", help="Reference a private pre-restart run after a manual restart")
+    actions.add_argument("--resume", action="store_true", help="Repeat the single pending test after manual restart")
+    actions.add_argument("--pending", action="store_true", help="Only count unfinished pairs. No container launch.")
     opts = cli.parse_args()
     try:
         folder = Path(os.environ["LOCALAPPDATA"]) / "Kestrel/development"
-        print(json.dumps(qualify(folder, opts.after), sort_keys=True))
+        if opts.pending:
+            report = {"open_pairs": len(open_pairs(folder))}
+        else:
+            report = resume(folder) if opts.resume else qualify(folder, opts.after)
+            del report["pair"]
+        print(json.dumps(report, sort_keys=True))
     except (OSError, ValueError, IndexError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         reason = str(exc) if type(exc) in (ValueError, pilot_gates.peer.Invalid) else type(exc).__name__
         if not re.fullmatch("[A-Za-z0-9_/ ]{1,150}", reason):

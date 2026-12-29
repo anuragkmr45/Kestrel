@@ -16,6 +16,7 @@ RUN, ID = "b" * 32, "c" * 64
 
 def machine():
     return {"schema": 1, "gpu": [{"free_mib": 20000, "total_mib": 20475, "compute": "8.9",
+                                   "model": host.driver_media.SPEC["product"],
                                    "driver": "621.47", "utilization_pct": 0}],
             "available_gib": 15, "free_gib": 240, "wsl": "2.7.10", "desktop_wsl2": True,
             "engine": {"memory_bytes": 15 * 2**30, "os": "linux", "arch": "amd64", "kernel": "guest-WSL2"},
@@ -77,10 +78,12 @@ class Lifecycle(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing_device_evidence"):
             host.check_evidence(self.root, machine(), now)
         base = dict(image=gpu_kit.IMAGE, script_sha256=host.checks_image.hash_file(host.qualify_cuda.SMOKE),
-                    device=dict(driver="621.47", wsl_device=True, bf16_equal=True,
+                    device=dict(driver="621.47", wsl_device=True, bf16_equal=True, shape=[512, 512],
+                                name=host.driver_media.SPEC["product"], compute="8.9", torch_cuda="13.0",
+                                total_mib=20475, free_before_mib=18000, operation_ns=1234, peak_tensor_bytes=4000000,
                                 vllm="0.33.0", torch="2.14.0+cu130", cuda_api=13050, cuda_runtime=13000))
-        before = dict(base, phase="before", boot_utc="2026-01-01T00:00:00Z")
-        after = dict(base, phase="after", boot_utc="2026-01-03T00:00:00Z")
+        before = dict(base, phase="before", boot_utc="2026-01-01T00:00:00Z", observed="2026-01-01T00:02:00Z")
+        after = dict(base, phase="after", boot_utc="2026-01-03T00:00:00Z", observed="2026-01-03T00:02:00Z")
         files = [self.root / "evidence" / ("cuda-" + RUN + "-" + phase + ".json") for phase in ("before", "after")]
         for path, row in zip(files, (before, after)):
             path.write_bytes(fixture.encode(row))

@@ -11,7 +11,7 @@ from deploy.windows import qualify_cuda as cuda
 
 def device():
     return {"wsl_device": True, "driver": "621.47", "name": cuda.driver_media.SPEC["product"],
-            "compute": "8.9", "bf16_equal": True, "shape": [512, 512], "torch": "2.12.0+cu130",
+            "compute": "8.9", "bf16_equal": True, "shape": [512, 512], "torch": "2.14.0+cu130",
             "torch_cuda": "13.0", "vllm": "0.33.0", "cuda_api": 13050, "cuda_runtime": 13000,
             "total_mib": 20475, "free_before_mib": 18200, "peak_tensor_bytes": 4096000,
             "operation_ns": 12000000}
@@ -36,7 +36,8 @@ class DeviceQualification(unittest.TestCase):
         report = cuda.validate_device(device() | {"detail": "private"}, inventory())
         self.assertNotIn("detail", report)
         for key, value in (("wsl_device", 1), ("compute", "8.6"), ("driver", "536.96"),
-                           ("torch_cuda", "12.9"), ("cuda_api", 12020), ("cuda_runtime", 13010),
+                           ("torch_cuda", "12.9"), ("torch", "2.12.0+cu130"), ("shape", [512.0, 512]),
+                           ("cuda_api", 12020), ("cuda_runtime", 13010),
                            ("vllm", "0.32.0"), ("free_before_mib", 200), ("total_mib", 4096),
                            ("operation_ns", True), ("bf16_equal", False), ("peak_tensor_bytes", 0)):
             with self.subTest(key=key), self.assertRaises(ValueError):
@@ -45,14 +46,21 @@ class DeviceQualification(unittest.TestCase):
     def test_disallows_replay_and_requires_similar_environment(self):
         first = {"phase": "before", "image": cuda.gpu_kit.IMAGE,
                  "script_sha256": cuda.engine.hash_file(cuda.SMOKE), "boot_utc": healthy()["boot_utc"],
-                 "device": device()}
+                 "device": device(), "observed": "2026-01-01T00:10:00Z"}
         with self.assertRaisesRegex(ValueError, "restart_required"):
-            cuda.check_pair(first, first["boot_utc"])
+            cuda.check_pair(first, first["boot_utc"], inventory())
         later = "2026-01-01T01:00:00Z"
-        cuda.check_pair(first, later)
+        cuda.check_pair(first, later, inventory())
+        for observed in ("2025-12-30T00:00:00Z", "2026-01-01T00:10:00", later, "2099-01-01T00:00:00Z"):
+            with self.assertRaises(ValueError):
+                cuda.check_pair(first | {"observed": observed}, later, inventory())
+        for key, value in (("driver", "536.96"), ("torch", "2.12.0+cu130"), ("bf16_equal", False),
+                           ("private", True), ("peak_tensor_bytes", 0)):
+            with self.assertRaises(ValueError):
+                cuda.check_pair(first | {"device": device() | {key: value}}, later, inventory())
         for key in ("phase", "image", "script_sha256"):
             with self.assertRaisesRegex(ValueError, "unmatched"):
-                cuda.check_pair(first | {key: "different"}, later)
+                cuda.check_pair(first | {key: "different"}, later, inventory())
         for changes in ({"display_faults": 1}, {"hardware_errors": 1}, {"display_healthy": False}):
             with self.assertRaises(ValueError):
                 cuda.check_stability(healthy() | changes)
@@ -91,18 +99,46 @@ class DeviceQualification(unittest.TestCase):
               patch.object(cuda, "run_device", return_value=device()) as run):
             store = Path(folder).resolve()
             (store / "evidence").mkdir()
+            with self.assertRaisesRegex(ValueError, "need_one_open_pair"):
+                cuda.resume(store)
             first = cuda.qualify(store)
             self.assertFalse(first["restart_observed"])
+            self.assertEqual(cuda.open_pairs(store), [first["pair"]])
+            with self.assertRaisesRegex(ValueError, "initial_run_already"):
+                cuda.qualify(store)
             with self.assertRaisesRegex(ValueError, "manual_restart"):
-                cuda.qualify(store, first["pair"])
+                cuda.resume(store)
             self.assertEqual(run.call_count, 1)
+            # Move this test observation between two simulated boots.
+            before, = (store / "evidence").glob("*-before.json")
+            row = cuda.read_record(before)
+            row["observed"] = "2026-01-01T00:15:00+00:00"
+            before.write_text(json.dumps(row))
             state["boot_utc"] = "2026-01-01T01:00:00Z"
-            self.assertTrue(cuda.qualify(store, first["pair"])["restart_observed"])
+            self.assertTrue(cuda.resume(store)["restart_observed"])
+            self.assertEqual(cuda.open_pairs(store), [])
             with self.assertRaisesRegex(ValueError, "prior_result"):
                 cuda.qualify(store, first["pair"])
             self.assertEqual(run.call_count, 2)
             gate.assert_called_with("K19")
             self.assertEqual(len(list((store / "evidence").glob("*.json"))), 2)
+
+    def test_ambiguous_malformed_and_oversized_private_records_stop_before_device(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(cuda, "run_device") as run:
+            store = Path(folder).resolve()
+            evidence = store / "evidence"
+            evidence.mkdir()
+            for char in "ab":
+                path = evidence / ("cuda-" + char * 32 + "-before.json")
+                path.write_bytes(b"0" * 16385)
+            with self.assertRaisesRegex(ValueError, "device_evidence_size"):
+                cuda.read_record(path)
+            with self.assertRaisesRegex(ValueError, "need_one_open_pair"):
+                cuda.resume(store)
+            (evidence / "cuda-unknown-before.json").write_bytes(b"{}")
+            with self.assertRaisesRegex(ValueError, "unexpected_device"):
+                cuda.resume(store)
+            run.assert_not_called()
 
     def test_early_stop_before_device_on_blocker(self):
         with (patch.object(cuda.pilot_gates, "check", side_effect=ValueError("hold")),

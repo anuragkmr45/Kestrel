@@ -46,14 +46,14 @@ $disk = [IO.DriveInfo]::new([IO.Path]::GetPathRoot([Environment]::GetFolderPath(
 $gpu = Invoke-KestrelProbe 'nvidia-smi.exe' '--query-gpu=name,driver_version,compute_cap,memory.total,memory.free,utilization.gpu,temperature.gpu --format=csv,noheader,nounits'
 $gpus = @(
     foreach ($line in ($gpu -split '\r?\n')) {
-        if ($line -match '^([A-Za-z0-9 .()-]{1,80}), ([\d.]+), ([\d.]+), (\d+), (\d+), (\d+), (\d+)$') {
+        if ($line -match '^([A-Za-z0-9 .()-]{1,80}), ([\d.]+), ([\d.]+), (\d+), (\d+), (\d+), (\d+(?:\.\d+)?)$') {
             [ordered]@{ model=$Matches[1]; driver=$Matches[2]; compute=$Matches[3]
                 total_mib=[int]$Matches[4]; free_mib=[int]$Matches[5]
-                utilization_pct=[int]$Matches[6]; temperature_c=[int]$Matches[7] }
+                utilization_pct=[int]$Matches[6]; temperature_c=[double]$Matches[7] }
         }
     }
 )
-$cuda = Get-KestrelMatch (Invoke-KestrelProbe 'nvidia-smi.exe' '') 'CUDA Version:\s*([0-9.]+)'
+$cuda = Get-KestrelMatch (Invoke-KestrelProbe 'nvidia-smi.exe' '') 'CUDA (?:UMD )?Version:\s*([0-9.]+)'
 $wsl = Invoke-KestrelProbe 'wsl.exe' '--version' -Unicode
 $distros = Invoke-KestrelProbe 'wsl.exe' '-l -v' -Unicode
 $desktop = Get-Command 'docker.exe' -CommandType Application -ErrorAction SilentlyContinue

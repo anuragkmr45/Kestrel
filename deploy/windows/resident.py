@@ -69,21 +69,10 @@ def check_evidence(root, host, boot):
     after = runs[-1]
     require(re.fullmatch(r"cuda-[a-f0-9]{32}-after\.json", after.name), "device_evidence")
     before = after.with_name(after.name.replace("-after.", "-before."))
-    for path in (before, after):
-        gpu_kit.regular(path)
-        require(0 < path.stat().st_size < 16384, "device_evidence")
-    previous, current = (fixture.decode(p.read_bytes()) for p in (before, after))
-    qualify_cuda.check_pair(previous, current["boot_utc"])
-    require(current["phase"] == "after" and current["image"] == previous["image"]
-            and current["script_sha256"] == previous["script_sha256"]
-            and datetime.fromisoformat(current["boot_utc"]) <= datetime.fromisoformat(boot),
-            "device_evidence")
-    for row in (previous, current):
-        item = row["device"]
-        require(item["bf16_equal"] is True and item["wsl_device"] is True
-                and item["driver"] == host["gpu"][0]["driver"] and item["vllm"] == runtime_worker.VERSIONS["vllm"]
-                and item["torch"] == runtime_worker.VERSIONS["torch"]
-                and item["cuda_api"] >= item["cuda_runtime"] == 13000, "device_identity")
+    previous, current = map(qualify_cuda.read_record, (before, after))
+    qualify_cuda.check_pair(previous, current["boot_utc"], host)
+    later, _ = qualify_cuda.recorded(current, "after", host)
+    require(later <= datetime.fromisoformat(boot) and not qualify_cuda.open_pairs(root), "device_evidence")
 
 
 def docker(*args):

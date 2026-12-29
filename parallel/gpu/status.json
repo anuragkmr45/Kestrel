@@ -17,11 +17,11 @@
   },
   "K19": {
     "state": "working",
-    "note": "K03, K12 and R05 passed. Verified vLLM offline receiver and re-import on the existing engine. NVIDIA 621.47 wizard open for owner review. 536.96 still reported. Device checks and manual restart pending. See handoffs/gpu-staging-status.md."
+    "note": "Shutdown checkpoint. Setup returned 0. 621.47 signed and active, CUDA UMD 13.5, idle, display healthy. First CUDA container probe failed with CalledProcessError and zero open pairs. Resume after manual restart using RESUME.md. No GPU qualification or inference."
   },
   "K21": {
     "state": "blocked",
-    "note": "Requires K19 and R08. At fb86e74 matched MAC-K21-002 at a88ba14 byte for byte with 400 rendered CPU tokens. Both receivers passed. Verified all 14 files and 738 tensor layouts of Qwen3.5-4B. No serving, model results or 9B download."
+    "note": "Requires K19 and both R08 reports. Verified 4B and vLLM offline media. CPU controls at 8a09a22 passed 400, 6144 and rejected 6145. Supervisor a690f5f held before launch. No live model or 9B download."
   },
   "R08": {
     "state": "blocked",

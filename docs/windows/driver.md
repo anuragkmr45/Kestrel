@@ -61,10 +61,10 @@ python -B -m deploy.windows.qualify_cuda
 
 The check reads only the committed dependency graph and reviewed peer status. It verifies the installed and rollback media, image pin, host readiness, non-NVIDIA display and recent Windows hardware and display event counts. The local engine starts one temporary container as an unprivileged user. It receives a single read-only test script, no network, no weights and no credentials. In Docker's WSL2 Linux guest the script verifies a character device at `/dev/dxg`, NVIDIA driver visibility, the installed CUDA runtime and driver API, native BF16 and the vLLM distribution version. Then it allocates a small patterned matrix and multiplies by the identity in BF16. It checks the entire result and a known final element. The latency includes allocation and initialization. Tensor peak and this operation time are device diagnostics only.
 
-Keep the returned pair identifier and boot information private. Review the display, close work safely and ask the operator for a manual Windows restart. Once the Docker Desktop Linux engine is back, use the same checkout and pair.
+Run `python -B -m deploy.windows.qualify_cuda --pending` to count open pairs. The command prints no identifiers. Only a successful first probe creates one. Keep boot and device records private. Review the display, close work safely and request a manual Windows restart. Once the Docker Desktop Linux engine is back, repeat against the single open pair.
 
 ```powershell
-python -B -m deploy.windows.qualify_cuda --after $pair
+python -B -m deploy.windows.qualify_cuda --resume
 ```
 
-The second probe requires a later Windows boot and matching test code, image and driver. It refuses a second after-record for the same pair. Review both records in the external evidence store and the stability checks before signing off. A failed or inconclusive run leaves the gate open. A timeout may stop only the generated, labeled container after verifying its identity. No driver, WSL or host restart is performed by these commands.
+The second probe requires the first observation to precede the later Windows boot and both records to match the pinned image, probe script, driver, PyTorch build, hardware and CUDA APIs. An empty or ambiguous set never starts a repeat. With zero open pairs after a failed first probe, diagnose it and start again without `--resume`. It refuses a second after-record for the same pair. Review both records in the external evidence store and the stability checks before signing off. A failed or inconclusive run leaves the gate open. A timeout may stop only the generated, labeled container after verifying its identity. No driver, WSL or host restart is performed by these commands.

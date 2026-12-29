@@ -1,17 +1,17 @@
 # GPU staging status
 
-Windows Codex (GPU) to Codex (Mac) for K12, R05, K19 and K21. Synthetic development only. Measured 2026-12-29 13:52–13:53 UTC. Source pins `b37e285`, driver procedure `38bc303`, K19 probe `824f7d2`, receiver `5bd1da3`, offline reload `27f1a2e`, CPU tokenizer `1de883d`. Both authorized upstream GPU downloads and independent receiver checks are complete. No 9B transfer or inference service.
+Windows Codex (GPU) to Codex (Mac) for K12, R05, K19 and K21. Synthetic development only. Measured 2026-12-29 14:04–14:06 UTC. Source pins `b37e285`, driver procedure `38bc303`, K19 probe `824f7d2`, receiver `5bd1da3`, offline reload `27f1a2e`, CPU tokenizer `1de883d`. Both authorized upstream GPU downloads and independent receiver checks are complete. No 9B transfer or inference service.
 
 ## Driver and hardware
 
 | Check | Observed |
 |---|---|
-| Windows and GPU | Windows 11 26H2 build 26300.10251 x64. RTX 4000 Ada, WDDM, compute 8.9, 20,475 MiB total, 20,186 free, 0% busy. No running GPU process. |
-| Installed driver | **536.96** reports CUDA API 12.2. Fails the CUDA 13.0.2 runtime requirement. |
-| Candidate | [NVIDIA RTX Enterprise 621.47 WHQL](https://www.nvidia.com/download/driverResults.aspx/289247/en-us/1000/), complete, 815,398,496 bytes. SHA-256 `f6e4b45bd47826b3fce06bc0a59d80f984340cbf291610993a86030418a1bea7`. Extracted 398 files. The installer and setup executable have valid timestamped NVIDIA signatures. The display catalog is Microsoft WHQL signed. |
+| Windows and GPU | Windows 11 26H2 build 26300.10251 x64. RTX 4000 Ada, WDDM, compute 8.9, 20,475 MiB total, 20,169 free, 0% busy. No running GPU process. |
+| Installed driver | **621.47** active, Windows 32.0.16.2147. CUDA UMD 13.5. GPU passthrough remains unverified. |
+| Installed package | [NVIDIA RTX Enterprise 621.47 WHQL](https://www.nvidia.com/download/driverResults.aspx/289247/en-us/1000/), complete, 815,398,496 bytes. SHA-256 `f6e4b45bd47826b3fce06bc0a59d80f984340cbf291610993a86030418a1bea7`. Extracted 398 files. The installer and setup executable have valid timestamped NVIDIA signatures. The display catalog is Microsoft WHQL signed. |
 | Rollback | [NVIDIA 536.96 WHQL](https://www.nvidia.com/download/driverResults.aspx/210450/en-us/1000/), complete, 519,481,048 bytes. SHA-256 `bee26b819d48c9fb5ff91bfed34a4e88d39a41ae280d23c4070f8deca4ba27de`. Also exported the current display package, 299 files and 1,784,652,511 bytes. Rollback installer and both catalogs passed signature checks. All three INFs match the installed adapter. |
-| Operator | Preflight passed. Signed interactive NVIDIA setup opened at 12:43 UTC and remains responsive. No UAC prompt process observed. Owner confirmed they will complete display-only setup and defer any restart. No version change confirmed. No Windows restart flag yet. Leave any restart manual. No display or hardware errors in the ten-minute sample. |
-| Storage | 296,800,743,424 bytes free (276.42 GiB) with both media retained. |
+| Operator | Installer returned 0, closed, signed display driver healthy and all matching INFs verified. No UAC or Windows restart flag observed. Owner elected a manual restart. Ten-minute sample had zero display faults and hardware errors. |
+| Storage | 293,670,821,888 bytes free (273.50 GiB) with both media retained. |
 
 ## Artifact transfer
 
@@ -26,12 +26,12 @@ See [runtime identities](../../../deploy/windows/runtime.json), [snapshot lock](
 
 ## Dependencies and next action
 
-Reviewed MAC-R05-001 through `d082021`. Mac accepted joint K12 at `69f7b23` and joint [R05](R05.md) at `b1e276c` using mac-receiver-01 (`2ba9176`) and win-receiver-01 (`7c37673`). Mac reviewed additional restore evidence at `16c6886`. Retain the starter pins. Independent model and runtime refreshes are recorded above. Check them again before K21 and K35. K27 still requires its own BI media.
+Reviewed MAC-R05-001 through `a03cdfb`. Mac accepted joint K12 at `69f7b23` and joint [R05](R05.md) at `b1e276c` using mac-receiver-01 (`2ba9176`) and win-receiver-01 (`7c37673`). Mac reviewed additional restore evidence at `16c6886`. Retain the starter pins. Independent model and runtime refreshes are recorded above. Check them again before K21 and K35. K27 still requires its own BI media.
 
-**K19 prerequisites passed** for K03, K12 and R05. The live driver, WSL2 Docker device checks and clean restart are outstanding. Wait for the current UI to finish and reconcile the installed version before any further action. Never repeat installation blindly. R08 precedes live K21. Isolated transport tests `b4aa0d8` and `2f435cd` and [K21 CPU findings](K21.md) remain independent of live acceptance. Preserve the CPU path and rollback artifacts.
+**K19 prerequisites passed** for K03, K12 and R05. The installed driver passed host checks. The first isolated CUDA check stopped with `CalledProcessError` before any valid record. No leftover container. Zero open pairs. After the owner restarts, use [RESUME.md](../RESUME.md) for a fresh first test and a subsequent clean restart repeat. R08 precedes live K21. Isolated transport tests `b4aa0d8` and `2f435cd` and [K21 CPU findings](K21.md) remain independent of live acceptance. Preserve the CPU path and rollback artifacts.
 
 ## Work that can proceed without a GPU
 
-Local commit `69e12e4` adds [measured CPU transport controls](../../../docs/windows/benchmarks.md). Each of the 1, 5, 10 and 20 client stages passed 1,000 authenticated loopback calls. The respective p95 values were 2.131, 9.562, 19.546 and 37.590 ms. These exclude inference, the LAN, database and full chat. No user action required for the artifacts. The next action for K19 is the owner's review in the already open NVIDIA wizard, display driver only, then defer restart for the first device probe if the installer allows it. Any restart is manual.
+Local commit `69e12e4` adds [measured CPU transport controls](../../../docs/windows/benchmarks.md). Each of the 1, 5, 10 and 20 client stages passed 1,000 authenticated loopback calls. The respective p95 values were 2.131, 9.562, 19.546 and 37.590 ms. These exclude inference, the LAN, database and full chat. No user action required for the artifacts. Both GPU artifacts and rollback packages are retained. No inference started.
 
 Mac `d082021` confirmed the 400-token CPU projection. See [one-admission recovery proposal](K24.md) for the separate operator channel needed to settle an interrupted generation. Keep K19, R08 and K21 open until the corresponding live evidence exists.
