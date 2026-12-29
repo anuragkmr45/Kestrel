@@ -7,10 +7,12 @@ import psycopg
 
 from warehouse.sales import Warehouse
 
+from ..domain.analysis import Explicit, scripted
 from ..domain.plan import fixed_request
 from ..http.routes import Problem
 from .effects import Effects
 from .leases import Fenced, Lease, Leases, Stopped, append
+from .state import authorize, head
 
 
 class PilotWorker:
@@ -23,10 +25,16 @@ class PilotWorker:
         if lease.phase == "reconciling":
             return self.recover(lease)
         jobs = self.jobs
-        with jobs.locked(lease) as (_, row):
-            text = row["input_text"]
         try:
-            plan = fixed_request(text)
+            with jobs.locked(lease) as (c, row):
+                base = head(c, row)
+                initial = fixed_request(row["input_text"])
+            plan = scripted(base, authorize(self.warehouse, lease, base), Explicit(year=initial.year))
+            if plan.dimensions or plan.products or plan.excluded:
+                raise ValueError("unsupported_request")
+        except PermissionError:
+            jobs.stop(lease, outcome="denied", code="scope_denied")
+            return "denied"
         except ValueError:
             jobs.stop(lease, outcome="denied", code="unsupported_request")
             return "denied"

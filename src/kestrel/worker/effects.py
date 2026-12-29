@@ -12,6 +12,7 @@ from warehouse.sales import Receipt, Source
 from ..control.pages import instant
 from ..http.contract import encode
 from .leases import Lease, Leases, Stopped, append
+from .state import document, head
 
 
 def digest(source: Source) -> str:
@@ -141,14 +142,12 @@ class Effects:
                 ).fetchone()
             ):
                 raise Stopped("unverified")
-            state = dict(
-                schema_version=1,
-                analysis=source.plan.analysis(),
-                snapshot_id=str(source.plan.snapshot),
-                result_id=str(receipt.result_id),
-            )
+            prior = head(c, row)
+            if cohort != source.plan.cohort or cohort is not None and cohort != prior.cohort:
+                raise Stopped("unverified_cohort")
+            state = document(source.plan, receipt.result_id)
             return c.execute(
-                """SELECT commit_success(%s,%s,%s,%s,%s,%s,%s,%s)""",
+                """SELECT commit_success(%s,%s,%s,%s,%s,%s,%s,%s,2)""",
                 (
                     lease.actor.tenant_id,
                     lease.turn_id,

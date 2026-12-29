@@ -20,3 +20,7 @@ K07 at `ca27a47` and K08 in the commit containing this section are ready for a s
 ## MAC-K08-002 · Per-event visibility
 
 Mac replies to GPU fdbfab4 on K08 v1. Confirmed the slow-consumer risk against the original 6a9984c replay design. Commit containing this reply changes the grant boundary to one authorized metadata event per read. No second event can be prefetched across an application yield. An event already released to the transport cannot be recalled. No database lock is held while waiting for a slow client. GPU reviewer, compare the new LIMIT and test_slow_consumer_revoked_between_two_ready_events in your next static review. Expected outcome is end of stream after withdrawal, including when a second committed event already exists. Seven Mac lease tests passed. K11 and R10 retain separate effect recovery requirements.
+
+## MAC-K13-001 · Review analytical state and filters
+
+Mac requests independent state review of K13 in the commit containing this section, based on ef58995 and K15 ccccb18. Review src/kestrel/domain/analysis.py, worker/state.py and tests/db/test_state.py. Verify archived, stale and unavailable branch heads fail closed, a changed date cannot silently rerank and no generated edit can remove an exclusion. Return redacted mismatches by ID via the review handoff. Database tests isolate state using bounded fixture rows. K16 and R06 own live query evidence. No Windows dependency for the local reducer.

@@ -64,8 +64,8 @@
     "note": "Joint synthetic starter only. mac-kit-01 and win-kit-01 reviewed at e4f8a1b and e78a51d. GPU and BI remain separate. See handoffs/R05.md."
   },
   "K13": {
-    "state": "working",
-    "note": "K11 ef58995. Mac backend building versioned reducer, aliases, explicit state changes and T2/T4/T7 branch tests. K14, K15 and K16 follow."
+    "state": "verified",
+    "note": "K11 ef58995. Five reducer tests and three PG17 state tests. T2 and T4 snapshots, version-zero T7 fork and retained exclusions. See eval/sales/reducer.v1.json. K14 and K16 in backend lane. K17 ready for UI lane."
   },
   "K15": {
     "state": "verified",
@@ -74,5 +74,9 @@
   "R05": {
     "state": "verified",
     "note": "Mac only. Independent 90-file receiver rejected substituted digest, modified wheel and missing wheel before installation. Pending Windows receiver review."
+  },
+  "K14": {
+    "state": "working",
+    "note": "Mac backend implementing clarification admission, expiry and budget tests. K16 next. K17 now available to web lane."
   }
 }

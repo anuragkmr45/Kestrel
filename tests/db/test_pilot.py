@@ -20,7 +20,7 @@ from warehouse.sales import Warehouse
 T1 = "Show India revenue in 2025."
 
 
-class Chat(DatabaseCase):
+class PilotCase(DatabaseCase):
     async def asyncSetUp(self):
         await super().asyncSetUp()
         self.source = self.enterContext(connect(WAREHOUSE))
@@ -43,6 +43,8 @@ class Chat(DatabaseCase):
         await asyncio.wait_for(self.worker.once(), 3)
         return await self.api.getTurn(turn_id=ticket["turn_id"])
 
+
+class Chat(PilotCase):
     async def test_t1_and_reopen(self):
         args = self.command(T1)
         ticket = await self.api.createTurn(**args)

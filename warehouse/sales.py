@@ -144,6 +144,8 @@ class Warehouse:
 
     def compute(self, c, source: Source, deadline: datetime):
         plan = source.plan
+        if plan.dimensions or plan.products or plan.excluded:
+            raise ValueError("unsupported_query")
         period = plan.analysis()["period"]
         query = """SELECT sum(net_amount) FROM certified.daily_sales
             WHERE snapshot_id=%s AND country=%s AND currency=%s AND business_day>=%s AND business_day<%s"""

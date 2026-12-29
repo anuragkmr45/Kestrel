@@ -1,0 +1,18 @@
+{
+  "source": "sales-critical-v1",
+  "identity": "india_analyst",
+  "changes": {
+    "T2": {"before": ["root", 1, "T1"], "after": ["root", 2, "T2"]},
+    "T4": {"before": ["root", 3, "T3"], "after": ["root", 4, "T4"]},
+    "T7": {"before": ["root", 4, "T4"], "after": ["monthly", 0, "T2"], "unchanged": ["root", 4, "T4"]}
+  },
+  "states": {
+    "T1": {"year": 2025, "comparison": null, "dimensions": [], "population": "all_permitted", "top_n": null, "source": null},
+    "T2": {"year": 2025, "comparison": 2024, "dimensions": ["month"], "population": "all_permitted", "top_n": null, "source": null},
+    "T3": {"year": 2025, "comparison": null, "dimensions": ["product_id"], "population": "rank", "top_n": 5, "source": null},
+    "T4": {"year": 2024, "comparison": null, "dimensions": ["product_id"], "population": "fixed", "top_n": null, "source": "T3"}
+  },
+  "applied_to_all": {"metric": "net_revenue", "metric_revision": 5, "currency": "INR", "country": "India", "calendar": "gregorian", "reporting_timezone": "Asia/Kolkata"},
+  "also_check": {"exclude_product_ids": ["F"]},
+  "scope": "State-only fork after T4. The complete journey through T5 and T6 is tested separately under K18."
+}
