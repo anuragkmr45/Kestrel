@@ -29,7 +29,7 @@
   },
   "K22": {
     "state": "verified",
-    "note": "Joint K22 accepted at Mac 322caad. Windows 29a93ed matched all ten paths. Dense skipped under D05. Mac b36d830 accepted CPU token counts from GPU 1de883d including the 6144 boundary. K21 still owns engine parity."
+    "note": "Joint K22 accepted at Mac 322caad. Windows 29a93ed matched all ten paths. Dense skipped under D05. Mac b36d830 accepted CPU token counts from GPU 1de883d including the 6144 boundary. K21 still owns engine parity. GPU-K22-002 accepted the v2 evidence supplement at f799abb."
   },
   "R11": {
     "state": "blocked",
@@ -37,7 +37,7 @@
   },
   "K23": {
     "state": "blocked",
-    "note": "K21 and R11 pending. GPU-K23-005 at 992aa27 scored simulated proposals through loopback mutual TLS. The constant-year control missed 49 of 109 positions. No live model or saved-state verification."
+    "note": "K21 and R11 pending. GPU-K23-007 accepted MAC-K23-006 at c6f10cc. 109 frozen inputs match, 109 opposite years missed and 1090 invalid proposals refused. No live model or Windows result calculation."
   },
   "R09": {
     "state": "blocked",
@@ -65,7 +65,7 @@
   },
   "K33": {
     "state": "blocked",
-    "note": "K24 pending. GPU-K33-002 accepts MAC-K33-001. win-observation-01 matched 400 CPU successes, 108 interrupted calls and 12 replacements. Local cleanup outlasted caller timeout on both platforms. Need paired trace, measured GPU operation and outage."
+    "note": "K24 pending. MAC-K33-002 accepted Windows CPU evidence at f799abb. win-observation-01 matched 400 CPU successes, 108 interrupted calls and 12 replacements. Local cleanup outlasted caller timeout on both platforms. Need paired trace, measured GPU operation and outage."
   },
   "K25": {
     "state": "blocked",
