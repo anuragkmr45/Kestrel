@@ -57,6 +57,11 @@ def sampling(job):
                           structured_outputs=StructuredOutputsParams(json=job.schema))
 
 
+def engine_input(job):
+    """Typed vLLM TokensInput. Keep the independently rendered reference outside engine ownership."""
+    return {"type": "token", "prompt_token_ids": list(job.ids)}
+
+
 def delta_ns(end, start):
     if not all(type(v) in (float, int) and math.isfinite(v) and v > 0 for v in (end, start)):
         return None
@@ -78,29 +83,35 @@ def stats_valid(stats):
 async def collect(stream, job, key, start):
     """Consume cumulative output privately. No partial text or reasoning crosses this boundary."""
     first = None
-    count = 0
+    tokens = ()
     final = None
     increments = 0
     async with aclosing(stream):
         async for step in stream:
             increments += 1
-            require(increments <= job.output + 4 and final is None and step.request_id == key
+            require(increments <= job.output + 4 and final is None and type(step.finished) is bool
+                    and step.request_id == key
                     and step.prompt_token_ids == job.ids and len(step.outputs) == 1)
             output = step.outputs[0]
-            require(output.index == 0 and count <= len(output.token_ids) <= job.output
+            require(type(output.index) is int and output.index == 0
+                    and len(tokens) <= len(output.token_ids) <= job.output
                     and type(output.text) is str and len(output.text) <= 8192)
-            count = len(output.token_ids)
-            if first is None and count:
+            # A cumulative output can coalesce steps, but it cannot rewrite an earlier token.
+            current = tuple(output.token_ids)
+            require(current[:len(tokens)] == tokens
+                    and all(type(v) is int and 0 <= v < 2**31 for v in current[len(tokens):]))
+            tokens = current
+            if first is None and tokens:
                 first = monotonic_ns()
             if step.finished:
                 final = step
     end = monotonic_ns()
     require(first is not None and final is not None)
     m = final.metrics
-    details = {"input_tokens": len(job.ids), "output_tokens": count, "first_ns": first - start,
+    details = {"input_tokens": len(job.ids), "output_tokens": len(tokens), "first_ns": first - start,
                "total_ns": end - start, "engine_queue_ns": None, "prefill_ns": None, "decode_ns": None}
     if m is not None:
-        require(not m.is_corrupted)
+        require(m.is_corrupted is False and type(m.num_preemptions) is int and m.num_preemptions >= 0)
         if not m.num_preemptions:
             details.update(engine_queue_ns=delta_ns(m.scheduled_ts, m.queued_ts),
                            prefill_ns=delta_ns(m.first_token_ts, m.scheduled_ts),
@@ -141,7 +152,7 @@ class Worker:
         self.active = True
         try:
             start = monotonic_ns()
-            stream = self.engine.generate({"prompt_token_ids": job.ids}, params, key, reasoning_ended=True)
+            stream = self.engine.generate(engine_input(job), params, key, reasoning_ended=True)
             output, stats = await collect(stream, job, key, start)
         except BaseException:
             # Local cancellation acknowledgement is not proof of retirement on the device.

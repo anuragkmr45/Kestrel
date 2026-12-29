@@ -7,7 +7,8 @@ from types import SimpleNamespace as Row
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from deploy.windows import development_cases, fixture, guest_memory, proposal, runtime_worker as worker
+from deploy.windows import (development_cases, fixture, guest_memory, proposal,
+                            runtime_worker as worker, schema_probe, stream_probe)
 from tests.windows.test_guest_memory import summary
 
 
@@ -68,6 +69,22 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(RuntimeError):
             worker.load(Row(sample=summary))
 
+    def test_stream_probe_refuses_mixed_modes_or_unexpected_evidence(self):
+        with patch.object(schema_probe.gpu_kit, "inspect_local") as inspect:
+            for field in ("paired", "limits", "history"):
+                with self.assertRaisesRegex(ValueError, "single_check"):
+                    schema_probe.run(stream=True, **{field: True})
+            inspect.assert_not_called()
+        known = dict(fixture_tokens=400, boundary_tokens=6144, completion_tokens=65,
+                     valid=2, invalid=2, protocol_failures=3, cancelled=1)
+        self.assertEqual(stream_probe.report(known), known)
+        for field in known:
+            with self.assertRaisesRegex(ValueError, "stream_report"):
+                stream_probe.report(known | {field: known[field] + 1})
+        for bad in (known | {"cancelled": True}, known | {"extra": 1}, {}, []):
+            with self.assertRaisesRegex(ValueError, "stream_report"):
+                stream_probe.report(bad)
+
     async def test_full_prompt_count_and_guest_timings(self):
         stream = sequence(step(final=False, count=2), step())
         output, stats = await worker.collect(stream, self.job, KEY, monotonic_ns())
@@ -97,6 +114,25 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(stats["prefill_ns"])
         self.assertIsNone(stats["decode_ns"])
 
+    async def test_typed_engine_input_owns_no_reference_and_cumulative_tokens_cannot_change(self):
+        request = worker.engine_input(self.job)
+        self.assertEqual(request, {"type": "token", "prompt_token_ids": [3, 4, 5]})
+        request["prompt_token_ids"].append(6)
+        self.assertEqual(self.job.ids, [3, 4, 5])
+        for field, value in (("token_ids", [2, 1, 1]), ("token_ids", [1, 1, False]),
+                             ("token_ids", [1, 1, -1]), ("index", False)):
+            final = step()
+            setattr(final.outputs[0], field, value)
+            with self.assertRaises(RuntimeError):
+                await worker.collect(sequence(step(final=False, count=2), final), self.job, KEY, monotonic_ns())
+        for field, value in (("is_corrupted", 0), ("num_preemptions", False), ("num_preemptions", -1)):
+            final = step()
+            setattr(final.metrics, field, value)
+            with self.assertRaises(RuntimeError):
+                await worker.collect(sequence(final), self.job, KEY, monotonic_ns())
+        with self.assertRaises(RuntimeError):
+            await worker.collect(sequence(step(finished=1)), self.job, KEY, monotonic_ns())
+
     async def test_validated_success_and_hidden_errors(self):
         value = dict(fixture.FIXTURES["fixture:t4"], dimensions=[], population="all_permitted", source=None)
         with patch.object(worker, "sampling", return_value=object()), \
@@ -109,7 +145,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("completion", bad)
             self.assertNotIn(b"hidden", fixture.encode(bad))
         for prompt, _, settings in self.engine.calls:
-            self.assertEqual(prompt, {"prompt_token_ids": [3, 4, 5]})
+            self.assertEqual(prompt, {"type": "token", "prompt_token_ids": [3, 4, 5]})
             self.assertEqual(settings, {"reasoning_ended": True})
 
     async def test_busy_invalid_or_unsupported_never_reaches_engine(self):

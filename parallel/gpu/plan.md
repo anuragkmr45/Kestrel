@@ -95,3 +95,7 @@ At Mac `017d815` the K29 and K28 gates pass. Use the approved Mac CPU BI deploym
 ## R13, K32 and pilot closure
 
 Keep the Windows evidence comparison separate from the Mac deployment. First review discovery and direct replies that take different response paths. Treat the forced data query, any enabled cache, a blocked cache route and browser history as distinct observations. Retain these controls for K32. Record the remaining Windows assignments explicitly so a blocked row cannot be mistaken for unassigned work. No change to the backlog graph.
+
+## K21 · Exercise the installed vLLM API before live startup
+
+The 0.33.0 input processor sends an untyped prompt to a separate preprocessing path. Use the supported token input representation to preserve previously checked IDs. Exercise the actual asynchronous collector with fixed synthetic outputs under CPU isolation before the live worker runs. Preserve the same Mac contract and all original K19 evidence.

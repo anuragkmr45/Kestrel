@@ -1,4 +1,5 @@
-"""Offline CPU-only proposal template and grammar checks. No model, GPU or service."""
+"""Offline CPU-only proposal template, grammar and SDK checks. No model, GPU or service."""
+import asyncio
 import json
 import os
 from pathlib import Path
@@ -7,7 +8,7 @@ import sys
 import tempfile
 
 from . import (catalogue_tokens, checks_image, context_limit, development_cases, fixture,
-               gpu_kit, period_cases, proposal, qualification_case, runtime_worker, stage_model, token_budget)
+               gpu_kit, period_cases, proposal, qualification_case, runtime_worker, stage_model, stream_probe, token_budget)
 from .gpu_kit import require
 
 EXPECTED = {"t4", "t5", "clarify", "lookup", "edit", "retention", "exclude", "rank", "monthly"}
@@ -84,8 +85,8 @@ def report(data):
     return data
 
 
-def run(paired=False, *, limits=False, history=False):
-    require(sum((paired, limits, history)) <= 1, "single_check")
+def run(paired=False, *, limits=False, history=False, stream=False):
+    require(sum((paired, limits, history, stream)) <= 1, "single_check")
     gpu_kit.inspect_local()
     folder = Path(os.environ["LOCALAPPDATA"]) / "Kestrel/development/models" / stage_model.PIN["revision"]
     with tempfile.TemporaryDirectory(prefix="kestrel-grammar-") as temporary:
@@ -99,19 +100,20 @@ def run(paired=False, *, limits=False, history=False):
         modules = ("catalogue_tokens", "checks_image", "context_limit", "coordination", "development_cases",
                    "fixture", "gpu_kit", "history_budget", "period_cases", "template_probe",
                    "proposal", "qualification_case", "runtime_worker",
-                   "pilot_gates", "readiness", "schema_probe", "stage_model", "token_budget")
+                   "pilot_gates", "readiness", "schema_probe", "stage_model", "stream_probe", "token_budget")
         checks_image.copy_inputs(work, inputs + tuple(f"deploy/windows/{name}.py" for name in modules))
         cmd = ["docker", "run", "--rm", "--network=none", "--pull=never", "--read-only", "--user=65534:65534",
-               "--cap-drop=ALL", "--security-opt=no-new-privileges", "--workdir=/work",
+               "--cap-drop=ALL", "--security-opt=no-new-privileges", "--workdir=/work", "--log-driver=none",
                "--memory=5g", "--memory-swap=5g", "--pids-limit=128", "--cpus=2",
                "--tmpfs=/tmp:rw,nosuid,nodev,noexec,size=256m", "--env=HOME=/tmp", "--env=OMP_NUM_THREADS=1",
                "--env=TOKENIZERS_PARALLELISM=false", "--env=HF_HUB_OFFLINE=1", "--env=CUDA_VISIBLE_DEVICES=",
                "--env=HF_HUB_DISABLE_TELEMETRY=1", "--env=VLLM_NO_USAGE_STATS=1", "--env=VLLM_LOGGING_LEVEL=ERROR",
+               *("--env=" + k + "=" + v for k, v in runtime_worker.NO_EXPORT.items()),
                checks_image.mount(root / "tokenizer", "/tokenizer"), checks_image.mount(work, "/work"),
                "--entrypoint=python3", gpu_kit.DIGEST, "-B", "-m", "deploy.windows.schema_probe", "--receiver"]
-        if paired or limits or history:
+        if paired or limits or history or stream:
             (work / "control.json").write_bytes(fixture.encode(qualification_case.read()) + b"\n")
-            cmd.append("--history" if history else "--limits" if limits else "--projection")
+            cmd.append("--stream" if stream else "--history" if history else "--limits" if limits else "--projection")
         result = subprocess.run(cmd, capture_output=True, timeout=180)
         if result.returncode:
             # Report only exception types and fixed check names. Do not copy logs or vector content.
@@ -125,7 +127,7 @@ def run(paired=False, *, limits=False, history=False):
                         reason = detail
                     raise ValueError("grammar_probe_" + reason)
             raise ValueError("grammar_receiver")
-        reporting = (period_cases.report if history else context_limit.report if limits
+        reporting = (stream_probe.report if stream else period_cases.report if history else context_limit.report if limits
                      else qualification_case.report if paired else report)
         return reporting(fixture.decode(result.stdout.splitlines()[-1], 4096))
 
@@ -133,12 +135,15 @@ def run(paired=False, *, limits=False, history=False):
 if __name__ == "__main__":
     try:
         if sys.argv[1:] in (["--receiver"], ["--receiver", "--projection"], ["--receiver", "--limits"],
-                            ["--receiver", "--history"]):
+                            ["--receiver", "--history"], ["--receiver", "--stream"]):
             require({p.name for p in Path("/sys/class/net").iterdir()} == {"lo"}, "network")
             require(not Path("/dev/dxg").exists() and not Path("/dev/nvidia0").exists(), "unexpected_device")
             require({p.name for p in Path("/tokenizer").iterdir()} == set(catalogue_tokens.FILES), "unexpected_file")
             tokenizer = token_budget.load_local("/tokenizer")
-            if "--limits" in sys.argv:
+            if "--stream" in sys.argv:
+                control = qualification_case.validate(Path("/work/control.json").read_bytes(), "adapter")
+                result = asyncio.run(stream_probe.measure(tokenizer, control))
+            elif "--limits" in sys.argv:
                 control = qualification_case.validate(Path("/work/control.json").read_bytes(), "adapter")
                 result = context_limit.report(context_limit.measure(tokenizer, control))
             elif "--history" in sys.argv:
@@ -148,9 +153,9 @@ if __name__ == "__main__":
                 reporting = qualification_case.report if paired else report
                 result = reporting(measure(tokenizer, paired))
             print(json.dumps(result, sort_keys=True))
-        elif sys.argv[1:] in ([], ["--projection"], ["--limits"], ["--history"]):
+        elif sys.argv[1:] in ([], ["--projection"], ["--limits"], ["--history"], ["--stream"]):
             print(json.dumps(run("--projection" in sys.argv, limits="--limits" in sys.argv,
-                                 history="--history" in sys.argv), sort_keys=True))
+                                 history="--history" in sys.argv, stream="--stream" in sys.argv), sort_keys=True))
         else:
             sys.exit("No additional host arguments")
     except (OSError, ValueError, IndexError, subprocess.SubprocessError) as error:
