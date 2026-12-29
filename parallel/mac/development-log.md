@@ -40,3 +40,11 @@ K02 commit `584d139`.
 ## K03 coordination and D01–D11
 
 Codex (Mac) reviewed the project owner’s consolidated approval on 2026-12-29. Updated planning/Decisions.csv, SHA256SUMS, decisions/development.md, status and handoffs/K03.md. D03 covers the choice of local image path. Any privileged changes and actual passthrough still require separate evidence. Mac rechecked `python -B checks/scope.py`, `python -B checks/verify.py`, `shasum -a 256 -c SHA256SUMS` and the reviewed peer queue. Passed. No peer handoff at `8398115`. Approval changes no test result. Keep the decision history when reverting implementation work. R01, K04 and K05 are next.
+
+K03 handoff and decisions commit `7ff1b95`.
+
+## R01 Certify the sales scope
+
+- Mac, PM and DATA. Requires K02. Owner Anurag Kumar approved the synthetic-only restriction and D02. Added analytics/sales/restriction.json, src/kestrel/domain/sales.py, checks/sales_scope.py and tests/contract/test_sales_scope.py. Extended checks/discovery.py and Mac records.
+- Same Python and PG17 environment. `python -B -m checks.sales_scope --dataset synthetic_only --environment synthetic_pilot` passed. Substitution of customer failed with exit 2. `python -B -m unittest discover -s tests/contract` passed 11 tests. `python -B checks/verify.py` and `python -B checks/isolated_pg.py` passed. Independent raw ledger using UTC boundaries gave INR 400 for 2025, equal to the scoped reporting-date query. Tested earlier expiry, manifest drift and denied production scope.
+- See plan.md for rollback and K10/K37 enforcement. Real metrics are uncertified. K06 still needs K05. K04 is ready.

@@ -1,0 +1,19 @@
+{
+  "id": "R01-sales-v1",
+  "owner": "Anurag Kumar",
+  "decision": "D02",
+  "data_class": "synthetic_only",
+  "metric": "net_revenue@5",
+  "currency": "INR",
+  "calendar": "gregorian",
+  "timezone": "Asia/Kolkata",
+  "grain": ["snapshot_id", "country", "business_day", "product_id"],
+  "late_refund": "original_business_day_new_snapshot",
+  "scope_by_role": {
+    "india_analyst": ["India"],
+    "regional_analyst": ["India", "Germany"],
+    "india_viewer": ["India"]
+  },
+  "snapshot_hours": 336,
+  "result_hours": 168
+}

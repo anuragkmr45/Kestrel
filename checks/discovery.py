@@ -26,6 +26,22 @@ def run():
         test.assertIsNone(conn.execute("SELECT inet_server_addr()").fetchone()[0])
         for name in ("source", "fixture"):
             conn.execute((ROOT / f"analytics/sales/{name}.sql").read_text())
+        # R01 independent owner-side reconciliation. Use raw debit/credit legs,
+        # explicit UTC boundaries and the original snapshot, without the discovery view.
+        expected = conn.execute("""
+            WITH sales AS (
+                SELECT tenant_id, snapshot_id, line_id, gross
+                FROM sales_source.lines
+                WHERE tenant_id=%s AND snapshot_id=%s AND country='India' AND currency='INR'
+                  AND invoiced_at >= '2024-12-31T18:30Z' AND invoiced_at < '2025-12-31T18:30Z'
+            ), ledger AS (
+                SELECT gross AS amount FROM sales
+                UNION ALL
+                SELECT -a.amount FROM sales JOIN sales_source.adjustments a
+                USING (tenant_id,snapshot_id,line_id) WHERE a.eligible
+            ) SELECT sum(amount) FROM ledger
+        """, (TENANT, FIRST)).fetchone()[0]
+        test.assertEqual(expected, Decimal("400.00"))
         conn.execute("""CREATE ROLE discovery_reader NOLOGIN;
                         GRANT USAGE ON SCHEMA sales_source TO discovery_reader;
                         GRANT SELECT ON sales_source.visible_lines TO discovery_reader""")
@@ -43,7 +59,8 @@ def run():
                 """).fetchall()
 
         test.assertEqual(visible(INDIA, "india:v1"),
-                         [(FIRST, "India", Decimal("400.00")), (LATE, "India", Decimal("395.00"))])
+                         [(FIRST, "India", expected), (LATE, "India", Decimal("395.00"))])
+        print("PASS R01 2025 independent ledger and scoped view both INR 400")
         test.assertEqual(visible(REGIONAL, "regional:v1"),
                          [(FIRST, "Germany", 999), (FIRST, "India", 400),
                           (LATE, "Germany", 999), (LATE, "India", 395)])

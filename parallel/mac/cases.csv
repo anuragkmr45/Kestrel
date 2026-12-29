@@ -3,3 +3,4 @@ K01,mac-scope-01,,K01-sales-synthetic-v1,synthetic,,,,,,,,unit,checks/scope.py,t
 K03,mac-pg-01,,0.3,synthetic,,,,,,,,postgres17,checks/isolated_pg.py --scale,docs/09-Verification.md,development-log.md#k03--verify-both-development-hosts,,,,0,,,,,,,PASS Mac only,,
 K01,mac-scope-02,,K01-sales-synthetic-v2,synthetic,,,,,,,,unit,checks/scope.py,decisions/D01.md,development-log.md#k01-approved-synthetic-scope,,,,0,,,,,,,PASS synthetic only,Anurag Kumar (scope),
 K02,mac-source-01,,sales-v5-1,synthetic,,,,,,,,postgres17,checks/discovery.py,analytics/sales/README.md,development-log.md#k02-warehouse-discovery,,,,0,,,,,,,PASS synthetic,Anurag Kumar (D02 terms),
+R01,mac-restrict-01,,R01-sales-v1,synthetic,,,,,,,,postgres17,checks/discovery.py,decisions/D02.md,development-log.md#r01-certify-the-sales-scope,,,,0,,,,,,,PASS synthetic only,Anurag Kumar (scope),

@@ -10,5 +10,9 @@
   "K02": {
     "state": "verified",
     "note": "D01 and D02 approved for synthetic use only. checks/discovery.py on PG17 verified two scoped projections, late refund, expiry, duplicate and raw table denial. See analytics/sales/README.md."
+  },
+  "R01": {
+    "state": "verified",
+    "note": "Anurag Kumar approved D02 and the R01 synthetic-only restriction. Independent 2025 ledger and scope both INR 400. CLI rejects real and production targets. K10 and K37 must preserve the restriction."
   }
 }
