@@ -81,7 +81,7 @@
   },
   "K32": {
     "state": "blocked",
-    "note": "K25 pending. MAC-K32-002 accepted at d22a44a. Windows win-browser-contract-01 and win-bars-01 matched 15 routes, 125 bar lengths and 15 sum-preserving swaps. Mac ran Chrome. Need real model, both sessions and R13 replay."
+    "note": "MAC-K32-003 source review at 6875e3e passed. 20 signed-out CPU contexts on Mac. Original 15 operations and 125 bar checks retained. A separate test build input needs confirmation. K25 and live replay pending."
   },
   "K34": {
     "state": "blocked",
@@ -89,7 +89,7 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "K32 and K33 pending. R05 verified. MAC-K35-003 matched 59 inputs, 23 migrations and six separate receiver files. 50 Windows layer positions matched. CPU source rollback 11879 ms. Existing receiver 137105 ms with no imports. Need clean host, egress and qualified K21."
+    "note": "MAC-K35-004 compared 61 inputs plus six late and 23 migrations. GPU-K35-008 requests the precise tests image source. Earlier Mac browser retired. Windows image and rollback controls retained. Need K32, K33, clean host, egress and qualified K21."
   },
   "R14": {
     "state": "blocked",

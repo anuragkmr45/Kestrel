@@ -1,4 +1,4 @@
-"""MAC-K35-003. Cross-check Git blobs only. No peer checkout, imports, media or execution."""
+"""MAC-K35-004. Cross-check Git blobs only. No peer checkout, imports, media or execution."""
 import ast
 from hashlib import sha256
 import json
@@ -6,11 +6,15 @@ import re
 
 from deploy.windows import bi_review, coordination as peer
 
-RECEIVER = "f6b631279b5891267b954d33bb003ef3454dd7b5"
-SOURCE = "d231e0142f7e4a2c2904111ba7f1c46dcd43be52"
+RECEIVER = "6875e3ef45fe76b396d2545ecff78b49c5193463"
+SOURCE = "9d8c8e012f3e40f03adec4d29e36c35e6caf7093"
 PREVIOUS = "95a9c3bf188abde1ab4686cafac5b77d697b0e3d"
 DESCRIPTOR = "deploy/docker/releases/mac-0.3.0-arm64.json"
-PIN = "31a8fefb2b8a2094f8488abc7659d3ed142c215493ea5da291f3fc0a0ef570e5"
+PIN = "56c2f1aa1b21be7eba04ced3f24417b3d80007263d468bbd7423eb2a8e6bfec5"
+RETIRED = "31a8fefb2b8a2094f8488abc7659d3ed142c215493ea5da291f3fc0a0ef570e5"
+WEB = ["apps/web/app/page.tsx", "apps/web/next.config.ts", "deploy/docker/web/server.mjs"]
+CONTROL = "scripts/validation/compose_core.py"
+BASES = {"api": ["uv", "python"], "web": ["node"], "postgres": ["postgres"], "superset": ["bi", "bi"]}
 # Independently pin all six host-side inputs in the original release, outside the media descriptor.
 RECOVERY = {
     "scripts/validation/restore.yaml": "38c7c452834f323156d1d43fd8e6d6f3b2cf97dda1620be125dc5648efbebcfb",
@@ -36,13 +40,61 @@ def receiver_inputs(source, blobs):
                  "receiver_pins")
 
 
+def compare_releases(current, prior):
+    """An interactive rollback must never select the retired browser."""
+    old, new = prior["inputs"], current["inputs"]
+    peer.require(current["web_overlay"] == WEB and set(new) == old.keys() | set(WEB[:2])
+                 and {path for path in new if new[path] != old.get(path)} == set(WEB)
+                 and current["migrations"] == prior["migrations"], "release_delta")
+    old, new = prior["images"], current["images"]
+    peer.require(new.keys() == old.keys() and {k for k in new if new[k] != old[k]} == {"web", "api", "tests"},
+                 "image_delta")
+    retired = {old[role][key] for role in ("api", "web", "tests") for key in ("index", "manifest")}
+    peer.require(retired.isdisjoint(value for image in new.values() for value in image.values()), "retired_image")
+
+
+def upstream(blobs):
+    lock = peer.document(blobs["deploy/docker/images.lock.json"])
+    peer.require(set(lock) == {role for roles in BASES.values() for role in roles}, "base_set")
+    refs = set()
+    for image in lock.values():
+        choices = image["platforms"]
+        peer.require(set(choices) == {"amd64", "arm64"}, "platform_set")
+        refs.update([image["index"], *choices.values()])
+    peer.require(len(refs) == 3 * len(lock) and all(re.fullmatch(r"sha256:[a-f0-9]{64}", s) for s in refs)
+                 and lock["bi"]["platforms"]["arm64"] == bi_review.MAC["digest"], "base_platforms")
+    for service, roles in BASES.items():
+        file = blobs[f"deploy/docker/{service}/Dockerfile"].decode()
+        external, aliases = [], set()
+        for line in file.splitlines():
+            if line.upper().startswith("FROM "):
+                stage = re.fullmatch(r"FROM (\S+)(?: AS (\w+))?", line)
+                peer.require(stage and stage[2] not in aliases, "base_stage")
+                if stage[1] not in aliases:
+                    external.append(stage[1])
+                if stage[2]:
+                    aliases.add(stage[2])
+        peer.require(external == [lock[k]["source"] + "@" + lock[k]["index"] for k in roles], "base_images")
+    return len(lock)
+
+
+def test_stage(blobs, old, new):
+    """A changed receiver test also enters the tests image, outside the browser inputs."""
+    recipe = blobs["deploy/docker/api/Dockerfile"].decode().split("FROM application AS tests\n", 1)
+    peer.require(len(recipe) == 2 and CONTROL not in recipe[0] and CONTROL in recipe[1].split("\nFROM ")[0]
+                 and "!" + CONTROL in blobs[".dockerignore"].decode().splitlines(), "test_stage")
+    peer.require(old != new and b"form-action 'none'" in new and CONTROL not in blobs,
+                 "review_test_source")
+    return sha256(new).hexdigest()
+
+
 def verify(raw, blobs):
     peer.require(sha256(raw).hexdigest() == PIN, "descriptor")
     doc = peer.document(raw)
     rows = doc["inputs"]
     peer.require(doc["platform"] == "linux/arm64" and doc["scope"] == "synthetic_only"
                  and doc["source"] == SOURCE and doc["previous"] == PREVIOUS
-                 and len(rows) == 59 and not rows.keys() & RECOVERY.keys(), "release")
+                 and len(rows) == 61 and not rows.keys() & RECOVERY.keys(), "release")
     roles = doc["images"]
     draft = bi_review.RUNTIME
     peer.require(set(roles) == {"draft", "superset", "api", "tests", "web", "postgres", "previous"}
@@ -68,14 +120,22 @@ def review():
     peer.git("merge-base", "--is-ancestor", PREVIOUS, SOURCE)
     raw = peer.git("cat-file", "blob", RECEIVER + ":" + DESCRIPTOR)
     peer.require(sha256(raw).hexdigest() == PIN, "descriptor")
-    pins = peer.document(raw)["inputs"] | RECOVERY
-    blobs = {key: peer.git("cat-file", "blob", RECEIVER + ":" + key) for key in pins}
+    doc = peer.document(raw)
+    prior = peer.git("cat-file", "blob", SOURCE + ":" + DESCRIPTOR)
+    peer.require(sha256(prior).hexdigest() == RETIRED, "retired_descriptor")
+    compare_releases(doc, peer.document(prior))
+    pins = doc["inputs"] | RECOVERY
+    # Reconstruct the requested build inputs without checking out either commit.
+    blobs = {key: peer.git("cat-file", "blob", (RECEIVER if key in WEB else SOURCE) + ":" + key) for key in pins}
     migrations = verify(raw, blobs)
+    bases = upstream(blobs)
+    changed = peer.git("diff", "--name-only", "--no-ext-diff", "--no-renames", SOURCE, RECEIVER, "--", *pins)
+    peer.require(changed.decode().splitlines() == WEB, "overlay_mismatch")
+    stage = test_stage(blobs, *(peer.git("cat-file", "blob", sha + ":" + CONTROL) for sha in (SOURCE, RECEIVER)))
     source = peer.git("cat-file", "blob", RECEIVER + ":scripts/portable/inputs.py")
     receiver_inputs(source, blobs)
-    for base, paths in ((SOURCE, pins), (PREVIOUS, ["checks/install.py", *migrations])):
-        peer.require(not peer.git("diff", "--name-only", "--no-ext-diff", "--no-renames", base, RECEIVER,
-                                  "--", *paths), "changed_snapshot")
+    peer.require(not peer.git("diff", "--name-only", "--no-ext-diff", "--no-renames", PREVIOUS, RECEIVER,
+                              "--", "checks/install.py", *migrations), "changed_snapshot")
 
     # Perturb only private in-memory copies, never the fetched tree or the other machine.
     for item in (None, *pins):
@@ -97,6 +157,8 @@ def review():
             else:
                 raise peer.Invalid("missed_receiver_change")
     return dict(receiver=RECEIVER, release_inputs=len(pins) - len(RECOVERY), recovery_inputs=len(RECOVERY),
+                web_overlay=len(WEB), new_image_roles=3, retained_image_roles=4, upstream_indexes=bases,
+                separate_test_source=stage,
                 changed_pin_controls=2 * len(RECOVERY),
                 migrations=len(migrations), changed_controls=len(pins) + 1,
                 frontend_entries=81, draft_receipt_matched=True, mac_media_measured=False)
