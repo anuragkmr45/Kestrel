@@ -129,6 +129,35 @@ class Reconciliation(PilotCase):
             str(result.result_id),
         )
 
+    async def test_elapsed_turn_deadline_requires_settlement_without_publication(self):
+        ticket, old, op, source, result = await self.lost(T3, 0)
+        # Let database time elapse. This is distinct from aging a simulated escalation record.
+        self.admin.execute(
+            """UPDATE kestrel.turns SET deadline_at=clock_timestamp()+interval '100 milliseconds'
+            WHERE turn_id=%s""",
+            (old.turn_id,),
+        )
+        await asyncio.sleep(0.15)
+        self.assertTrue(
+            self.scalar(
+                "SELECT deadline_at < clock_timestamp() FROM kestrel.turns WHERE turn_id=%s", old.turn_id
+            )
+        )
+        with patch.object(self.warehouse, "compute", side_effect=AssertionError("second query")):
+            self.assertEqual(await self.replacement().once(), "stopped")
+        final = await self.api.getTurn(turn_id=ticket["turn_id"])
+        self.assertEqual(final["status"], "expired")
+        self.assertEqual(final["problem"]["code"], "deadline_expired")
+        self.assertNotIn("answer", final)
+        await self.rejected(self.api.getResult(result_id=str(result.result_id)), 404)
+        self.assertEqual(
+            self.scalar("SELECT external_ref FROM kestrel.operations WHERE operation_id=%s", op),
+            str(result.result_id),
+        )
+        self.assertEqual(
+            self.scalar("SELECT version FROM kestrel.branches WHERE branch_id=%s", self.branch), 0
+        )
+
     async def test_interruption_after_control_settlement_reuses_manifest(self):
         ticket = await self.api.createTurn(**self.command())
         old = self.worker.jobs.claim()

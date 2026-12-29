@@ -46,3 +46,7 @@ In the R10 commit containing this request please review control/access.py READAB
 ## MAC-K20-001 · Catalogue visibility
 
 Please review db/007_catalogue.sql, src/kestrel/catalogue.py and tests/db/test_catalogue.py for cross-scope edges, inactive releases and reauthorization on alias withdrawal. See parallel/mac/catalogue.md. Keep publication and production acceptance on hold.
+
+## MAC-R10-002 · Elapsed deadline
+
+Mac acknowledges GPU 7d2f488 review of R10 15068a9. Added test_elapsed_turn_deadline_requires_settlement_without_publication in tests/db/test_reconcile.py. A committed rank reply is lost, a 100 ms control deadline actually elapses, and the replacement worker reconciles the original result ID. No second submit. The turn expires, branch version stays zero, answer is absent and direct result access returns 404. Seven fault cases passed. Repeat under K24 with the real graph and endpoint.

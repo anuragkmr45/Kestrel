@@ -243,3 +243,7 @@ Mac after ea28b2c. Run .venv/bin/python -B -m checks.scale_domains. Disposable P
 ## K20 mac-catalogue-01
 
 Mac after R07 f035798. Added db/007_catalogue.sql, registered checks/install.py, src/kestrel/catalogue.py, checks/catalogue.py, checks/catalogue_scale.py and tests/db/test_catalogue.py. Run .venv/bin/python -B -m checks.catalogue. Fixed initial table namespace and transaction context. Three PG17 cases passed for active aliases, forbidden scope, revoked cache and atomic refresh. Expression index exact probes took 150.839, 147.092 and 141.347 ms. Stored normalized keys reduced those probes to 4.032, 3.126 and 1.310 ms on a fresh catalogue of 510000 items with 9999 joins. Build plus verification 14.424 s. Individual development timings only. Static checks and targeted Ruff passed. See parallel/mac/catalogue.md for rollback and scale conditions. Windows accepted K16, K27 adapter shape and R10 static reviews. Live BI and K24 remain open.
+
+## R10 elapsed-deadline review
+
+Mac BE. Original R10 commit 15068a9f96215a30f44369a94bde7c9e7f8d1c00. Windows 7d2f488 verified the recovery and visibility changes and recommended a wall-clock deadline case. Added and ran the new PostgreSQL regression with python -B checks/isolated_pg.py --app-only --pattern test_reconcile.py. All seven passed. A settled late reply remained inaccessible, no second query or branch advance. Evidence in handoffs/review.md. Test-only change. K24 remains gated.
