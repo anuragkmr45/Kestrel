@@ -21,7 +21,7 @@
   },
   "K21": {
     "state": "blocked",
-    "note": "K19 and R08 pending. win-engine-profile-01 resolved CUDA BF16 and xgrammar. win-sdk-output-01 passed all 13 synthetic cases using the pinned iterator and three real SDK detokenizations, 400 and 6144 inputs, 2048 reserve. No weights, generation, benchmark or paired identity."
+    "note": "K19 and R08 pending. win-created-env-01 checked two isolated Compose lifecycles and held undeclared environment entries. win-sdk-output-01 exercised 13 synthetic cases, 400 and 6144 inputs, 2048 reserve. No model startup, benchmark or live identity."
   },
   "R08": {
     "state": "blocked",

@@ -110,6 +110,22 @@ def validate(config, work, model):
         validate_service(name, service, work, model)
 
 
+def runtime_environment(actual, requested):
+    """Permit only image defaults and exact Compose overrides in the created worker."""
+    kit.require_local()
+    defaults = json.loads(kit.docker("image", "inspect", gpu_kit.DIGEST, "--format",
+                                     "{{json .Config.Env}}", capture=True, timeout=15))
+
+    def parse(entries):
+        require(type(entries) is list and entries and all(type(value) is str and "=" in value
+                and not value.startswith("=") for value in entries), "runtime_environment")
+        result = dict(value.split("=", 1) for value in entries)
+        require(len(entries) == len(result), "runtime_environment")
+        return result
+
+    require(parse(actual) == (parse(defaults) | requested), "runtime_environment")
+
+
 def validate_running(data, service, project, run):
     """Check the created process against the approved spec before writing any startup frame."""
     host, guest = data["HostConfig"], data["Config"]
@@ -135,9 +151,7 @@ def validate_running(data, service, project, run):
             and all(m["Type"] == "bind" and m["RW"] is False for m in data["Mounts"])
             and {m["Destination"]: m["Source"] for m in data["Mounts"]}
             == {m["target"]: m["source"] for m in service["volumes"]}, "runtime_mounts")
-    env = [v.split("=", 1) for v in guest["Env"]]
-    require(all(len(row) == 2 for row in env) and len(dict(env)) == len(env)
-            and service["environment"].items() <= dict(env).items(), "runtime_environment")
+    runtime_environment(guest["Env"], service["environment"])
 
 
 def runtime_image(digest):

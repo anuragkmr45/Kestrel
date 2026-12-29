@@ -28,6 +28,24 @@ def benchmark():
 
 
 class Policies(unittest.TestCase):
+    def test_runtime_env_must_equal_image_defaults_plus_approved_overrides(self):
+        defaults = ["BASE=1", "CHANGED=old", "QUOTED=a=b"]
+        profile = {"CHANGED": "new", "LOCAL": "yes"}
+        expected = ["CHANGED=new", "LOCAL=yes", "QUOTED=a=b", "BASE=1"]
+        with patch.object(compose.kit, "require_local"), patch.object(compose.kit, "docker") as docker:
+            docker.return_value = json.dumps(defaults)
+            compose.runtime_environment(expected, profile)
+            self.assertEqual(docker.call_args.args[:3], ("image", "inspect", compose.gpu_kit.DIGEST))
+            for wrong in (expected[:-1], expected + ["UNDECLARED=x"], expected + ["LOCAL=yes"],
+                          expected + ["lowercase"], expected + ["=empty"], None, [False],
+                          [*expected[:-1], "BASE=drift"], ["CHANGED=old", *expected[1:]]):
+                with self.assertRaisesRegex(ValueError, "runtime_environment"):
+                    compose.runtime_environment(wrong, profile)
+            for wrong in (defaults + ["BASE=1"], None, [], [1]):
+                docker.return_value = json.dumps(wrong)
+                with self.assertRaisesRegex(ValueError, "runtime_environment"):
+                    compose.runtime_environment(expected, profile)
+
     def test_no_service_or_secrets_in_test_context(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp) / "work"
@@ -226,7 +244,14 @@ class NormalizedConfiguration(unittest.TestCase):
                   for row in spec["volumes"]]
         data = dict(Config=guest, HostConfig=host, Mounts=mounts, Name="/" + compose.RESIDENT,
                     State={"Running": True}, Image=spec["image"])
+        self.enterContext(patch.object(compose.kit, "require_local"))
+        self.enterContext(patch.object(compose.kit, "docker", return_value='["BASE=expected"]'))
+        guest["Env"].append("BASE=expected")
         compose.validate_running(data, spec, compose.PROJECT, run)
+        for override in ("UNDECLARED=extra", "HOME=elsewhere"):
+            extra = dict(guest, Env=guest["Env"] + [override])
+            with self.assertRaisesRegex(ValueError, "runtime_environment"):
+                compose.validate_running(dict(data, Config=extra), spec, compose.PROJECT, run)
         for field, changed in (("IpcMode", "host"), ("DeviceRequests", None), ("Devices", ["other"]),
                                ("DeviceRequests", compose.GPU_REQUEST * 2), ("PortBindings", {"bad": True}),
                                ("PublishAllPorts", True), ("Memory", 0), ("AutoRemove", False),

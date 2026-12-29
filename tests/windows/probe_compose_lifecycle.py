@@ -106,6 +106,7 @@ async def run_case(folder, forced):
             compose.validate_running(data, service, name, label)
             for section, prop, invalid in (("Config", "User", "root"), ("HostConfig", "DeviceRequests",
                                               compose.GPU_REQUEST), ("HostConfig", "NetworkMode", "bridge"),
+                                            ("Config", "Env", data["Config"]["Env"] + ["UNDECLARED=extra"]),
                                             ("HostConfig", "MemorySwap", 0), ("HostConfig", "Tmpfs", {})):
                 wrong = deepcopy(data)
                 wrong[section][prop] = invalid
