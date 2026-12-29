@@ -57,7 +57,7 @@
   },
   "K36": {
     "state": "blocked",
-    "note": "K29 and R07 verified. MAC-K36-002 preserves original result. win-wave-01 matched 36 simulated positions over 72 transports and held 147 substitutions. K32 K33 and paired live interruption remain."
+    "note": "MAC-K36-002 original effect verified on Mac. win-series-01 settled 800 CPU analyses, 1600 exchanges and 16 complete host intervals. Preserve win-wave-01. K32, K33 and joint live interruption remain."
   },
   "K30": {
     "state": "verified",
@@ -93,6 +93,6 @@
   },
   "R14": {
     "state": "blocked",
-    "note": "K36 pending. 72 simple and 144 standard Mac CPU turns, 36 simulated. win-wave-01 measured Windows transport only. One active, up to 17 waiting. No fresh host sample in first three stages. Need paired full-chat clocks and live GPU resources."
+    "note": "Mac 72 simple and 144 standard CPU turns. win-series-01 distinct Windows transport only. 200 positions per load. Now require two fresh CPU reads per stage. K36 and paired full-chat latency and device evidence pending."
   }
 }

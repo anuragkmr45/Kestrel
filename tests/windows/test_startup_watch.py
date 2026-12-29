@@ -13,6 +13,27 @@ def sample(second, *, free=19000):
 
 
 class LoadWatch(unittest.IsolatedAsyncioTestCase):
+    async def test_only_whole_cpu_intervals_discard_activity_before_a_stage(self):
+        peaks = metrics.ResourcePeaks()
+        peaks.add(*sample(1))
+        with patch.object(metrics, "monotonic_ns", return_value=2 * 10**9):
+            async with peaks.interval() as current:
+                baseline, dev, when = sample(3)
+                # Idle counter advanced by zero before the first fresh reading.
+                peaks.add((*baseline[:3], 90, *baseline[4:]), dev, when, began=2 * 10**9)
+                first = current.stage_report(when)
+                self.assertTrue(first["covered"])
+                self.assertEqual(first["peak_cpu_pct"], 100.)
+                self.assertEqual(first["full_cpu_intervals"], 0)
+                self.assertIsNone(first["in_window_peak_cpu_pct"])
+                for n, idle in ((4, 190), (5, 265)):
+                    host, dev, when = sample(n)
+                    peaks.add((*host[:3], idle, *host[4:]), dev, when, began=when-1)
+                    report = current.stage_report(when)
+                    self.assertEqual(report["full_cpu_intervals"], n-3)
+                    self.assertEqual(report["in_window_peak_cpu_pct"], 0. if n == 4 else 25.)
+                    self.assertEqual(report["peak_cpu_pct"], 100.)
+
     async def test_pressure_before_preflight_or_between_verification_and_launch(self):
         for when in ("before", "during"):
             watch = model_service.Watch()

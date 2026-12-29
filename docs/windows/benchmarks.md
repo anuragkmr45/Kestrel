@@ -181,3 +181,29 @@ One offline Linux AMD64 Compose worker uses the real tokenizer and iterator with
 Caller p50 for 5, 10 and 20 clients was 19.023, 32.066 and 64.075 ms. No stage supports p99. The worker's cumulative peak charge was 2,486 MiB and working set 821 MiB under the 12 GiB cgroup cap. Only the last stage captured a host sample. That sample showed 306 MiB device memory in use, 0% GPU, 13,189 MiB system RAM in use and 11.56% CPU over the counter interval. The GPU was idle. Leave the other readings missing. Keep this separate from measured inference and D10 targets.
 
 The local receipt comparison requires the trusted turn for each position, original runtime, probe ordinal one, analysis ordinal two and an observed end to each probe before its own analysis starts. Other owners may interleave. All 147 changed evidence variants held without another call. A lost reply retains its observed cost. A request known to be unsent contributes no latency sample. Full chat needs the original Mac positions, scope and effect checks, both observations, complete resource coverage and the interruption drill.
+
+## Sustained authenticated CPU series
+
+From Windows with the offline kit ready and Docker idle, run `python -B -m tests.windows.probe_chat_stage --sustained`. Use `--from-kit` as well for the reviewed Git-free control. The host drives one disposable, network-isolated Linux CPU worker with the pinned tokenizer and simulated SDK events. It opens one authenticated loopback listener per stage. No model, GPU allocation, peer traffic, dashboard or database. Keep the default single-wave check separate. No calls from a previous run are retried.
+
+Each stage contains 200 distinct synthetic positions. Each caller completes a health probe followed by one analysis, with a barrier between groups. Order within an independent group is free. The local observer checks the original runtime, position, ordinal, settlement and timing coverage. The guest requires exactly 800 inputs at 400 tokens each and the host checks 66 returned tokens per input. Worker receipt, transport or resource failure holds the trial. A missing full CPU interval on a sustained run makes the command exit unsuccessfully after printing aggregate coverage. Do not smooth gaps with sleeps or post-stage readings.
+
+`win-series-01` on 2026-12-29 UTC settled 800/800 analyses and matched all 1,600 authenticated transports, with one active slot. Zero observed errors, timeouts or retries. Values in each triple are p50 / p95 / p99 milliseconds, nearest rank among 200 individual observations. Caller latency is the analysis exchange only. It excludes the separate health exchange. The first stage includes first use of the simulated worker.
+
+| Clients | Bursts | Peak waiting | Queue ms | Service ms | Caller ms | Caller max ms |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 200 | 0 | 0.005 / 0.006 / 0.009 | 3.677 / 4.402 / 5.185 | 5.893 / 6.816 / 7.550 | 61.477 |
+| 5 | 40 | 4 | 6.727 / 13.461 / 14.041 | 3.662 / 5.766 / 6.227 | 18.227 / 25.601 / 26.668 | 27.583 |
+| 10 | 20 | 8 | 16.500 / 29.215 / 29.874 | 3.639 / 10.191 / 10.725 | 33.504 / 49.434 / 50.520 | 51.235 |
+| 20 | 10 | 17 | 38.225 / 58.172 / 60.923 | 3.584 / 12.215 / 13.313 | 65.376 / 96.171 / 99.065 | 99.657 |
+
+| Clients | Stage ms | Fresh polls | Whole CPU intervals | Peak CPU % | Peak host RAM MiB |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1747.818 | 6 | 5 | 17.26 | 14,349 |
+| 5 | 1434.478 | 5 | 4 | 16.50 | 14,367 |
+| 10 | 1405.373 | 5 | 4 | 17.91 | 14,369 |
+| 20 | 1394.828 | 4 | 3 | 10.47 | 14,366 |
+
+All stages saw 306 MiB device memory in use and 0% GPU use at sample times. The guest cumulative peak charge was 788 MiB with a 767 MiB working estimate. These are process group measurements on this run. Previous observations remain separate. Polling is sampled and may miss transient peaks.
+
+The first fresh poll can include CPU time from before the workload. The five-user peak using that delta was 19.79%. The within-stage peak was 16.50%. Use `in_window_peak_cpu_pct` with `full_cpu_intervals` for stage comparisons. A single fresh poll still records RAM and GPU readings. The gated live transport benchmark now requires at least one entire CPU interval per stage. This control establishes neither model capacity nor D10 application latency.

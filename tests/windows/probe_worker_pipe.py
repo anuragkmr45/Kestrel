@@ -110,7 +110,7 @@ async def exercise(backend, control, cid, contexts, *, deadline):
 @asynccontextmanager
 async def fixture_worker(folder, opcode):
     require(opcode in ("cpu_fixture", "cpu_guard", "cpu_eof", "cpu_stop", "cpu_recovered", "cpu_positive",
-                       "cpu_wave"),
+                       "cpu_wave", "cpu_series"),
             "fixture_mode")
     require(not resident.pending(resident.store()) and not resident.existing(), "slot_busy")
     require(not folder.is_relative_to(fixture.ROOT), "external_scratch")

@@ -242,7 +242,7 @@ class LoadChecks(unittest.IsolatedAsyncioTestCase):
     async def test_successful_transport_needs_complete_engine_and_fresh_host_evidence(self):
         control = proposal.request(development_cases.exclusion())
         total = 16 * 1024 * metrics.MIB
-        for mode in ("complete", "stale", "wrong_size", "missing_decode", "missing_queue", "missing_prefill"):
+        for mode in ("complete", "stale", "partial", "wrong_size", "missing_decode", "missing_queue", "missing_prefill"):
             worker = Simulated()
             worker.bad_count = mode == "wrong_size"
             await worker.backend.start()
@@ -254,6 +254,8 @@ class LoadChecks(unittest.IsolatedAsyncioTestCase):
                 if packet["op"] == "generate":
                     if mode != "stale":
                         monitor.add((2, 16, 200, 100, total, total // 2), (20475, 16000, 20), monotonic_ns())
+                    if mode not in ("stale", "partial"):
+                        monitor.add((3, 16, 300, 195, total, total // 2), (20475, 17500, 10), monotonic_ns())
                     if mode.startswith("missing_"):
                         name = mode.removeprefix("missing_")
                         response["stats"]["engine_queue_ns" if name == "queue" else name + "_ns"] = None
@@ -265,8 +267,11 @@ class LoadChecks(unittest.IsolatedAsyncioTestCase):
                                            control=control, monitor=monitor)
                 self.assertEqual(result["outcomes"], {"ok": 1})
                 self.assertEqual(result["passed"], mode == "complete")
-                self.assertEqual(result["engine_complete"], mode in ("complete", "stale"))
+                self.assertEqual(result["engine_complete"], mode in ("complete", "stale", "partial"))
                 self.assertEqual(result["resources"]["covered"], mode != "stale")
+                interval = mode not in ("stale", "partial")
+                self.assertEqual(result["resources"]["full_cpu_intervals"], int(interval))
+                self.assertEqual(result["resources"]["in_window_peak_cpu_pct"], 5 if interval else None)
                 if mode != "stale":
                     self.assertEqual(result["resources"]["peak_vram_mib"], 4475)
                 self.assertEqual(worker.calls.count("generate"), 1)

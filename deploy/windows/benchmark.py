@@ -177,7 +177,8 @@ async def stage(users, requests, contexts, *, backend=None, control=None, monito
                      and events.matches({k: [("execute", "ok")] for k in keys})
                      and service.gate.dispatched == service.gate.finished == requests
                      and service.gate.peak_running == 1 and not service.gate.running
-                     and (not live or (row["worker_healthy"] and row["engine_complete"] and stage_resources["covered"]))
+                     and (not live or (row["worker_healthy"] and row["engine_complete"]
+                                       and stage_resources["covered"] and stage_resources["full_cpu_intervals"] > 0))
                      and len(service.completed_ms) == requests and not peaks.pressure and not peaks.fault
                      and not service.gate.timing_drops)
     if live or not row["passed"]:

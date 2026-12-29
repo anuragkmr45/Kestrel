@@ -147,3 +147,7 @@ Review each caller's probe, analysis and local settlement in turn order. Do not 
 ## K19 · Exercise both attention paths without weights
 
 The device planner selected a 528-token page. Test the pinned paged operator with one causal prefill, a single decode that crosses the page and a CPU reference. Exercise recurrent state separately. Keep both controls bounded to one idle device and independent of each other, the original restart pair and model activation. Never use these observations to select a model or raise concurrency.
+
+## K36 and R14 · Complete CPU intervals
+
+Use a separate sustained CPU control to collect complete counter intervals while actually processing requests. Preserve the short burst with its missing readings. Check enough distinct attempts for p99, one active slot and bounded waiting. Retain the cumulative guest readings and distinguish the new rate from the older boundary-inclusive estimate. A full stage requires two fresh CPU observations.

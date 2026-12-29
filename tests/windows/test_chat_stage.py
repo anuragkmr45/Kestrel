@@ -131,3 +131,33 @@ class Wave(unittest.IsolatedAsyncioTestCase):
                 self.compare(rows)
         with self.assertRaises(ValueError):
             await stage.wave(self.service.backend, None, None, 1, self.runtime, None)
+
+    async def test_sustained_batches_cannot_reuse_or_reorder_complete_pairs(self):
+        first = self.keys
+        async with self.service.loopback(self.server) as address:
+            await self.complete(address)
+            self.keys = tuple(str(uuid4()) for _ in first)
+            await self.complete(address)
+        keys = first + self.keys
+
+        def ledger(roster):
+            return [review.Receipt(i % 5 + 1, ordinal, kind, status, key, self.runtime)
+                    for ordinal, kind, status in ((1, "health", "probe"), (2, "analysis", "answered"))
+                    for i, key in enumerate(roster)]
+
+        rows = ledger(keys)
+        report = stage.series_report(self.service, keys, rows, self.runtime, 5)
+        self.assertEqual((report["matched"], report["arrivals"], report["peak_running"]), (10, 20, 1))
+        self.assertTrue(all(k not in json.dumps(report) for k in keys))
+        for swapped in (keys[5:] + keys[:5], first + first):
+            with self.assertRaises(ValueError):
+                stage.series_report(self.service, swapped, ledger(swapped), self.runtime, 5)
+        for field in (dict(runtime_id=uuid4()), dict(position=2), dict(status="unknown"), dict(transport=3)):
+            with self.assertRaises(ValueError):
+                stage.series_report(self.service, keys, rows[:-1] + [replace(rows[-1], **field)], self.runtime, 5)
+        for count in (0, 1, 2, 10, 15, True):
+            with self.assertRaises(ValueError):
+                stage.series_report(self.service, keys, rows, self.runtime, count)
+        self.window.rows[9].last_arrival = 11
+        with self.assertRaisesRegex(ValueError, "series_receipt"):
+            stage.series_report(self.service, keys, rows, self.runtime, 5)

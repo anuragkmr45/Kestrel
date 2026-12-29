@@ -64,6 +64,7 @@ class ResourcePeaks:
         self.last_ns = 0
         self.max_gap_ns = self.peak_vram = self.peak_gpu = self.peak_ram = 0
         self.max_cpu_pct = 0.0
+        self.interior_cpu_pct = None
         self.samples = 0
         self.fault = False
         self.pressure = False
@@ -92,7 +93,12 @@ class ResourcePeaks:
             dt, di = ticks - self.previous[2], idle - self.previous[3]
             require(cpus == self.previous[1] and total == self.previous[4] and vram == self.total_vram
                     and now > self.last_ns and dt > 0 and 0 <= di <= dt, "invalid_sample_delta")
-            self.max_cpu_pct = max(self.max_cpu_pct, 100 * (dt - di) / dt)
+            cpu = 100 * (dt - di) / dt
+            self.max_cpu_pct = max(self.max_cpu_pct, cpu)
+            # A CPU rate needs two counter samples. The first delta after a
+            # stage boundary may contain work belonging to the prior stage.
+            if self.window_start is not None and self.samples >= 2:
+                self.interior_cpu_pct = max(self.interior_cpu_pct or 0., cpu)
             self.max_gap_ns = max(self.max_gap_ns, now - self.last_ns)
             self.fault |= self.max_gap_ns > SAMPLE_DEADLINE * 10**9
         else:
@@ -148,7 +154,9 @@ class ResourcePeaks:
         require(self.window_start is not None and end >= self.window_start, "invalid_sample_window")
         covered = (self.samples >= 2 and self.window_start <= self.last_ns <= end
                    and end - self.last_ns <= SAMPLE_DEADLINE * 10**9 and not self.fault and not self.pressure)
-        return dict(self.public(), covered=covered)
+        return dict(self.public(), covered=covered, full_cpu_intervals=max(0, self.samples - 2),
+                    in_window_peak_cpu_pct=(round(self.interior_cpu_pct, 2)
+                                            if self.interior_cpu_pct is not None else None))
 
 
 def snapshot():
