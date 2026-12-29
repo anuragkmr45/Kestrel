@@ -31,6 +31,14 @@ def leaf_scope(raw, *, name, role):
                       "X509v3 Subject Alternative Name:": name}, "leaf_scope")
 
 
+def server_extensions(raw, address):
+    """Use the same complete profile for the original request and the returned server leaf."""
+    try:
+        leaf_scope(raw, name="IP Address:" + address, role="TLS Web Server Authentication")
+    except ValueError:
+        raise ValueError("server_scope") from None
+
+
 class ClientScope:
     """One already authenticated leaf for a short operator window. Keep its bytes in memory only."""
 
@@ -120,8 +128,7 @@ def context(folder, address, openssl, *, model=False):
 
     run("verify", "-x509_strict", "-trusted", root, "-purpose", "sslserver", "-verify_ip", address, cert)
     # Chain verification checks permitted use and a matching SAN. Restrict additional roles and names too.
-    leaf_scope(run("x509", "-in", cert, "-noout", "-ext", EXTENSIONS),
-               name="IP Address:" + address, role="TLS Web Server Authentication")
+    server_extensions(run("x509", "-in", cert, "-noout", "-ext", EXTENSIONS), address)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.minimum_version = ssl.TLSVersion.TLSv1_2
     tls.verify_mode = ssl.CERT_REQUIRED

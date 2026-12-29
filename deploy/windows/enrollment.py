@@ -31,7 +31,7 @@ def verify_profile(output, address):
     lines = [line.strip() for line in block.strip().splitlines()]
     require(lines[:2] == ["Requested Extensions:", "X509v3 Basic Constraints: critical"]
             and lines[3:5] == ["X509v3 Key Usage: critical", "Digital Signature"], "request_usage")
-    private_endpoint.server_extensions("\n".join(lines[1:3] + lines[5:]).encode("ascii"), address)
+    private_endpoint.server_extensions("\n".join(lines[1:]).encode("ascii"), address)
 
 
 def prepare(folder, owner, address, openssl, *, create):

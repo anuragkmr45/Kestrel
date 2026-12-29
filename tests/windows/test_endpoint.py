@@ -110,7 +110,7 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
             subprocess.run([openssl, "x509", "-req", "-in", "server.csr", "-CA", "ca.crt", "-CAkey",
                             "ca.key", "-CAcreateserial", "-days", "1", "-extfile", "extensions",
                             "-out", "server.crt"], cwd=folder, check=True, capture_output=True, timeout=5)
-            with self.assertRaisesRegex(ValueError, "leaf_(scope|extensions)"):
+            with self.assertRaisesRegex(ValueError, "server_scope"):
                 endpoint.context(folder, "127.0.0.1", openssl)
 
     async def test_no_listener_before_prerequisites_and_private_identity(self):

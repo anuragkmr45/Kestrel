@@ -100,6 +100,18 @@ class Enrollment(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "request_usage"):
             self.pending()
 
+    def test_request_and_leaf_share_all_four_role_constraints(self):
+        self.pending(create=True)
+        original = subprocess.run([self.openssl, "req", "-in", en.REQUEST, "-noout", "-text"],
+                                  cwd=self.root, capture_output=True, timeout=8, check=True).stdout
+        en.verify_profile(original, ADDRESS)
+        for field, additional in ((b"Digital Signature", b", Key Agreement"),
+                                  (b"TLS Web Server Authentication", b", TLS Web Client Authentication"),
+                                  (ADDRESS.encode("ascii"), b", DNS:extra.test")):
+            self.assertIn(field, original)
+            with self.assertRaisesRegex(ValueError, "request_usage|server_scope"):
+                en.verify_profile(original.replace(field, field + additional), ADDRESS)
+
     def test_no_ambiguous_network_or_nonprivate_configuration(self):
         for addr in (None, "localhost", "0.0.0.0", "127.0.0.1", ADDRESS + "\nother"):
             with self.assertRaisesRegex(ValueError, "private_address"):
