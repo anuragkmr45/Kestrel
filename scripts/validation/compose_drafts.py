@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from decimal import Decimal
 
 from checks.journey import frozen
+from scripts.portable.inputs import trusted
 from scripts.validation.compose_core import client, key, rejected, require, series, session
 from scripts.validation.project import ROOT, disposable, docker, loopback
 from src.kestrel.adapters.bi_draft import comparison
@@ -47,7 +48,7 @@ def sql(run, service, statement, **parameters):
 
 def bind(run, saved):
     saved.current()
-    source = (ROOT / "scripts/validation/retained.sql").read_text()
+    source = trusted("scripts/validation/retained.sql").decode("utf-8")
     sql(
         run,
         "warehouse",
@@ -161,20 +162,20 @@ async def verify(trial):
         for kind in ("bar", "table"):
             saved.match(
                 [
-                    dict(product_id=p, inr_2025=Decimal(a), inr_2024=Decimal(b))
+                    {"product_id": p, "inr_2025": Decimal(a), "inr_2024": Decimal(b)}
                     for p, a, b in actual[kind]
                 ]
             )
         users(run)
         require(counts(run) == b"1|0|0|2" and saved == await comparison(api, *pair), "unchanged")
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
             ["node", "apps/web/scripts/draft.mjs"],
             cwd=ROOT,
             check=True,
             timeout=60,
             input=json.dumps(actual).encode(),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
         )
         print(
             "PASS K28 retained receipts, 350/180, two real Superset queries and Chrome chart/table",

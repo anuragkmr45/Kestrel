@@ -177,6 +177,6 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "d231e01 reviewed by Windows 06c37d5. MAC-K35-002 verified seven ARM64 images, 152 ordered layers, five Compose trials and restored role withdrawal. K32 K33, site, live service and Q8 evidence pending."
+    "note": "d231e01, 6659a11, mac-inputs-01 and peer 953cef7. Seven ARM64 archives, verified receiver and interrupted restore passed. K32, K33, separate site, provenance, active-write recovery, independent packet evidence and live rollback outstanding."
   }
 }

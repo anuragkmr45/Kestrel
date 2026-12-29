@@ -15,6 +15,8 @@ from checks.install import MIGRATIONS
 from checks.journey import frozen
 from scripts.backup.logical import STORES, approved, backup, require, verified
 from scripts.portable.images import release
+from scripts.portable.inputs import trusted
+from scripts.portable.sealed import private_writer, seal
 from scripts.restore.logical import fresh_db, restore
 from scripts.validation.compose_boards import MOUNTS, OVERLAYS, fault, fixture, totals, uncertain
 from scripts.validation.compose_core import boundary, client, finished, key, posture, rejected, session
@@ -96,7 +98,7 @@ def validate_release(run, tag):
         require(info == [tag, "none", "true", "healthy"], "release posture")
 
 
-def isolate(source, target, tag):
+def isolate(source, target, tag, scratch):
     approved(source)
     name = source.name + "_bi-private"
     require(
@@ -119,7 +121,13 @@ def isolate(source, target, tag):
     # The target has already passed Trial.check_empty. Reuse only this same-host
     # QA identity volume while the source remains stopped. Never share PG data.
     target.env.update(KESTREL_RESTORE_IMAGE=tag, KESTREL_QA_VOLUME=name)
-    target.files.append(CONFIG)
+    # Keep using the exact authenticated bytes through the last Compose
+    # operation, even if the checkout is updated during recovery.
+    overlay = scratch / "restore.yaml"
+    with private_writer(overlay) as out:
+        out.write(trusted(CONFIG))
+        seal(out)
+    target.files.append(str(overlay))
 
     cfg = json.loads(target.compose("config", "--format", "json").stdout)
     for key_, spec in cfg["volumes"].items():
@@ -335,8 +343,11 @@ async def drill(source, *, interrupted=False, received=False):
             round((saved - drained) * 1000),
             flush=True,
         )
-        with disposable(*source.files[1:], KESTREL_WEB_PORT=loopback()) as target:
-            isolate(source, target, current)
+        with (
+            tempfile.TemporaryDirectory(prefix="kestrel-receiver-") as private_dir,
+            disposable(*source.files[1:], KESTREL_WEB_PORT=loopback()) as target,
+        ):
+            isolate(source, target, current, Path(private_dir).resolve())
             run = target.compose
             run("up", "-d", "--no-build", "--wait", *STORES)
             restore(target, path, pin)

@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 
 from checks.identities import INDIA
 from checks.journey import frozen
+from scripts.portable.inputs import trusted
 from scripts.validation.compose_boards import OVERLAYS, fixture, totals
 from scripts.validation.compose_core import client, finished, key, rejected, require, session
 from scripts.validation.compose_drafts import sql
@@ -97,7 +98,7 @@ async def create(api, prior, saved, before_edit=None):
 def native(trial):
     cid = trial.compose("ps", "-q", "bi-adapter").stdout.strip().decode()
     require(re.fullmatch("[a-f0-9]{64}", cid), "test adapter")
-    code = (ROOT / "scripts/validation/native_access.py").read_text()
+    code = trusted("scripts/validation/native_access.py").decode("utf-8")
     return observer("docker", "exec", "-i", cid, "python", "-B", "-u", "-c", code)
 
 

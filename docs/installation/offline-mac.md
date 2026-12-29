@@ -59,3 +59,9 @@ With the same trusted media and checkout, run this headless workspace check. It 
 ```
 
 For attended development the same launcher accepts `--open` in place of `--check`. Use it locally and sign out when finished. The unattended run verified only the headless option.
+
+### Receiver checks for the d231e01 rehearsal
+
+Run the receiver from a separately reviewed checkout. Before starting any project it checks the sizes and SHA-256 digests in `scripts/portable/inputs.py` for six files outside the 59-entry build list. These are the recovery overlay, native access probe, retained cohort SQL, two browser probes and frozen critical fixture. The overlay is taken from validated bytes in a private directory for the lifetime of the restore. The native and retained probes check again where they consume their input. Keep the checkout immutable while running the browser checks. The receiver verifies the archive layers and compares their order with the installed filesystems on every trial, including when all seven manifests are already present.
+
+A missing input, link, digest mismatch or installed layer mismatch is a stop condition. Use the independently reviewed checkout and original verified media. Never regenerate the expected hashes from the failing receiver. A change to either list requires a separate source review. This adds receiver checks without changing the media or its trust requirement.

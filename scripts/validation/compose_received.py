@@ -7,8 +7,19 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
-from scripts.portable.images import VARIANTS, check, engine, present, profile, release, verified
+from scripts.portable.images import (
+    VARIANTS,
+    check,
+    engine,
+    installed_order,
+    present,
+    profile,
+    release,
+    verified,
+)
+from scripts.portable.inputs import verify_inputs
 from scripts.validation import compose_bi, compose_boards, compose_core, compose_restore
+from scripts.validation.layers import Layers
 from scripts.validation.project import disposable, docker, loopback
 
 TRIALS = {
@@ -58,10 +69,13 @@ def observed(run, roles, expected):
 @contextmanager
 def deployment(folder, pin, kind):
     variant, overlays = TRIALS[kind]
-    with verified(folder, pin) as (receipt, _):
+    verify_inputs()
+    layers = Layers()
+    with verified(folder, pin, layers=layers) as (receipt, _):
         engine()
-        for item in receipt["images"].values():
+        for key, item in receipt["images"].items():
             check(present(item["manifest"], item["user"]), "missing loaded release image")
+            installed_order(layers, key, item["manifest"])
         doc = release()
         roles = {name: doc["images"][key]["manifest"] for name, key in VARIANTS[variant].items()}
     with tempfile.TemporaryDirectory(prefix="kestrel-qa-") as scratch:
