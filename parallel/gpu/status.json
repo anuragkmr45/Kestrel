@@ -49,7 +49,7 @@
   },
   "K28": {
     "state": "verified",
-    "note": "win-tiles-02 matched all 20 reported Mac 50e2320 values, four totals and 270 negative. Reviewed native disposable source, two authenticated denials, Chrome displays and withdrawal. Joint MAC-K28-003 at 661e032. Docker draft parity, R12 and persistent writes excluded."
+    "note": "Joint 661e032 accepting win-tiles-02 and Mac 50e2320. Reviewed MAC-K28-004 at 5c81d5c including two empty denials on ARM64 Docker and parent withdrawal. Repeated Windows 20 values, 350/180 and separate 270. R12 and persistence excluded."
   },
   "R12": {
     "state": "working",

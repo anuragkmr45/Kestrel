@@ -323,3 +323,7 @@ Windows BI, 2026-12-29. K27 and K28 jointly accepted through `661e032`. Added `d
 ## R08 and K21 · win-live-separation-01
 
 Windows AI, 2026-12-29. Reviewed MAC-K24-005 through `bf9a617`. Tightened `model_service.py` live health checks and extended the gateway and model service suites. All 24 focused gateway, model service and termination tests passed. [Handoff](handoffs/K24.md). No Windows simulation claim route, latency claim or remote admission. Preserve the CPU route on Mac. Real checks still require K19, paired R08 and the independent runtime. Next prepare the protected single-use command and private model window.
+
+## K28 · win-tiles-03
+
+Windows BI, 2026-12-29. Reviewed Mac Docker ARM64 evidence at `5c81d5c`. Repeated the local twenty-value comparison and synthetic R12 controls. [Result and scope](handoffs/K28.md). Updated K28 status and acknowledgement. No additional timing, new container or database access on Windows. Use the reader on drift. Continue R12 independently of the model path.
