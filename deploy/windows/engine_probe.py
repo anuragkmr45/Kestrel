@@ -16,7 +16,7 @@ REQUIRED = dict(backend="xgrammar", device="cuda", dtype="bfloat16", text_only=T
                 reference_tokens=400, boundary_tokens=6144, weights=False, engine_started=False)
 
 
-def measure():
+def measure(*, cache=False):
     from . import runtime_probe
     runtime_probe.check_environment(True)
     names = worker.stage_model.TOKENIZER_FILES
@@ -26,16 +26,21 @@ def measure():
                    and os.statvfs(folder).f_flag & os.ST_RDONLY)
     for name in names:
         worker.stage_model.verify_file(folder / name, worker.stage_model.expected_files()[name])
-    raw = (Path("/work") / "control.json").read_bytes()
-    control = fixture.decode(raw, 2048)
-    worker.context_limit.control(control)
     worker.check_telemetry(os.environ, sys.modules)
-    from vllm.v1.engine.async_llm import AsyncLLM
-    from vllm.v1.engine.input_processor import InputProcessor
     import torch
 
     worker.require(torch.cuda.device_count() == 1 and torch.cuda.get_device_capability() == (8, 9)
                    and torch.cuda.is_bf16_supported(including_emulation=False))
+    if cache:
+        from . import cache_profile
+
+        return cache_profile.validate(cache_profile.plan(worker.resolve_profile(worker.args_for(folder))))
+    raw = (Path("/work") / "control.json").read_bytes()
+    control = fixture.decode(raw, 2048)
+    worker.context_limit.control(control)
+    from vllm.v1.engine.async_llm import AsyncLLM
+    from vllm.v1.engine.input_processor import InputProcessor
+
     start = monotonic_ns()
     config = worker.resolve_profile(worker.args_for(folder))
     # Bind only. Do not construct AsyncLLM or dispatch a generation.
@@ -71,15 +76,15 @@ def validate(row):
     return row
 
 
-def command(name, stage):
+def command(name, stage, *, cache=False):
     from . import checks_image as kit, gpu_kit, runtime_check
     return [*runtime_check.isolated_run(name, True), kit.mount(stage / "work", "/work"),
             kit.mount(stage / "tokenizer", "/tokenizer"), "--workdir=/work", "--entrypoint=python3",
-            gpu_kit.DIGEST, "-B", "-m", "deploy.windows.engine_probe", "--receiver"]
+            gpu_kit.DIGEST, "-B", "-m", "deploy.windows.engine_probe", "--cache-receiver" if cache else "--receiver"]
 
 
-def run():
-    from . import (catalogue_tokens, checks_image as kit, compose, driver_media, gpu_kit,
+def run(*, cache=False):
+    from . import (cache_profile, catalogue_tokens, checks_image as kit, compose, driver_media, gpu_kit,
                    qualification_case, qualify_cuda, resident, runtime_check)
     host, boot = compose.device_preflight()
     resident.check_machine(host)
@@ -87,34 +92,49 @@ def run():
     kit.require_local()
     worker.require(not resident.pending(root) and not resident.existing())
     gpu_kit.inspect_local()
-    control = qualification_case.read()
+    model = root / "models" / worker.PIN["revision"]
+    if cache:
+        payload = cache_profile.payload_bytes(model)
+    else:
+        control = qualification_case.read()
     name = "kestrel-runtime-" + uuid4().hex
     with TemporaryDirectory(prefix="kestrel-profile-") as tmp:
         stage = Path(tmp).resolve()
         worker.require(not stage.is_relative_to(fixture.ROOT))
         modules = resident.MODULES + ("runtime_probe", "engine_probe")
+        if cache:
+            modules += ("cache_profile",)
         kit.copy_inputs(stage / "work", resident.INPUTS + tuple(f"deploy/windows/{m}.py" for m in modules))
-        (stage / "work" / "control.json").write_bytes(fixture.encode(control) + b"\n")
-        catalogue_tokens.copy_checked(root / "models" / worker.PIN["revision"], stage / "tokenizer")
+        if not cache:
+            (stage / "work" / "control.json").write_bytes(fixture.encode(control) + b"\n")
+        catalogue_tokens.copy_checked(model, stage / "tokenizer")
         try:
-            result = subprocess.run(command(name, stage), timeout=150, capture_output=True)
+            result = subprocess.run(command(name, stage, cache=cache), timeout=150, capture_output=True)
         except (subprocess.TimeoutExpired, KeyboardInterrupt):
             runtime_check.stop_own(name)
             raise
         worker.require(result.returncode == 0 and 0 < len(result.stdout) <= 4096)
-        report = validate(fixture.decode(result.stdout.splitlines()[-1], 1024))
+        raw = fixture.decode(result.stdout.splitlines()[-1], 1024)
+        report = cache_profile.budget(raw, host["gpu"][0], payload) if cache else validate(raw)
     worker.require(qualify_cuda.check_stability(driver_media.probe("stability")) == boot)
+    if cache:
+        worker.require(not resident.pending(root) and not resident.existing())
+        resident.check_machine(driver_media.probe("host"))
     return report
 
 
 if __name__ == "__main__":
     try:
-        if sys.argv[1:] == ["--receiver"]:
+        if sys.argv[1:] == ["--cache-receiver"]:
+            result = measure(cache=True)
+        elif sys.argv[1:] == ["--receiver"]:
             result = validate(measure())
+        elif sys.argv[1:] == ["--device-cache"]:
+            result = run(cache=True)
         elif sys.argv[1:] == ["--device"]:
             result = run()
         else:
-            sys.exit("Use --device on the Windows host. This command never starts a model.")
+            sys.exit("Use --device or --device-cache on the Windows host. Neither starts a model.")
         print(json.dumps(result, sort_keys=True))
     except (OSError, ValueError, RuntimeError, TypeError, KeyError, AttributeError, IndexError, subprocess.SubprocessError):
         sys.exit("Engine profile check held. Review local device, SDK and offline fixture compatibility.")

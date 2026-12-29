@@ -12,6 +12,10 @@ Continue the Kestrel synthetic pilot on `dev/gpu`. Windows owns local GPU qualif
 - **K21 is held.** `0b61642` added MAC-K21-003 to `deploy/windows/live_endpoint.py` and `tests/windows/test_live_endpoint.py`. The dedicated paired trial requires an unattributed denial followed by authenticated health and one MAC-K21-002 generation on one turn. Nine incorrect sequences held locally. An extra arrival kept one simulated dispatch with no visible model reply. No live identity, model or generation. K24 recovery needs a different worker and independent reservation.
 - R11, K23, R09, K25, K26, K32, K33, K34, K35, K36 and R14 have preparatory checks only. Recheck all dependencies. No 9B approval. No holdout tuning. `e30bc14` reviewed MAC-K32-003 and MAC-K35-004. The older Mac browser is retired. GPU-K35-008 asks Mac to confirm one separate test image input. Both hosts still need authenticated live evidence.
 
+## Independent metadata check
+
+On `ee50e28` plus `deploy/windows/cache_profile.py`, `engine_probe.py` and `tests/windows/test_cache_profile.py`, `win-cache-plan-01` passed. Both backend preferences are required. The SDK accepted 330 MiB hypothetical cache and rejected one byte less. The prior input control still passed at 6,144 tokens plus 2,048 reserved. No weights, engine, live capacity or active service. No reason to repeat on unchanged hardware. Peer `ecaa205` requested review of K32, K35, K36 and R14.
+
 ## Next executable action
 
 Run `python -B -m deploy.windows.qualify_cuda --restart-status` if the original pair is open. The last result was `manual_restart_required`. Preserve a zero-pair or ambiguous outcome and inspect both records before any action. No automated restart is authorized.
@@ -46,6 +50,6 @@ python -B -m deploy.windows.pilot_gates K19
 
 ## Runtime and recovery
 
-- At 20:07 UTC on 2026-12-29 no container, model, service listener or pending worker receipt remained. Windows had 18.09 GiB free RAM and 240.87 GiB disk free. WSL2 and Docker Desktop Linux AMD64, Compose 5.3.1. Native Python 3.14 orchestrates the local checks. Application Control still blocks native rpds. Keep enforcement in place and use the isolated Python 3.12.16 checks image.
+- At 20:17 UTC on 2026-12-29 no container, model, service listener or pending worker receipt remained. Windows had 17.32 GiB free RAM and 240.87 GiB disk free. WSL2 and Docker Desktop Linux AMD64, Compose 5.3.1. Native Python 3.14 orchestrates the local checks. Application Control still blocks native rpds. Keep enforcement in place and use the isolated Python 3.12.16 checks image.
 - `win-portable-07` found 575 cases. Windows passed 556 and excluded 19 disposable Git cases. Offline Python passed 547 and skipped 28. The 60-task verifier, capacity check, queue and eight transport controls passed. No live qualification. See [deployment commands](../../docs/windows/containerization.md) and [model controls](../../docs/windows/model-service.md). Leave the worker off.
 - [Staging](handoffs/gpu-staging-status.md) retains vLLM 0.33.0 AMD64 (9,738,588,160 bytes) and Qwen3.5-4B BF16 revision `851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a` (14 files, 9,342,907,469 bytes). Do not reacquire. [Sender release](handoffs/portable.md) `0b61642` verified 220 sources and the same 55 media entries. Keep older releases, private receipts and the single `7fd2964` export. Preserve separate recovery media and the original K19 pair. A clean-host image load, end-to-end chat and live recovery are unverified.

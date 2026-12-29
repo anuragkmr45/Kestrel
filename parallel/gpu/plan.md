@@ -135,3 +135,7 @@ Use a disposable Compose control derived from the validated resident configurati
 ## R08 · Bind the signing request to the outbound bytes
 
 Keep the approved scoped request intact and validate the entire immutable input before its one-time use. A successful first-object parse can ignore trailing bytes. The local preflight must reject any suffix or replacement, even if the original signed portion remains valid. Preserve the operator channel and approval window without storing its configuration in Git.
+
+## K21 · Measure the cache floor before residency
+
+Use the pinned CUDA planner with descriptions of both layer types. Cross-check its minimum against separate arithmetic and an intentionally short hypothetical pool. A text-only proportional estimate would miss recurrent states, page alignment and the reserved block. Leave the SDK internals out of the service and preserve the existing utilization and admission limits. Revisit the estimate with real peak measurements after K19 and R08.

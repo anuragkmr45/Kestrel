@@ -173,3 +173,19 @@ The tool checks [the ordered requests and measured counts](../../parallel/gpu/ha
 The worker owns the original decoder and sends a separate schema copy to the SDK. At the terminal event it checks the complete token types and copies text, token IDs and timings before the iterator resumes. Later stream cleanup cannot change those samples. The stream must still end normally with exactly one final event. The decoded text, output budget, schemas, scope and stop reason remain mandatory.
 
 Before a frame leaves the worker and again when the host receives it, the verified decision must equal the encoded content. Review can reject a result. It cannot replace the response or change the request. Invalid output exposes no completion. A host-side mismatch withdraws that worker and requires reconciliation. Preserve observed costs independently of whether a reply was accepted. Check with `python -B -m unittest tests.windows.test_runtime_worker tests.windows.test_guard_boundary` and `python -B -m deploy.windows.schema_probe --stream`.
+
+## Inspect one-sequence cache requirements
+
+Run `python -B -m deploy.windows.engine_probe --device-cache` only when the same idle-device checks as `--device` pass. This diagnostic is for a change of engine, snapshot, profile or hardware. Keep the paired restart test and service startup separate. Use the digest-pinned runtime and verified snapshot. The host checks the index digest and tensor layout of the two shards. Full-file verification still belongs to the artifact and startup checks. Only approved code and six tokenizer and configuration files enter the network-isolated Linux AMD64 container. The same 150-second process limit applies. No tensor shard is mounted.
+
+The diagnostic passes the resolved CUDA settings and layer descriptions to the pinned vLLM 0.33.0 [hybrid cache planner](https://docs.vllm.ai/en/v0.33.0/design/hybrid_kv_cache_manager/) using its [cache specifications](https://docs.vllm.ai/en/v0.33.0/api/vllm/v1/kv_cache_interface/). Its private planning functions are version-specific and confined to the diagnostic. Require both backends to agree on a layout. An SDK change, unsupported geometry, inconsistent result or missing low-memory rejection holds the diagnostic for review. Do not set a block-count override from this calculation.
+
+| Quantity | BF16 text control |
+|---|---:|
+| Recurrent and convolution state per linear layer | 2,146,304 bytes |
+| Aligned full-attention page, 528 tokens at 4,096 bytes each | 2,162,688 bytes |
+| Shared block across groups of eight layers | 17,301,504 bytes |
+| Blocks for one 8,192-token request | 16 attention, 3 state, 1 reserved |
+| Minimum hypothetical pool | 346,030,080 bytes (330 MiB) |
+
+`win-cache-plan-01` accepted the table above and rejected a pool one byte smaller. The 80% device budget was 16,380 MiB. Subtracting all 9,319,737,856 stored tensor bytes including optional heads and the minimum pool left 7,509,906,944 bytes **unprofiled**. This estimate does not measure usable headroom. A future authorized engine run must measure actual weight residency, context and allocator costs, activations, the allocated pool and concurrent host use. Keep one active generation, one resident model and the existing overload controls.

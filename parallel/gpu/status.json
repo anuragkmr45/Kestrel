@@ -21,7 +21,7 @@
   },
   "K21": {
     "state": "blocked",
-    "note": "MAC-K21-003 confirmed at 6875e3e. win-turn-01 requires one authenticated turn for health and generation. Nine incorrect sequences held, one overlap kept its dispatch. CPU controls only. R05 verified. Need K19, paired R08 and separate live proof."
+    "note": "MAC-K21-003 win-turn-01 requires one authenticated turn, nine invalid sequences held. win-cache-plan-01 accepted 330 MiB hypothetical cache and refused one byte less. Input path passed 6144 plus 2048. No weights or generation. R05 verified. Need K19, paired R08 and real measurements."
   },
   "R08": {
     "state": "blocked",
