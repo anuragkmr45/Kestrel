@@ -69,7 +69,7 @@
   },
   "K25": {
     "state": "blocked",
-    "note": "K18 accepted. d09cf90 and 2717842 agree on ten deterministic cases and 87 fields. GPU-K25-002 retains lost service observations. Separate positive membership family, K24 and live evidence pending."
+    "note": "K18 verified. MAC-K25-002 c8b8634 matched 10/10 ordered requests on CPU. win-positive-render-01 measured 402 to 477 tokens. K04 remains deterministic. K24, actual state and paired live timing pending."
   },
   "K26": {
     "state": "blocked",

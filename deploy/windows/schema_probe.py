@@ -8,7 +8,8 @@ import sys
 import tempfile
 
 from . import (catalogue_tokens, checks_image, context_limit, development_cases, fixture, history_budget,
-               gpu_kit, period_cases, proposal, qualification_case, runtime_worker, stage_model, stream_probe, token_budget)
+               gpu_kit, period_cases, positive_cases, proposal, qualification_case, runtime_worker,
+               stage_model, stream_probe, token_budget)
 from .gpu_kit import require
 
 EXPECTED = {"t4", "t5", "clarify", "lookup", "edit", "retention", "exclude", "rank", "monthly"}
@@ -57,7 +58,7 @@ def verify_controls(tokenizer, compiler):
     return counts
 
 
-def measure(tokenizer, paired=False, *, history=False):
+def measure(tokenizer, paired=False, *, history=False, positive=False):
     import xgrammar as xgr
 
     args = runtime_worker.args_for(Path("/tokenizer"))
@@ -68,6 +69,9 @@ def measure(tokenizer, paired=False, *, history=False):
             and not args.enable_log_requests and not args.enable_prefix_caching, "engine_profile")
     info = xgr.TokenizerInfo.from_huggingface(tokenizer)
     compiler = xgr.GrammarCompiler(info, max_threads=2, cache_enabled=False)
+    if positive:
+        with Path("/work/requests.bin").open("rb") as f:
+            return positive_cases.measure(tokenizer, compiler, f.read(positive_cases.LIMIT + 1))
     if history:
         control = qualification_case.validate(Path("/work/control.json").read_bytes(), "adapter")
         return period_cases.measure(tokenizer, compiler, control)
@@ -85,17 +89,20 @@ def report(data):
     return data
 
 
-def run(paired=False, *, limits=False, history=False, stream=False, schedule=False, from_kit=False):
+def run(paired=False, *, limits=False, history=False, stream=False, schedule=False, positive=False, from_kit=False):
     modes = ((paired, "--projection", qualification_case.report), (limits, "--limits", context_limit.report),
              (history, "--history", period_cases.report), (stream, "--stream", stream_probe.report),
-             (schedule, "--schedule", history_budget.schedule_report))
+             (schedule, "--schedule", history_budget.schedule_report), (positive, "--positive", positive_cases.report))
     require(type(from_kit) is bool and all(type(enabled) is bool for enabled, *_ in modes), "single_check")
     selected = [(option, check) for enabled, option, check in modes if enabled]
     require(len(selected) <= 1, "single_check")
     require(not from_kit or selected, "control_required")
+    require(not (positive and from_kit), "reviewed_inputs_required")
     option, reporting = selected[0] if selected else (None, report)
     control = None
-    if option is not None:
+    if positive:
+        control = positive_cases.read()
+    elif option is not None:
         control = qualification_case.cpu_control() if from_kit else qualification_case.read()
     gpu_kit.inspect_local()
     folder = Path(os.environ["LOCALAPPDATA"]) / "Kestrel/development/models" / stage_model.PIN["revision"]
@@ -108,7 +115,7 @@ def run(paired=False, *, limits=False, history=False, stream=False, schedule=Fal
                   "examples/agent.json", "deploy/windows/Dockerfile.checks", "deploy/windows/checks.lock",
                   "deploy/windows/runtime.json", "deploy/windows/qwen4b.files.json")
         modules = ("catalogue_tokens", "checks_image", "context_limit", "coordination", "development_cases",
-                   "fixture", "gpu_kit", "history_budget", "period_cases", "template_probe",
+                   "fixture", "gpu_kit", "history_budget", "period_cases", "positive_cases", "template_probe",
                    "proposal", "qualification_case", "runtime_worker",
                    "pilot_gates", "readiness", "schema_probe", "stage_model", "stream_probe", "token_budget")
         checks_image.copy_inputs(work, inputs + tuple(f"deploy/windows/{name}.py" for name in modules))
@@ -122,7 +129,10 @@ def run(paired=False, *, limits=False, history=False, stream=False, schedule=Fal
                checks_image.mount(root / "tokenizer", "/tokenizer"), checks_image.mount(work, "/work"),
                "--entrypoint=python3", gpu_kit.DIGEST, "-B", "-m", "deploy.windows.schema_probe", "--receiver"]
         if control is not None:
-            (work / "control.json").write_bytes(fixture.encode(control) + b"\n")
+            if positive:
+                (work / "requests.bin").write_bytes(control)
+            else:
+                (work / "control.json").write_bytes(fixture.encode(control) + b"\n")
             cmd.append(option)
         result = subprocess.run(cmd, capture_output=True, timeout=180)
         if result.returncode:
@@ -143,12 +153,15 @@ def run(paired=False, *, limits=False, history=False, stream=False, schedule=Fal
 if __name__ == "__main__":
     try:
         if sys.argv[1:] in (["--receiver"], ["--receiver", "--projection"], ["--receiver", "--limits"],
-                            ["--receiver", "--history"], ["--receiver", "--stream"], ["--receiver", "--schedule"]):
+                            ["--receiver", "--history"], ["--receiver", "--stream"], ["--receiver", "--schedule"],
+                            ["--receiver", "--positive"]):
             require({p.name for p in Path("/sys/class/net").iterdir()} == {"lo"}, "network")
             require(not Path("/dev/dxg").exists() and not Path("/dev/nvidia0").exists(), "unexpected_device")
             require({p.name for p in Path("/tokenizer").iterdir()} == set(catalogue_tokens.FILES), "unexpected_file")
             tokenizer = token_budget.load_local("/tokenizer")
-            if "--schedule" in sys.argv:
+            if "--positive" in sys.argv:
+                result = measure(tokenizer, positive=True)
+            elif "--schedule" in sys.argv:
                 control = qualification_case.validate(Path("/work/control.json").read_bytes(), "adapter")
                 result = history_budget.schedule(tokenizer, control)
             elif "--stream" in sys.argv:
@@ -169,10 +182,12 @@ if __name__ == "__main__":
             from_kit = args[:1] == ["--from-kit"]
             if from_kit:
                 args = args[1:]
-            if args not in ([], ["--projection"], ["--limits"], ["--history"], ["--stream"], ["--schedule"]):
-                sys.exit("Use [--from-kit] with one of --projection, --limits, --history, --schedule or --stream")
+            if args not in ([], ["--projection"], ["--limits"], ["--history"], ["--stream"], ["--schedule"],
+                            ["--positive"]):
+                sys.exit("Use --positive or [--from-kit] with --projection, --limits, --history, --schedule or --stream")
             print(json.dumps(run("--projection" in args, limits="--limits" in args, history="--history" in args,
-                                 stream="--stream" in args, schedule="--schedule" in args, from_kit=from_kit),
+                                 stream="--stream" in args, schedule="--schedule" in args,
+                                 positive="--positive" in args, from_kit=from_kit),
                              sort_keys=True))
     except (OSError, ValueError, IndexError, subprocess.SubprocessError) as error:
         if "--receiver" in sys.argv:

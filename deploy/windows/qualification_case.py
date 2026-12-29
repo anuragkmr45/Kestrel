@@ -73,14 +73,10 @@ def assess(value):
             and value.get("source") is None and value.get("top_n") is None)
 
 
-def measure(tokenizer, compiler, raw):
-    """Count actual template, separate engine grammar and independently checked application output."""
-    import xgrammar as xgr
+def checked_render(tokenizer, wire):
+    """Check every token against vLLM's own rendering and require the reviewed decoder bytes."""
     from vllm.renderers.hf import safe_apply_chat_template
-    from vllm.v1.structured_output.backend_xgrammar import validate_xgrammar_grammar
-    from .runtime_worker import sampling
 
-    wire = validate(raw, "adapter")
     context = proposal.servable(wire)
     job = proposal.prepare(tokenizer, wire)
     validate(fixture.encode(job.schema) + b"\n", "decoder")
@@ -90,6 +86,16 @@ def measure(tokenizer, compiler, raw):
     rendered = safe_apply_chat_template(None, tokenizer, messages, chat_template=tokenizer.chat_template,
                                         add_generation_prompt=True, enable_thinking=False, tokenize=True)
     check(rendered == job.ids, "renderer_mismatch")
+    return job, messages
+
+
+def measure(tokenizer, compiler, raw):
+    """Count actual template, separate engine grammar and independently checked application output."""
+    import xgrammar as xgr
+    from vllm.v1.structured_output.backend_xgrammar import validate_xgrammar_grammar
+    from .runtime_worker import sampling
+
+    job, messages = checked_render(tokenizer, validate(raw, "adapter"))
     validate_xgrammar_grammar(sampling(job))
     compiled = compiler.compile_json_schema(job.schema)
     candidate = dict(fixture.FIXTURES["fixture:t4"], dimensions=[], source=None, population="all_permitted")

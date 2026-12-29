@@ -117,3 +117,7 @@ Maintain the R03 wire fields and the existing Mac ledger. Add bounded Windows ob
 ## K34 · Required reply checks and independent effect review
 
 Test the Windows admission and validation boundaries with faulty adapters while the live phases are held. Keep input and accepted output fixed across callbacks. Require an explicit successful decision. Exercise lost review, misleading edits, unapproved aliases and state drift under synthetic mutual TLS. Compare the existing Mac guard and ledger evidence separately. The application owner instruments warehouse, dashboard and other tool effects. Full verification still requires K23, K32 and a qualified model. No change to the shared request or error contract.
+
+## K25 · Positive membership validation
+
+Keep the reviewed MAC-K25-002 family separate from the K23 development projection and K04 deterministic journey. Preflight successful-path inputs from one pinned source file and reproduce the K21 decoder and prompt token counts offline. Live scoring must follow the actual application head. Use the existing trusted observation window to check one probe and one dispatch per attempted position. Retain measured time for failed work and count every missing position in the denominator. Use one validation family for these ten dependent turns. No additional API or authorization.

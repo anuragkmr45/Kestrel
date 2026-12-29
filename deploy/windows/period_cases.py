@@ -89,7 +89,6 @@ def adverse(candidate):
 
 def measure(tokenizer, compiler, control):
     import xgrammar as xgr
-    from vllm.renderers.hf import safe_apply_chat_template
     from vllm.v1.structured_output.backend_xgrammar import validate_xgrammar_grammar
     from .runtime_worker import sampling
 
@@ -97,15 +96,8 @@ def measure(tokenizer, compiler, control):
     counts, recent = [], []
     compiled = None
     for case in cases:
-        job = proposal.prepare(tokenizer, case.payload)
-        seed.validate(fixture.encode(job.schema) + b"\n", "decoder")
+        job, _ = seed.checked_render(tokenizer, case.payload)
         seed.check(job.output == 2048 and job.context["state"]["excluded"] == ["e8"], "protected_fields")
-        policy, evidence, question = proposal.sections(job.context, job.schema)
-        messages = [{"role": "system", "content": fixture.encode(policy).decode() + "\n"
-                     + fixture.encode(evidence).decode()}, {"role": "user", "content": fixture.encode(question).decode()}]
-        rendered = safe_apply_chat_template(None, tokenizer, messages, chat_template=tokenizer.chat_template,
-                                            add_generation_prompt=True, enable_thinking=False, tokenize=True)
-        seed.check(rendered == job.ids, "renderer_mismatch")
         if compiled is None:
             validate_xgrammar_grammar(sampling(job))
             compiled = compiler.compile_json_schema(job.schema)
