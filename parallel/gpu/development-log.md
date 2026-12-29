@@ -223,3 +223,9 @@ Twenty-six focused coordination tests and 203 native tests passed. The locked Py
 ## K21, K33 and K36 · win-tls-stages-01
 
 Windows GPU session, 2026-12-29. [CPU transport control](../../docs/windows/benchmarks.md) used `python -B -m deploy.windows.benchmark --stub --samples 1000`. Added `metrics.py`, `benchmark.py` and six tests. `gateway.py` retains bounded queue and service duration pairs only. All 4,000 authenticated calls passed with zero timeouts. At 20 clients p95 was 37.590 ms and peak waiting was 13. Raw evidence stays external. No production target, inference, cross-machine or warehouse result. K21 awaits K19 and R08. K33 awaits K24. K36 requires K29, K32, K33 and R07. Real staged load checks those dependencies before worker creation. R14 requires K36. On pressure or drift stop the stage and preserve the deterministic route.
+
+## Coordination · Pilot evidence and recovery
+
+2026-12-29. In a disposable Git checkout a new Mac prerequisite passed a local pilot check before review. GPU `1ddeb9a` corrected pilot_gates.py, tests/windows/test_coordination.py and [notes](../../docs/windows/coordination.md). The same case was held before review and passed afterward. Replaced evidence, decision changes, concurrent commits and revocation also fail closed. Unrelated progress preserves the reviewed evidence. The Windows suite ran 213 tests successfully including concurrent benchmark work now at `69e12e4`. Isolated 3.12 verification, capacity and 192 tests passed with 21 host-only skips. A rollback requires manual predecessor review.
+
+Reviewed the Mac graph and tests as text at `5c1fdb1`. [MAC-K24-001 reply](handoffs/K24.md) proposes binding one authenticated admission to an independent retirement observation. Mac owns K24. Windows records its role under R08. Keep the slot occupied on ambiguity. The existing R08 and K21 gates remain closed.

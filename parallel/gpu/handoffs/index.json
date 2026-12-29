@@ -34,6 +34,13 @@
     "response": "K23.md",
     "status": "BLOCKED"
   },
+  "K24.md": {
+    "blob": "d69fd27f4310fe20a20f87596a6cd72e364803a9",
+    "reviewed_commit": "5c1fdb130b8eca6771d12cad8823b4b6d87ce29a",
+    "task": "K24",
+    "response": "K24.md",
+    "status": "CHANGE_PROPOSED"
+  },
   "K27.md": {
     "blob": "e3489ed27d80791c70e68047e23e7a3cab9a2eed",
     "reviewed_commit": "3ae0cd0ddfafb98f402a25a96ea68994793d71fc",
