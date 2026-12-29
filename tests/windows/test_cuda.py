@@ -65,7 +65,7 @@ class DeviceQualification(unittest.TestCase):
             local.assert_called_once()
         args, = run.call_args.args
         for option in ("--rm", "--pull=never", "--read-only", "--network=none", "--gpus=device=0",
-                       "--user=65534:65534", "--memory=4g", "--entrypoint=python3", cuda.gpu_kit.IMAGE):
+                       "--user=65534:65534", "--memory=4g", "--entrypoint=python3", cuda.gpu_kit.DIGEST):
             self.assertIn(option, args)
         mounts = [item for item in args if item.startswith("--mount=")]
         self.assertEqual(mounts, [cuda.engine.mount(cuda.SMOKE, "/probe.py")])

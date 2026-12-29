@@ -94,6 +94,27 @@ class OfflineImage(unittest.TestCase):
                 kit.mirror(root)
             docker.assert_not_called()
 
+    def test_no_import_until_verified_no_tag_or_execution(self):
+        with (patch.object(kit.checks_image, "require_local"),
+              patch.object(kit.checks_image, "docker") as docker,
+              patch.object(kit, "verify") as verify,
+              patch.object(kit, "inspect_local") as check,
+              patch.object(kit.shutil, "disk_usage") as usage):
+            usage.return_value.free = 79 * kit.GIB
+            with self.assertRaisesRegex(ValueError, "restore_space"):
+                kit.restore(self.root, "a" * 64)
+            usage.return_value.free = 100 * kit.GIB
+            verify.side_effect = ValueError("corrupt")
+            with self.assertRaisesRegex(ValueError, "corrupt"):
+                kit.restore(self.root, "a" * 64)
+            docker.assert_not_called()
+            check.assert_not_called()
+            verify.side_effect = None
+            kit.restore(self.root, "a" * 64)
+            self.assertEqual(docker.call_count, 1)
+            self.assertEqual(docker.call_args.args[:3], ("image", "load", "--input"))
+            check.assert_called_once()
+
 
 class Response(io.BytesIO):
     def __init__(self, body, offset=0, host="huggingface.co"):

@@ -25,3 +25,13 @@ The table is the initial inventory. The owner subsequently authorized a conditio
 The pinned x86-64 manifest came from the versioned multi-platform tag. Registry metadata reported 9,738,495,250 compressed bytes. Its version condition is CUDA 13.0 or newer, with specific alternative driver ranges. Neither the reported CUDA API nor branch 536 satisfies it. The [0.32.0 CUDA 12.9 image](https://hub.docker.com/v2/repositories/vllm/vllm-openai/tags/v0.32.0-cu129) was also checked, amd64 `sha256:be7326dd2f0731b3c49bd7c09975b46323733dcac74757aa5d5ada60acdee217`. Its 12.9.1 runtime asks for CUDA 12.9 or an enumerated exception, which also excludes 536.96. Downgrading to that image leaves the same blocker. Do not suppress the runtime requirement check. A matching driver still needs an actual WSL device and PTX/kernel test.
 
 Keep the image digest, archive SHA-256, Windows driver version and guest runtime version distinct. A signed Windows package and site rollback procedure are administrator responsibilities. The upstream model metadata and image pins here are candidates for internal staging. They confer no software distribution or live service approval.
+
+## D03 staging update on 2026-12-29
+
+The [current staging record](../../parallel/gpu/handoffs/gpu-staging-status.md) supersedes the acquisition and approval entries in the initial inventory. K03, K12 and R05 passed for both hosts.
+
+| Component | Installed or staged | Required | Compatibility | Action | Evidence | Rollback |
+|---|---|---|---|---|---|---|
+| Windows display | 536.96 active, 621.47 WHQL staged | CUDA 13.0.2 and WSL2 device | 536.96 incompatible. Live update pending | Owner completes signed interactive wizard and defers restart until checks | Matched adapter INF, catalogs, package signatures and [device procedure](driver.md) | Signed 536.96 and original exported driver retained |
+| Linux amd64 | vLLM 0.33.0, CUDA runtime package 13.0.96, PyTorch 2.14.0+cu130 | Pinned digest and real device test | Offline reload passed on existing engine. Device checks pending | Run K19 on both sides of manual restart | [Image and model checks](gpu-media.md) | Keep immutable archive and CPU path |
+| Qwen3.5-4B | 14 files, 738 tensor layouts, Transformers 5.20.2 | BF16, 8192 context, 6144 rendered input, 2048 output | Offline integrity and CPU tokenizer boundary passed. No model loaded | Check engine parity and measured fit after R08 | [K22 CPU results](../../parallel/gpu/handoffs/K22.md) | Preserve sealed files, keep service unavailable |

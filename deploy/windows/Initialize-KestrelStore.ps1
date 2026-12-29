@@ -28,7 +28,8 @@ foreach ($folder in 'images', 'models', 'evidence', 'handoffs', 'checks', 'check
 }
 # Only our new, exclusive probe is removed when the handle closes.
 $probe = Join-Path (Join-Path $store 'images') ([IO.Path]::GetRandomFileName())
-$file = [IO.FileStream]::new($probe, 'CreateNew', 'ReadWrite', 'None', 4096, 'DeleteOnClose')
+$file = [IO.FileStream]::new($probe, [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite,
+    [IO.FileShare]::None, 4096, [IO.FileOptions]::DeleteOnClose)
 try {
     $file.WriteByte(73)
     $file.Flush($true)
@@ -37,6 +38,7 @@ try {
 } finally {
     $file.Dispose()
 }
+if (Test-Path -LiteralPath $probe) { throw 'Unable to retire this run''s exclusive test file.' }
 [ordered]@{
     store = 'LocalApplicationData/Kestrel/development'
     image_read_write = $true

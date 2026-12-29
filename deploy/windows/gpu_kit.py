@@ -124,11 +124,11 @@ def read_archive(path, pinned, *, checks_tag=None):
 
 
 def inspect_local():
-    """Never use a mutable tag as the source for a run or a backup."""
+    """The immutable platform ID also works when a clean import lacks registry aliases."""
     checks_image.require_local()
-    data = json.loads(checks_image.docker("image", "inspect", IMAGE, capture=True))[0]
+    data = json.loads(checks_image.docker("image", "inspect", DIGEST, capture=True))[0]
     require(data["Os"] + "/" + data["Architecture"] == RUNTIME["platform"], "image_platform")
-    require(data["Descriptor"]["digest"] == DIGEST, "image_digest")
+    require(data["Descriptor"]["digest"] == data["Id"] == DIGEST, "image_digest")
     config = data["Config"]
     labels = config["Labels"]
     require(labels["org.opencontainers.image.revision"] == RUNTIME["source_revision"]
@@ -208,9 +208,19 @@ def verify(store, component, trusted_digest):
             "media_mismatch")
 
 
+def restore(store, trusted_digest):
+    """Import only verified, untagged OCI data on this machine. Never pull or start it."""
+    checks_image.require_local()
+    require(shutil.disk_usage(store).free >= 80 * GIB, "restore_space")
+    verify(store, "vllm", trusted_digest)
+    checks_image.docker("image", "load", "--input", str(store / "images" / ARCHIVE),
+                        capture=True, timeout=1800)
+    inspect_local()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("mirror", "inventory", "verify", "inspect"))
+    parser.add_argument("action", choices=("mirror", "inventory", "verify", "inspect", "restore"))
     parser.add_argument("component", choices=("vllm", "4b"))
     parser.add_argument("--store", type=Path)
     parser.add_argument("--trusted-sha256")
@@ -226,7 +236,11 @@ def main():
         print("manifest sha256", seal(store, opts.component, rows))
     else:
         require(opts.trusted_sha256, "provide_independently_reviewed_digest")
-        verify(store, opts.component, opts.trusted_sha256)
+        if opts.action == "restore":
+            require(opts.component == "vllm", "only_vllm")
+            restore(store, opts.trusted_sha256)
+        else:
+            verify(store, opts.component, opts.trusted_sha256)
     print("PASS", opts.component, opts.action)
 
 

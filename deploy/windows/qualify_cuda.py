@@ -68,7 +68,7 @@ def run_device():
     gpu_kit.inspect_local()
     name = "kestrel-cuda-" + uuid4().hex
     cmd = ["docker", "run", "--rm", "--name=" + name, "--label=org.kestrel.smoke=" + name,
-           *LIMITS, engine.mount(SMOKE, "/probe.py"), "--entrypoint=python3", gpu_kit.IMAGE,
+           *LIMITS, engine.mount(SMOKE, "/probe.py"), "--entrypoint=python3", gpu_kit.DIGEST,
            "-I", "-B", "/probe.py"]
     try:
         result = subprocess.run(cmd, timeout=180, check=True, capture_output=True)
