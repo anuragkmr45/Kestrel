@@ -1,12 +1,12 @@
 ID,Owner,Due_before,Decision,Proposed_default,Required_evidence,Status
 D01,PM,K01,Workload and pilot scope,Sales only,Named participants plus peak distribution and languages,Approved for synthetic development by Anurag Kumar (parallel/mac/decisions/D01.md)
 D02,DATA,K02,Metric and lineage,Net revenue v5 synthetic,Owner approval of refund calendar grain and retention,Approved for synthetic use only by Anurag Kumar (parallel/mac/decisions/D02.md)
-D03,OPS,K19,Driver and container,One WSL2 Linux container,Administrator approved combination plus offline passthrough result,Open
-D04,BE,K07,Authorization binding,OIDC plus tenant and object checks,Identity mapping and non-owner negative tests,Open
-D05,AI,K21,Serving profile,4B BF16 one sequence,Tokenizer and VRAM test plus runtime license,Open
-D06,DATA,K15,Cohort persistence,PostgreSQL receipt and ordered snapshot with expiry,Source replay and withdrawal tests,Open
-D07,BI,K28,Private Superset writes,Separate private copies,Two-viewer isolation and external lookup test,Open
-D08,QA,K25,Domains for holdout comparisons,Frozen session families,Scoring rubric and owner-approved critical set,Open
-D09,OPS,K35,Recovery objectives,30 min RTO and 5 min state RPO,Measured restore plus ledger durability exception handling,Open
-D10,PM,K41,Production capacity,No purchase decision from sample,Measured peak after domain loss and operator signoff,Open
-D11,DATA,K06,Warehouse selection,PostgreSQL 17 for the pilot,Oracle requires independent plan scope recovery and T1-T7 parity,PostgreSQL selected
+D03,OPS,K19,Driver and container,One WSL2 Linux container,Administrator approved combination plus offline passthrough result,Approved development architecture (parallel/mac/decisions/development.md)
+D04,BE,K07,Authorization binding,OIDC plus tenant and object checks,Identity mapping and non-owner negative tests,Approved development architecture (parallel/mac/decisions/development.md)
+D05,AI,K21,Serving profile,4B BF16 one sequence,Tokenizer and VRAM test plus runtime license,Approved development baseline (parallel/mac/decisions/development.md)
+D06,DATA,K15,Cohort persistence,PostgreSQL receipt and ordered snapshot with expiry,Source replay and withdrawal tests,Approved development architecture (parallel/mac/decisions/development.md)
+D07,BI,K28,Private Superset writes,Separate private copies,Two-viewer isolation and external lookup test,Approved development architecture (parallel/mac/decisions/development.md)
+D08,QA,K25,Domains for holdout comparisons,Frozen session families,Scoring rubric and owner-approved critical set,Approved development synthetic evaluation (parallel/mac/decisions/development.md)
+D09,OPS,K35,Recovery objectives,30 min RTO and 5 min state RPO,Measured restore plus ledger durability exception handling,Approved development targets (parallel/mac/decisions/development.md)
+D10,PM,K41,Production capacity,No purchase decision from sample,Measured peak after domain loss and operator signoff,Approved development approach (parallel/mac/decisions/development.md)
+D11,DATA,K06,Warehouse selection,PostgreSQL 17 for the pilot,Oracle requires independent plan scope recovery and T1-T7 parity,PostgreSQL 17 approved for development and pilot

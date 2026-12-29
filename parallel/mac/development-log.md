@@ -34,3 +34,9 @@ K01 approval commit `8dace5b`.
 - Mac, DATA. Requires K01. Recorded D02 under decisions/, planning/Decisions.csv and SHA256SUMS. Added analytics/sales/{README.md,source.sql,fixture.sql} and checks/discovery.py. Extended checks/isolated_pg.py and Mac plan, cases, log and status.
 - Python 3.12.12, PostgreSQL 17.12, arm64. Ran `python -B checks/isolated_pg.py`, `python -B checks/verify.py` and the eight contract tests. Repeated the DB and baseline checks after allowing shorter retention. Passed. INR 400 on the original period and 395 after the late refund. The March business day remained March. The second market was visible to the regional principal alone. Missing identity, wrong tenant, raw access, duplicate events, unsupported currency, null or unknown line, overlong retention, expiry and withdrawal all failed closed.
 - Synthetic mapping only. Roll back by discarding the private test cluster. R01 is next. K06 and K10 also require R01. K04 and K05 remain independent.
+
+K02 commit `584d139`.
+
+## K03 coordination and D01–D11
+
+Codex (Mac) reviewed the project owner’s consolidated approval on 2026-12-29. Updated planning/Decisions.csv, SHA256SUMS, decisions/development.md, status and handoffs/K03.md. D03 covers the choice of local image path. Any privileged changes and actual passthrough still require separate evidence. Mac rechecked `python -B checks/scope.py`, `python -B checks/verify.py`, `shasum -a 256 -c SHA256SUMS` and the reviewed peer queue. Passed. No peer handoff at `8398115`. Approval changes no test result. Keep the decision history when reverting implementation work. R01, K04 and K05 are next.

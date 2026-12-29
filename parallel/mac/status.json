@@ -5,7 +5,7 @@
   },
   "K03": {
     "state": "verified",
-    "note": "Mac portion only. M4 16 GiB, 39 GiB free, socket-only PG 17.12, isolated_pg.py --scale passed. Restricted Git fetched 8398115. Await Windows inventory, image-path approval and transfer evidence for joint acceptance."
+    "note": "Mac portion only at 33090b1. D03 permits local image path choice. K03 handoff requests Windows inventory, chosen image path, outstanding driver or admin blockers and transfer confirmation. Joint acceptance pending."
   },
   "K02": {
     "state": "verified",
