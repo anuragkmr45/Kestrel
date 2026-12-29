@@ -9,13 +9,64 @@ from pathlib import Path
 import ssl
 import subprocess
 import sys
-from time import monotonic
+from time import monotonic, time
 
 from . import fixture, gateway, identity_store, pilot_gates, runtime_log
 from .offline_checks import require
 
 FILES = identity_store.FILES
 CONFIG = {"protocol", "enabled", "address", "source", "port", "worker"}
+WORKER = "worker.kestrel.test"
+EXTENSIONS = "subjectAltName,extendedKeyUsage,basicConstraints,keyUsage"
+
+
+def leaf_scope(raw, *, name, role):
+    """OpenSSL has validated the chain. Enforce the narrower single-role development profile."""
+    lines = [line.strip() for line in raw.decode("ascii").splitlines()]
+    require(len(lines) == 8, "leaf_extensions")
+    pairs = {key.removesuffix(" critical"): value for key, value in zip(lines[::2], lines[1::2])}
+    require(pairs == {"X509v3 Basic Constraints:": "CA:FALSE",
+                      "X509v3 Extended Key Usage:": role,
+                      "X509v3 Key Usage:": "Digital Signature",
+                      "X509v3 Subject Alternative Name:": name}, "leaf_scope")
+
+
+class ClientScope:
+    """One already authenticated leaf for a short operator window. Keep its bytes in memory only."""
+
+    def __init__(self, openssl, worker):
+        self.openssl, self.worker = openssl, worker
+        self.lock = asyncio.Lock()
+        self.leaf = None
+        self.expires = self.deadline = 0
+
+    def _profile(self, der):
+        report = subprocess.run([str(self.openssl), "x509", "-inform", "DER", "-noout", "-ext", EXTENSIONS],
+                                input=der, capture_output=True, shell=False, check=True, timeout=1)
+        leaf_scope(report.stdout, name="DNS:" + self.worker, role="TLS Web Client Authentication")
+
+    async def bind(self, session):
+        """After strict TLS, DNS and bearer checks, bind only the first successful client profile."""
+        try:
+            der = session.getpeercert(binary_form=True)
+            require(type(der) is bytes and 0 < len(der) <= 16384, "worker_leaf")
+            async with self.lock:
+                if self.leaf is None:
+                    expires = ssl.cert_time_to_seconds(session.getpeercert()["notAfter"])
+                    require(expires > time(), "worker_expiry")
+                    await asyncio.to_thread(self._profile, der)
+                    self.expires = expires
+                    self.deadline = monotonic() + expires - time()
+                    self.leaf = der
+                require(der == self.leaf, "changed_worker")
+            self.check()
+        except (KeyError, OSError, ValueError, TypeError, subprocess.SubprocessError):
+            raise fixture.Rejected("unauthenticated", 401) from None
+
+    def check(self):
+        # The certificate can expire while a request is queued or a model is generating.
+        if self.leaf is None or time() >= self.expires or monotonic() >= self.deadline:
+            raise fixture.Rejected("unauthenticated", 401)
 
 
 @dataclass(frozen=True, repr=False)
@@ -26,12 +77,14 @@ class Settings:
     identity: gateway.ServiceIdentity
     expires_at: datetime
     tls: ssl.SSLContext
+    client_scope: ClientScope | None = None
 
 
 def check_config(config, model):
     protocol = "MAC-K21-002" if model else "MAC-R08-001"
     require(type(model) is bool and set(config) == CONFIG and config["enabled"] is True
             and config["protocol"] == protocol, "disabled")
+    require(model or config["worker"] == WORKER, "worker_profile")
     gateway.private_pair(config["address"], config["source"], config["port"])
 
 
@@ -58,16 +111,6 @@ def stamp(folder, *, model=False):
     return result
 
 
-def server_extensions(raw, address):
-    """OpenSSL 3 prints a heading and one value for each permitted extension."""
-    lines = [line.strip() for line in raw.decode("ascii").splitlines()]
-    require(len(lines) == 6, "server_extensions")
-    pairs = {name.removesuffix(" critical"): value for name, value in zip(lines[::2], lines[1::2])}
-    require(pairs == {"X509v3 Basic Constraints:": "CA:FALSE",
-                      "X509v3 Extended Key Usage:": "TLS Web Server Authentication",
-                      "X509v3 Subject Alternative Name:": "IP Address:" + address}, "server_scope")
-
-
 def context(folder, address, openssl, *, model=False):
     """Require one isolated development issuer and exactly one server address and role."""
     _, _, root, cert, key = identity_store.MODEL_FILES if model else FILES
@@ -77,8 +120,8 @@ def context(folder, address, openssl, *, model=False):
 
     run("verify", "-x509_strict", "-trusted", root, "-purpose", "sslserver", "-verify_ip", address, cert)
     # Chain verification checks permitted use and a matching SAN. Restrict additional roles and names too.
-    server_extensions(run("x509", "-in", cert, "-noout", "-ext",
-                          "subjectAltName,extendedKeyUsage,basicConstraints"), address)
+    leaf_scope(run("x509", "-in", cert, "-noout", "-ext", EXTENSIONS),
+               name="IP Address:" + address, role="TLS Web Server Authentication")
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.minimum_version = ssl.TLSVersion.TLSv1_2
     tls.verify_mode = ssl.CERT_REQUIRED
@@ -101,7 +144,8 @@ def configured(*, model=False):
     openssl = Path(os.environ["ProgramFiles"]) / "Git/usr/bin/openssl.exe"
     tls = context(folder, config["address"], openssl, model=model)
     require(stamp(folder, model=model) == before, "store_changed")
-    return Settings(config["address"], config["source"], config["port"], identity, expires, tls), folder, before
+    scope = ClientScope(openssl, identity.worker)
+    return Settings(config["address"], config["source"], config["port"], identity, expires, tls, scope), folder, before
 
 
 async def serve(seconds):
@@ -125,7 +169,7 @@ class Pairing(gateway.Gateway):
     """One MAC-R08-001 smoke turn. Never infer a complete peer run from a clean shutdown."""
 
     def __init__(self, settings, folder, expected, end):
-        super().__init__(settings.identity, gateway.Synthetic(), waiting=0)
+        super().__init__(settings.identity, gateway.Synthetic(), waiting=0, client_scope=settings.client_scope)
         self.folder, self.expected = folder, expected
         self.end, self.expires = end, settings.expires_at
         self.epoch = self.identity.epoch

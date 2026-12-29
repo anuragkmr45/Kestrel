@@ -61,7 +61,7 @@ class WindowsStore(unittest.TestCase):
             for name in store.FILES:
                 (folder / name).write_bytes(b"not valid material")
             config = dict(protocol="MAC-R08-001", enabled=True, address=address(2),
-                          source=address(3), port=43181, worker="worker.test")
+                          source=address(3), port=43181, worker=endpoint.WORKER)
             (folder / "endpoint.json").write_bytes(fixture.encode(config))
             with (patch.object(store, "verify", return_value=folder),
                   patch.object(store, "network", side_effect=ValueError("public")) as network,

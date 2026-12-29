@@ -4,5 +4,5 @@
   "address": null,
   "source": null,
   "port": null,
-  "worker": "worker.test"
+  "worker": "worker.kestrel.test"
 }

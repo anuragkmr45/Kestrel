@@ -25,7 +25,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "MAC-R08-005 acknowledged. win-provision-preflight-01 passed seven isolated controls. Pinned status and original request confirmed, no issuance or smoke. K19 requires later Windows boot. Existing inbound permission unconfirmed. Require paired counts, fault and retirement evidence."
+    "note": "MAC-R08-005. Isolated scope and interruption controls passed in win-client-scope-01 and win-transport-02. Pinned status and original request checked. Waiting for K19 and effective inbound permission before any issue or smoke. Require paired evidence, idle and retirement."
   },
   "K22": {
     "state": "verified",

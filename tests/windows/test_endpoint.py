@@ -22,7 +22,7 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.now = datetime.now(timezone.utc)
         self.config = dict(protocol="MAC-R08-001", enabled=True, address=private(4), source=private(9),
-                           worker="worker.test", port=43181)
+                           worker=endpoint.WORKER, port=43181)
         self.token = secrets.token_hex(32)
         self.secret = dict(token=self.token, expires_at=(self.now + timedelta(minutes=30)).isoformat())
 
@@ -31,6 +31,7 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(self.token, repr(identity))
         for delta in (dict(enabled=False), dict(enabled=1), dict(protocol="anything"),
                       dict(port=80), dict(port=True), dict(port=65536), dict(worker="bad name"),
+                      dict(worker="other.test"), dict(worker="worker.test"),
                       dict(source=private(4)), dict(endpoint="extra"), dict(address=None)):
             with self.assertRaises(ValueError):
                 endpoint.parse({**self.config, **delta}, self.secret, self.now)
@@ -109,7 +110,7 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
             subprocess.run([openssl, "x509", "-req", "-in", "server.csr", "-CA", "ca.crt", "-CAkey",
                             "ca.key", "-CAcreateserial", "-days", "1", "-extfile", "extensions",
                             "-out", "server.crt"], cwd=folder, check=True, capture_output=True, timeout=5)
-            with self.assertRaisesRegex(ValueError, "server_(scope|extensions)"):
+            with self.assertRaisesRegex(ValueError, "leaf_(scope|extensions)"):
                 endpoint.context(folder, "127.0.0.1", openssl)
 
     async def test_no_listener_before_prerequisites_and_private_identity(self):
@@ -141,6 +142,16 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
         writer = unittest.mock.Mock()
         with (patch.object(asyncio, "start_server", return_value=server) as start,
               patch.object(service, "handle", new_callable=AsyncMock) as handle):
+            tls.verify_flags &= ~ssl.VERIFY_X509_STRICT
+            with self.assertRaisesRegex(ValueError, "private_client_scope_required"):
+                async with service._listen(tls, private(4), 43181, private(9)):
+                    self.fail("no scope")
+            service.client_scope = endpoint.ClientScope("unused", endpoint.WORKER)
+            with self.assertRaisesRegex(ValueError, "private_client_scope_required"):
+                async with service._listen(tls, private(4), 43181, private(9)):
+                    self.fail("no strict verification")
+            start.assert_not_called()
+            tls.verify_flags |= ssl.VERIFY_X509_STRICT
             async with service._listen(tls, private(4), 43181, private(9)):
                 handler, bound, port = start.call_args.args
                 self.assertEqual((bound, port), (private(4), 43181))

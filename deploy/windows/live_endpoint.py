@@ -31,7 +31,8 @@ class Window:
 class Qualification(gateway.Gateway):
     def __init__(self, window, backend, peaks, control):
         require(type(backend) is worker_pipe.Backend, "model_worker_required")
-        super().__init__(window.settings.identity, backend, waiting=0, timeout_ms=model_service.TIMEOUT * 1000)
+        super().__init__(window.settings.identity, backend, waiting=0, timeout_ms=model_service.TIMEOUT * 1000,
+                         client_scope=window.settings.client_scope)
         self.window = window
         self.peaks = peaks
         self.control = fixture.encode(control)

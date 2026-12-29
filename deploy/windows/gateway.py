@@ -166,12 +166,13 @@ class Synthetic:
 
 
 class Gateway:
-    def __init__(self, identity, backend, *, waiting=0, timeout_ms=3000):
+    def __init__(self, identity, backend, *, waiting=0, timeout_ms=3000, client_scope=None):
         if type(timeout_ms) is not int or not 1 <= timeout_ms <= trace.MAX_DURATION_MS:
             raise ValueError("deadline_bound")
         if isinstance(backend, Synthetic) and timeout_ms > 3000:
             raise ValueError("fixture_deadline")
         self.identity = identity
+        self.client_scope = client_scope
         self.backend = backend
         self.gate = GenerationGate(waiting)
         self.traces = trace.Collector()
@@ -183,6 +184,8 @@ class Gateway:
 
     def current(self, request):
         self.identity.check(request.epoch)
+        if self.client_scope is not None:
+            self.client_scope.check()
 
     def decode(self, raw):
         return fixture.decode(raw)
@@ -263,6 +266,8 @@ class Gateway:
                 async with asyncio.timeout_at(deadline):
                     raw = await reader.readuntil(b"\r\n\r\n")
                     request = headers(raw, self.identity, sans)
+                    if self.client_scope is not None:
+                        await self.client_scope.bind(session)
                     key = request.key
                     stage = "health" if request.route.startswith("GET") else "execute"
                     result = await self.execute(request, reader, deadline)
@@ -314,6 +319,8 @@ class Gateway:
             raise ValueError("mutual_tls_required")
         if (address, port, peer) != ("127.0.0.1", 0, "127.0.0.1"):
             private_pair(address, peer, port)
+            if self.client_scope is None or not tls.verify_flags & ssl.VERIFY_X509_STRICT:
+                raise ValueError("private_client_scope_required")
 
         async def restricted(reader, writer):
             remote = writer.get_extra_info("peername")
