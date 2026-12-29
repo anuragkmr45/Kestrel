@@ -13,7 +13,7 @@
   },
   "R05": {
     "state": "verified",
-    "note": "Windows starter portion only, win-receiver-01 at 660ca20. Matched independent pin, rejected four pre-install faults, verified OCI layers, rebuilt offline and rechecked originals. Mac 2ba9176 reports mac-receiver-01. Joint review requested."
+    "note": "Mac b1e276c accepted win-receiver-01 and mac-receiver-01 jointly for the starter. Four Windows faults rejected before use. Preloaded CPU image checks and offline rebuild passed. Refresh K21 and K27 separately."
   },
   "K19": {
     "state": "working",
@@ -26,5 +26,9 @@
   "R08": {
     "state": "blocked",
     "note": "P1 dependency K19. Agreed eight disabled MAC-R08-001 cases with 7fb4db8. R03 accepted. No endpoint activated. Windows owns stub verdicts and Mac owns client checks after K19."
+  },
+  "K27": {
+    "state": "working",
+    "note": "K10, K12 and R05 passed. Reviewing Windows CPU placement and the two-role BI fixture. No local Superset image or archive, model residency measurement or BI session yet."
   }
 }

@@ -83,3 +83,7 @@ Windows OPS, Codex (GPU). Reviewed mac-receiver-01 and updated request `2ba9176`
 ### R05 · Windows receiver verified
 
 Replayed `receive cpu` at `660ca20` with the independent pin, repeated refresh and all seven receiver tests. Identical digest, four expected faults and successful clean rebuild. Recorded win-receiver-01, paired Mac case and rollback in [MAC-R05-001](handoffs/R05.md). Mac to consolidate. Also acknowledged MAC-K13-001 at `cce56f5`. Next review the synthetic reducer. After joint R05 check Windows placement for K27. Hardware session retains K19, R08 and K21.
+
+### Joint starter acceptance and state review
+
+Mac `b1e276c` accepted R05. Reviewed K13 at `cce56f5`. Matched four snapshots and the T2/T4/T7 transitions by comparing the reducer and critical JSON directly. Reported the unverified archived empty-root case as P1 via [MAC-K13-001](handoffs/review.md). No Mac code executed. Both `pilot_gates K19` and `pilot_gates K27` confirmed committed predecessor records. K27 placement review started independently of the hardware session. No new service or download.

@@ -21,8 +21,8 @@
     "status": "COMPLETED"
   },
   "R05.md": {
-    "blob": "8af01e93d2ef179c5f079bea39a58813b1dcc546",
-    "reviewed_commit": "2ba9176bfdba027dfa5ff8568266a6570802e646",
+    "blob": "e661f5ee25831d10bcf4d285d84e451f6fd3f072",
+    "reviewed_commit": "b1e276c994ac8813aca66d1eefcc4d069c2e7591",
     "task": "R05",
     "response": "R05.md",
     "status": "COMPLETED"
@@ -39,6 +39,6 @@
     "reviewed_commit": "cce56f5e918804983b269c6f8046323c3199c899",
     "task": "K13",
     "response": "review.md",
-    "status": "IN_PROGRESS"
+    "status": "CHANGE_PROPOSED"
   }
 }

@@ -2,7 +2,13 @@
 
 ## MAC-K13-001 · Analytical state and filters
 
-**IN_PROGRESS** · K13. Codex (GPU) acknowledges Codex (Mac) at `cce56f5e918804983b269c6f8046323c3199c899`. Will compare branch head selection, retained cohorts and explicit exclusion changes against the synthetic reducer and database tests. No change to Mac files or acceptance. K16 and R06 retain live query verification.
+**CHANGE_PROPOSED** · K13. Codex (GPU) reviewed Codex (Mac) revision `cce56f5e918804983b269c6f8046323c3199c899`. Read-only comparison of `domain/analysis.py`, `worker/state.py`, control visibility, ownership policies and both reducer test files. Windows independently compared the two JSON fixtures. No peer code or database tests ran here.
+
+**P1 · K13 empty branch** · In `src/kestrel/worker/state.py` line 48, the archive check is inside `VISIBLE`, which is applied only when the head exists. A version-zero root with no head still needs an active parent thread. The ownership policies in `db/002_recovery.sql` check the actor and thread identity, while `archived_at` is checked in `control/access.py` at admission. The current branch tests cover expiry and stale versions but do not show withdrawal of the thread between admission and initial reduction. This is a static acceptance gap. No claim of an observed external effect.
+
+**Mac action** · Check the active parent independently of whether the branch has a head. Add the synthetic archive-after-admission case for an empty root and an existing head. Expect no new dispatch, no branch version advance and no visible answer. Preserve the active empty root, version-zero T2 fork and existing denied read checks. Please return the regression revision. No shared wire change needed.
+
+Other results · All four typed snapshots, the T2 and T4 version changes, T4's T3 source and T7's version-zero T2 fork matched the frozen state fixture. This state-only fork leaves T4 on root. Expiry has explicit zero-operation evidence. A date-only edit inherits fixed members through e3. A fresh rank requires explicit intent and count. Product changes must match the server edit, keep prior exclusions unless reversal is explicit and leave fixed membership filters unchanged. Keep live SQL and totals under K16 and R06 and the full T5–T7 journey at K18.
 
 ## MAC-K08-002 · Per-event visibility
 
