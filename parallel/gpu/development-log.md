@@ -39,3 +39,9 @@ Codex (GPU) completed the [advisory contract review](handoffs/review.md) request
 ## K12 · First isolated rebuild
 
 Codex (GPU), 2026-12-29. Reviewed Mac `6a9984c` including MAC-K12-001 and the K07/K08 request. First local rehearsal of the Windows CPU kit succeeded with a clean tmpfs and disabled container networking. The 34-file manifest verified. The absent and altered rpds wheel cases failed before install as intended. Source files and engine tags stayed intact. See [K12 evidence](handoffs/K12.md). Implementation and automated test review in progress.
+
+## K12 · GPU media preparation
+
+Codex (GPU), 2026-12-29. K03 joint and K05 verified. Restricted fetch through Mac `ca27a47` adds K07 control admission and K10 daily sales, with no inference contract changes. The owner clarified the source scope for the two development artifacts. Kept the CPU-only rebuild in the coordination session. See [media procedure](../../docs/windows/gpu-media.md) for source, SHA-256, transfer, failure handling and rollback.
+
+Added `deploy/windows/{runtime.json,qwen4b.files.json,stage_model.py,gpu_kit.py}` pins and checks plus `tests/windows/test_gpu_kit.py`. Rehashed the raw vLLM amd64 registry manifest and confirmed its release revision and compressed layer total. Verified all four layers of the local Python archive as a control. Eleven native tests passed with `python -B -m unittest discover -s tests/windows -p test_gpu_kit.py`. Cases cover corrupt and unreferenced blobs, resumed and refused ranges, hard links, extra files and incorrect tensor intervals. No model performance result. GPU media transfer and the Mac kit remain in progress. R05 awaits joint K12.

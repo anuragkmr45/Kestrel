@@ -1,0 +1,45 @@
+# K12 GPU artifacts on Windows
+
+Use the external store created by `deploy/windows/Initialize-KestrelStore.ps1`. Retain the approved master copy and the verified digest record separately. Keep downloads, wheels, manifests of local files, certificates, environment settings and logs outside Git. The checks use only the Python standard library on the host.
+
+## Scope and provenance
+
+The project owner confirmed official upstream acquisition for exactly the following development inputs on 2026-12-29. No third-party redistribution, 9B download, cloud inference or service activation follows from this decision.
+
+- [vLLM 0.33.0](https://hub.docker.com/v2/repositories/vllm/vllm-openai/tags/v0.33.0) from the official namespace. Resolve the platform **linux/amd64** manifest in [runtime.json](../../deploy/windows/runtime.json), never the floating tag. Compare the digest of the raw manifest to the platform pin, then its config, CUDA 13.0.2, architecture list, entrypoint and [release source](https://github.com/vllm-project/vllm/releases/tag/v0.33.0). [vLLM license](https://github.com/vllm-project/vllm/blob/v0.33.0/LICENSE) is Apache-2.0. Retain the NVIDIA, framework, base system and library terms in the image. Platform registry data has 40 layer descriptors, 39 distinct, totaling 9,738,495,250 bytes with repeats. Allow for the engine content store, extracted root filesystem, archive and transfer copy.
+- [Official Qwen3.5-4B revision](https://huggingface.co/Qwen/Qwen3.5-4B/tree/851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a), [Apache-2.0](https://huggingface.co/Qwen/Qwen3.5-4B/blob/851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a/LICENSE). Compare all 14 files (9,342,907,469 bytes) to the [revision inventory](https://huggingface.co/api/models/Qwen/Qwen3.5-4B/revision/851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a?blobs=true). The [lock](../../deploy/windows/qwen4b.files.json) uses the upstream LFS SHA-256 values and Git blob identities. A second local SHA-256 covers every file. Keep the original tokenizer, license, Jinja template and index. Parse the two safetensors headers without executing code. Check the exact tensor names, type widths, shapes and non-overlapping contiguous ranges against the index. [Architecture support](https://docs.vllm.ai/en/v0.33.0/models/supported_models/) still needs a live test with this profile.
+
+## Connected staging
+
+Run only on the approved staging host with the Docker Desktop Linux context and no daemon or builder overrides. Check the K03 storage envelope first. Budget 180 GiB free to start, including expansion, a second verified copy, rollback drivers and breathing room. The image guard also requires 120 GiB free at mirror time. The snapshot guard adds 40 GiB to outstanding files. Recheck both Windows and virtual disk headroom before copying. Never remove another image to make space.
+
+```powershell
+& deploy/windows/Initialize-KestrelStore.ps1
+python -B -m deploy.windows.gpu_kit mirror vllm
+python -B deploy/windows/stage_model.py --download
+```
+
+The mirror command preserves existing archives and partials. If the image pull was interrupted, Docker can reuse its verified layers. For an interrupted export, inspect the existing partial first, preserve it separately, then re-export. Re-running the snapshot command verifies finished files and resumes partials only after an exact HTTPS byte-range match. Quarantine damaged files separately before retrying. Do not overwrite known-good copies. No automatic cleanup.
+
+## Offline verification and refresh
+
+```powershell
+python -B -m deploy.windows.gpu_kit inspect vllm
+python -B -m deploy.windows.gpu_kit inventory vllm
+python -B -m deploy.windows.gpu_kit inventory 4b
+```
+
+`inventory` performs no network calls. It streams OCI entries without extracting anything and requires the exact manifest, config and every referenced layer. Extra objects, aliases and mutable tags fail. Each component produces a candidate `kestrel-<component>-<prefix>.json` in the store. Check the reviewed product revision, license, relative paths, byte counts and SHA-256 entries. Pin the **full** resulting digest through the reviewed private handoff independently of the transferred bytes. Never trust a replacement digest supplied with suspect media.
+
+Transfer the candidate manifest, `images/<archive>.tar` and `models/<revision>/` in their original layout to a fresh local directory external to the checkout. On the recipient verify against the two reviewed digests. These commands use no registry, package index, model hub or model runtime.
+
+```powershell
+python -B -m deploy.windows.gpu_kit verify vllm --store $transfer --trusted-sha256 $imageManifest
+if ($LASTEXITCODE) { throw 'Reject image transfer' }
+python -B -m deploy.windows.gpu_kit verify 4b --store $transfer --trusted-sha256 $modelManifest
+if ($LASTEXITCODE) { throw 'Reject model transfer' }
+```
+
+Only after verification may the recipient import the exact untagged archive on the local Linux amd64 engine. Recheck the platform digest and image config. Some engines lose the repository reference on archive import. Stop if the digest cannot be resolved locally. No online resolution or tag substitution. Never attach a GPU or execute inference as part of a media check.
+
+For a refresh, re-review the source, new authorization scope, runtime requirements and license, update pins and tests, then generate and compare fresh candidate records before K21 or K35. Retain the previous accepted records and bytes together for rollback. A mismatch blocks use of the affected component. Restore a verified copy and repeat the disconnected check. K27 needs a separate CPU-only BI pin and manifest. K12/R05 acceptance also depends on the starter kit and Mac records.

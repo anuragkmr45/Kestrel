@@ -2,3 +2,4 @@ case_id,run_id,release_id,fixture_revision,role_class,model_revision,tokenizer_r
 K03,win-host-01,,0.3,synthetic,,,,,,1,1,development,Get-KestrelHost.ps1 and readiness.py,docs/07-Hardware.md,docs/windows/compatibility.md,,,,0,,,,,,,"PASS inventory, CUDA blocked as expected",,
 K03,win-cpu-01,,0.3,synthetic,,,,,,1,1,development,checks_image.py test,checks/verify.py,parallel/gpu/development-log.md#k03--verify-both-development-hosts,,,,0,,,,,,,PASS Docker CPU checks and negative cases,,
 R03,win-r03-01,,0.3,synthetic,,,,,,1,1,development,deploy.windows.trace_probe,MAC-R03-001,parallel/gpu/handoffs/R03.md,,,,0,,,,,,,PASS Windows synthetic trace only,,
+K12,win-gpu-media-01,,0.3,synthetic,,,,,,1,1,development,tests/windows/test_gpu_kit.py,docs/windows/gpu-media.md,parallel/gpu/development-log.md#k12--gpu-media-preparation,,,,0,,,,,,,PASS 11 media tests and CPU control only,,
