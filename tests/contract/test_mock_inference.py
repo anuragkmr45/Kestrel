@@ -1,6 +1,7 @@
 import json
 import secrets
 import unittest
+from uuid import uuid4
 
 import httpx
 
@@ -47,6 +48,8 @@ class MockInference(unittest.IsolatedAsyncioTestCase):
             {"max_tokens": 2049},
             {"max_tokens": 2},
             {"stream": True},
+            {"stream": 0},
+            {"temperature": False},
             request_content("x" * 6144),
             request_content("do something private"),
             {"extra": "private"},
@@ -68,6 +71,33 @@ class MockInference(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.status_code, 415)
         with self.assertRaises(ValueError):
             create_mock("")
+
+    async def test_correlation_echo(self):
+        cid = str(uuid4())
+        headers = list(self.headers.items()) + [("x-correlation-id", cid)]
+        for method, target, args in (
+            ("GET", "/health", {}),
+            ("POST", self.target, {"json": request_content("fixture:t5")}),
+        ):
+            result = await self.client.request(method, target, headers=headers, **args)
+            self.assertEqual(result.headers.get_list("x-correlation-id"), [cid])
+        for values in (["invalid"], [cid, cid], [str(uuid4()).replace("-", "")]):
+            result = await self.client.get(
+                "/health", headers=list(self.headers.items()) + [("x-correlation-id", v) for v in values]
+            )
+            self.assertEqual(result.status_code, 400)
+            self.assertNotIn("x-correlation-id", result.headers)
+
+    def test_strict_envelope(self):
+        chat = Chat.model_validate(request_content("fixture:t4"))
+        for field in ("object", "model", "index", "boolean_index"):
+            doc = complete(chat).model_dump()
+            if field == "boolean_index":
+                doc["choices"][0]["index"] = False
+            else:
+                del (doc["choices"][0] if field == "index" else doc)[field]
+            with self.assertRaises(InvalidWire):
+                read_fixture(chat, encode(doc))
 
     def test_model_output_is_not_a_command(self):
         chat = Chat.model_validate(request_content("fixture:t4"))

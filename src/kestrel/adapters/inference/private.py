@@ -1,0 +1,280 @@
+"""R08 private service hop. Disabled until constructed by a trusted worker.
+
+K05 fixture requests only. No URL, headers, response text or credentials from
+the browser. No service can dispatch a tool through this transport.
+"""
+
+import asyncio
+import ipaddress
+import os
+import re
+import ssl
+import stat
+from collections.abc import Callable
+from contextlib import aclosing
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from time import monotonic
+from uuid import UUID
+
+import httpx
+
+from ...http.contract import WORKFLOW, decode, encode
+from ...telemetry import Tracer
+from .fixture import ALIAS, FIXTURES, Chat, Message, complete, read_fixture
+
+LIMITS = WORKFLOW["limits"]
+HEALTH = dict(model=ALIAS, fixtures=len(FIXTURES), synthetic=True)
+
+
+class Unavailable(RuntimeError):
+    """Contains only a local, low-cardinality failure reason."""
+
+
+@dataclass(frozen=True, slots=True)
+class Credential:
+    token: str = field(repr=False)
+    expires_at: datetime
+
+    def authorization(self):
+        if (
+            self.expires_at.tzinfo is None
+            or self.expires_at <= datetime.now(UTC)
+            or not re.fullmatch(r"[A-Za-z0-9._~-]{32,2048}", self.token)
+        ):
+            raise PermissionError("identity_unavailable")
+        return "Bearer " + self.token
+
+
+@dataclass(frozen=True, slots=True)
+class Endpoint:
+    """Operator-prepared IPv4 origin with a pinned private trust root. No DNS or proxy."""
+
+    address: str
+    port: int
+    root: Path = field(repr=False)
+    certificate: Path = field(repr=False)
+    key: Path = field(repr=False)
+
+    def __post_init__(self):
+        addr = ipaddress.IPv4Address(self.address)
+        allowed = ("127.0.0.1/32", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+        if (
+            not any(addr in ipaddress.ip_network(net) for net in allowed)
+            or str(addr) != self.address
+            or type(self.port) is not int
+            or not 1 <= self.port <= 65535
+        ):
+            raise ValueError("private_endpoint_required")
+
+    def context(self):
+        for path in (self.root, self.certificate, self.key):
+            if not path.is_absolute() or path.is_symlink():
+                raise PermissionError("unsafe_identity_path")
+            info = path.stat()
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or info.st_uid not in {0, os.getuid()}
+                or info.st_mode & 0o022
+                or path == self.key
+                and (info.st_mode & 0o077 or info.st_uid != os.getuid())
+            ):
+                raise PermissionError("unsafe_identity_path")
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        tls.minimum_version = ssl.TLSVersion.TLSv1_2
+        tls.hostname_checks_common_name = False
+        tls.load_verify_locations(cafile=str(self.root))
+        tls.load_cert_chain(self.certificate, self.key, password=lambda: "")
+        return tls
+
+
+@dataclass(slots=True)
+class TurnBudget:
+    correlation: UUID
+    deadline: float
+    attempts: int = 0
+    uncertain: bool = False
+
+    def __post_init__(self):
+        if (
+            not isinstance(self.correlation, UUID)
+            or self.correlation.version != 4
+            or type(self.attempts) is not int
+            or not 0 <= self.attempts <= LIMITS["model_transport_attempts_per_turn"]
+            or type(self.deadline) not in (int, float)
+            or not 0 < self.deadline < float("inf")
+        ):
+            raise ValueError("invalid_transport_budget")
+
+    def claim(self):
+        if self.uncertain:
+            raise Unavailable("reconciliation_required")
+        if self.attempts >= LIMITS["model_transport_attempts_per_turn"]:
+            raise Unavailable("attempts_exhausted")
+        self.attempts += 1
+
+
+class Client:
+    """One trusted worker endpoint per pilot process. Quarantine uncertain generations."""
+
+    def __init__(
+        self, endpoint: Endpoint, identity: Callable[[], Credential], *, tracer: Tracer | None = None
+    ):
+        self._origin = f"https://{endpoint.address}:{endpoint.port}"
+        self._tls = endpoint.context()
+        self._identity = identity
+        self._tracer = tracer or Tracer()
+        self._slot = asyncio.Lock()
+        self._unsettled: UUID | None = None
+
+    @property
+    def unsettled(self):
+        return self._unsettled
+
+    async def health(self, budget: TurnBudget):
+        response = await self._call(budget, None)
+        try:
+            doc = decode(response, 1024)
+        except ValueError:
+            raise Unavailable("invalid_health") from None
+        if doc != HEALTH or doc.get("synthetic") is not True:
+            raise Unavailable("invalid_health")
+        return doc
+
+    async def fixture(self, budget: TurnBudget, key: str, *, max_tokens: int = 2048):
+        if (
+            type(key) is not str
+            or key not in FIXTURES
+            or type(max_tokens) is not int
+            or not 1 <= max_tokens <= 2048
+        ):
+            raise ValueError("unapproved_fixture")
+        chat = Chat(model=ALIAS, messages=[Message(role="user", content=key)], max_tokens=max_tokens)
+        complete(chat)  # input and output budgets before any network or slot
+        if self._unsettled:
+            raise Unavailable("reconciliation_required")
+        if self._slot.locked():
+            raise Unavailable("capacity")
+        async with self._slot:
+            raw = await self._call(budget, encode(chat.model_dump(), 6144))
+            try:
+                return read_fixture(chat, raw)
+            except ValueError as exc:
+                if str(exc) == "malformed_json":
+                    # A peer can close a connection-delimited response in mid-JSON.
+                    budget.uncertain = True
+                    self._unsettled = budget.correlation
+                raise Unavailable("invalid_completion") from None
+
+    async def _call(self, budget, body):
+        generation = body is not None
+        remaining = min(3.0, budget.deadline - monotonic())
+        if remaining <= 0:
+            raise Unavailable("deadline")
+        issued = False
+
+        def quarantine():
+            if generation and issued:
+                budget.uncertain = True
+                self._unsettled = budget.correlation
+
+        try:
+            async with asyncio.timeout(remaining):
+                for attempt in range(LIMITS["model_attempts_per_call"]):
+                    headers = {
+                        "Authorization": self._identity().authorization(),
+                        "X-Correlation-ID": str(budget.correlation),
+                        "Accept-Encoding": "identity",
+                        "Accept": "application/json",
+                    }
+                    if generation:
+                        headers["Content-Type"] = "application/json"
+                    budget.claim()
+                    try:
+                        issued = True
+                        with self._tracer.worker(
+                            budget.correlation, "execute" if generation else "resolve"
+                        ):
+                            result = await self._exchange(headers, body)
+                        issued = False
+                        return result
+                    except httpx.ConnectTimeout:
+                        issued = False  # No connection and hence no application request.
+                        if attempt + 1 == LIMITS["model_attempts_per_call"]:
+                            raise Unavailable("connect_deadline") from None
+                    except httpx.ConnectError:
+                        raise Unavailable("transport_denied") from None
+                    except Unavailable as error:
+                        if str(error) in {
+                            "incomplete",
+                            "invalid_correlation",
+                            "deadline",
+                            "unexpected_status",
+                        }:
+                            quarantine()
+                        issued = False
+                        if (
+                            generation
+                            or str(error) != "unavailable"
+                            or attempt + 1 == LIMITS["model_attempts_per_call"]
+                        ):
+                            raise
+                    await asyncio.sleep(0.025)
+        except asyncio.CancelledError:
+            quarantine()
+            raise
+        except (TimeoutError, httpx.TimeoutException):
+            quarantine()
+            raise Unavailable("deadline") from None
+        except (httpx.HTTPError, ssl.SSLError):
+            quarantine()
+            raise Unavailable("incomplete") from None
+        raise Unavailable("attempts_exhausted")
+
+    async def _exchange(self, headers, body):
+        timeout = httpx.Timeout(3.0, connect=1.0)
+        # The bare transport has no cookie jar, implicit redirects or URL access log.
+        async with httpx.AsyncHTTPTransport(
+            verify=self._tls,
+            trust_env=False,
+            retries=0,
+            limits=httpx.Limits(max_connections=1, max_keepalive_connections=0),
+        ) as transport:
+            generation = body is not None
+            path = "/v1/chat/completions" if generation else "/health"
+            request = httpx.Request(
+                "POST" if generation else "GET",
+                self._origin + path,
+                content=body,
+                headers=headers,
+                extensions={"timeout": timeout.as_dict()},
+            )
+            async with aclosing(await transport.handle_async_request(request)) as res:
+                if res.status_code in (401, 403):
+                    raise PermissionError("service_denied")
+                if res.status_code != 200:
+                    raise Unavailable(
+                        {429: "capacity", 503: "unavailable", 504: "deadline"}.get(
+                            res.status_code, "unexpected_status"
+                        )
+                    )
+                if res.headers.get_list("x-correlation-id") != [headers["X-Correlation-ID"]]:
+                    raise Unavailable("invalid_correlation")
+                if (
+                    res.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+                    != "application/json"
+                    or res.headers.get("content-encoding", "identity").lower() != "identity"
+                    or "set-cookie" in res.headers
+                ):
+                    raise Unavailable("incomplete")
+                cap = 16384 if generation else 1024
+                length = res.headers.get("content-length")
+                if length is not None and (not re.fullmatch("[0-9]{1,6}", length) or int(length) > cap):
+                    raise Unavailable("incomplete")
+                data = bytearray()
+                async for chunk in res.aiter_raw(chunk_size=2048):
+                    if len(data) + len(chunk) > cap:
+                        raise Unavailable("incomplete")
+                    data.extend(chunk)
+                return bytes(data)

@@ -2,6 +2,7 @@
 
 import os
 import secrets
+from uuid import UUID
 
 import uvicorn
 from fastapi import FastAPI, Request
@@ -21,6 +22,7 @@ def create_mock(secret: str) -> FastAPI:
     @app.middleware("http")
     async def authorize(request: Request, call_next):
         auth = request.headers.getlist("authorization")
+        identifiers = request.headers.getlist("x-correlation-id")
         if (
             request.query_params
             or len(auth) != 1
@@ -31,7 +33,17 @@ def create_mock(secret: str) -> FastAPI:
                 {"error": "unauthenticated"}, status_code=401, headers={"WWW-Authenticate": "Bearer"}
             )
         else:
-            response = await call_next(request)
+            try:
+                if identifiers and (
+                    len(identifiers) != 1 or str(UUID(identifiers[0], version=4)) != identifiers[0]
+                ):
+                    raise ValueError
+            except ValueError:
+                response = JSONResponse({"error": "invalid_correlation"}, status_code=400)
+            else:
+                response = await call_next(request)
+                if identifiers:
+                    response.headers["X-Correlation-ID"] = identifiers[0]
         response.headers["Cache-Control"] = "private, no-store"
         return response
 

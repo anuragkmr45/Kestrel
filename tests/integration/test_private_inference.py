@@ -1,0 +1,408 @@
+"""R08. Real mutual TLS and a disposable loopback peer. No shared or deployed credentials."""
+
+import asyncio
+import json
+import os
+import secrets
+import ssl
+import subprocess
+import tempfile
+import unittest
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from time import monotonic
+from unittest.mock import AsyncMock, patch
+from uuid import uuid4
+
+import httpx
+
+from checks.inference_smoke import configured, smoke
+from src.kestrel.adapters.inference.fixture import FIXTURES, Chat, complete
+from src.kestrel.adapters.inference.private import (
+    HEALTH,
+    Client,
+    Credential,
+    Endpoint,
+    TurnBudget,
+    Unavailable,
+)
+from src.kestrel.http.contract import decode, encode
+from src.kestrel.telemetry import Tracer
+
+
+def issue(directory):
+    def openssl(*args):
+        subprocess.run(["openssl", *args], cwd=directory, check=True, capture_output=True, timeout=10)
+
+    params = ["-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-noenc"]
+    for name in ("issuer", "other"):
+        openssl(
+            "req",
+            *params,
+            "-x509",
+            "-days",
+            "1",
+            "-subj",
+            "/CN=" + name,
+            "-keyout",
+            name + ".key",
+            "-out",
+            name + ".crt",
+            "-addext",
+            "basicConstraints=critical,CA:TRUE",
+            "-addext",
+            "keyUsage=critical,keyCertSign,cRLSign",
+        )
+    for serial, (name, authority, purpose) in enumerate(
+        (
+            ("peer", "issuer", "serverAuth"),
+            ("worker", "issuer", "clientAuth"),
+            ("outsider", "other", "clientAuth"),
+        ),
+        start=1,
+    ):
+        openssl("req", *params, "-keyout", name + ".key", "-subj", "/CN=" + name, "-out", name + ".csr")
+        (directory / (name + ".key")).chmod(0o600)
+        (directory / "extensions").write_text(
+            f"basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage={purpose}\n"
+            + ("subjectAltName=IP:127.0.0.1\n" if purpose == "serverAuth" else "")
+        )
+        openssl(
+            "x509",
+            "-req",
+            "-in",
+            name + ".csr",
+            "-CA",
+            authority + ".crt",
+            "-CAkey",
+            authority + ".key",
+            "-set_serial",
+            str(serial),
+            "-days",
+            "1",
+            "-out",
+            name + ".crt",
+            "-extfile",
+            "extensions",
+        )
+
+
+def budget(seconds=3):
+    return TurnBudget(uuid4(), monotonic() + seconds)
+
+
+def credential():
+    return Credential(secrets.token_hex(32), datetime.now(UTC) + timedelta(minutes=1))
+
+
+class PrivateInference(unittest.IsolatedAsyncioTestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
+        cls.path = Path(cls.tmp.name)
+        issue(cls.path)
+
+    async def asyncSetUp(self):
+        self.trace = []
+        self.calls = []
+        self.admitted = 0
+        self.fault = None
+        self.active = self.current = credential()
+        self.entered = asyncio.Event()
+        self.release = asyncio.Event()
+        self.connections = set()
+        self.errors = []
+        loop = asyncio.get_running_loop()
+
+        def handle(context_loop, context):
+            # Wrong client and test trust anchors intentionally fail at the handshake.
+            if not isinstance(context.get("exception"), (ssl.SSLError, ConnectionResetError)):
+                self.errors.append(context.get("message"))
+
+        loop.set_exception_handler(handle)
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(self.path / "peer.crt", self.path / "peer.key")
+        ctx.verify_mode = ssl.CERT_REQUIRED
+        ctx.load_verify_locations(cafile=str(self.path / "issuer.crt"))
+        self.server = await asyncio.start_server(
+            self.serve, "127.0.0.1", 0, ssl=ctx, ssl_handshake_timeout=2
+        )
+        self.endpoint = Endpoint(
+            "127.0.0.1",
+            self.server.sockets[0].getsockname()[1],
+            self.path / "issuer.crt",
+            self.path / "worker.crt",
+            self.path / "worker.key",
+        )
+        self.client = self.make_client()
+
+    def make_client(self, endpoint=None):
+        return Client(endpoint or self.endpoint, lambda: self.current, tracer=Tracer(self.trace.append))
+
+    async def asyncTearDown(self):
+        self.release.set()
+        self.server.close()
+        await self.server.wait_closed()
+        if self.connections:
+            await asyncio.wait_for(asyncio.gather(*self.connections), 2)
+        self.assertEqual(self.errors, [])
+        for line in self.trace:
+            fields = json.loads(line)
+            self.assertEqual(set(fields), {"correlation_id", "stage", "outcome", "duration_ms"})
+            self.assertTrue(0 <= fields["duration_ms"] <= 120000)
+            self.assertNotIn(self.active.token, line)
+
+    async def serve(self, reader, writer):
+        self.connections.add(asyncio.current_task())
+        try:
+            async with asyncio.timeout(2):
+                await self.reply(reader, writer)
+        except (asyncio.IncompleteReadError, ConnectionError, ssl.SSLError):
+            pass
+        except Exception as exc:
+            self.errors.append(type(exc).__name__)
+        finally:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except (ConnectionError, ssl.SSLError):
+                pass
+            self.connections.discard(asyncio.current_task())
+
+    async def reply(self, reader, writer):
+        head = (await reader.readuntil(b"\r\n\r\n")).decode("ascii").split("\r\n")
+        headers = {k.lower(): v for k, v in (s.split(": ", 1) for s in head[1:] if s)}
+        raw = await reader.readexactly(int(headers.get("content-length", "0")))
+        cid = headers["x-correlation-id"]
+        self.calls.append((head[0], cid))
+        self.assertIsNotNone(writer.get_extra_info("peercert"))
+        self.assertNotIn("cookie", headers)
+        fault = self.fault
+        status = 200
+        response = b'{"error":"sensitive diagnostic"}'
+        if not secrets.compare_digest(self.active.authorization(), headers["authorization"]):
+            status = 401
+        elif isinstance(fault, int):
+            status = fault
+        elif head[0] == "GET /health HTTP/1.1":
+            response = encode(
+                HEALTH if fault != "live" else dict(model="kestrel-4b", synthetic=False, ready=True)
+            )
+        else:
+            self.assertEqual(head[0], "POST /v1/chat/completions HTTP/1.1")
+            chat = Chat.model_validate(decode(raw, 6144))
+            self.admitted += 1
+            doc = complete(chat).model_dump()
+            if fault == "alias":
+                doc["model"] = "kestrel-4b"
+            if fault == "choices":
+                doc["choices"] *= 2
+            if fault == "alias_of_another_turn":
+                message = doc["choices"][0]["message"]
+                message["content"] = message["content"].replace('"e1"', '"e99"')
+            response = encode(doc)
+            if fault == "duplicate":
+                response = b'{"id":"extra",' + response[1:]
+            if fault == "unfinished":
+                response = response[:13]
+            if fault == "overflow":
+                response = b" " * 16385
+        echo = (
+            []
+            if fault == "absent"
+            else ["X-Correlation-ID: " + (str(uuid4()) if fault == "mismatch" else cid)]
+        )
+        if fault == "repeat":
+            echo *= 2
+        if fault == 302:
+            echo.append("Location: https://127.0.0.1/redirect")
+        if fault == "cookie":
+            echo.append("Set-Cookie: session=private")
+        if fault == "encoding":
+            echo.append("Content-Encoding: gzip")
+        if fault != "overflow":
+            echo.append(f"Content-Length: {len(response)}")
+        lines = [
+            f"HTTP/1.1 {status} Reply",
+            "Connection: close",
+            "Content-Type: application/json",
+            *echo,
+            "",
+            "",
+        ]
+        writer.write("\r\n".join(lines).encode())
+        await writer.drain()
+        if fault == "stall":
+            self.entered.set()
+            await self.release.wait()
+        writer.write(response[:13] if fault == "partial" else response)
+        await writer.drain()
+
+    async def test_four_shapes_with_bound_echo_and_no_proxy(self):
+        turn = budget()
+        with patch.dict(os.environ, {"HTTPS_PROXY": "http://127.0.0.1:1", "NO_PROXY": ""}):
+            self.assertEqual(await self.client.health(turn), HEALTH)
+            for key, proposal in FIXTURES.items():
+                self.assertEqual(await self.client.fixture(turn, key), proposal)
+        self.assertEqual([c[1] for c in self.calls], [str(turn.correlation)] * 5)
+        self.assertEqual((self.admitted, turn.attempts, len(self.trace)), (4, 5, 5))
+        self.assertIsNone(self.client.unsettled)
+        self.fault = "live"
+        with self.assertRaisesRegex(Unavailable, "invalid_health"):
+            await self.client.health(turn)
+        with self.assertRaisesRegex(Unavailable, "attempts_exhausted"):
+            await self.client.fixture(turn, "fixture:t4")
+        self.assertEqual(len(self.calls), 6)
+
+    async def test_private_smoke_configuration_and_rotation(self):
+        folder = self.path.resolve()
+        endpoint = folder / "endpoint.json"
+        identity = folder / "identity.json"
+        root = folder / "root.crt"
+        root.write_bytes((folder / "issuer.crt").read_bytes())
+        config = dict(address="127.0.0.1", port=self.endpoint.port, protocol="MAC-R08-001")
+        endpoint.write_bytes(encode(dict(config, enabled=False)))
+        endpoint.chmod(0o600)
+        with self.assertRaisesRegex(PermissionError, "route_disabled"):
+            configured(folder)
+        endpoint.write_bytes(encode(dict(config, enabled=True)))
+        identity.write_bytes(
+            encode(dict(token=self.active.token, expires_at=self.active.expires_at.isoformat()))
+        )
+        identity.chmod(0o644)
+        client = configured(folder)
+        with self.assertRaisesRegex(PermissionError, "unsafe_settings"):
+            await smoke(client)
+        self.assertEqual(self.calls, [])
+        identity.chmod(0o600)
+        self.assertEqual(await smoke(client), 5)
+        self.active = credential()
+        with self.assertRaisesRegex(PermissionError, "service_denied"):
+            await smoke(client)
+        identity.write_bytes(
+            encode(dict(token=self.active.token, expires_at=self.active.expires_at.isoformat()))
+        )
+        self.assertEqual(await smoke(client), 5)
+        self.assertEqual((self.admitted, len(self.calls)), (8, 11))
+
+    async def test_r08_deny_and_rotate(self):
+        turn = budget()
+        self.assertNotIn(self.current.token, repr(self.current))
+        await self.client.health(turn)
+        self.active = credential()
+        with self.assertRaisesRegex(PermissionError, "service_denied"):
+            await self.client.fixture(turn, "fixture:t4")
+        self.assertEqual(self.admitted, 0)
+        self.current = self.active
+        await self.client.fixture(turn, "fixture:t4")
+        self.current = replace(self.active, expires_at=datetime.now(UTC))
+        with self.assertRaisesRegex(PermissionError, "identity_unavailable"):
+            await self.client.health(turn)
+        self.assertEqual((turn.attempts, len(self.calls), self.admitted), (3, 3, 1))
+        self.current = self.active
+        for endpoint in (
+            replace(self.endpoint, root=self.path / "other.crt"),
+            replace(
+                self.endpoint, certificate=self.path / "outsider.crt", key=self.path / "outsider.key"
+            ),
+        ):
+            with self.assertRaisesRegex(Unavailable, "transport_denied|incomplete"):
+                await self.make_client(endpoint).health(turn)
+        self.assertEqual(len(self.calls), 3)
+
+    async def test_r08_id_partial_and_understated_body_require_reconciliation(self):
+        for fault in (
+            "absent",
+            "repeat",
+            "mismatch",
+            "partial",
+            "unfinished",
+            "overflow",
+            "cookie",
+            "encoding",
+            302,
+            504,
+        ):
+            with self.subTest(fault=fault):
+                self.fault = fault
+                client = self.make_client()
+                turn = budget()
+                before = len(self.calls)
+                with self.assertRaises(Unavailable):
+                    await client.fixture(turn, "fixture:t4")
+                self.assertEqual(client.unsettled, turn.correlation)
+                self.assertTrue(turn.uncertain)
+                with self.assertRaisesRegex(Unavailable, "reconciliation_required"):
+                    await client.fixture(budget(), "fixture:t5")
+                self.assertEqual(len(self.calls), before + 1)
+
+    async def test_r08_shape_rejected_without_retry(self):
+        for fault in ("duplicate", "choices", "alias", "alias_of_another_turn"):
+            with self.subTest(fault=fault):
+                self.fault = fault
+                with self.assertRaisesRegex(Unavailable, "invalid_completion"):
+                    await self.client.fixture(budget(), "fixture:t4")
+        self.assertEqual(len(self.calls), 4)
+
+    async def test_r08_time_stall_inside_body(self):
+        self.fault = "stall"
+        start = monotonic()
+        turn = budget(0.25)
+        with self.assertRaisesRegex(Unavailable, "deadline"):
+            await self.client.fixture(turn, "fixture:t4")
+        self.assertTrue(self.entered.is_set())
+        self.assertLess(monotonic() - start, 1.5)
+        self.assertTrue(turn.uncertain)
+        self.assertEqual(self.admitted, 1)
+
+    async def test_r08_busy_and_cancel_after_admission(self):
+        self.fault = 429
+        with self.assertRaisesRegex(Unavailable, "capacity"):
+            await self.client.fixture(budget(), "fixture:t4")
+        self.fault = "stall"
+        turn = budget()
+        task = asyncio.create_task(self.client.fixture(turn, "fixture:t4"))
+        await asyncio.wait_for(self.entered.wait(), 1)
+        with self.assertRaisesRegex(Unavailable, "capacity"):
+            await self.client.fixture(budget(), "fixture:t5")
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        self.assertTrue(turn.uncertain)
+        self.assertEqual(self.client.unsettled, turn.correlation)
+        self.assertEqual((self.admitted, len(self.calls)), (1, 2))
+        self.assertEqual(json.loads(self.trace[-1])["outcome"], "cancelled")
+
+    async def test_only_known_unissued_or_health_can_retry(self):
+        self.fault = 503
+        turn = budget()
+        with self.assertRaisesRegex(Unavailable, "unavailable"):
+            await self.client.health(turn)
+        self.assertEqual(len(self.calls), 2)
+        with self.assertRaisesRegex(Unavailable, "unavailable"):
+            await self.client.fixture(turn, "fixture:t4")
+        self.assertEqual(len(self.calls), 3)
+        self.client._exchange = AsyncMock(side_effect=httpx.ConnectTimeout("private"))
+        with self.assertRaisesRegex(Unavailable, "^connect_deadline$"):
+            await self.client.fixture(turn, "fixture:t4")
+        self.assertEqual(self.client._exchange.await_count, 2)
+        self.assertEqual(turn.attempts, 5)
+        self.assertIsNone(self.client.unsettled)
+
+    async def test_preflight_before_any_call(self):
+        for address in ("0.0.0.0", "localhost", "127.0.0.1:80", "192.0.2.1", "::1"):
+            with self.assertRaises(ValueError):
+                replace(self.endpoint, address=address)
+        with self.assertRaisesRegex(Unavailable, "deadline"):
+            await self.client.health(budget(-1))
+        for key, limit in (("fixture:t4", 1), ("fixture:t4", 2049), ("unreviewed", 2048)):
+            with self.assertRaises(ValueError):
+                await self.client.fixture(budget(), key, max_tokens=limit)
+        forbidden = self.path / "insecure.key"
+        forbidden.write_bytes(b"invalid")
+        forbidden.chmod(0o644)
+        with self.assertRaisesRegex(PermissionError, "unsafe_identity_path"):
+            self.make_client(replace(self.endpoint, key=forbidden))
+        self.assertEqual(self.calls, [])

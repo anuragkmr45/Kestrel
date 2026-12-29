@@ -4,7 +4,7 @@ import json
 from typing import Literal
 
 from jsonschema import Draft202012Validator, FormatChecker
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from ...http.contract import ROOT, WORKFLOW, InvalidWire, decode, encode
 
@@ -34,6 +34,20 @@ class Chat(Strict):
     stream: Literal[False] = False
     max_tokens: int = Field(ge=1, le=PROFILE["output_cap"])
 
+    @field_validator("temperature", mode="before")
+    @classmethod
+    def integer_zero(cls, value):
+        if type(value) is not int:
+            raise ValueError("integer_required")
+        return value
+
+    @field_validator("stream", mode="before")
+    @classmethod
+    def boolean_false(cls, value):
+        if value is not False:
+            raise ValueError("boolean_required")
+        return value
+
 
 class Reply(Strict):
     role: Literal["assistant"]
@@ -45,11 +59,18 @@ class Choice(Strict):
     finish_reason: Literal["stop"]
     message: Reply
 
+    @field_validator("index", mode="before")
+    @classmethod
+    def integer_index(cls, value):
+        if type(value) is not int:
+            raise ValueError("integer_required")
+        return value
+
 
 class Completion(Strict):
     id: str
-    object: Literal["chat.completion"] = "chat.completion"
-    model: Literal["kestrel-synthetic"] = "kestrel-synthetic"
+    object: Literal["chat.completion"]
+    model: Literal["kestrel-synthetic"]
     choices: list[Choice] = Field(min_length=1, max_length=1)
 
 
@@ -68,6 +89,8 @@ def complete(chat: Chat) -> Completion:
         raise InvalidWire("output_budget")
     return Completion(
         id="synthetic-" + key.split(":")[1],
+        object="chat.completion",
+        model=ALIAS,
         choices=[
             Choice(
                 index=0, finish_reason="stop", message=Reply(role="assistant", content=payload.decode())

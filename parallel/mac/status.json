@@ -117,6 +117,6 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "K19 remains external. Mac backend preparing the disabled client and isolated TLS fault cases under MAC-R08-001. No endpoint activation or live result."
+    "note": "mac-mtls-01. Nine local mTLS tests passed, including all eight agreed cases. Windows K19, paired private endpoint and fault evidence pending. No network activation."
   }
 }

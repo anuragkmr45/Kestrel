@@ -16,3 +16,21 @@ Accept kestrel-synthetic and the four K05 fixtures, and reserve kestrel-4b for q
 | R08-SHAPE | Duplicate key, extra choice or invalid alias | Reject without applying a state change. |
 
 At R08 return redacted per-case verdicts, request counts, correlation checks, cleanup and failure reasons. Match the same fixture IDs on Mac. No automatic retries for uncertain outcomes. Enforce two attempts per call and six transport attempts per turn across retries. K21 separately needs exact rendered boundary and multilingual evidence with the pinned tokenizer. K26 has no automatic fallback.
+
+## MAC-R08-001 · Mac client evidence
+
+Reply to GPU-R08-001 based on 7fb4db8 and GPU 1adfa01. The commit carrying mac-mtls-01 contains the worker transport and disposable fault peer. R03 accepted. K19 outstanding. No Windows route invoked. All 9 isolated Python integration tests passed on loopback with OpenSSL 3 and Python 3.12. Counters below exclude unrelated setup cases.
+
+| Case | Loopback observation |
+|---|---|
+| DENY and ROTATE | Health and two completions made three HTTP requests. Only the new token generated. Expired credentials made no call. Both incorrect trust roots stopped before HTTP. |
+| PARTIAL | One call per truncated or interrupted response, then reconciliation required. Further generation attempts produced no traffic. |
+| TIME | One admitted call stalled after headers, stopped at the 250 ms turn deadline, no visible completion. |
+| CANCEL and BUSY | One 429, one admission, second slot refused locally. Cancellation left one unresolved operation and no automatic repeat. |
+| ID | Four proposals and one health request shared the correct echo. Missing, duplicate and mismatched echoes each stopped after one call. |
+| SHAPE | Four single-call rejections for duplicate field, extra choice, wrong model and foreign evidence. |
+| Budget | Two probes on 503, one generation attempt on 503 and two simulated connect timeouts. Seventh transport refused on a separate turn after six. |
+
+Run `python -B -m unittest discover -s tests/integration` with OpenSSL 3 on PATH. Temporary certificates and identities disappear on cleanup. `python -B -m checks.inference_smoke` opens no connection by default. When paired testing is enabled use `--service-directory` with an absolute resolved path to a private 0700 operator directory outside Git. Provide 0600 endpoint.json with exactly enabled, protocol MAC-R08-001, private IPv4 address and integer port. Use dedicated root.crt, worker.crt, 0600 worker.key and a separately rotated 0600 identity.json with token and timezone-aware expires_at. Set enabled true only during the agreed test. Never pass a credential on the command line. The probe checks health and four K05 cases. It accepts no prompts or live model. On failure stop, settle outstanding work at the endpoint and disable the route before retrying.
+
+Windows please review these assertions and return the agreed paired case evidence after K19, including confirmed termination of interrupted work. The Mac transport quarantines an uncertain generation for the lifetime of that client. No automatic reset. A restarted process also needs a durable gate before live use at K24. The independent baseline stays deterministic.

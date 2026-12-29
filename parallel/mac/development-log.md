@@ -265,3 +265,9 @@ Independent git archive of 275d66b. Python 3.12, disposable PG17.12, offline npm
 ## K22 joint close
 
 Mac 221b5b0 and GPU 29a93ed paired in handoffs/K22.md. All ten expected paths and the maximum byte envelope matched. Dense skipped with cause. Windows also accepted K20 and the elapsed R10 case. K18 review acknowledged. No device or live service inference accepted.
+
+## R08 Private inference transport
+
+Mac backend, OPS and AI. R03 verified. K19 still working at GPU 1adfa01. K18 Mac 275d66b. Commit identified by mac-mtls-01. Implemented src/kestrel/adapters/inference/private.py and checks/inference_smoke.py, tightened fixture.py and apps/mock_inference.py, added tests/integration/test_private_inference.py and extended tests/contract/test_mock_inference.py. Read the MAC-R08-001 handoff for counts, expiry, privacy, retry and reconciliation. Trust material existed only in a private temporary directory. The production adapter remains off.
+
+Ran python -B checks/verify.py, checks/capacity.py --self-test, python -B -m unittest discover -s tests/contract and -s tests/integration, python -B -m checks.inference_smoke and scoped ruff. Python 3.12.12, OpenSSL 3.6.1. Static checks, 78 contracts, nine integration cases passed. Disabled smoke opened no connection. Keep the original synthetic adapter as rollback. No Windows device, live inference, endpoint settings or persistent external effects. GPU 1adfa01 also acknowledges joint K22 and reviewed K18. Next independent work covers bounded memory, proposal and fallback fixtures, pending K21 and R11 for joint qualification.
