@@ -87,3 +87,9 @@ Replayed `receive cpu` at `660ca20` with the independent pin, repeated refresh a
 ### Joint starter acceptance and state review
 
 Mac `b1e276c` accepted R05. Reviewed K13 at `cce56f5`. Matched four snapshots and the T2/T4/T7 transitions by comparing the reducer and critical JSON directly. Reported the unverified archived empty-root case as P1 via [MAC-K13-001](handoffs/review.md). No Mac code executed. Both `pilot_gates K19` and `pilot_gates K27` confirmed committed predecessor records. K27 placement review started independently of the hardware session. No new service or download.
+
+## K19 · Qualify Windows CUDA path
+
+Codex (GPU), 2026-12-29. K03, K12 and R05 dependency checks passed on `7c37673` and `cce56f5`. Mac `b1e276c` accepted both starter receivers. Started the K19 [hardware procedure](../../docs/windows/driver.md#k19-device-check). Added `Get-KestrelStability.ps1`, `cuda_smoke.py`, `qualify_cuda.py` under deploy/windows and `tests/windows/test_cuda.py`.
+
+`python -B -m unittest discover -s tests/windows -p test_cuda.py` passed six tests covering the version constraints, device result, isolation, timeout identity, phase pairing, stale boot and failure before dispatch. Host stability check found a healthy display and adapter, zero display faults and zero hardware errors in the sampled ten minutes. Actual `python -B -m deploy.windows.qualify_cuda` stopped at `unexpected_display_driver` on 536.96 before any container started. No CUDA timing or inference result. Next complete local image inspection and interactive setup, then repeat before and after the manual restart. K27 CPU placement proceeds independently. Preserve external media and [rollback](../../docs/windows/driver.md#health-and-rollback).

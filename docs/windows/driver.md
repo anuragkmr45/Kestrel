@@ -50,3 +50,21 @@ python -B -m deploy.windows.driver_media after
 Recheck the WSL2 backend and pinned container with a bounded device operation. Save sanitized results on both sides of an owner-initiated Windows restart. Compare boot markers privately. Verify the other display still works, inspect relevant driver errors, temperatures, free RAM and VRAM. K19 remains open on a failed check. No inference until K19 and the separate R08 and R05 checks are complete.
 
 For display or stability regression stop Kestrel activity. Have the Windows administrator use Device Manager, Display adapters, the affected NVIDIA device, Properties, Driver, Roll Back Driver. If rollback is unavailable, use the retained signed 536.96 installer, or select the original exported matching INF through the supported Device Manager driver selection flow. Verify the publisher and version again. Keep both packages and logs. Do not remove display packages, force a downgrade or use generic cleanup tools. Any restart stays with the owner. Verify the original display and 536.96 in PnP and NVIDIA tools after rollback. Restore the CPU-only route and record the expected CUDA incompatibility. The rollback media have been validated. No destructive rollback drill is implied.
+
+## K19 device check
+
+After validated installation and an idle adapter, run the following on Windows. Leave the test disabled if images, access, ownership or signatures are unresolved.
+
+```powershell
+python -B -m deploy.windows.qualify_cuda
+```
+
+The check reads only the committed dependency graph and reviewed peer status. It verifies the installed and rollback media, image pin, host readiness, non-NVIDIA display and recent Windows hardware and display event counts. The local engine starts one temporary container as an unprivileged user. It receives a single read-only test script, no network, no weights and no credentials. In Docker's WSL2 Linux guest the script verifies a character device at `/dev/dxg`, NVIDIA driver visibility, the installed CUDA runtime and driver API, native BF16 and the vLLM distribution version. Then it allocates a small patterned matrix and multiplies by the identity in BF16. It checks the entire result and a known final element. The latency includes allocation and initialization. Tensor peak and this operation time are device diagnostics only.
+
+Keep the returned pair identifier and boot information private. Review the display, close work safely and ask the operator for a manual Windows restart. Once the Docker Desktop Linux engine is back, use the same checkout and pair.
+
+```powershell
+python -B -m deploy.windows.qualify_cuda --after $pair
+```
+
+The second probe requires a later Windows boot and matching test code, image and driver. It refuses a second after-record for the same pair. Review both records in the external evidence store and the stability checks before signing off. A failed or inconclusive run leaves the gate open. A timeout may stop only the generated, labeled container after verifying its identity. No driver, WSL or host restart is performed by these commands.
