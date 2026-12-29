@@ -7,7 +7,7 @@ import sys
 import tempfile
 
 from . import (catalogue_tokens, checks_image, development_cases, fixture,
-               gpu_kit, proposal, stage_model, token_budget)
+               gpu_kit, proposal, runtime_worker, stage_model, token_budget)
 from .gpu_kit import require
 
 EXPECTED = {"t4", "t5", "clarify", "lookup", "edit", "retention", "exclude", "rank", "monthly"}
@@ -15,7 +15,6 @@ EXPECTED = {"t4", "t5", "clarify", "lookup", "edit", "retention", "exclude", "ra
 
 def verify_controls(tokenizer, compiler):
     import xgrammar as xgr
-    from vllm.sampling_params import SamplingParams, StructuredOutputsParams
     from vllm.v1.structured_output.backend_xgrammar import (
         has_xgrammar_unsupported_json_features as unsupported, validate_xgrammar_grammar)
 
@@ -24,8 +23,9 @@ def verify_controls(tokenizer, compiler):
         payload = proposal.request(context)
         job = proposal.prepare(tokenizer, payload)
         require(not unsupported(job.schema), name + "_unsupported")
-        params = SamplingParams(temperature=0, max_tokens=job.output,
-                                structured_outputs=StructuredOutputsParams(json=job.schema))
+        params = runtime_worker.sampling(job)
+        require(params.n == 1 and params.max_tokens == 2048 and params.temperature == 0,
+                "sampling_profile")
         validate_xgrammar_grammar(params)
         compiled = compiler.compile_json_schema(job.schema)
         match = xgr.GrammarMatcher(compiled, terminate_without_stop_token=True)
@@ -46,7 +46,7 @@ def verify_controls(tokenizer, compiler):
         counts[name] = [len(job.ids), len(tokens)]
     for key in ("request", "summary"):
         context = development_cases.context()
-        context[key] = " अ" * 1250
+        context[key] = " अ" * (1250 if key == "request" else 1601)
         try:
             proposal.prepare(tokenizer, proposal.request(context))
         except fixture.Rejected as exc:
@@ -59,6 +59,12 @@ def verify_controls(tokenizer, compiler):
 def measure(tokenizer):
     import xgrammar as xgr
 
+    args = runtime_worker.args_for(Path("/tokenizer"))
+    require(args.max_model_len == 8192 and args.dtype == "bfloat16" and args.language_model_only
+            and args.max_num_seqs == args.max_num_active_seqs == args.max_num_queued_reqs == 1
+            and args.max_num_queued_tokens == 6144 and args.gpu_memory_utilization == 0.80
+            and args.structured_outputs_config.backend == "xgrammar" and not args.trust_remote_code
+            and not args.enable_log_requests and not args.enable_prefix_caching, "engine_profile")
     info = xgr.TokenizerInfo.from_huggingface(tokenizer)
     compiler = xgr.GrammarCompiler(info, max_threads=2, cache_enabled=False)
     return verify_controls(tokenizer, compiler)
@@ -85,7 +91,7 @@ def run():
                   "examples/agent.json", "deploy/windows/Dockerfile.checks", "deploy/windows/checks.lock",
                   "deploy/windows/runtime.json", "deploy/windows/qwen4b.files.json")
         modules = ("catalogue_tokens", "checks_image", "coordination", "development_cases",
-                   "fixture", "gpu_kit", "proposal",
+                   "fixture", "gpu_kit", "proposal", "runtime_worker",
                    "pilot_gates", "readiness", "schema_probe", "stage_model", "token_budget")
         checks_image.copy_inputs(work, inputs + tuple(f"deploy/windows/{name}.py" for name in modules))
         cmd = ["docker", "run", "--rm", "--network=none", "--pull=never", "--read-only", "--user=65534:65534",

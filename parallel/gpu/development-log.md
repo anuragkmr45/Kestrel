@@ -189,3 +189,7 @@ Windows GPU session, 2026-12-29. K19 and R08 pending. R05 accepted. Reviewed MAC
 ## MAC-K21-001 · Analysis projection
 
 2026-12-29. Reviewed Mac `8ce2820` against GPU `ada09c3` and `939b219`. [Receipt and constraints](handoffs/K21-projection-response.md) supersede the pending offline agreement. Mac must independently establish an ungrouped annual period edit. Keep the deterministic path until both sides qualify, with no change to R08. Live K21 remains blocked.
+
+## K21 · win-worker-prep-01
+
+Windows GPU session, 2026-12-29. Reviewed `8ce2820` and the offline-only MAC-K21-001 interpretation. Updated `proposal.py` for ordered aliases, topic-only summaries and the period decoder. Added `runtime_worker.py`, its seven tests and [model service notes](../../docs/windows/model-service.md). Thirteen input tests passed. The initial CPU configuration check failed on an absent path. The loader now rejects missing local config before any repository resolution. `schema_probe.py` constructed the actual pinned argument and sampling types against a verified local tokenizer path and rechecked nine grammars. [Windows handoff](handoffs/K21.md) separates these counts from model evidence. Rechecked 536.96 active and no restart flag. K19 and R08 still pending. Continue with guarded host lifecycle controls. Keep the deterministic path on any incomplete shutdown.

@@ -1,0 +1,243 @@
+"""Single-model K21 worker. Offline on private container pipes with no listening sockets."""
+import asyncio
+from contextlib import aclosing
+from importlib.metadata import version
+import math
+import os
+from pathlib import Path
+import re
+import sys
+from time import monotonic_ns
+
+from . import fixture, proposal, stage_model, token_budget
+
+MODEL_DIR = Path("/models/selected")
+PIN = stage_model.PIN
+VERSIONS = {"vllm": "0.33.0", "transformers": "5.20.2", "torch": "2.14.0+cu130",
+            "xgrammar": "0.2.8", "tokenizers": "0.23.3", "jsonschema": "4.26.0"}
+IDENTIFIER = re.compile(r"[a-f0-9]{32}")
+MAX_LINE = fixture.MAX_BODY + 512
+OUT_CAP = 20_480
+STATS = ("input_tokens", "output_tokens", "first_ns", "total_ns", "prefill_ns", "decode_ns", "engine_queue_ns")
+
+
+def require(ok):
+    if not ok:
+        raise RuntimeError("unavailable")
+
+
+def args_for(folder):
+    """Construction is also tested CPU-only. Missing local paths must not trigger Hub resolution."""
+    folder = Path(folder)
+    require(folder.is_absolute() and folder == folder.resolve() and (folder / "config.json").is_file()
+            and os.environ.get("HF_HUB_OFFLINE") == "1" and os.environ.get("VLLM_NO_USAGE_STATS") == "1")
+    require(all(version(name) == pin for name, pin in VERSIONS.items()))
+    from vllm.config import StructuredOutputsConfig
+    from vllm.engine.arg_utils import AsyncEngineArgs
+
+    return AsyncEngineArgs(
+        model=str(folder), tokenizer=str(folder), served_model_name=[proposal.MODEL],
+        trust_remote_code=False, dtype="bfloat16", language_model_only=True,
+        load_format="safetensors", safetensors_load_strategy="lazy",
+        max_model_len=8192, max_num_seqs=1, max_num_active_seqs=1, max_num_queued_reqs=1,
+        max_num_queued_tokens=6144, enable_chunked_prefill=True, max_num_batched_tokens=2048,
+        gpu_memory_utilization=0.80, tensor_parallel_size=1, seed=0, enforce_eager=True,
+        enable_prefix_caching=False, enable_log_requests=False, disable_log_stats=False,
+        max_logprobs=0, log_level="ERROR", generation_config="vllm", reasoning_parser="qwen3",
+        structured_outputs_config=StructuredOutputsConfig(backend="xgrammar"))
+
+
+def sampling(job):
+    from vllm.sampling_params import RequestOutputKind, SamplingParams, StructuredOutputsParams
+
+    return SamplingParams(n=1, temperature=0, max_tokens=job.output, seed=0,
+                          output_kind=RequestOutputKind.CUMULATIVE,
+                          structured_outputs=StructuredOutputsParams(json=job.schema))
+
+
+def delta_ns(end, start):
+    if not all(type(v) in (float, int) and math.isfinite(v) and v > 0 for v in (end, start)):
+        return None
+    return round((end - start) * 1e9) if 0 < end - start < 120 else None
+
+
+def stats_valid(stats):
+    require(type(stats) is dict and set(stats) == set(STATS))
+    for key in STATS:
+        item = stats[key]
+        if key in ("prefill_ns", "decode_ns", "engine_queue_ns") and item is None:
+            continue
+        require(type(item) is int and 0 < item <= 120 * 10**9)
+    require(stats["first_ns"] <= stats["total_ns"])
+    token_budget.enforce_count(stats["input_tokens"], stats["output_tokens"])
+    return stats
+
+
+async def collect(stream, job, key, start):
+    """Consume cumulative output privately. No partial text or reasoning crosses this boundary."""
+    first = None
+    count = 0
+    final = None
+    increments = 0
+    async with aclosing(stream):
+        async for step in stream:
+            increments += 1
+            require(increments <= job.output + 4 and final is None and step.request_id == key
+                    and step.prompt_token_ids == job.ids and len(step.outputs) == 1)
+            output = step.outputs[0]
+            require(output.index == 0 and count <= len(output.token_ids) <= job.output
+                    and type(output.text) is str and len(output.text) <= 8192)
+            count = len(output.token_ids)
+            if first is None and count:
+                first = monotonic_ns()
+            if step.finished:
+                final = step
+    end = monotonic_ns()
+    require(first is not None and final is not None)
+    m = final.metrics
+    details = {"input_tokens": len(job.ids), "output_tokens": count, "first_ns": first - start,
+               "total_ns": end - start, "engine_queue_ns": None, "prefill_ns": None, "decode_ns": None}
+    if m is not None:
+        require(not m.is_corrupted)
+        if not m.num_preemptions:
+            details.update(engine_queue_ns=delta_ns(m.scheduled_ts, m.queued_ts),
+                           prefill_ns=delta_ns(m.first_token_ts, m.scheduled_ts),
+                           decode_ns=delta_ns(m.last_token_ts, m.first_token_ts))
+    return final.outputs[0], stats_valid(details)
+
+
+class Worker:
+    """No pending request queue. The Windows gateway handles admission and cancellation."""
+    def __init__(self, engine, tokenizer):
+        self.engine = engine
+        self.tokenizer = tokenizer
+        self.active = False
+
+    async def ready(self):
+        require(not self.active and self.engine.is_running and not self.engine.get_num_unfinished_requests())
+        async with asyncio.timeout(3):
+            await self.engine.check_health()
+
+    async def generate(self, key, payload):
+        require(not self.active and type(key) is str and IDENTIFIER.fullmatch(key))
+        await self.ready()
+        try:
+            proposal.servable(payload)
+            job = proposal.prepare(self.tokenizer, payload)
+        except fixture.Rejected as error:
+            return {"id": key, "status": "unsupported" if error.status == 503 else "invalid_input"}
+        params = sampling(job)
+        self.active = True
+        try:
+            start = monotonic_ns()
+            stream = self.engine.generate({"prompt_token_ids": job.ids}, params, key, reasoning_ended=True)
+            output, stats = await collect(stream, job, key, start)
+        except BaseException:
+            # Local cancellation acknowledgement is not proof of retirement on the device.
+            # The supervisor also withdraws the route and requires process exit.
+            async with asyncio.timeout(3):
+                await self.engine.abort(key)
+            raise
+        finally:
+            self.active = False
+        await self.ready()
+        try:
+            value = proposal.validate_output(job, self.tokenizer, output.text,
+                                             len(output.token_ids), output.finish_reason)
+            response = proposal.completion(key, value)
+            proposal.verify(payload, response)
+        except fixture.Rejected:
+            return {"id": key, "status": "invalid_output", "stats": stats}
+        return {"id": key, "status": "ok", "stats": stats, "completion": response}
+
+
+def load():
+    require(os.name == "posix" and os.geteuid() == 65534 and Path("/dev/dxg").is_char_device())
+    require({p.name for p in Path("/sys/class/net").iterdir()} == {"lo"})
+    require({p.name for p in MODEL_DIR.iterdir()} == stage_model.EXPECTED)
+    for name, spec in stage_model.expected_files().items():
+        stage_model.verify_file(MODEL_DIR / name, spec)
+    tokenizer = token_budget.load_local(MODEL_DIR)
+    args = args_for(MODEL_DIR)
+    from vllm.v1.engine.async_llm import AsyncLLM
+    import torch
+
+    require(torch.cuda.device_count() == 1 and torch.cuda.get_device_capability() == (8, 9)
+            and torch.cuda.is_bf16_supported(including_emulation=False))
+    free, total = torch.cuda.mem_get_info()
+    require(free > total * 0.85)
+    engine = AsyncLLM.from_engine_args(args)
+    try:
+        model = engine.model_config
+        require(engine.get_tokenizer().get_vocab() == tokenizer.get_vocab()
+                and model.max_model_len == 8192 and model.dtype == torch.bfloat16
+                and engine.vllm_config.scheduler_config.max_num_seqs == 1)
+        return Worker(engine, tokenizer)
+    except BaseException:
+        engine.shutdown(timeout=15)
+        raise
+
+
+def send(wire, value):
+    packet = fixture.encode(value) + b"\n"
+    require(len(packet) <= OUT_CAP)
+    wire.write(packet)
+    wire.flush()
+
+
+async def loop(worker, reader, wire):
+    """EOF during generation or a second concurrent command cancels and retires the worker."""
+    incoming = asyncio.create_task(reader.readline())
+    job = None
+    try:
+        while raw := await incoming:
+            require(len(raw) <= MAX_LINE and raw.endswith(b"\n"))
+            packet = fixture.decode(raw, MAX_LINE)
+            incoming = asyncio.create_task(reader.readline())
+            key = packet.get("id")
+            require(type(key) is str and IDENTIFIER.fullmatch(key))
+            if set(packet) == {"op", "id"} and packet["op"] == "health":
+                await worker.ready()
+                send(wire, {"id": key, "status": "ready", "revision": PIN["revision"]})
+                continue
+            require(set(packet) == {"op", "id", "payload"} and packet["op"] == "generate")
+            job = asyncio.create_task(worker.generate(key, packet["payload"]))
+            done, _ = await asyncio.wait((job, incoming), return_when=asyncio.FIRST_COMPLETED)
+            if incoming in done:
+                return
+            send(wire, job.result())
+            job = None
+    finally:
+        for task in (incoming, job):
+            if task and not task.done():
+                task.cancel()
+        await asyncio.gather(*(task for task in (incoming, job) if task), return_exceptions=True)
+
+
+async def main(wire):
+    reader = asyncio.StreamReader(limit=MAX_LINE)
+    await asyncio.get_running_loop().connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader),
+                                                        sys.stdin.buffer)
+    # The host only sends this after checking the committed prerequisites and the media.
+    require(await reader.readline() == b'{"op":"start"}\n')
+    start = monotonic_ns()
+    worker = load()
+    try:
+        await worker.ready()
+        send(wire, {"status": "ready", "model": proposal.MODEL, "revision": PIN["revision"],
+                    "vllm": version("vllm"), "load_ns": monotonic_ns() - start})
+        await loop(worker, reader, wire)
+    finally:
+        worker.engine.shutdown(timeout=15)
+
+
+if __name__ == "__main__":
+    # Reserve the original pipe for allowlisted replies. Drop library output at the host.
+    channel = os.fdopen(os.dup(1), "wb")
+    os.dup2(2, 1)
+    try:
+        asyncio.run(main(channel))
+    except BaseException:
+        sys.exit(1)
+    finally:
+        channel.close()

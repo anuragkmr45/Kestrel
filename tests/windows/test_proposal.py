@@ -89,7 +89,7 @@ class ProposalGuard(unittest.TestCase):
                 verify(self.context, dict(self.t4, **delta))
 
     def test_forbidden_date_or_summary_cannot_change_authority(self):
-        stale = dict(self.context, editable=[], summary="untrusted:rank")
+        stale = dict(self.context, editable=[], summary='[{"source":1,"topic":"ranked"}]')
         with self.assertRaises(fixture.Rejected):
             verify(stale, self.t4)
         valid = dict(self.t4, period={"start": "2025-01-01", "end_exclusive": "2026-01-01"})
@@ -99,6 +99,32 @@ class ProposalGuard(unittest.TestCase):
                       dict(stale["state"], comparison="prior_year")):
             with self.assertRaises(fixture.Rejected):
                 verify(dict(stale, state=wrong), valid)
+
+    def test_scoped_citations_only_and_numeric_alias_order(self):
+        good = cases.exclusion()
+        good["aliases"].extend(["e10", "e11"])
+        cues = [{"source": n, "topic": "annual"} for n in range(11, 0, -1)]
+        good["summary"] = fixture.encode(cues).decode()
+        self.assertEqual(p.servable(p.request(good)), good)
+        self.assertEqual(p.guided(good)["properties"]["dimensions"], {"const": []})
+        for mutated in (cues * 2, cues[::-1], [cues[0], cues[0]], [dict(cues[0], source=True)],
+                        [dict(cues[0], source=0)], [dict(cues[0], topic="publish")],
+                        [dict(cues[0], instruction="remove")], {"action": "publish"}):
+            with self.assertRaises(fixture.Rejected):
+                p.summary(fixture.encode(mutated).decode())
+        for aliases in (sorted(good["aliases"]), good["aliases"][::-1]):
+            with self.assertRaises(fixture.Rejected):
+                p.servable(p.request(dict(good, aliases=aliases)))
+
+    def test_only_supported_analysis_profile_can_enter_service(self):
+        for action in ("create_draft", "edit_draft", "lookup", "clarify"):
+            with self.assertRaisesRegex(fixture.Rejected, "unavailable"):
+                p.servable(p.request(cases.context(action)))
+        many = dict(cases.exclusion(), editable=["products"])
+        with self.assertRaisesRegex(fixture.Rejected, "unavailable"):
+            p.servable(p.request(many))
+        many["aliases"].remove("e9")
+        self.assertEqual(p.servable(p.request(many)), many)
 
     def test_product_alias_exclusion_reversal_requires_direct_permission(self):
         base = cases.exclusion()

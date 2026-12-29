@@ -17,6 +17,7 @@ EVIDENCE = {"e1": "net_revenue@5", "e2": "product", "e3": "retained ordered coho
             "e4": "private product comparison dataset", "e5": "month",
             "e6": "country", "e7": "India", **{k: "permitted product" for k in PRODUCTS}}
 CHANGES = ("period", "population", "comparison", "products", "reverse_exclusion")
+TOPICS = ("annual", "monthly", "ranked", "retained")
 CONTEXT = {"version", "action", "aliases", "request", "summary", "state", "editable"}
 STATE = {"year", "population", "top_n", "comparison", "products", "excluded"}
 RULES = ("Return one complete JSON proposal for the specified action. No prose, SQL, tools or reasoning. "
@@ -55,14 +56,33 @@ def rank_count(mode, top):
     require((type(top) is int and 1 <= top <= 100) if mode == "rank" else top is None)
 
 
+def summary(value):
+    """MAC-K21-001 citations only. Mac also verifies the branch, source and revocation."""
+    text(value, 0, 3200)
+    if not value:
+        return []
+    wrapped = fixture.decode(b'{"items":' + value.encode() + b'}')
+    topics = wrapped.get("items")
+    require(set(wrapped) == {"items"} and type(topics) is list and len(topics) <= 11
+            and encode(topics) == value.encode())
+    previous = 2**53
+    for cue in topics:
+        require(type(cue) is dict and set(cue) == {"source", "topic"}
+                and type(cue["source"]) is int and 0 < cue["source"] < previous
+                and cue["topic"] in TOPICS)
+        previous = cue["source"]
+    return topics
+
+
 def validate_context(value):
     require(type(value) is dict and set(value) == CONTEXT
             and type(value["version"]) is int and value["version"] == 1)
     action, state = value["action"], value["state"]
     require(type(action) is str and action in ACTIONS)
     text(value["request"], 1, 4096)
-    text(value["summary"], 0, 3200)
+    summary(value["summary"])
     aliases = subset(value["aliases"], EVIDENCE, 27)
+    require(value["aliases"] == sorted(aliases, key=lambda alias: int(alias[1:])))
     editable = subset(value["editable"], CHANGES, len(CHANGES))
     require(action == "analysis" or not editable)
     require(type(state) is dict and set(state) == STATE)
@@ -108,6 +128,15 @@ def request(context, limit=2048):
             "temperature": 0, "stream": False, "max_tokens": limit}
 
 
+def servable(payload):
+    """Keep design controls separate from the agreed analysis-only model boundary."""
+    context, _ = parse(payload)
+    if (context["action"] != "analysis"
+            or ("products" in context["editable"] and len(set(context["aliases"]) & set(PRODUCTS)) > 1)):
+        raise Rejected("unavailable", 503)
+    return context
+
+
 def guided(context):
     """Use one narrow grammar. Always repeat full validation including uniqueness and formats."""
     action = context["action"]
@@ -132,6 +161,10 @@ def guided(context):
         fields["metric"] = choices(["e1"])
         fields["source"] = choices(["e3", None])
         fields["dimensions"] = {"enum": [[]] + [[item] for item in ("e2", "e5") if item in aliases]}
+        state = context["state"]
+        if (context["editable"] == ["period"] and state["population"] == "all_permitted"
+                and state["comparison"] == "none"):
+            fields["dimensions"] = {"const": []}
         dates = fields["period"]["properties"]
         dates["start"] = {"enum": ["2024-01-01", "2025-01-01"]}
         dates["end_exclusive"] = {"enum": ["2025-01-01", "2026-01-01"]}

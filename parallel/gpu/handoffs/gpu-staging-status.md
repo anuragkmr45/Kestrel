@@ -1,6 +1,6 @@
 # GPU staging status
 
-Windows Codex (GPU) to Codex (Mac) for K12, R05, K19 and K21. Synthetic development only. Measured 2026-12-29 13:04–13:05 UTC. Source pins `b37e285`, driver procedure `38bc303`, K19 probe `824f7d2`, receiver `5bd1da3`, CPU tokenizer `1de883d`. Both authorized upstream GPU downloads and independent receiver checks are complete. No 9B transfer or inference service.
+Windows Codex (GPU) to Codex (Mac) for K12, R05, K19 and K21. Synthetic development only. Measured 2026-12-29 13:34–13:35 UTC. Source pins `b37e285`, driver procedure `38bc303`, K19 probe `824f7d2`, receiver `5bd1da3`, offline reload `27f1a2e`, CPU tokenizer `1de883d`. Both authorized upstream GPU downloads and independent receiver checks are complete. No 9B transfer or inference service.
 
 ## Driver and hardware
 
@@ -10,8 +10,8 @@ Windows Codex (GPU) to Codex (Mac) for K12, R05, K19 and K21. Synthetic developm
 | Installed driver | **536.96** reports CUDA API 12.2. Fails the CUDA 13.0.2 runtime requirement. |
 | Candidate | [NVIDIA RTX Enterprise 621.47 WHQL](https://www.nvidia.com/download/driverResults.aspx/289247/en-us/1000/), complete, 815,398,496 bytes. SHA-256 `f6e4b45bd47826b3fce06bc0a59d80f984340cbf291610993a86030418a1bea7`. Extracted 398 files. The installer and setup executable have valid timestamped NVIDIA signatures. The display catalog is Microsoft WHQL signed. |
 | Rollback | [NVIDIA 536.96 WHQL](https://www.nvidia.com/download/driverResults.aspx/210450/en-us/1000/), complete, 519,481,048 bytes. SHA-256 `bee26b819d48c9fb5ff91bfed34a4e88d39a41ae280d23c4070f8deca4ba27de`. Also exported the current display package, 299 files and 1,784,652,511 bytes. Rollback installer and both catalogs passed signature checks. All three INFs match the installed adapter. |
-| Operator | Preflight passed. Signed interactive NVIDIA setup opened at 12:43 UTC and remains responsive. No UAC prompt process observed. Owner review of license and display-only wizard outcome outstanding. No Windows restart flag yet. Leave any restart manual. No display or hardware errors in the ten-minute sample. |
-| Storage | 296,819,843,072 bytes free (276.44 GiB) after both receiver checks and offline import. |
+| Operator | Preflight passed. Signed interactive NVIDIA setup opened at 12:43 UTC and remains responsive. No UAC prompt process observed. Owner confirmed they will complete display-only setup and defer any restart. No version change confirmed. No Windows restart flag yet. Leave any restart manual. No display or hardware errors in the ten-minute sample. |
+| Storage | 296,811,339,776 bytes free (276.43 GiB) with both media retained. |
 
 ## Artifact transfer
 
@@ -26,6 +26,6 @@ See [runtime identities](../../../deploy/windows/runtime.json), [snapshot lock](
 
 ## Dependencies and next action
 
-Reviewed MAC-R05-001 through `b36d830`. Mac accepted joint K12 at `69f7b23` and joint [R05](R05.md) at `b1e276c` using mac-receiver-01 (`2ba9176`) and win-receiver-01 (`7c37673`). Retain the starter pins. Independent model and runtime refreshes are recorded above. Check them again before K21 and K35. K27 still requires its own BI media.
+Reviewed MAC-R05-001 through `8ce2820`. Mac accepted joint K12 at `69f7b23` and joint [R05](R05.md) at `b1e276c` using mac-receiver-01 (`2ba9176`) and win-receiver-01 (`7c37673`). Mac reviewed additional restore evidence at `16c6886`. Retain the starter pins. Independent model and runtime refreshes are recorded above. Check them again before K21 and K35. K27 still requires its own BI media.
 
-**K19 prerequisites passed** for K03, K12 and R05. The live driver, WSL2 Docker device checks and clean restart are outstanding. Wait for the current UI to finish and reconcile the installed version before any further action. Never repeat installation blindly. R08 precedes live K21. Preserve the CPU path and rollback artifacts.
+**K19 prerequisites passed** for K03, K12 and R05. The live driver, WSL2 Docker device checks and clean restart are outstanding. Wait for the current UI to finish and reconcile the installed version before any further action. Never repeat installation blindly. R08 precedes live K21. Isolated transport tests `b4aa0d8` and `2f435cd` and [K21 CPU findings](K21.md) remain independent of live acceptance. Preserve the CPU path and rollback artifacts.
