@@ -1,3 +1,4 @@
+import fcntl
 import json
 import sys
 import unittest
@@ -6,6 +7,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from unittest.mock import patch
+
+import monitor
 from dependency_tracker import (
     case_pins,
     cases,
@@ -18,7 +22,7 @@ from dependency_tracker import (
     resolve,
     reviewed_signs,
 )
-from monitor import save
+from monitor import pending_shared, save
 from peer_status import synchronize
 
 PLAN = "ID,Machine,Phase,Depends_on,Task,Done_when\nA,Mac,0,,setup,gate\nB,Both,1,A,pair,gate\nC,GPU host,2,B,test,gate\n"
@@ -101,6 +105,29 @@ class Accounting(unittest.TestCase):
     def test_duplicate(self):
         with self.assertRaises(ValueError):
             inventory(PLAN.replace("C,GPU", "B,GPU"))
+
+    def test_shared_wait_escalates_even_without_an_active_assignment(self):
+        for state in ("blocked", "waiting", "partial", "working"):
+            tasks = {"B": {"owners": ["mac", "gpu"], "state": state}}
+            self.assertEqual(freshness(3600, True, pending_shared(tasks), False), "investigate handoffs")
+
+    def test_verified_future_or_single_machine_work_does_not_trigger_handoff(self):
+        self.assertFalse(pending_shared(self.tasks()))
+        self.assertFalse(pending_shared({"B": {"owners": ["mac", "gpu"], "state": "future"}}))
+        self.assertFalse(pending_shared({"A": {"owners": ["mac"], "state": "blocked"}}))
+
+    def test_overlapping_monitor_leaves_existing_writer_in_control(self):
+        with (
+            TemporaryDirectory() as tmp,
+            patch.object(monitor, "OUT", Path(tmp)),
+            (Path(tmp) / "run.lock").open("a") as lock,
+        ):
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with patch.object(monitor, "report") as report, patch("builtins.print") as message:
+                monitor.main()
+                message.assert_called_once()
+                report.assert_not_called()
+            self.assertEqual([p.name for p in Path(tmp).iterdir()], ["run.lock"])
 
     def test_stale(self):
         self.assertEqual(freshness(1799, True, False, False), "recent")

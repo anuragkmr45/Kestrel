@@ -52,10 +52,11 @@
       "mac": "mac-revocation-02"
     },
     "K12": {
-      "mac": "mac-kit-01",
+      "mac": "mac-oci-01",
       "gpu": "win-4b-source-01",
       "joint": "parallel/mac/handoffs/R05.md",
-      "starter": "win-kit-01"
+      "starter": "win-kit-01",
+      "mac_starter": "mac-kit-01"
     },
     "K11": {
       "mac": "mac-chat-01"
@@ -130,11 +131,11 @@
       "intervention": true
     },
     "K27": {
-      "owner": "gpu",
+      "owner": "mac/gpu",
       "severity": "P1",
-      "problem": "Superset placement and live role verification",
-      "cause": "Model residency and BI peak memory unmeasured",
-      "action": "Measure before co-location or use a separately approved VM. Verify media, TLS and two live grants",
+      "problem": "Mac CPU Superset qualification",
+      "cause": "ARM64 base image verified, connector and private access checks pending",
+      "action": "Qualify isolated Mac connector, grants and TLS, then obtain independent Windows visibility review",
       "intervention": false
     },
     "R11": {
@@ -172,7 +173,7 @@
   },
   "environment": {
     "gpu": "Offline Python CPU checks passed. WSL2 CUDA first smoke passed. Repeat across boots pending. Model serving and BI placement unverified.",
-    "mac": "K03 disposable PostgreSQL 17 only. Preserve 20 GiB disk reserve. Two sessions and one model request for initial development."
+    "mac": "Disposable PostgreSQL 17. Five Linux ARM64 image pins verified locally. Preserve 20 GiB free, two warehouse sessions and one model request. Mac CPU BI checks pending."
   },
-  "mac": "73ca20ae76de1a168d12f45f0c2e9919e7c2ec13"
+  "mac": "032318cd3562d93eac6a438704317c56f04fc939"
 }

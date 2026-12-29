@@ -25,6 +25,13 @@ def save(path, content):
     os.replace(f.name, path)
 
 
+def pending_shared(tasks):
+    return any(
+        len(task["owners"]) == 2 and task["state"] in ("working", "partial", "waiting", "blocked")
+        for task in tasks.values()
+    )
+
+
 def report(prev, review):
     mac = git("rev-parse", "refs/heads/dev/mac")
     if git("rev-parse", mac + ":planning/Backlog.csv") != review["plan"]:
@@ -113,7 +120,7 @@ def report(prev, review):
         m["freshness"] = freshness(
             now - m["evidence_time"],
             not (error and h == "gpu"),
-            any(tasks[k]["state"] in ("working", "partial") for k in shared),
+            pending_shared(tasks),
             any(
                 b["severity"] in ("P0", "P1")
                 and not tasks[b["task"]]["needs"]
@@ -277,7 +284,11 @@ def main():
     os.umask(0o077)
     OUT.mkdir(parents=True, exist_ok=True)
     with (OUT / "run.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("Monitor already running. Existing writer retains ownership.")
+            return
         path = OUT / "project-status.json"
         prev = json.loads(path.read_text()) if path.exists() else {}
         d = report(prev, json.loads((HERE / "review.json").read_text()))
