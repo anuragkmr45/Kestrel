@@ -149,3 +149,7 @@ Windows GPU session, 2026-12-29. Confirmed K03, K12 and R05 with `pilot_gates K1
 ## R08 · win-transport-prep-01
 
 Windows GPU session, 2026-12-29. R03 accepted. K19 pending on `27f1a2e`. Read Mac `8dc1816` and GPU `f5337d6`. Added `admission.py`, `gateway.py`, `loopback_client.py`, `r08_probe.py` and three corresponding Windows suites. All 24 tests passed, including synthetic pressure, staged FIFO 1/5/10/20, authentication, interrupted output, expiry and cancellation. The formal command correctly refused until K19. [Operational guide](../../docs/windows/inference.md) records rollback, offline tests and limits. No device, live service, remote acceptance or model latency measured. Further work on disabled private service settings and K21 preparation can proceed independently.
+
+## MAC-R08-002 · Timing and identity follow-up
+
+2026-12-29. Reviewed Mac `de1e111` and Windows `b4aa0d8` for the [R08 response](handoffs/inference-contract.md). Mac tests cover elapsed identity, response and parse work, a capped retry and a wrong worker under the correct root. Windows test identities agree. Preserve the disabled stub for rollback pending K19, independent trust provisioning, paired fault counters and device cleanup proof.

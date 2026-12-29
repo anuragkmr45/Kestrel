@@ -25,7 +25,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "K19 pending. Reviewed mac-mtls-01 at 8dc1816. Windows win-transport-prep-01 passed 24 isolated CPU tests. Await formal paired runs, provisioned service identities and route verification. No enabled endpoint."
+    "note": "K19 pending. Reviewed mac-mtls-02 at de1e111. Cutoff and test identity concerns addressed. Windows win-transport-prep-01 passed 24 isolated CPU tests. Await paired counts, confirmed termination, provisioned identities and route verification. No enabled endpoint."
   },
   "K22": {
     "state": "verified",
