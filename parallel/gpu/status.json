@@ -25,7 +25,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "MAC-R08-007 accepted at fea31cc. Earliest trust expiry and one-use activation tested offline, ten disposable controls passed. No issuance or paired run. Waiting for K19 and effective private permission, then matched evidence and retirement."
+    "note": "MAC-R08-007 accepted. win-tls-drain-01 closed a late TLS connection before admission and drained one active and one queued caller. No issuance or paired run. Need K19 and existing private permission, then matched counters and retirement."
   },
   "K22": {
     "state": "verified",

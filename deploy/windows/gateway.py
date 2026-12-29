@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from .observations import Attempt
 
 HEADER_LIMIT = 8192
+TRANSPORT_DRAIN_SECONDS = 3  # handshake, TLS shutdown and scheduling margin
 ROUTES = {"GET /health", "GET /ready", "POST /v1/chat/completions"}
 ALLOWED = {"host", "authorization", trace.HEADER.lower(), "content-length", "content-type",
            "connection", "accept", "accept-encoding", "user-agent"}
@@ -340,9 +341,13 @@ class Gateway:
             if self.client_scope is None or not tls.verify_flags & ssl.VERIFY_X509_STRICT:
                 raise ValueError("private_client_scope_required")
 
+        closing = False
+
         async def restricted(reader, writer):
+            # close() stops new TCP accepts, but a handshake already in flight
+            # can deliver its first callback after the connection snapshot.
             remote = writer.get_extra_info("peername")
-            if not remote or remote[0] != peer:
+            if closing or not remote or remote[0] != peer:
                 writer.close()
                 return
             await self.handle(reader, writer)
@@ -353,10 +358,18 @@ class Gateway:
         try:
             yield server.sockets[0].getsockname()[:2]
         finally:
+            closing = True
             server.close()
             self.gate.stop()
-            for task in tuple(self.connections):
+            active = tuple(self.connections)
+            for task in active:
                 task.cancel()
-            await asyncio.gather(*tuple(self.connections), return_exceptions=True)
-            await server.wait_closed()
-            await self.gate.drain()
+            try:
+                async with asyncio.timeout(TRANSPORT_DRAIN_SECONDS):
+                    if active:
+                        await asyncio.wait(active)
+                    await server.wait_closed()
+            except TimeoutError:
+                raise RuntimeError("unconfirmed_transport_shutdown") from None
+            finally:
+                await self.gate.drain()

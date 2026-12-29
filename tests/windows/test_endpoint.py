@@ -229,3 +229,26 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
                 await handler(None, writer)
                 handle.assert_awaited_once()
             server.close.assert_called_once()
+            await handler(None, writer)
+            handle.assert_awaited_once()
+            self.assertEqual(writer.close.call_count, 3)
+
+    async def test_transport_timeout_never_reports_clean_or_skips_worker_drain(self):
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.verify_mode = ssl.CERT_REQUIRED
+        service = gateway.Gateway(gateway.ServiceIdentity(self.token), gateway.Synthetic())
+        server = unittest.mock.Mock()
+        server.sockets = [unittest.mock.Mock()]
+        server.sockets[0].getsockname.return_value = ("127.0.0.1", 0)
+        server.wait_closed = AsyncMock(side_effect=asyncio.Event().wait)
+        with (patch.object(asyncio, "start_server", return_value=server),
+              patch.object(gateway, "TRANSPORT_DRAIN_SECONDS", 0.01),
+              patch.object(service.gate, "drain", wraps=service.gate.drain) as drain):
+            async with asyncio.timeout(1):
+                with self.assertRaisesRegex(RuntimeError, "unconfirmed_transport_shutdown"):
+                    async with service.loopback(tls):
+                        pass
+            server.close.assert_called_once()
+            server.wait_closed.assert_awaited_once()
+            drain.assert_awaited_once()
+            self.assertFalse(service.gate.ready)

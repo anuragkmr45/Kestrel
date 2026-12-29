@@ -77,6 +77,72 @@ class ServiceBoundary(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "fixture_deadline"):
             gateway.Gateway(self.identity, gateway.Synthetic(), timeout_ms=3001)
 
+    async def test_shutdown_retires_one_call_and_never_starts_the_waiter(self):
+        admitted, settled = asyncio.Event(), asyncio.Event()
+
+        class Held(gateway.Synthetic):
+            def prepare(self, payload):
+                super().prepare(payload)
+
+                async def run():
+                    admitted.set()
+                    try:
+                        await asyncio.Future()
+                    finally:
+                        await asyncio.sleep(0.01)
+                        settled.set()
+
+                return run
+
+        service = gateway.Gateway(self.identity, Held(), waiting=1)
+        gate = service.gate
+
+        async def attempt(turn):
+            raw = packet(turn, self.token, fixture.encode(fixture.request()))
+            try:
+                return (await call(target, self.client, raw))[0]
+            except (asyncio.IncompleteReadError, ConnectionError):
+                return None
+
+        async with asyncio.timeout(4), asyncio.TaskGroup() as tasks:
+            async with service.loopback(self.server) as target:
+                active = tasks.create_task(attempt(self.key))
+                await admitted.wait()
+                queued = tasks.create_task(attempt(str(uuid4())))
+                while not gate.depth:
+                    await asyncio.sleep(0.001)
+            self.assertTrue(settled.is_set())
+        self.assertIn(active.result(), (None, 503))
+        self.assertIn(queued.result(), (None, 503))
+        self.assertEqual((service.responses, gate.dispatched, gate.finished, gate.depth), (0, 1, 1, 0))
+        self.assertFalse(service.connections or gate.active or gate.ready)
+        self.assertEqual([row["outcome"] for row in service.traces.export()], ["cancelled"] * 2)
+
+    async def test_client_hello_before_shutdown_cannot_open_a_late_request(self):
+        # Stop after ClientHello, before the TLS stack hands an authenticated
+        # stream to asyncio. The peer completes its handshake after close().
+        hello = asyncio.Event()
+        self.server.set_servername_callback(lambda *_: hello.set())
+        self.addCleanup(self.server.set_servername_callback, None)
+
+        async def connect():
+            reader, writer = await asyncio.open_connection(*address, ssl=self.client, ssl_handshake_timeout=1,
+                                                           ssl_shutdown_timeout=1)
+            try:
+                return await reader.read()
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+        async with asyncio.timeout(5), asyncio.TaskGroup() as tasks:
+            async with self.service.loopback(self.server) as address:
+                peer = tasks.create_task(connect())
+                await hello.wait()
+        self.assertEqual(peer.result(), b"")
+        self.assertEqual((self.service.accepted, self.service.responses, self.service.gate.dispatched), (0, 0, 0))
+        self.assertFalse(self.service.connections)
+        self.assertFalse(self.service.gate.ready)
+
     async def test_mutual_tls_required_by_configuration(self):
         insecure = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         with self.assertRaisesRegex(ValueError, "mutual_tls"):
