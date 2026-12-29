@@ -81,7 +81,7 @@
   },
   "K32": {
     "state": "blocked",
-    "note": "K25 required. win-browser-contract-01 accepts CPU preparation in MAC-K32-001 at dd4cb9d, all 15 distinct operations. GPU-K32-001 notes additional visual checks. Need fresh real-model journey, both sessions and R13 replay."
+    "note": "K25 pending. MAC-K32-002 accepted at d22a44a. Windows win-browser-contract-01 and win-bars-01 matched 15 routes, 125 bar lengths and 15 sum-preserving swaps. Mac ran Chrome. Need real model, both sessions and R13 replay."
   },
   "K34": {
     "state": "blocked",

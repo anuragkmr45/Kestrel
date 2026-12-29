@@ -84,8 +84,8 @@
     "status": "COMPLETED"
   },
   "K32.md": {
-    "blob": "d272b4c70917116f81228e964711869b12486115",
-    "reviewed_commit": "dd4cb9dbae05bb4e5cf64c7e38e78ec4c77a55f6",
+    "blob": "880856ba67d90a13626a1d77deb6f0ac3d6ad2d7",
+    "reviewed_commit": "d22a44a36ff4e2a532488b066aefebabe5f5a0bb",
     "task": "K32",
     "response": "K32.md",
     "status": "IN_PROGRESS"
