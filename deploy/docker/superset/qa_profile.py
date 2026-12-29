@@ -8,6 +8,7 @@ from pathlib import Path
 
 BASE = Path("/opt/kestrel")
 READER = runpy.run_path(str(BASE / "reader.py"))
+private_response = READER["private_response"]
 QUERY = runpy.run_path(str(BASE / "bi_query.py"))["query"]
 
 
@@ -57,35 +58,3 @@ def limited(app, dataset, chart, *, local):
         return private_response(app, environ, respond)
 
     return serve
-
-
-def private_response(app, environ, respond, code="200 ", *, session=False):
-    # Framework errors may describe a private dataset. No detail may cross this boundary.
-    accepted = False
-
-    def private(status, headers, exc_info=None):
-        nonlocal accepted
-        accepted = status.startswith(code)
-        allowed = {"content-length", "content-type"}
-        if session:
-            allowed.add("set-cookie")
-        safe = (
-            [(key, value) for key, value in headers if key.lower() in allowed]
-            if accepted
-            else [("Content-Length", "0")]
-        )
-        safe.extend([("Cache-Control", "private, no-store"), ("X-Content-Type-Options", "nosniff")])
-        return respond(status, safe, exc_info)
-
-    source = app(environ, private)
-
-    def scrub():
-        try:
-            for chunk in source:
-                if accepted:
-                    yield chunk
-        finally:
-            if hasattr(source, "close"):
-                source.close()
-
-    return scrub()

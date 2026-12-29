@@ -311,6 +311,19 @@ export function Comparison({ preview, close, revise, busy, open, checking }: Pan
   )
 }
 
+// Install before starting any request. A tab that returns to the foreground
+// before the last response arrives has still crossed an access boundary.
+export function watchView(clear: () => void) {
+  document.addEventListener("visibilitychange", clear)
+  window.addEventListener("pagehide", clear)
+  window.addEventListener("popstate", clear)
+  return () => {
+    document.removeEventListener("visibilitychange", clear)
+    window.removeEventListener("pagehide", clear)
+    window.removeEventListener("popstate", clear)
+  }
+}
+
 // Erase on hide, on expiry or after a failed fresh grant check. The server
 // performs the same checks on every authorized operation, including edits.
 export function useViewerChecks(
@@ -342,7 +355,9 @@ export function useViewerChecks(
       if (document.hidden || Date.now() >= expires) return reset()
       try {
         checkView(preview)
-        const current = await api.getDashboard({ dashboard_id: board.dashboard_id }, signal)
+        const checkSignal = AbortSignal.any([signal, AbortSignal.timeout(10000)])
+        const current = await api.getDashboard({ dashboard_id: board.dashboard_id }, checkSignal)
+        checkSignal.throwIfAborted()
         if (signal.aborted) return
         if (document.hidden || Date.now() >= expires) return reset()
         if (!sameBoard(current, board)) return reset(new ProtocolError("changed_revision"))
@@ -357,14 +372,12 @@ export function useViewerChecks(
     }
     const hide = () => reset()
     schedule()
-    document.addEventListener("visibilitychange", hide)
-    window.addEventListener("pagehide", hide)
+    const unwatch = watchView(hide)
     return () => {
       controller.abort()
       checkView(undefined)
       clearTimeout(timer)
-      document.removeEventListener("visibilitychange", hide)
-      window.removeEventListener("pagehide", hide)
+      unwatch()
     }
   }, [api, preview])
   return !!preview && checking === preview
@@ -403,6 +416,7 @@ export function Viewer({
     }
     show("")
     set(undefined)
+    const unwatch = watchView(hide)
     if (document.hidden) clear()
     else
       void loadPreview(api, id, signal)
@@ -412,10 +426,9 @@ export function Viewer({
         .catch((err) => {
           if (!signal.aborted) clear(err)
         })
-    document.addEventListener("visibilitychange", hide)
     return () => {
       controller.abort()
-      document.removeEventListener("visibilitychange", hide)
+      unwatch()
     }
   }, [api, id, round])
   return (

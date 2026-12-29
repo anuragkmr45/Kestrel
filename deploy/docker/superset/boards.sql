@@ -49,6 +49,15 @@ CREATE VIEW qa_write.witness WITH (security_barrier=true) AS
  FROM qa_write.commands o JOIN dashboards d ON d.uuid=o.target CROSS JOIN qa_write.active a
  WHERE o.step IN ('draft','layout');
 GRANT SELECT ON qa_write.active,qa_write.witness TO k_bi_review;
+-- A valid JWT is insufficient after role, membership or dataset changes.
+-- The web identity can check the registration but cannot read or recreate it.
+CREATE FUNCTION qa_write.read_allowed() RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+ SELECT EXISTS(SELECT FROM qa_write.active)
+   AND NOT EXISTS(SELECT FROM qa_write.witness WHERE private IS NOT TRUE)
+$$;
+REVOKE ALL ON FUNCTION qa_write.read_allowed() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION qa_write.read_allowed() TO k_bi_meta;
 CREATE FUNCTION qa_write.authorize(p_actor integer,p_source text,p_id uuid,p_step text,p_digest text,p_target uuid,p_native integer,p_previous text)
 RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$
   WITH accepted AS (

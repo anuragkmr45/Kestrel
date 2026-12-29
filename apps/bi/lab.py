@@ -121,6 +121,99 @@ def prepare(app, passwords, *, draft=False):
         return database.id, dataset.id, chart.id
 
 
+def _discovery(app, environ, respond):
+    """Superset list metadata can include UI fields even with zero authorized items."""
+    status = None
+    media = None
+
+    def capture(value, headers, exc_info=None):
+        nonlocal status, media
+        status = value
+        media = {k.lower(): v for k, v in headers}.get("content-type", "").split(";")[0]
+
+    body = bytearray()
+    source = app(environ, capture)
+    try:
+        for part in source:
+            if len(body) + len(part) > 256 * 1024:
+                status = None
+                break
+            body.extend(part)
+    finally:
+        if hasattr(source, "close"):
+            source.close()
+    headers = [("Cache-Control", "private, no-store"), ("X-Content-Type-Options", "nosniff")]
+    if status and status.startswith("200 ") and media == "application/json":
+        try:
+            value = json.loads(body)
+            rows = value["result"]
+            ids = [row["id"] for row in rows]
+            if (
+                type(rows) is list
+                and len(rows) <= 100
+                and type(value["count"]) is int
+                and value["count"] == len(ids)
+                and all(type(i) is int and i > 0 for i in ids)
+                and len(set(ids)) == len(ids)
+                and value.get("ids", ids) == ids
+            ):
+                clean = json.dumps(
+                    {"count": len(ids), "ids": ids, "result": [{"id": i} for i in ids]},
+                    separators=(",", ":"),
+                ).encode()
+                respond(
+                    "200 OK",
+                    headers
+                    + [("Content-Type", "application/json"), ("Content-Length", str(len(clean)))],
+                )
+                return [clean]
+        except (ValueError, TypeError, KeyError, RecursionError):
+            pass
+    denied = {"401": "401 Unauthorized", "403": "403 Forbidden", "404": "404 Not Found"}
+    respond(
+        denied.get((status or "")[:3], "503 Service Unavailable"), headers + [("Content-Length", "0")]
+    )
+    return [b""]
+
+
+def private_response(app, environ, respond, code="200 ", *, session=False):
+    if environ.get("REQUEST_METHOD") == "GET" and environ.get("PATH_INFO") in (
+        "/api/v1/chart/",
+        "/api/v1/dataset/",
+        "/api/v1/dashboard/",
+    ):
+        return _discovery(app, environ, respond)
+    # Framework errors may describe a private dataset. No detail may cross this boundary.
+    accepted = False
+
+    def private(status, headers, exc_info=None):
+        nonlocal accepted
+        accepted = status.startswith(code)
+        allowed = {"content-length", "content-type"}
+        if session:
+            allowed.add("set-cookie")
+        safe = (
+            [(key, value) for key, value in headers if key.lower() in allowed]
+            if accepted
+            else [("Content-Length", "0")]
+        )
+        safe.extend([("Cache-Control", "private, no-store"), ("X-Content-Type-Options", "nosniff")])
+        return respond(status, safe, exc_info)
+
+    source = app(environ, private)
+
+    def scrub():
+        try:
+            for chunk in source:
+                if accepted:
+                    yield chunk
+        finally:
+            if hasattr(source, "close"):
+                source.close()
+
+    return scrub()
+
+
 def limited(app, dataset, chart, *, local="127.0.0.1", draft=False):
     paths = {
         "/api/v1/security/login": "POST",
@@ -152,7 +245,10 @@ def limited(app, dataset, chart, *, local="127.0.0.1", draft=False):
             or paths.get(environ.get("PATH_INFO")) != environ["REQUEST_METHOD"]
             or "HTTP_X_HTTP_METHOD_OVERRIDE" in environ
         ):
-            respond("405 Method Not Allowed", [("Content-Length", "0")])
+            respond(
+                "405 Method Not Allowed",
+                [("Content-Length", "0"), ("Cache-Control", "private, no-store")],
+            )
             return [b""]
         if draft and environ["PATH_INFO"] == "/api/v1/chart/data":
             length = environ.get("CONTENT_LENGTH", "")
@@ -162,10 +258,13 @@ def limited(app, dataset, chart, *, local="127.0.0.1", draft=False):
                 or length not in {str(len(b)) for b in allowed}
                 or (body := environ["wsgi.input"].read(int(length))) not in allowed
             ):
-                respond("405 Method Not Allowed", [("Content-Length", "0")])
+                respond(
+                    "405 Method Not Allowed",
+                    [("Content-Length", "0"), ("Cache-Control", "private, no-store")],
+                )
                 return [b""]
             environ["wsgi.input"] = io.BytesIO(body)
-        return app(environ, respond)
+        return private_response(app, environ, respond)
 
     return serve
 

@@ -1,15 +1,21 @@
 # Mac recovery checkpoint
 
-Updated 2026-12-29 16:42 UTC. Continue the Docker-first Kestrel synthetic pilot on **dev/mac**. Mac owns application, SQL, web, shared interfaces, CPU BI, tracker and integration. Windows owns its hardware, inference runtime, Windows implementation and evidence. Keep the Windows branch as reviewed data only.
+2026-12-29 16:53 UTC. Continue the Docker-first synthetic Kestrel pilot on **dev/mac**. Mac owns application, database, web, CPU BI, contracts, integration, documentation and the private working tracker. Windows owns its hardware, inference and operational evidence. No branch merge, direct publication, automatic restart or credential transfer.
 
-- Last verified implementation **29e731b** K31. **34 verified** K01 K02 R01 K03 K04 K05 R02 R03 K06 R04 K07 K08 K09 K10 K11 K12 R05 K13 K14 K15 K16 K17 R06 R07 R10 K18 K20 K22 K27 K28 R12 K29 K30 K31. See status.json, cases.csv and development-log.md. Private working tracker updated through K31. Tracked master unchanged.
-- Partial R08 R11 K23 R09 K24 have deterministic coverage, waiting for live dependencies. **R13 active**. Pending K19 K21 K25 K26 K32 K33 K34 K35 K36 R14 R15 K37. Production K38 K39 K40 R16 K41 K42 R17 K43 gated. Check the queue and [interventions](pending-approvals.md).
-- K31 passed Chrome creation, editing, conflict and reload, history, denial, 350 and 180. 133 contracts, 15 integration, 132 PostgreSQL plus one separate interruption, 12 web contracts, seven workspace. K18 journey preserved 400, 350, 180, fresh 270 and T6/T7.
-- Uncommitted R13 in apps/bi/lab.py, apps/board_acl.py, apps/board_service.py, deploy/docker/superset, tests/contract, scripts/validation/{native_access,compose_isolation}.py and apps/web/scripts/viewer.mjs. The first run found extra discovery fields. Bounded disclosure fixed. Restoring a removed role needed its original assignment ID. Now preserved in temporary metadata. Native owner, excluded, repeat, revoked and new grant passed with separate policy checks. Chrome open-session withdrawal and delayed second result passed before the final warehouse check. Five focused unit tests passed. Rerun changed boundaries only. No verified R13 closure yet.
-- ARM64, Python 3.12 isolated environment and PostgreSQL 17, Docker Desktop 29.5.3 Compose v5.1.4, 35 GiB free at check. Local 0.3.0 API, PostgreSQL, web, development web, test and Superset 6.1.0 images available. No retained running project services at checkpoint. QA runs use fresh namespaces and auto-remove only owned test resources. Preserve installed tools, existing databases, native BI fallback, caches and verified images. Do not re-download the staged Windows 4B or vLLM 0.33.0 image.
-- Windows fcd68ce through SSH. K30 accepted. GPU-K31-002 accepts headers. GPU-R13-003 requests a held final response with hide, navigation and revoke. K19 still needs subsequent boot proof, R08 needs paired identity. See [K19](handoffs/K19.md) and [K23](handoffs/K23.md). The separate publisher operator cleared both exact historical holds. Verified Mac 29e731b and Windows fcd68ce on GitHub. No repeat fix. MAC-R08-003 records the owner-approved encrypted transfer procedure, actual exchange deferred. No manual push, automation, merge or scanner disablement.
+- Last verified commit before this checkpoint **4e3f163**. Find the checkpoint commit with `git log -1 --oneline -- parallel/mac/RESUME.md`.
+- **34 verified** K01 K03 K02 R01 K04 K05 R02 R03 K06 R04 K09 K10 K07 K08 K11 K12 K13 K15 R05 K14 K17 K16 K27 R06 R07 R10 K18 K20 K22 K28 R12 K29 K30 K31.
+- **Partially implemented or awaiting evidence** R08 R11 K23 R09 K24 R13. See [status](status.json) for dependencies and both [cases](cases.csv) and [development log](development-log.md) for each acceptance boundary.
+- **Remaining pilot** K19 K21 K25 K26 K32 K33 K34 K35 K36 R14 R15 K37. Production K38 K39 K40 R16 K41 K42 R17 K43 remain gated.
+- **Active work and files** Mac R13 code and evidence indexed by mac-view-isolation-01. Review handoff MAC-R13-001. In progress R08 in scripts/provisioning/enroll.py, src/kestrel/adapters/inference/{pki,private}.py, checks/inference_smoke.py and the Python manifest and lock.
+- **Results** R13 native owner, excluded, restored, withdrawn, expired, warm and disabled cache paths passed. Chrome active and held-response tests passed. 138 contracts, 15 integrations, 19 web tests and K27 restarted reader passed. Initial R08 local CSR issuance and rotation passed in a disposable directory.
+- **Limitations and failures** Empty Superset lists exposed extra metadata. Reduced to verified IDs and count. Native restore needed its assignment ID. Fixed both. Headless visibility events were simulated. R13 awaits independent review. No live model.
+- **Earlier checks** K31 at 29e731b. Full native K18 Chrome T1–T7, private dashboard 350 and 180, fresh 270, conflict and prior branch restore. PostgreSQL isolated suite 132 plus one separate interruption case. See the development log and cases.csv for exact commits and commands.
+- **Environment** Apple Silicon, Python 3.12 virtual environment, Node 24, PostgreSQL 17, Docker Desktop 29.5.3 and Compose v5.1.4. No project services retained at checkpoint. Other Docker projects and native installations preserved.
+- **Already available** Local 0.3.0 app, tests, web, dev web and PostgreSQL images, CPU Superset 6.1.0 ARM64, native fallbacks and private R05 material. Windows reports verified vLLM 0.33.0 and Qwen3.5-4B BF16. Preserve the 621.47 installation and the original CUDA pair. Do not repeat downloads, installs or completed runs without a changed condition. Keep the tracked workbook pristine.
+- **Windows** Last reviewed Git snapshot eb3dc54. GPU-R08-008 accepts the existing scoped CSR and MAC-R08-004. K30 and K31 accepted. Publisher last checked at Mac 5d6bd2e and GPU f7338c6. Existing publisher handles both development branches.
+- **Intervention** K19 needs an observed later boot on Windows. R08 requires an operator-controlled encrypted exchange outside Git. No secrets in logs or chat. D01–D11 synthetic defaults approved. See [pending actions](pending-approvals.md). No production or merge approval.
 
-## Resume in the existing checkout
+## Resume
 
 ```sh
 git status -sb
@@ -18,7 +24,7 @@ git fetch --no-tags gpu refs/heads/dev/gpu:refs/remotes/peer/dev/gpu
 git show refs/remotes/peer/dev/gpu:parallel/gpu/status.json
 source .venv/bin/activate
 python -B checks/queue.py mac --peer refs/remotes/peer/dev/gpu
-python -B -m unittest discover -s tests/contract -p test_viewer_gate.py
+python -B -m checks.inference_smoke
 ```
 
-Next fix pending chat preview invalidation on visibility and history transitions, add the interrupted Chrome test, then rebuild the changed images and run `python -B -m scripts.validation.compose_isolation`. Check warehouse revocation and expiry, return R13 observations to Windows and advance CPU demonstration, operations and offline packaging. Use the existing progress log. Do not repeat successful installation, baseline, device or expensive benchmark runs without a changed condition.
+Complete the Mac R08 provisioning and rotation tests and handoff. Poll for R13 after peer review. Continue interactive CPU mode, K32 and operational preparation. No actual private transfer until the operator is available.

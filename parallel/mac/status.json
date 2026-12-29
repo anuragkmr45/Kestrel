@@ -157,6 +157,6 @@
   },
   "R13": {
     "state": "working",
-    "note": "K30 and K31 complete. GPU-R13-001 review at 0cd96d0. Checking warm responses and revoked sessions on the Mac CPU receiver."
+    "note": "K30 K31 complete. MAC-R13-001 native owner, excluded, repeated, revoked, cache disabled, Chrome history and delayed reads, control expiry and upstream withdrawal all passed on Mac. Await Windows independent review."
   }
 }

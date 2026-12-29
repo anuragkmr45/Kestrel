@@ -209,3 +209,7 @@ For K31 retain all 15 existing operations, schemas and auth rules. See the K31 h
 ## K31 and R13 · Browser and native viewer checks
 
 Keep v1 JSON unchanged. Add the optional same-origin via link and a single checked orientation to authorized dashboard reads after the GPU-K31-001 review. Recheck the source turn, both result references and the complete dashboard before rendering or refreshing. No raw native UI, SQL or additional public port. Test the Chrome path with the same disposable receiver and the production web export. R13 adds independent native checks of direct links, empty lists, warmed data, revoked sessions and denied responses. A live GPU replay remains in K32.
+
+## R13 · Revalidate native access without a database credential
+
+Use the existing adapter as a local authorization check for the only registered synthetic pair. The receiver uses Linux peer credentials over an already mounted private volume. No SQL or identifier can be supplied in a request, just read or write. The adapter checks current rights, cohort visibility and warehouse receipts using the existing bounded pools. A lost check denies the operation. An unregistered baseline allows only the original single-chart setup probe. The application keeps its independent before and after checks. Discovery is reduced to verified IDs and counts. The read-only deployment and temporary writer remain separate.

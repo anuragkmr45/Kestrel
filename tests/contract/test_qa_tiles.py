@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import httpx
 
-from apps.bi.lab import limited
+from apps.bi.lab import limited, private_response
 from apps.bi_tiles import observe, tiles
 from checks.bi_visibility import Unverified
 from src.kestrel.adapters.bi_query import query
@@ -77,7 +77,10 @@ class Gate(unittest.TestCase):
     def setUp(self):
         # Exercise the very same interpreter entrypoint used by the offline receiver.
         launch = runpy.run_path
-        with patch("runpy.run_path", side_effect=[{"limited": limited}, {"query": query}]):
+        with patch(
+            "runpy.run_path",
+            side_effect=[{"limited": limited, "private_response": private_response}, {"query": query}],
+        ):
             self.gate = launch("deploy/docker/superset/qa_profile.py")["limited"]
         self.enterContext(
             patch.dict(

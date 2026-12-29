@@ -13,6 +13,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from apps.board_acl import gate
 from apps.board_bi import PERMIT, Native, active, observer
 from checks.bi_visibility import Unverified
 from checks.identities import INDIA, TENANT
@@ -185,16 +186,17 @@ def serve():
         listener.listen(8)
         warehouse = Warehouse(results)
         try:
-            while not stopped:
-                try:
-                    conn, _ = listener.accept()
-                except TimeoutError:
-                    continue
-                with conn:
+            with gate(control, warehouse):
+                while not stopped:
                     try:
-                        conn.sendall(process(conn, control, warehouse, native))
-                    except OSError:
-                        pass
+                        conn, _ = listener.accept()
+                    except TimeoutError:
+                        continue
+                    with conn:
+                        try:
+                            conn.sendall(process(conn, control, warehouse, native))
+                        except OSError:
+                            pass
         finally:
             SOCKET.unlink(missing_ok=True)
 

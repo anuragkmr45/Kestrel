@@ -11,7 +11,15 @@ import {
 } from "../lib/api/generated/client"
 import { ApiError, ProtocolError } from "../lib/api/transport"
 import { finished, follow, scoped } from "../lib/replay"
-import { Comparison, loadPreview, pathPattern, Preview, useViewerChecks, Viewer } from "./comparison"
+import {
+  Comparison,
+  loadPreview,
+  pathPattern,
+  Preview,
+  useViewerChecks,
+  Viewer,
+  watchView,
+} from "./comparison"
 import "./workspace.css"
 
 const key = () => ({ idempotency_key: crypto.randomUUID() })
@@ -242,6 +250,7 @@ function Conversation({
   const [preview, showPreview] = useState<Preview>()
   const [conflict, setConflict] = useState<Turn>()
   const [checking, setChecking] = useState<string>()
+  const [covered, cover] = useState(false)
   const [restored, restore] = useState<Turn>()
   const [cursor, more] = useState<string>()
   const [draft, edit] = useState("")
@@ -323,7 +332,7 @@ function Conversation({
     else if (err instanceof ProtocolError) {
       setConflict(preview?.source)
       warn("A newer dashboard revision is available. Reload to review the change.")
-    } else notify("Reopen the private preview to check access.")
+    } else cover(true)
   })
   const run: Run = async (work) => {
     const signal = scope.current.signal
@@ -378,6 +387,7 @@ function Conversation({
     }
   }
   function open(id: string, fresh?: Branch, reload?: Turn) {
+    cover(false)
     scope.current.abort()
     stream.current.abort()
     scope.current = new AbortController()
@@ -427,7 +437,17 @@ function Conversation({
   }
   useEffect(() => {
     open(thread.root_branch_id)
+    // Also cover previously returned answers when leaving a private preview.
+    // An in-flight mutation keeps its original admission and recovery scope.
+    const conceal = () => {
+      if (document.hidden) cover(true)
+    }
+    const leave = () => cover(true)
+    document.addEventListener("visibilitychange", conceal)
+    window.addEventListener("pagehide", leave)
     return () => {
+      document.removeEventListener("visibilitychange", conceal)
+      window.removeEventListener("pagehide", leave)
       scope.current.abort()
       stream.current.abort()
     }
@@ -443,13 +463,27 @@ function Conversation({
     })
   }
   async function inspect(t: Turn, signal: AbortSignal) {
+    if (document.hidden) return
+    const viewer = new AbortController()
+    const pendingView = AbortSignal.any([signal, viewer.signal, AbortSignal.timeout(30000)])
+    const unwatch = watchView(() => {
+      cover(true)
+      viewer.abort()
+    })
     setChecking(t.turn_id)
     setResult(undefined)
     showPreview(undefined)
-    const data = await loadPreview(api, t, signal)
-    signal.throwIfAborted()
-    setChecking(undefined)
-    if (!document.hidden) showPreview(data)
+    try {
+      const data = await loadPreview(api, t, pendingView)
+      pendingView.throwIfAborted()
+      if (!document.hidden) showPreview(data)
+    } catch (err) {
+      if (!viewer.signal.aborted) throw err
+      if (!signal.aborted) notify("Reopen the private preview to check access.")
+    } finally {
+      unwatch()
+      if (!signal.aborted) setChecking(undefined)
+    }
   }
   function createBoard(t: Turn) {
     if (!branch || !t.result_id || t.committed_version !== branch.version) return
@@ -508,6 +542,15 @@ function Conversation({
   const active = turns.find((t) => !finished(t.status))
   const question = active?.status === "needs_input" ? active.clarification : undefined
   const blocked = busy || !!active?.cancel_requested_at || !!error || !branch || (!!watch && !question)
+  if (covered)
+    return (
+      <section aria-label="Private conversation">
+        <p role="status">Refresh this branch to check access before showing your conversation.</p>
+        <button disabled={busy} onClick={() => open(branch?.branch_id ?? thread.root_branch_id)}>
+          Refresh branch
+        </button>
+      </section>
+    )
   return (
     <>
       <small>SYNTHETIC SALES</small>
@@ -577,7 +620,7 @@ function Conversation({
               <Provenance analysis={t.analysis} />
             </details>
           )}
-          {t.answer && <p className="answer">{t.answer}</p>}
+          {t.answer && !revalidating && <p className="answer">{t.answer}</p>}
           {t.problem && <p className="problem">{t.problem.detail}</p>}
           {t.status === "reconciling" && (
             <p>
