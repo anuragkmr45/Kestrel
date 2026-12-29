@@ -1,0 +1,69 @@
+#Requires -Version 5.1
+<# Check an operator-owned store. -Create may only create a new private directory.
+   Never edit existing ACLs or bind an interface. #>
+[CmdletBinding()]
+param([switch]$Create, [switch]$Endpoint)
+
+$ErrorActionPreference = 'Stop'
+$store = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Kestrel\development'
+$folder = Join-Path $store 'service'
+$owner = [Security.Principal.WindowsIdentity]::GetCurrent().User
+$trusted = @($owner.Value, 'S-1-5-18', 'S-1-5-32-544')
+$sid = [Security.Principal.SecurityIdentifier]
+$allow = [Security.AccessControl.AccessControlType]::Allow
+$reparse = [IO.FileAttributes]::ReparsePoint
+
+function Test-KestrelRestrictedObject {
+    param([string]$Target)
+    if ((Get-Item -LiteralPath $Target -Force).Attributes -band $reparse) { throw 'Unexpected link.' }
+    $control = Get-Acl -LiteralPath $Target
+    if ($trusted -notcontains $control.GetOwner($sid).Value) { throw 'Review owner.' }
+    $access = $control.GetAccessRules($true, $true, $sid)
+    if (!$access.Count) { throw 'Review access.' }
+    foreach ($rule in $access) {
+        if ($rule.AccessControlType -eq $allow -and $trusted -notcontains $rule.IdentityReference.Value) {
+            throw 'Private access required.'
+        }
+    }
+}
+
+try {
+    if ($Endpoint -and $Create) { throw 'Choose one action.' }
+    foreach ($parent in (Split-Path $store -Parent), $store) {
+        if ((Get-Item -LiteralPath $parent -Force).Attributes -band $reparse) { throw 'Store link.' }
+    }
+    if ($Create -and !(Test-Path -LiteralPath $folder)) {
+        $private = [Security.AccessControl.DirectorySecurity]::new()
+        $private.SetAccessRuleProtection($true, $false)
+        $flags = [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+        foreach ($id in $trusted) {
+            $rule = [Security.AccessControl.FileSystemAccessRule]::new(
+                [Security.Principal.SecurityIdentifier]::new($id), 'FullControl', $flags, 'None', $allow)
+            $private.AddAccessRule($rule)
+        }
+        $directory = [IO.DirectoryInfo]::new($folder)
+        if ($PSVersionTable.PSEdition -eq 'Desktop') { $directory.Create($private) }
+        else { [IO.FileSystemAclExtensions]::Create($directory, $private) }
+    }
+    Test-KestrelRestrictedObject $folder
+    if ($Endpoint) {
+        foreach ($leaf in 'endpoint.json','identity.json','server.key','server.crt','root.crt') {
+            $record = Join-Path $folder $leaf
+            Test-KestrelRestrictedObject $record
+            $item = Get-Item -LiteralPath $record -Force
+            if ($item.PSIsContainer -or $item.Length -gt 16384) { throw 'Record size.' }
+        }
+        $config = Get-Content -LiteralPath (Join-Path $folder 'endpoint.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        $bind = [Net.IPAddress]::Parse($config.address)
+        $interfaces = @(Get-NetIPAddress -AddressFamily IPv4 -IPAddress $bind.ToString() -AddressState Preferred)
+        if ($interfaces.Count -ne 1) { throw 'Bind interface.' }
+        $profile = @(Get-NetConnectionProfile -InterfaceIndex $interfaces[0].InterfaceIndex)
+        if ($profile.Count -ne 1 -or $profile[0].NetworkCategory -notin 'Private','DomainAuthenticated') {
+            throw 'Private network required.'
+        }
+    }
+    Write-Output 'PASS'
+} catch {
+    Write-Output 'Identity store or private interface unavailable. Leave the route disabled.'
+    exit 1
+}

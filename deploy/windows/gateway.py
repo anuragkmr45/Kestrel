@@ -1,7 +1,8 @@
-"""Private service hop. Loopback only, mutual TLS and bearer required on every route."""
+"""Mutual TLS and bearer on every route. Loopback by default, one peer per listener."""
 import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from ipaddress import IPv4Address
 import re
 import secrets
 import ssl
@@ -26,6 +27,18 @@ PUBLIC = {
     422: {"invalid_fields", "invalid_text", "input_budget", "output_budget", "unknown_fixture"},
     429: {"capacity"}, 503: {"unavailable"}, 504: {"deadline"},
 }
+
+
+def private_pair(address, peer, port):
+    """Allow only two different unicast LAN endpoints in the standard private ranges."""
+    if type(port) is not int or not 1024 <= port <= 65535 or address == peer:
+        raise ValueError("private_route")
+    for value in (address, peer):
+        if type(value) is not str:
+            raise ValueError("private_route")
+        a, b, _, _ = IPv4Address(value).packed
+        if not (a == 10 or (a == 172 and 16 <= b <= 31) or (a, b) == (192, 168)):
+            raise ValueError("private_route")
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,12 +280,25 @@ class Gateway:
             self.connections.discard(task)
             writer.close()
 
+    def loopback(self, tls):
+        return self._listen(tls, "127.0.0.1", 0, "127.0.0.1")
+
     @asynccontextmanager
-    async def loopback(self, tls):
+    async def _listen(self, tls, address, port, peer):
         if (tls.verify_mode != ssl.CERT_REQUIRED or tls.minimum_version < ssl.TLSVersion.TLSv1_2
                 or tls.protocol != ssl.PROTOCOL_TLS_SERVER):
             raise ValueError("mutual_tls_required")
-        server = await asyncio.start_server(self.handle, "127.0.0.1", 0, ssl=tls, backlog=24,
+        if (address, port, peer) != ("127.0.0.1", 0, "127.0.0.1"):
+            private_pair(address, peer, port)
+
+        async def restricted(reader, writer):
+            remote = writer.get_extra_info("peername")
+            if not remote or remote[0] != peer:
+                writer.close()
+                return
+            await self.handle(reader, writer)
+
+        server = await asyncio.start_server(restricted, address, port, ssl=tls, backlog=24,
                                             ssl_handshake_timeout=1, ssl_shutdown_timeout=1,
                                             limit=HEADER_LIMIT)
         try:

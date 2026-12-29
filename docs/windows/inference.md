@@ -33,3 +33,28 @@ A single generation slot serves a finite FIFO. The paired stub has no waiting sl
 Use an isolated development trust root, an IP SAN on the server certificate, a dedicated worker DNS SAN, separate TLS roles and a random 32-byte bearer encoded as 64 lowercase hexadecimal characters. Never use Git credentials. Keep secrets in protected host-local files outside Git. No service credentials, certificates, addresses or paths in handoffs. The paired client and service need a secure provisioned identity channel and private network path before enabling a mutual test. A loopback test key has no deployment role.
 
 For a planned rotation pause admission, wait for active work to finish, provision an independent replacement with a short expiry, rotate the service token and change the worker. Verify an expired or retired token is denied before dispatch, both health checks succeed with the new identity and the current fixture is correct. For an unexpected revocation immediately close admission and retire the compromised identity. Reconcile any outstanding work before another call. Use a fresh trust context when replacing certificates. On any failure keep the route disabled and the deterministic path available. Never reinstate a leaked token.
+
+## Pair with the Mac worker after K19
+
+[The Windows template](../../deploy/windows/endpoint.example.json) is disabled. The production and development identities must remain separate. The default command never opens a listener.
+
+```powershell
+& deploy/windows/Test-KestrelIdentityStore.ps1 -Create
+python -B -m deploy.windows.private_endpoint
+```
+
+`-Create` uses a restricted security descriptor when creating a new `service` directory inside the external Windows development store. It never changes an existing access list. Only the operator, local system and administrators may access this directory and its files. Stop if the access check fails. Do not copy credentials into the general artifact or handoff directory.
+
+Provision `root.crt`, `server.crt` and `server.key` in this directory with an approved synthetic issuer. The server certificate needs the exact private IP SAN and server authentication purpose. Provision the Mac worker certificate for client authentication with the expected DNS SAN and a separate key retained only by that worker. Provision matching `identity.json` files locally with only `token` and timezone-aware `expires_at`, at most one hour ahead. Neither operator should transfer a private key to the other machine. Use an approved secret distribution channel independent of Git. Never commit credentials or addresses.
+
+Create Windows `endpoint.json` from the template. Set `address` to a single local private IPv4 address, `source` to the one Mac worker address, `worker` to its approved DNS SAN and `port` to an available nonprivileged port. Mac uses the four-field client configuration specified in MAC-R08-001. Set `enabled` to true only for the agreed test. Keep existing network policy. A blocked connection is a reason to stop and review the route. No firewall rule changes.
+
+```powershell
+python -B -m deploy.windows.private_endpoint --check
+if ($LASTEXITCODE) { throw 'Keep pairing disabled' }
+python -B -m deploy.windows.private_endpoint --serve-seconds 300
+```
+
+[OpenSSL verification](https://docs.openssl.org/3.0/man1/openssl-verify/) checks the local chain, server purpose and IP SAN. The [TLS context](https://docs.python.org/3.12/library/ssl.html) requires mutual authentication. [Windows network inspection](https://learn.microsoft.com/en-us/powershell/module/netconnection/get-netconnectionprofile) checks the selected adapter before bind. The listener checks the exact peer before processing HTTP, then the worker SAN, bearer, expiry and UUID. It serves the four fixed K05 fixtures and authenticated health only. No URL, proxy, model or test fault switches are accepted on the wire.
+
+Limit the window to 900 seconds or less. The server closes on expiry, a settings file change, Ctrl+C or an operator-created `stop` file in the private directory. A stop marker also prevents startup. Retire it only after reviewing interrupted work and intentionally preparing another session. Confirm no remaining work, compare the worker's echoes with server dispatch and completion counts, then set `enabled` to false and retire the test identity. Never assume successful cleanup from an interrupted process. If a new credential or key is provisioned after rotation, rerun both checks with the old credential denied first.

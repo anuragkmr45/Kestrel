@@ -1,0 +1,8 @@
+{
+  "enabled": false,
+  "protocol": "MAC-R08-001",
+  "address": null,
+  "source": null,
+  "port": null,
+  "worker": "worker.test"
+}
