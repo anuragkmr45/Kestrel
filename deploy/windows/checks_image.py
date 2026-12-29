@@ -129,8 +129,8 @@ def build(wheels):
                "--platform=linux/amd64", "--provenance=false", "--tag", IMAGE, td, timeout=600)
 
 
-def copy_inputs(target):
-    for pattern in INPUTS:
+def copy_inputs(target, patterns=INPUTS):
+    for pattern in patterns:
         for file in ROOT.glob(pattern):
             if file.is_symlink() or not file.is_file() or file.resolve() != file.absolute():
                 raise ValueError("Unexpected link or directory in check inputs")

@@ -49,3 +49,9 @@ Added `deploy/windows/{runtime.json,qwen4b.files.json,stage_model.py,gpu_kit.py}
 ### Mac case and lease review
 
 Reviewed the Mac K12 case, runbook and updated request at `e4f8a1b`. The CPU rehearsal is independent of later GPU qualification. Returned the [K07/K08 review](handoffs/review.md) against admission and lease tests at `ca27a47` and `6a9984c`. Asked Mac to clarify slow-consumer grant boundaries. No peer code ran on Windows. Recheck changes at the next handoff.
+
+### Reusable isolated CPU check
+
+Windows OPS, Codex (GPU). Added `deploy/windows/offline_checks.py`, `offline_install.py`, a narrower input selection for `checks_image.py`, `tests/windows/test_offline_checks.py` and [the procedure](../../docs/windows/offline-checks.md). The revised clean run passed twice with the same digest. The transfer rejected absent and corrupt rpds before installation. Two immutable images and 32 wheels validated inside the isolated receiver. The fresh target passed pip check, imports, repository verification and capacity. The ready image also passed verification. All 11 transfer tests passed. Full Windows suite 56/56. Linux CPython 3.12.16 ran 56 with 47 passes and nine host-only skips. No host configuration changes.
+
+Also reviewed MAC-K08-002 at `754ffcf`. The Mac reproduced the P0 slow-reader issue on a synthetic case and changed grant checks from batch to event. The [review](handoffs/review.md) records the new regression and remaining R14 cost measurement.

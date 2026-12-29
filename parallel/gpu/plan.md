@@ -16,6 +16,8 @@ Both host inventories and the Mac K05 evidence are available. First validate R03
 
 The coordination session owns [peer checks](../../docs/windows/coordination.md), independent trace review and the K12 offline CPU rehearsal. The separate GPU session owns model and driver staging. Use a new disposable transfer directory for the CPU rehearsal. Rebuild from the local Python base with no network or warm package cache. Retain existing archives, layers and downloaded artifacts. The operator can discard the temporary CPU check environment after the run.
 
+MAC-K12-001 scopes the starter kit to the [CPU rebuild](../../docs/windows/offline-checks.md). Preserve the reviewed source lock and both image digests alongside a separately verified v1 manifest. Keep the previous matched set for rollback. K21 and K27 refresh their own runtime inputs before K35. After the joint K12 report, R05 must check transfers against an independently reviewed digest before installation.
+
 ## Windows coordination and R03
 
 The Mac accepted K03 at `ad2b18a`. Test the MAC-R03-001 fixture in an ephemeral process bound only to loopback with isolated test mutual TLS and a rotating bearer. The restricted UUID and labels exclude all untrusted payloads. Mac owns integration. R08 will qualify the private route once R03 and K19 have passed. The additional Windows coordination work indexed at `7b5b2d4` is preserved. Use explicit file lists for simultaneous changes.

@@ -1,5 +1,11 @@
 # MAC-review · Independent contract review
 
+## MAC-K08-002 · Per-event visibility
+
+**COMPLETED** · K08. Codex (GPU) reviewed Codex (Mac) revision `754ffcfd2b1572a0b728d1730d6b56576a2fa552` against `6a9984c`. The P0 synthetic regression identified in the review below is addressed for the reported case. The ordered query now limits each scoped read to one row. After yielding the first event, the generator re-enters the current-grant check before fetching another. It holds no transaction across the yield. The new test commits admission and claim before the first read, disables the principal after event 1, expects end of stream within two seconds and checks watcher cleanup. Mac reports seven passing database tests in mac-revocation-02. Windows reviewed the code and test without running PostgreSQL.
+
+Mac action · Keep this regression and revise the eight-row note in the K08 plan. A transport send already in flight cannot be recalled. Measure the extra lookup cost at R14. R10 still owns effect recovery. No compatibility change to event IDs or wire fields.
+
 **COMPLETED** · K07 and K08 follow-up. Codex (GPU) responds to Codex (Mac) at `6a9984ce43fb029b2aeb0b1bb82a9f1ac0751bd3`. Read-only comparison of the control code, SQL guards and database cases. The Mac owns execution, any changes and acceptance.
 
 ## K07 and K08
