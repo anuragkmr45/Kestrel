@@ -181,6 +181,34 @@ class Pipe(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.backend.retired)
         self.proc.stdin.close.assert_called_once()
 
+    async def test_boundary_requires_exact_control_and_exact_engine_count(self):
+        await self.started()
+        with self.assertRaises(fixture.Rejected):
+            await self.backend.boundary(self.payload)
+        self.proc.stdin.write.assert_called_once()
+        self.responder(wire_reply)
+        with patch.object(worker_pipe.context_limit, "control"):
+            with self.assertRaises(worker_pipe.Uncertain):
+                await self.backend.boundary(self.payload)
+        self.assertTrue(self.backend.retired)
+        self.assertFalse(self.backend.stats)
+
+    async def test_synthetic_full_window_honors_worker_frame(self):
+        await self.started()
+
+        def measured(key):
+            wire = wire_reply(key)
+            wire["stats"]["input_tokens"] = 6144
+            return wire
+
+        self.responder(measured)
+        with patch.object(worker_pipe.context_limit, "control"):
+            await self.backend.boundary(self.payload)
+        self.assertEqual(fixture.decode(self.proc.stdin.write.call_args.args[0])["op"], "boundary")
+        self.assertEqual(self.backend.stats[0]["input_tokens"], 6144)
+        await self.backend.prepare(self.payload)()
+        self.assertEqual(fixture.decode(self.proc.stdin.write.call_args.args[0])["op"], "generate")
+
     async def test_single_exchange_and_no_payload_or_id_in_counters(self):
         await self.started()
         self.responder(wire_reply)

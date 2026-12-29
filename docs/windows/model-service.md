@@ -42,3 +42,9 @@ For initial resource control, require at least 85% free VRAM, an idle adapter, a
 4. Return to the deterministic route on identity drift, stale output, repeated failure or memory pressure. Recheck stored digests, resource headroom and R08 identity before starting another test.
 
 To check lifecycle plumbing alone, run `python -B -m tests.windows.probe_docker_lifecycle`. This launches two isolated CPU processes inside the retained image without device flags, credentials, weights, host mounts or network. It verifies a wrong label cannot stop either process and exercises EOF and bounded termination. It never uses the resident model name or inference entrypoint.
+
+## Exact window control
+
+Use `python -B -m deploy.windows.schema_probe --limits` for the CPU-only test. Supply no arguments, request contents or token estimates beyond the mode flag. Windows verifies the pinned MAC-K21-002 bytes and builds six synthetic sections in the isolated receiver. Inert padding changes neither the authorized state nor the decoder. Count the actual tokenizer section outputs, then measure the complete template including separators and the generation prefix. A one-token overflow must fail before inference even though each individual section remains within its budget. Never offer a padding switch to network clients.
+
+The private supervisor can issue this single, fixed control on an idle worker after the K21 gates. It pins the original request again in the worker and requires a measured 6144 in the returned engine timings. The 2048 reserve is an upper bound. Never request a padded answer or substitute a precomputed model response. Stop on an invalid response, a wrong count, a timeout or pressure. No result from this synthetic window may enter an application session.

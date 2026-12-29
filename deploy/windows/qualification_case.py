@@ -1,11 +1,11 @@
 """Read MAC-K21-002 from two pinned data blobs. No imports, tools or evaluation labels from the peer."""
 from hashlib import sha256
 
-from . import fixture, proposal
+from . import context_limit, fixture, proposal
 
 ANCHOR = "a88ba1425cebd2b1481f56278081c0ae46376823"
 HASHES = {
-    "adapter": "ca0863f4f41dc646362f1f368ae89f2678b41c853eae5ead818578bf1bf663cc",
+    "adapter": context_limit.REQUEST_SHA256,
     "decoder": "7305c8ac0614e7769cb1cbab7e2de92061bb481d20695ed4d377db61e363a453",
 }
 

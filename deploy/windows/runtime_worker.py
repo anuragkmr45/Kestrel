@@ -9,7 +9,7 @@ import re
 import sys
 from time import monotonic_ns
 
-from . import fixture, proposal, stage_model, token_budget
+from . import context_limit, fixture, proposal, stage_model, token_budget
 
 MODEL_DIR = Path("/models/selected")
 PIN = stage_model.PIN
@@ -118,12 +118,15 @@ class Worker:
         async with asyncio.timeout(3):
             await self.engine.check_health()
 
-    async def generate(self, key, payload):
+    async def generate(self, key, payload, *, boundary=False):
         require(not self.active and type(key) is str and IDENTIFIER.fullmatch(key))
         await self.ready()
         try:
             proposal.servable(payload)
-            job = proposal.prepare(self.tokenizer, payload)
+            if boundary:
+                job, _, _ = context_limit.boundary(self.tokenizer, payload)
+            else:
+                job = proposal.prepare(self.tokenizer, payload)
         except fixture.Rejected as error:
             return {"id": key, "status": "unsupported" if error.status == 503 else "invalid_input"}
         params = sampling(job)
@@ -200,8 +203,8 @@ async def loop(worker, reader, wire):
                 await worker.ready()
                 send(wire, {"id": key, "status": "ready", "revision": PIN["revision"]})
                 continue
-            require(set(packet) == {"op", "id", "payload"} and packet["op"] == "generate")
-            job = asyncio.create_task(worker.generate(key, packet["payload"]))
+            require(set(packet) == {"op", "id", "payload"} and packet["op"] in ("generate", "boundary"))
+            job = asyncio.create_task(worker.generate(key, packet["payload"], boundary=packet["op"] == "boundary"))
             done, _ = await asyncio.wait((job, incoming), return_when=asyncio.FIRST_COMPLETED)
             if incoming in done:
                 return

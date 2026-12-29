@@ -4,7 +4,7 @@ from collections import deque
 from time import monotonic_ns
 from uuid import uuid4
 
-from . import fixture, proposal, runtime_worker
+from . import context_limit, fixture, proposal, runtime_worker
 from .admission import Uncertain
 from .runtime_worker import require
 
@@ -92,12 +92,18 @@ class Backend:
             self.stats_dropped += 1
         self.stats.append({**stats, "valid": valid})
 
-    async def _one(self, payload):
+    async def boundary(self, payload):
+        """One host-only synthetic control, separate from the gateway path."""
+        context_limit.control(payload)
+        require(not self.lock.locked())
+        return await self._one(payload, boundary=True)
+
+    async def _one(self, payload, *, boundary=False):
         async with self.lock:
             key = uuid4().hex
             try:
                 self.health()
-                packet = {"id": key, "op": "generate", "payload": payload}
+                packet = {"id": key, "op": "boundary" if boundary else "generate", "payload": payload}
                 result = await self.exchange(packet)
                 require(result.pop("id", None) == key)
                 status = result.pop("status", None)
@@ -107,6 +113,7 @@ class Backend:
                 else:
                     stats = runtime_worker.stats_valid(result.pop("stats"))
                     require(stats["output_tokens"] <= payload["max_tokens"])
+                    require(not boundary or stats["input_tokens"] == context_limit.CAP)
                     if status == "ok":
                         reply = result.pop("completion")
                         require(not result and reply["id"] == "chatcmpl-" + key)

@@ -233,3 +233,7 @@ Reviewed the Mac graph and tests as text at `5c1fdb1`. [MAC-K24-001 reply](hando
 ## MAC-R09-002 · Timing correction accepted for preflight
 
 2026-12-29. Reviewed Mac `d082021` after receipt of the timing and combined-section fixes. Rechecked the three frozen JSON files, protected amounts, citation schedule, wire and decoder sizes and section order independently. [R09 response](handoffs/R09.md) distinguishes Mac PostgreSQL evidence from local CPU checks. Revert to typed state without optional history if the guard cannot be established. K23 live and R09 remain open.
+
+## K21 · win-window-01
+
+Windows GPU session, 2026-12-29. Added `context_limit.py` and the CPU limit mode to `schema_probe.py`. Reused the reviewed request digest in `qualification_case.py`. Extended the isolated `resident.py`, `worker_pipe.py` and `runtime_worker.py` path for a host-only controlled job. The first count used an empty string whose JSON quotes merged. Seeded the count with a token, then verified each final size and whole template in two renderers. [Observed limits](handoffs/K21.md#win-window-01--whole-profile-on-cpu) at 6144 and 6145, unchanged 400-token projection and all nine grammar controls passed. 30 focused unit checks passed including `test_context_limit.py` and `test_resident.py`. No memory or latency claim. Retire the supervised process on a bad count. K19 and R08 remain outstanding. No GPU service started.

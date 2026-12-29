@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 
-from . import (catalogue_tokens, checks_image, development_cases, fixture,
+from . import (catalogue_tokens, checks_image, context_limit, development_cases, fixture,
                gpu_kit, proposal, qualification_case, runtime_worker, stage_model, token_budget)
 from .gpu_kit import require
 
@@ -81,7 +81,8 @@ def report(data):
     return data
 
 
-def run(paired=False):
+def run(paired=False, *, limits=False):
+    require(not (paired and limits), "single_check")
     gpu_kit.inspect_local()
     folder = Path(os.environ["LOCALAPPDATA"]) / "Kestrel/development/models" / stage_model.PIN["revision"]
     with tempfile.TemporaryDirectory(prefix="kestrel-grammar-") as temporary:
@@ -92,7 +93,7 @@ def run(paired=False):
         inputs = ("checks/queue.py", "contracts/agent.schema.json", "contracts/workflow.json",
                   "examples/agent.json", "deploy/windows/Dockerfile.checks", "deploy/windows/checks.lock",
                   "deploy/windows/runtime.json", "deploy/windows/qwen4b.files.json")
-        modules = ("catalogue_tokens", "checks_image", "coordination", "development_cases",
+        modules = ("catalogue_tokens", "checks_image", "context_limit", "coordination", "development_cases",
                    "fixture", "gpu_kit", "proposal", "qualification_case", "runtime_worker",
                    "pilot_gates", "readiness", "schema_probe", "stage_model", "token_budget")
         checks_image.copy_inputs(work, inputs + tuple(f"deploy/windows/{name}.py" for name in modules))
@@ -104,9 +105,9 @@ def run(paired=False):
                "--env=HF_HUB_DISABLE_TELEMETRY=1", "--env=VLLM_NO_USAGE_STATS=1", "--env=VLLM_LOGGING_LEVEL=ERROR",
                checks_image.mount(root / "tokenizer", "/tokenizer"), checks_image.mount(work, "/work"),
                "--entrypoint=python3", gpu_kit.DIGEST, "-B", "-m", "deploy.windows.schema_probe", "--receiver"]
-        if paired:
+        if paired or limits:
             (work / "control.json").write_bytes(fixture.encode(qualification_case.read()) + b"\n")
-            cmd.append("--projection")
+            cmd.append("--limits" if limits else "--projection")
         result = subprocess.run(cmd, capture_output=True, timeout=180)
         if result.returncode:
             # Report only exception types and fixed check names. Do not copy logs or vector content.
@@ -120,21 +121,27 @@ def run(paired=False):
                         reason = detail
                     raise ValueError("grammar_probe_" + reason)
             raise ValueError("grammar_receiver")
-        reporting = qualification_case.report if paired else report
+        reporting = context_limit.report if limits else qualification_case.report if paired else report
         return reporting(fixture.decode(result.stdout.splitlines()[-1], 4096))
 
 
 if __name__ == "__main__":
     try:
-        if sys.argv[1:] in (["--receiver"], ["--receiver", "--projection"]):
+        if sys.argv[1:] in (["--receiver"], ["--receiver", "--projection"], ["--receiver", "--limits"]):
             require({p.name for p in Path("/sys/class/net").iterdir()} == {"lo"}, "network")
             require(not Path("/dev/dxg").exists() and not Path("/dev/nvidia0").exists(), "unexpected_device")
             require({p.name for p in Path("/tokenizer").iterdir()} == set(catalogue_tokens.FILES), "unexpected_file")
-            paired = "--projection" in sys.argv
-            reporting = qualification_case.report if paired else report
-            print(json.dumps(reporting(measure(token_budget.load_local("/tokenizer"), paired)), sort_keys=True))
-        elif sys.argv[1:] in ([], ["--projection"]):
-            print(json.dumps(run("--projection" in sys.argv), sort_keys=True))
+            tokenizer = token_budget.load_local("/tokenizer")
+            if "--limits" in sys.argv:
+                control = qualification_case.validate(Path("/work/control.json").read_bytes(), "adapter")
+                result = context_limit.report(context_limit.measure(tokenizer, control))
+            else:
+                paired = "--projection" in sys.argv
+                reporting = qualification_case.report if paired else report
+                result = reporting(measure(tokenizer, paired))
+            print(json.dumps(result, sort_keys=True))
+        elif sys.argv[1:] in ([], ["--projection"], ["--limits"]):
+            print(json.dumps(run("--projection" in sys.argv, limits="--limits" in sys.argv), sort_keys=True))
         else:
             sys.exit("No additional host arguments")
     except (OSError, ValueError, IndexError, subprocess.SubprocessError) as error:
