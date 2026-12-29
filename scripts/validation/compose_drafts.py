@@ -3,6 +3,7 @@
 import asyncio
 import json
 import subprocess
+from contextlib import asynccontextmanager
 from decimal import Decimal
 
 from checks.journey import frozen
@@ -87,7 +88,7 @@ def counts(run):
     )
 
 
-def posture(run):
+def posture(run, extra=()):
     def inspect(name):
         ref = run("ps", "-q", name).stdout.strip().decode()
         return json.loads(docker("inspect", ref).stdout)[0]
@@ -97,26 +98,33 @@ def posture(run):
         bi["Image"] == RECEIVER
         and bi["HostConfig"]["NetworkMode"] == "none"
         and bi["HostConfig"]["ReadonlyRootfs"]
+        and not bi["HostConfig"]["Privileged"]
+        and not bi["HostConfig"].get("PortBindings")
+        and "ALL" in bi["HostConfig"]["CapDrop"]
+        and "no-new-privileges:true" in bi["HostConfig"]["SecurityOpt"]
+        and not any(m["Type"] == "bind" and m["RW"] for m in bi["Mounts"])
         and bi["Config"]["User"] == "1000:1000",
         "receiver",
     )
     mounted = {m["Destination"] for m in bi["Mounts"] if m["Type"] == "bind" and not m["RW"]}
     require(
-        mounted == {"/opt/kestrel/lab.py", "/opt/kestrel/reader.py", "/opt/kestrel/bi_query.py"},
+        mounted == {"/opt/kestrel/lab.py", "/opt/kestrel/reader.py", "/opt/kestrel/bi_query.py", *extra},
         "QA overlays",
     )
     db = inspect("bi-db")
     require(
-        "/var/lib/postgresql/data" in db["HostConfig"]["Tmpfs"]
+        db["HostConfig"]["NetworkMode"] == "none"
+        and "/var/lib/postgresql/data" in db["HostConfig"]["Tmpfs"]
         and not any(
-            m["Type"] == "volume" and m["Destination"] == "/var/lib/postgresql/data"
+            m["Type"] in ("volume", "bind") and m["Destination"] == "/var/lib/postgresql/data"
             for m in db["Mounts"]
         ),
         "temporary metadata",
     )
 
 
-async def verify(trial):
+@asynccontextmanager
+async def prepared(trial, extra=()):
     run = trial.compose
     run("up", "-d", "--wait", "web", "worker")
     origin = "http://127.0.0.1:" + trial.env["KESTREL_WEB_PORT"]
@@ -134,10 +142,16 @@ async def verify(trial):
         require(docker("wait", init).stdout.strip() == b"0", "BI init")
         bind(run, saved)
         run("up", "--no-deps", "-d", "--wait", "superset", timeout=180)
-        posture(run)
+        posture(run, extra)
         run("run", "--rm", "--no-deps", "-T", "bi-grants")
         users(run)
         require(counts(run) == b"1|0|0|2", "setup")
+        yield api, pair, saved
+
+
+async def verify(trial):
+    run = trial.compose
+    async with prepared(trial) as (api, pair, saved):
         actual = read(run)
         for kind in ("bar", "table"):
             saved.match(

@@ -187,3 +187,7 @@ Use a fixed synthetic runtime outside the real qualification path. The existing 
 ## Docker K28 through K31 · Mac BI and BE
 
 Use the exact K27 ARM64 receiver, a fresh project and a metadata tmpfs for comparison. Three read-only configuration mounts replace a rebuild of the validated runtime. Reader access binds one reviewed pair of original warehouse receipts and rechecks withdrawal for each query. Keep the normal profile closed. See docs/deployment/compose-drafts.md. The native lane can exercise R12's private marker in isolation. The application lane owns K29's PostgreSQL operation and revision ledger, K30 and K31 integration. Start with disposable fixtures and no ability to publish. Keep live routes gated until the required reconciliation and user evidence is verified.
+
+## R12 · Single-use private chart control
+
+The ARM64 Docker test extends MAC-K28-004 with a fourth read-only mount and one temporary metadata permit. Consume a reviewed digest for one native UUID, owner and source before dispatch. Use the existing current-user, independent grant and CSRF checks. The client discards the create response. A separate session inspects by native UUID with no retry or settlement. Restore the ordinary reader by leaving both test overlays out. Superset metadata persists only in the normal reader profile. For K29 use the control database, a unique operation for each step, a separate layout operation where Superset 6.1.0 associates charts, and compare-and-swap before promoting a verified revision. Do not route user writes through this test observer.

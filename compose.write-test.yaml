@@ -1,0 +1,16 @@
+# Apply only with compose.drafts.yaml through scripts.validation.compose_writes.
+# Even in the isolated profile POST needs a separate single-use server permit.
+services:
+  superset:
+    configs: !override
+      - source: write_profile
+        target: /opt/kestrel/lab.py
+      - source: draft_profile
+        target: /opt/kestrel/read_profile.py
+      - source: draft_reader
+        target: /opt/kestrel/reader.py
+      - source: draft_query
+        target: /opt/kestrel/bi_query.py
+configs:
+  write_profile:
+    file: ./deploy/docker/superset/write_profile.py
