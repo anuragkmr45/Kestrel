@@ -88,8 +88,8 @@
     "note": "Selective sequential scans now require the physical heap bound at both checks. Regression and pre-dispatch denial passed. See mac-scan-02."
   },
   "K27": {
-    "state": "working",
-    "note": "705b7a5 and mac-bi-oci-02. Native and ARM64 receiver passed two live private users, denials, group drift and revoked restart. Windows 3d2ebe2 approved Mac role profile and base. Await joint final image review."
+    "state": "verified",
+    "note": "MAC-K27-004. Mac 467dc81 executed private CPU Superset 6.1.0, two identities and R05 ARM64 recovery. Windows 181e65a accepted via win-bi-reader-02. No writes enabled."
   },
   "R06": {
     "state": "verified",
