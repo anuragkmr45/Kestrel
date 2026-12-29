@@ -125,3 +125,7 @@ Windows GPU session, 2026-12-29. The [private report](handoffs/gpu-staging-statu
 ## K22 · win-retrieval-01
 
 2026-12-29. `python -B -m deploy.windows.pilot_gates K22` passed. Reviewed D05 and the Mac request at `2680a2f` and results at `221b5b0`. Python standard-library inspection of the fixture literals and independent reconstruction of all ten paths matched the expected 145-byte maximum. Removing each bridge broke the path. [Windows disposition](handoffs/K22.md) records the optional dense skip. No deployment change or real tokenizer result. Mac owns combined acceptance. [Independent review](handoffs/review.md) closes K20 and the new R10 elapsed-time check. K18 is next.
+
+## K22 · Independent CPU token budget
+
+Windows GPU session, 2026-12-29. Confirmed K04, R07 and K20 at Mac `2680a2f`. Reviewed `221b5b0` and supplemented Windows `29a93ed` using `deploy/windows/{catalogue_tokens,token_budget}.py` and `tests/windows/test_token_budget.py`. Six tests passed. The local CPU tokenizer probe matched the 145-byte maximum across all ten samples. Measured 25 tokens for sales and 51 to 61 for the metadata paths. Exact rendered 6144 and over-budget rejection passed. [Case win-k22-tokens-01](handoffs/K22.md#win-k22-tokens-01) describes the inputs and limits. No weights, GPU, model process, database or embedding. R11 still needs K21 and K23 needs R11.
