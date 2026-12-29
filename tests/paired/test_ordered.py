@@ -12,6 +12,7 @@ from src.kestrel.adapters.inference.analysis import AnalysisClient
 from src.kestrel.adapters.inference.private import Unavailable
 from src.kestrel.domain.proposal import BYTE_FIXTURE
 from src.kestrel.telemetry import Tracer
+from src.kestrel.worker.attempts import Attempts
 from tests.integration.test_private_inference import credential
 from tests.paired.ordered import OrderedClient, uuid4_text
 from tests.paired.test_graph_tls import GraphPeerCase, Peer
@@ -121,6 +122,25 @@ class OrderedGraph(GraphPeerCase):
             await self.channel.challenge()
         self.assertFalse(self.channel.answered)
         self.assertEqual(self.peer.arrived, 3)
+
+    async def test_withdrawal_while_returning_committed_receipt_rejects_use_and_replay(self):
+        await self.channel.challenge()
+        finish = Attempts.finish
+
+        def withdraw(record, key, outcome):
+            finish(record, key, outcome)
+            if outcome == "answered":
+                self.peer.current = credential()
+
+        with patch.object(Attempts, "finish", withdraw):
+            self.assertEqual(await self.worker.once(), "failed")
+        self.assertEqual((await self.status())["problem"]["code"], "dependency_offline")
+        self.assertFalse(self.channel.answered)
+        self.assertEqual(self.attempts(), [("health", "probe"), ("analysis", "answered")])
+        self.assertEqual(await self.api.createTurn(**self.args), self.ticket)
+        self.assertIsNone(await self.worker.once())
+        self.assertEqual((self.peer.arrived, self.peer.admitted), (3, 1))
+        self.no_effect()
 
     async def test_missing_rejected_prefix(self):
         self.assertEqual(await self.worker.once(), "failed")

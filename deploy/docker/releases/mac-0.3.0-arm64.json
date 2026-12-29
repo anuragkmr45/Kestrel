@@ -3,16 +3,16 @@
   "scope": "synthetic_only",
   "platform": "linux/arm64",
   "release": "0.3.0",
-  "source": "e501a07294e696851e1b190ed4fa76f14795a6b4",
+  "source": "3051ccf25ec5e8e2d963c2d785bf628f89d56c91",
   "previous": "f9d0cd0cceb7fc6f3f858d0a77dc9b0b6041df6f",
   "images": {
     "api": {
-      "index": "sha256:6d2ffb929477e479399d8db65948bda2e8128124e6f5eb0cec5a5d21eb707778",
-      "manifest": "sha256:57579168621f472a17eaed700598403b5c71c059c403318606c2af327e13d2bc"
+      "index": "sha256:086474f6d31cccda68f785a9081da5a45facc4b8f31f2d2a200b68692fff7a83",
+      "manifest": "sha256:74af0c1286ff66df7c2ce77723d0b00d6a71a34c7b776bf2d55aadcc2976b4d6"
     },
     "tests": {
-      "index": "sha256:47f8ec7acde59b11485aef9e592d02a9577b985b486b1b7d80e5d4efe5e2275c",
-      "manifest": "sha256:d8245ccd8b94e79b32dcb1932ac0c9dba313da970efcfd31d928a0a897dccd19"
+      "index": "sha256:4f3a65bdf99cf17d99e91853d4e09d22534e08008974397c6cf033aeb86ae716",
+      "manifest": "sha256:ada627d9fc5b4e7f94b03e880a4a56c2f839bf513185150ab7ab5716ce9f0ff6"
     },
     "web": {
       "index": "sha256:b893c4d06e64762134f651c98ce65c23f0898c7ecb7ac60e9fd9f022d22c68cc",
@@ -101,6 +101,7 @@
     "scripts/validation/project.py": "031e18f02eb49f1275c889c26836e23a0846604b19cff4b10c781c124cb40fa0",
     "scripts/validation/service.py": "ac3c7f7f047004e2ebd7b072484421db0c73edfe3dba24a3d84826b29ae76733",
     "src/kestrel/adapters/bi_query.py": "95b8e52f7f9d0e7373c74f3f1737c7ab2fe83a565141ff10062c2e2bc41e99f8",
+    "src/kestrel/adapters/inference/private.py": "cb00a9539ca3d0594bacc784d03f8b01d0102df434ca83634cfb5ec4aaaefd50",
     "src/kestrel/control/history.py": "08ed33c0c498b8a8983177c006ffee4f9b5b65ad19e600566e84a01a7835f7a2",
     "src/kestrel/control/pages.py": "fea3a4a2ccf7fd7fb3bfc13fd8c43d64452d114feb70cd8ba07ae47b65d12634",
     "src/kestrel/http/generated/client.py": "19f1cc95e92145ed44a6ae6e2a5ae8aca27ff2e30687652b39f6387bc0d02072",
@@ -150,7 +151,8 @@
     "deploy/docker/web/server.mjs"
   ],
   "api_overlay": [
-    "deploy/docker/api/Dockerfile"
+    "deploy/docker/api/Dockerfile",
+    "src/kestrel/adapters/inference/private.py"
   ],
   "history_overlay": [
     "apps/web/lib/api/generated/client.ts",

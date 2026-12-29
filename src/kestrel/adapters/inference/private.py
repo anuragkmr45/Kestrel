@@ -27,7 +27,7 @@ from ...telemetry import Tracer
 from .fixture import ALIAS, FIXTURES, Chat, Message, complete, read_fixture
 
 LIMITS = WORKFLOW["limits"]
-HEALTH = dict(model=ALIAS, fixtures=len(FIXTURES), synthetic=True)
+HEALTH = {"model": ALIAS, "fixtures": len(FIXTURES), "synthetic": True}
 
 
 class Unavailable(RuntimeError):
@@ -221,11 +221,11 @@ class Client:
                     budget.journal.finish(key, "not_sent")
                 raise
         if not generation or budget.journal is None:
-            yield
+            yield None
             return
         budget.answered = None
         try:
-            yield
+            yield key
         except BaseException as error:
             if isinstance(error, (httpx.ConnectTimeout, httpx.ConnectError)):
                 outcome = "not_sent"
@@ -249,7 +249,6 @@ class Client:
             raise
         else:
             budget.journal.finish(key, "answered")
-            budget.answered = key
 
     async def health(self, budget: TurnBudget):
         cutoff = min(budget.deadline, monotonic() + 3.0)
@@ -323,7 +322,7 @@ class Client:
                     cutoff = min(cutoff, monotonic() + (expiry - datetime.now(UTC)).total_seconds())
                     remaining(cutoff)
                     try:
-                        with self._admission(budget, generation, credential, cutoff):
+                        with self._admission(budget, generation, credential, cutoff) as ticket:
                             remaining(cutoff)
                             issued = True
                             with self._tracer.worker(
@@ -335,9 +334,18 @@ class Client:
                                 result = parse(raw)
                                 self._still_authorized(credential)
                                 remaining(cutoff)
+                            # A synchronous observer can overlap withdrawal. While
+                            # the reservation is open, keep that outcome uncertain.
+                            self._still_authorized(credential)
                             remaining(cutoff)
                             issued = False
+                        if ticket is not None:
+                            # A completed receipt records delivery. It cannot
+                            # grant use if authority changed during commit.
+                            self._still_authorized(credential)
                         remaining(cutoff)
+                        if ticket is not None:
+                            budget.answered = ticket
                         return result
                     except httpx.ConnectTimeout:
                         issued = False  # No connection and hence no application request.

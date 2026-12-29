@@ -17,7 +17,7 @@ from uuid import uuid4
 import httpx
 
 from checks.inference_smoke import configured, smoke
-from checks.lab_tls import issue as issue
+from checks.lab_tls import issue
 from src.kestrel.adapters.inference.analysis import BASELINE, AnalysisClient, Runtime
 from src.kestrel.adapters.inference.fixture import ALIAS, FIXTURES, Chat, complete, read_fixture
 from src.kestrel.adapters.inference.private import (
@@ -107,7 +107,7 @@ class Loopback(unittest.IsolatedAsyncioTestCase):
                 await self.reply(reader, writer)
         except (asyncio.IncompleteReadError, ConnectionError, ssl.SSLError):
             pass
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - surface all unexpected server task errors to tearDown.
             self.errors.append(type(exc).__name__)
         finally:
             writer.close()
@@ -136,7 +136,7 @@ class Loopback(unittest.IsolatedAsyncioTestCase):
             status = fault
         elif head[0] == "GET /health HTTP/1.1":
             response = encode(
-                HEALTH if fault != "live" else dict(model="kestrel-4b", synthetic=False, ready=True)
+                HEALTH if fault != "live" else {"model": "kestrel-4b", "synthetic": False, "ready": True}
             )
         elif fault in ("live", "changed_runtime", "extra_change"):
             self.assertEqual(raw + b"\n", (ROOT / "eval/memory/v1/adapter.json").read_bytes())
@@ -147,7 +147,7 @@ class Loopback(unittest.IsolatedAsyncioTestCase):
             if fault == "extra_change":
                 message = reply["choices"][0]["message"]
                 doc = decode(message["content"].encode())
-                doc["changes"] = [dict(field="e6", operation="set", values=["e7"])]
+                doc["changes"] = [{"field": "e6", "operation": "set", "values": ["e7"]}]
                 message["content"] = encode(doc).decode()
             response = encode(reply)
         else:
@@ -224,14 +224,14 @@ class PrivateInference(Loopback):
         identity = folder / "identity.json"
         root = folder / "root.crt"
         root.write_bytes((folder / "issuer.crt").read_bytes())
-        config = dict(address="127.0.0.1", port=self.endpoint.port, protocol="MAC-R08-001")
+        config = {"address": "127.0.0.1", "port": self.endpoint.port, "protocol": "MAC-R08-001"}
         endpoint.write_bytes(encode(dict(config, enabled=False)))
         endpoint.chmod(0o600)
         with self.assertRaisesRegex(PermissionError, "route_disabled"):
             configured(folder)
         endpoint.write_bytes(encode(dict(config, enabled=True)))
         identity.write_bytes(
-            encode(dict(token=self.active.token, expires_at=self.active.expires_at.isoformat()))
+            encode({"token": self.active.token, "expires_at": self.active.expires_at.isoformat()})
         )
         identity.chmod(0o644)
         client = configured(folder)
@@ -244,7 +244,7 @@ class PrivateInference(Loopback):
         with self.assertRaisesRegex(PermissionError, "service_denied"):
             await smoke(client)
         identity.write_bytes(
-            encode(dict(token=self.active.token, expires_at=self.active.expires_at.isoformat()))
+            encode({"token": self.active.token, "expires_at": self.active.expires_at.isoformat()})
         )
         self.assertEqual(await smoke(client), 5)
         self.assertEqual((self.admitted, len(self.calls)), (8, 11))
@@ -339,6 +339,39 @@ class PrivateInference(Loopback):
         self.assertTrue(turn.uncertain)
         with self.assertRaisesRegex(Unavailable, "reconciliation_required"):
             await client.fixture(budget(), "fixture:t4")
+
+    async def test_withdrawal_during_trace_delivery_holds_the_generation(self):
+        def retire(_):
+            self.current = credential()
+
+        client = Client(self.endpoint, lambda: self.current, tracer=Tracer(retire))
+        turn = budget()
+        journal = turn.journal = Mock()
+        ticket = journal.begin.return_value = uuid4()
+        with self.assertRaisesRegex(Unavailable, "identity_retired"):
+            await client.fixture(turn, "fixture:t4")
+        journal.finish.assert_called_once_with(ticket, "unknown")
+        self.assertEqual((turn.attempts, self.admitted, len(self.calls)), (1, 1, 1))
+        self.assertIsNone(turn.answered)
+        self.assertTrue(turn.uncertain)
+        self.assertEqual(client.unsettled, turn.correlation)
+
+    async def test_withdrawal_as_journal_returns_does_not_release_the_answer(self):
+        turn = budget()
+        journal = turn.journal = Mock()
+        ticket = journal.begin.return_value = uuid4()
+
+        def withdraw(key, outcome):
+            self.current = credential()
+
+        journal.finish.side_effect = withdraw
+        with self.assertRaisesRegex(Unavailable, "identity_retired"):
+            await self.client.fixture(turn, "fixture:t4")
+        journal.finish.assert_called_once_with(ticket, "answered")
+        self.assertEqual((turn.attempts, self.admitted, len(self.calls)), (1, 1, 1))
+        self.assertIsNone(turn.answered)
+        self.assertFalse(turn.uncertain)
+        self.assertIsNone(self.client.unsettled)
 
     async def test_oversized_or_linked_identity_cannot_start_client(self):
         endpoint = self.copy_endpoint()
@@ -522,28 +555,36 @@ class PrivateInference(Loopback):
 
     async def test_late_success_and_synchronous_parse_are_discarded(self):
         chat = Chat.model_validate(
-            dict(model=ALIAS, messages=[dict(role="user", content="fixture:t4")], max_tokens=2048)
+            {"model": ALIAS, "messages": [{"role": "user", "content": "fixture:t4"}], "max_tokens": 2048}
         )
         reply = encode(complete(chat).model_dump())
+
+        def block():
+            # Deliberately model synchronous work that prevents the timeout
+            # callback from running until the operation yields.
+            sleep(0.020)
+
         for phase in ("body", "parse"):
             with self.subTest(phase=phase):
                 client = self.make_client()
 
-                async def exchange(*args):
+                async def exchange(*args, phase=phase):
                     if phase == "body":
-                        sleep(0.020)
+                        block()
                     return reply
 
-                def parse(*args):
+                def parse(*args, phase=phase):
                     if phase == "parse":
-                        sleep(0.020)
+                        block()
                     return read_fixture(*args)
 
                 client._exchange = exchange
                 turn = budget(0.005)
-                with patch("src.kestrel.adapters.inference.private.read_fixture", side_effect=parse):
-                    with self.assertRaisesRegex(Unavailable, "deadline"):
-                        await client.fixture(turn, "fixture:t4")
+                with (
+                    patch("src.kestrel.adapters.inference.private.read_fixture", side_effect=parse),
+                    self.assertRaisesRegex(Unavailable, "deadline"),
+                ):
+                    await client.fixture(turn, "fixture:t4")
                 self.assertEqual(turn.attempts, 1)
                 self.assertTrue(turn.uncertain)
                 with self.assertRaisesRegex(Unavailable, "reconciliation_required"):

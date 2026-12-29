@@ -23,7 +23,7 @@ from scripts.validation.project import ROOT, docker
 from scripts.validation.software import inventory, system_inventory
 
 LOCK = "deploy/docker/releases/mac-0.3.0-arm64.json"
-LOCK_PIN = "e59afc6db019cd7f5003135a003a994cd163a4d40970479e2a41c2fa0e72b537"
+LOCK_PIN = "35934fcf05280a4eec28bb0286904192f4babdecb190d7af2b967aa5e7b2fdb4"
 USERS = {
     "api": "11001:11001",
     "tests": "11001:11001",
@@ -108,7 +108,8 @@ def release(root=ROOT):
             "apps/web/next.config.ts",
             "deploy/docker/web/server.mjs",
         ]
-        and doc["api_overlay"] == ["deploy/docker/api/Dockerfile"]
+        and doc["api_overlay"]
+        == ["deploy/docker/api/Dockerfile", "src/kestrel/adapters/inference/private.py"]
         and doc["history_overlay"] == list(HISTORY_OVERLAY)
         and doc["rollback_overlay"] == list(ROLLBACK_OVERLAY)
         and (
@@ -180,15 +181,21 @@ def present(ref, user):
 
 def profile(release, variant):
     """Generate an overlay only from previously authenticated platform manifests."""
+    roles = {name: release["images"][key]["manifest"] for name, key in VARIANTS[variant].items()}
+    return locked_services(roles)
+
+
+def locked_services(roles):
+    """Disable builds and pulls for every supplied service and select its immutable ID."""
     lines = ["services:"]
-    for service, key in VARIANTS[variant].items():
-        manifest = release["images"][key]["manifest"]
-        check(re.fullmatch("sha256:[a-f0-9]{64}", manifest), "manifest")
+    for service, ref in roles.items():
+        check(re.fullmatch("[a-z][a-z0-9-]*", service), "service")
+        check(re.fullmatch("sha256:[a-f0-9]{64}", ref), "manifest")
         lines.extend(
             (
                 f"  {service}:",
                 "    build: !reset null",
-                f'    image: "{manifest}"',
+                f'    image: "{ref}"',
                 "    pull_policy: never",
             )
         )

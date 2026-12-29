@@ -24,6 +24,15 @@ class PairEvidence(unittest.TestCase):
             self.assertEqual(main(self.stream(self.mac, self.gpu)), 0)
         self.assertIn("counters only", output.getvalue())
 
+    def test_late_withdrawal_requires_reconciliation_even_if_mac_received_every_reply(self):
+        # GPU-R08-019. Health and three confirmed replies, but four dispatches.
+        for completed in (False, True):
+            counters = {**self.gpu, "successes": 4, "smoke_complete": completed}
+            output = io.StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(main(self.stream(self.mac, counters)), 1)
+            self.assertIn("without repeating", output.getvalue())
+
     def test_mismatch_missing_extra_and_wrong_types(self):
         for side in (0, 1):
             for field in (self.mac, self.gpu)[side]:

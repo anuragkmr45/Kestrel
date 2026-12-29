@@ -117,7 +117,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "GPU-R08-017 and GPU-K21-007 reviewed. MAC-R08-010 and MAC-K21-004 cover withdrawn replies and same-turn qualification. 24 TLS and 28 PG graph cases passed locally. Need K19, private permission, paired observations and retirement."
+    "note": "MAC-R08-011. GPU-R08-019 late withdrawal reviewed. 26 isolated TLS, 29 PG graph and 18 Docker controls passed. Need K19, route approval, single pairing and matched evidence, cleanup and fault report."
   },
   "R11": {
     "state": "blocked",
@@ -177,7 +177,7 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "ARM64 75 input pins. 24 migrations. e501a07 interrupt and rollback verified. mac-window-01 exercises both readers. Refresh media for this web build. Need K32 K33 clean host, egress and combined recovery."
+    "note": "ARM64 76 inputs, 24 migrations. 3051ccf browser, mac-mtls-06 rebuilt API and tests. Rerun offline transfer and recovery. K32 K33 clean host, egress and combined recovery required."
   },
   "K36": {
     "state": "blocked",
