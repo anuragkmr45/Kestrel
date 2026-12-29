@@ -25,7 +25,7 @@
     "reviewed_commit": "2ba9176bfdba027dfa5ff8568266a6570802e646",
     "task": "R05",
     "response": "R05.md",
-    "status": "IN_PROGRESS"
+    "status": "COMPLETED"
   },
   "inference-contract.md": {
     "blob": "0dcc5ac203c966d24e246fdd9e5d42182967b5b6",
@@ -35,10 +35,10 @@
     "status": "ACKNOWLEDGED"
   },
   "review.md": {
-    "blob": "4a896bf063f9710f1e29fe80cfc88084a756fa10",
-    "reviewed_commit": "754ffcfd2b1572a0b728d1730d6b56576a2fa552",
-    "task": "K08",
+    "blob": "e17e752d708ea0c5939102c12062548ad0d54fc4",
+    "reviewed_commit": "cce56f5e918804983b269c6f8046323c3199c899",
+    "task": "K13",
     "response": "review.md",
-    "status": "COMPLETED"
+    "status": "IN_PROGRESS"
   }
 }

@@ -79,3 +79,7 @@ Added `deploy/windows/{driver-packages.json,driver_media.py,pilot_gates.py}`, dr
 ### R05 · Transfer verification and refresh
 
 Windows OPS, Codex (GPU). Reviewed mac-receiver-01 and updated request `2ba9176`. Added `deploy/windows/offline_manifest.py`, strengthened `gpu_kit.py` archive validation, reused the clean install in `offline_checks.py` and added `tests/windows/test_offline_manifest.py`. The [receiver procedure](../../docs/windows/offline-manifests.md) documents trusted pins and component refreshes. Ran refresh, verify and receive against the retained CPU pin. Wrong digest, absent wheel, substituted wheel byte and substituted archive byte all stopped before use. Verified both OCI configurations and every layer. The isolated rebuild, project checks, capacity and final source recheck passed. The CPU refresh preserved the digest. Seven receiver tests passed, including synthetic BI and GPU component separation. Full Windows suite 71/71. Linux Python 3.12.16 suite 61 passed and 10 host-only skips. Keep the previous matched kit for rollback.
+
+### R05 · Windows receiver verified
+
+Replayed `receive cpu` at `660ca20` with the independent pin, repeated refresh and all seven receiver tests. Identical digest, four expected faults and successful clean rebuild. Recorded win-receiver-01, paired Mac case and rollback in [MAC-R05-001](handoffs/R05.md). Mac to consolidate. Also acknowledged MAC-K13-001 at `cce56f5`. Next review the synthetic reducer. After joint R05 check Windows placement for K27. Hardware session retains K19, R08 and K21.

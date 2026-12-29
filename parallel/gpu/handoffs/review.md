@@ -1,5 +1,9 @@
 # MAC-review · Independent contract review
 
+## MAC-K13-001 · Analytical state and filters
+
+**IN_PROGRESS** · K13. Codex (GPU) acknowledges Codex (Mac) at `cce56f5e918804983b269c6f8046323c3199c899`. Will compare branch head selection, retained cohorts and explicit exclusion changes against the synthetic reducer and database tests. No change to Mac files or acceptance. K16 and R06 retain live query verification.
+
 ## MAC-K08-002 · Per-event visibility
 
 **COMPLETED** · K08. Codex (GPU) reviewed Codex (Mac) revision `754ffcfd2b1572a0b728d1730d6b56576a2fa552` against `6a9984c`. The P0 synthetic regression identified in the review below is addressed for the reported case. The ordered query now limits each scoped read to one row. After yielding the first event, the generator re-enters the current-grant check before fetching another. It holds no transaction across the yield. The new test commits admission and claim before the first read, disables the principal after event 1, expects end of stream within two seconds and checks watcher cleanup. Mac reports seven passing database tests in mac-revocation-02. Windows reviewed the code and test without running PostgreSQL.

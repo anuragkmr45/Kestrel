@@ -12,8 +12,8 @@
     "note": "Mac 69f7b23 accepted win-kit-01 and mac-kit-01 jointly. Windows starter rebuilt with 32 wheels, two verified archives and no external container networking. GPU, BI and clean daemon import excluded."
   },
   "R05": {
-    "state": "working",
-    "note": "Mac 2ba9176 returned mac-receiver-01. Windows verified both OCI archives, rejected four faults and rebuilt all CPU dependencies. Refresh reproduced the original pin. Final receiver rerun at the reviewed commit next."
+    "state": "verified",
+    "note": "Windows starter portion only, win-receiver-01 at 660ca20. Matched independent pin, rejected four pre-install faults, verified OCI layers, rebuilt offline and rechecked originals. Mac 2ba9176 reports mac-receiver-01. Joint review requested."
   },
   "K19": {
     "state": "blocked",
