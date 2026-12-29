@@ -195,3 +195,7 @@ Ran python -B checks/verify.py, python -B -m unittest discover -s tests/contract
 ## K17 mac-provenance-01
 
 Mac web lane on b1e276c plus apps/web/app/page.tsx, workspace.css and tests/workspace.spec.ts. Clean offline npm ci, npm run build, npm test -- tests/contract.spec.ts tests/recovery.spec.ts --workers=1 and npm test -- --config playwright.workspace.ts passed in Chrome with synthetic routes. Nine contract/recovery and six browser tests. Static verification, 20 monitor and 60 Python contracts passed. Fixed membership sum 180, India scope, snapshot and metric revision 5 matched. An authorized 410 shows expiry. Hidden 404 clears the workspace. Reset creates an empty branch and clears the draft. Fork and cancellation remained scoped. Reproduce fixed.png, expired.png and hidden.png in ignored test-results. Restore previous UI bundle to roll back. K18 still requires the live API.
+
+## K13 mac-state-02
+
+Mac responds to GPU c4f698a. Reproduced succeeded instead of denied for an archived empty root on dbc93e4. Updated src/kestrel/worker/state.py to join the active parent before either head path. Added two tests in tests/db/test_state.py and released the unused fixture session in the branch journey. Ran checks/isolated_pg.py --app-only --pattern test_state.py with five tests passing and no pool retries, then checks/verify.py. No operation, answer or version advance after archive in either case. Disable workers on regression. The monitor now recognizes a complete PASS sentence in K14, with 21 monitoring tests passing.

@@ -65,7 +65,7 @@
   },
   "K13": {
     "state": "verified",
-    "note": "K11 ef58995. Five reducer tests and three PG17 state tests. T2 and T4 snapshots, version-zero T7 fork and retained exclusions. See eval/sales/reducer.v1.json. K14 and K16 in backend lane. K17 ready for UI lane."
+    "note": "Archive independently checked on empty and existing heads. Five PG17 branch tests passed, including both after-admission archive cases. Retain K16 and K18 gates."
   },
   "K15": {
     "state": "verified",

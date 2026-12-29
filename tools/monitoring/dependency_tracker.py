@@ -75,7 +75,7 @@ def cases(raw):
             raise ValueError("invalid case identity")
         seen.add(key)
         ok = (
-            r["verdict"].split()[:1] == ["PASS"]
+            r["verdict"].split()[:1] in (["PASS"], ["PASS."])
             and r["unexpected_effects"] == "0"
             and bool(r["expected_result_ref"] and r["observed_result_ref"])
         )

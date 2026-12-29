@@ -82,6 +82,11 @@ class Accounting(unittest.TestCase):
         with self.assertRaises(ValueError):
             cases(header + "A,x,PASS,0,a,b\n" * 2)
 
+    def test_verdict_sentence_boundary(self):
+        header = "case_id,run_id,verdict,unexpected_effects,expected_result_ref,observed_result_ref\n"
+        for verdict, good in [("PASS. Verified", True), ("PASSING", False), ("PASS.FAIL", False)]:
+            self.assertEqual(cases(header + f"A,x,{verdict},0,a,b\n")["A"], ("x", good))
+
     def test_missing_dependency(self):
         with self.assertRaises(ValueError):
             inventory(PLAN.replace(",B,test", ",X,test"))

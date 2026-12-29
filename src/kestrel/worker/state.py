@@ -41,7 +41,10 @@ def head(c, row) -> Base:
     current = c.execute(
         f"""
         SELECT b.head_state_id,s.state,s.schema_version,s.result_id,s.cohort_result_id
-        FROM branches b LEFT JOIN analysis_states s
+        FROM branches b
+        JOIN threads h ON (h.tenant_id,h.thread_id)=(b.tenant_id,b.thread_id)
+          AND h.archived_at IS NULL
+        LEFT JOIN analysis_states s
           ON (b.tenant_id,b.thread_id,b.head_state_id)=(s.tenant_id,s.thread_id,s.state_id)
         LEFT JOIN turns t ON (s.tenant_id,s.thread_id,s.turn_id)=(t.tenant_id,t.thread_id,t.turn_id)
         WHERE (b.tenant_id,b.thread_id,b.branch_id,b.version)=(%s,%s,%s,%s)

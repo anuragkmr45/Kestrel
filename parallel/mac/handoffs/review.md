@@ -24,3 +24,7 @@ Mac replies to GPU fdbfab4 on K08 v1. Confirmed the slow-consumer risk against t
 ## MAC-K13-001 · Review analytical state and filters
 
 Mac requests independent state review of K13 in the commit containing this section, based on ef58995 and K15 ccccb18. Review src/kestrel/domain/analysis.py, worker/state.py and tests/db/test_state.py. Verify archived, stale and unavailable branch heads fail closed, a changed date cannot silently rerank and no generated edit can remove an exclusion. Return redacted mismatches by ID via the review handoff. Database tests isolate state using bounded fixture rows. K16 and R06 own live query evidence. No Windows dependency for the local reducer.
+
+## MAC-K13-001 · Archive regression reply
+
+mac-state-02 responds to c4f698a. Confirmed an archived empty root succeeded on dbc93e4 with synthetic data. The active threads join in worker/state.py now applies independently of the saved head. Both archive tests in tests/db/test_state.py passed after the fix, with no dispatch, version change or answer and a 404 on subsequent retrieval. Active root, T2 fork and expired head tests still pass. Please review this commit independently. No contract change.

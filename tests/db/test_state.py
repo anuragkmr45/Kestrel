@@ -26,6 +26,8 @@ class Branches(PilotCase):
         ).fetchone()
 
     async def exercise(self, excluded):
+        # This journey only uses worker sessions. Leave both warehouse slots available.
+        self.source.close()
         before = None
         states = {}
         for i, edit in enumerate(
@@ -117,3 +119,27 @@ class Branches(PilotCase):
         self.assertEqual(
             self.scalar("SELECT count(*) FROM kestrel.operations WHERE turn_id=%s", denied["turn_id"]), 0
         )
+
+    async def archive_before_reduction(self, version):
+        ticket = await self.api.createTurn(**self.command("Show India revenue in 2025.", version))
+        self.admin.execute(
+            "UPDATE kestrel.threads SET archived_at=now() WHERE thread_id=%s", (self.thread,)
+        )
+        self.assertEqual(await self.worker.once(), "denied")
+        self.assertEqual(
+            self.scalar("SELECT version FROM kestrel.branches WHERE branch_id=%s", self.branch), version
+        )
+        self.assertEqual(
+            self.scalar("SELECT count(*) FROM kestrel.operations WHERE turn_id=%s", ticket["turn_id"]), 0
+        )
+        self.assertIsNone(
+            self.scalar("SELECT answer FROM kestrel.turns WHERE turn_id=%s", ticket["turn_id"])
+        )
+        await self.rejected(self.api.getTurn(turn_id=ticket["turn_id"]), 404, "not_found")
+
+    async def test_archived_empty_root(self):
+        await self.archive_before_reduction(0)
+
+    async def test_archived_existing_head(self):
+        await self.ask()
+        await self.archive_before_reduction(1)
