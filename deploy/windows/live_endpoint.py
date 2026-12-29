@@ -7,8 +7,8 @@ import json
 from pathlib import Path
 from time import monotonic, monotonic_ns
 
-from . import (fixture, gateway, identity_store, metrics, model_service, pilot_gates, private_endpoint, private_record,
-               qualification_case, r08_probe, resident, runtime_log, worker_pipe)
+from . import (fixture, gateway, identity_store, metrics, model_service, observations, pilot_gates, private_endpoint,
+               private_record, qualification_case, r08_probe, resident, runtime_log, worker_pipe)
 from .gpu_kit import require
 
 
@@ -33,6 +33,7 @@ class Qualification(gateway.Gateway):
         require(type(backend) is worker_pipe.Backend, "model_worker_required")
         super().__init__(window.settings.identity, backend, waiting=0, timeout_ms=model_service.TIMEOUT * 1000,
                          client_scope=window.settings.client_scope)
+        observations.Window(self, 256)
         self.window = window
         self.peaks = peaks
         self.control = fixture.encode(control)
@@ -89,7 +90,9 @@ class Qualification(gateway.Gateway):
 
     def report(self):
         spans = self.traces.export()
+        evidence = self.observations.report(self)
         require(not self.connections and not self.gate.active and not self.gate.depth
+                and not evidence["reconciliation_required"] and (not self.accepted or evidence["covered"])
                 and not self.traces.evicted and len(spans) == self.accepted
                 and self.gate.dispatched <= 1, "incomplete_trace")
         ok = [s["stage"] for s in spans if s["outcome"] == "ok"]

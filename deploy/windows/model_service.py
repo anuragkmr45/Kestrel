@@ -6,7 +6,7 @@ import secrets
 from time import monotonic_ns
 from uuid import uuid4
 
-from . import (context_limit, fixture, gateway, loopback_client as client, metrics, pilot_gates,
+from . import (context_limit, fixture, gateway, loopback_client as client, metrics, observations, pilot_gates,
                proposal, qualification_case, r08_probe, resident, runtime_log, worker_pipe)
 from .gpu_kit import require
 
@@ -47,6 +47,7 @@ async def check_local(backend, control, contexts, peaks):
     server, tls = contexts
     instance = gateway.Gateway(gateway.ServiceIdentity(token), backend, waiting=0,
                                timeout_ms=TIMEOUT * 1000)
+    events = observations.Window(instance, 6)
     key = str(uuid4())
     async with instance.loopback(server) as address:
         wrong = await client.exchange(address, tls, secrets.token_hex(32), control)
@@ -69,7 +70,10 @@ async def check_local(backend, control, contexts, peaks):
         checked(control, response.body)
         first = last_stat(backend, 1, CONTROL_TOKENS)
     spans = instance.traces.export()
+    evidence = events.report(instance)
     require(len(spans) == instance.accepted == 6 and not instance.traces.evicted
+            and evidence["covered"] and not evidence["reconciliation_required"]
+            and evidence["unattributed"] == evidence["failed_dispatch"] == evidence["refused_before_queue"] == 1
             and instance.responses == 3 and len(instance.completed_ms) == 1
             and not instance.connections and not instance.gate.depth and not instance.gate.active
             and [s["outcome"] for s in spans] == ["denied", "ok", "ok", "invalid", "invalid", "ok"]

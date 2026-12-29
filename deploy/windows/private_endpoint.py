@@ -11,7 +11,7 @@ import subprocess
 import sys
 from time import monotonic, time
 
-from . import fixture, gateway, identity_store, pilot_gates, runtime_log
+from . import fixture, gateway, identity_store, observations, pilot_gates, runtime_log
 from .offline_checks import require
 
 FILES = identity_store.FILES
@@ -199,6 +199,7 @@ class Pairing(gateway.Gateway):
 
     def __init__(self, settings, folder, expected, end):
         super().__init__(settings.identity, gateway.Synthetic(), waiting=0, client_scope=settings.client_scope)
+        observations.Window(self, 256)
         self.folder, self.expected = folder, expected
         self.end, self.expires = end, settings.expires_at
         self.epoch = self.identity.epoch
@@ -262,7 +263,11 @@ class Pairing(gateway.Gateway):
         require(len(ok) == self.responses, "trace_mismatch")
         same = bool(ok) and all(r["correlation_id"] == self.turn for r in ok)
         stages = [r["stage"] for r in ok]
+        evidence = self.observations.report(self)
+        expected = [("health", "ok")] + [("execute", "ok")] * len(fixture.FIXTURES)
         complete = (not self.withdrawn and same and self.sent == set(fixture.FIXTURES)
+                    and evidence["covered"] and not evidence["reconciliation_required"]
+                    and self.observations.matches({self.turn: expected}, unattributed=len(rows) - len(ok))
                     and self.gate.dispatched == len(self.completed_ms) == len(self.sent)
                     and stages == ["health"] + ["execute"] * len(fixture.FIXTURES)
                     and all(r["outcome"] == "denied" for r in rows[:-len(ok)])

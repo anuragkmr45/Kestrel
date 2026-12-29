@@ -7,7 +7,7 @@ import tempfile
 from time import monotonic_ns
 from uuid import uuid4
 
-from . import fixture, gateway, loopback_client as client, pilot_gates, runtime_log, trace, trace_probe
+from . import fixture, gateway, loopback_client as client, observations, pilot_gates, runtime_log, trace, trace_probe
 
 
 # Test-only substitutions after server validation. No wire option can select a fault.
@@ -101,6 +101,7 @@ async def exercise(case, contexts):
     token = secrets.token_hex(32)
     model = Controlled()
     service = FaultStub(gateway.ServiceIdentity(token), model, waiting=0)
+    events = observations.Window(service, len(CASES[case]))
     service.release_body = asyncio.Event()
     observed = []
     echoes = 0
@@ -164,7 +165,10 @@ async def exercise(case, contexts):
     actual = service.gate.dispatched
     expected_dispatch = sum(item not in ("denied", "capacity") for item in expected)
     expected_echoes = sum(item in ("ok", "shape", "capacity") for item in expected)
+    evidence = events.report(service)
     if (tuple(observed) != expected or service.accepted != len(expected)
+            or not evidence["covered"] or evidence["unattributed"] != expected.count("denied")
+            or evidence["reconciliation_required"]
             or actual != expected_dispatch or echoes != expected_echoes or service.gate.depth
             or actual != len(model.admissions) or actual != model.finished
             or service.gate.active or service.connections or len(service.traces.export()) != len(expected)

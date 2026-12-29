@@ -2,16 +2,20 @@
 import asyncio
 from collections import deque
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from ipaddress import IPv4Address
 import re
 import secrets
 import ssl
 from time import monotonic, monotonic_ns
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from . import fixture, trace
 from .admission import GenerationGate
+
+if TYPE_CHECKING:
+    from .observations import Attempt
 
 HEADER_LIMIT = 8192
 ROUTES = {"GET /health", "GET /ready", "POST /v1/chat/completions"}
@@ -54,6 +58,7 @@ class Request:
     key: str
     length: int
     epoch: int
+    observation: "Attempt | None" = field(default=None, compare=False, repr=False)
 
 
 class ServiceIdentity:
@@ -176,6 +181,7 @@ class Gateway:
         self.backend = backend
         self.gate = GenerationGate(waiting)
         self.traces = trace.Collector()
+        self.observations = None
         self.timeout = timeout_ms / 1000
         self.connections = set()
         self.accepted = 0
@@ -202,6 +208,8 @@ class Gateway:
             raise fixture.Rejected("unavailable", 503)
         if request.route.startswith("GET"):
             if request.route == "GET /ready" and not self.accepting():
+                if request.observation is not None:
+                    request.observation.busy = self.gate.ready and not self.gate.has_capacity
                 raise fixture.Rejected("unavailable", 503)
             health = self.backend.health()
             if len(fixture.encode(health)) > 1024:
@@ -227,7 +235,7 @@ class Gateway:
 
         # EOF cancels the admitted work. The gate owns its slot until backend cleanup.
         disconnected = asyncio.create_task(reader.read(1))
-        generation = asyncio.create_task(self.gate.run(dispatch, deadline))
+        generation = asyncio.create_task(self.gate.run(dispatch, deadline, observation=request.observation))
         try:
             done, _ = await asyncio.wait((disconnected, generation), return_when=asyncio.FIRST_COMPLETED)
             if disconnected in done:
@@ -256,6 +264,7 @@ class Gateway:
         deadline = loop.time() + self.timeout
         key, stage, outcome = str(uuid4()), "execute", "unavailable"
         self.accepted += 1
+        observation = self.observations.begin() if self.observations is not None else None
         started_reply = False
         try:
             session = writer.get_extra_info("ssl_object")
@@ -270,6 +279,9 @@ class Gateway:
                         await self.client_scope.bind(session)
                     key = request.key
                     stage = "health" if request.route.startswith("GET") else "execute"
+                    if observation is not None:
+                        observation.bind(key, request.route)
+                        request = replace(request, observation=observation)
                     result = await self.execute(request, reader, deadline)
                     self.current(request)
                     if loop.time() >= deadline:
@@ -301,11 +313,17 @@ class Gateway:
                 return
             async with asyncio.timeout(0.1):
                 await self.send(writer, status, {"error": reason}, key)
+        except asyncio.CancelledError:
+            outcome = "cancelled"
+            raise
         except (ConnectionError, ssl.SSLError, TimeoutError):
             pass
         finally:
             elapsed = min(trace.MAX_DURATION_MS, (monotonic_ns() - start) // 1_000_000)
-            self.traces.emit(trace.Span(key, stage, outcome, elapsed))
+            span = trace.Span(key, stage, outcome, elapsed)
+            self.traces.emit(span)
+            if observation is not None:
+                observation.span = span
             self.connections.discard(task)
             writer.close()
 

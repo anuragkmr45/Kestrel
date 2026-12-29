@@ -7,7 +7,7 @@ import sys
 from time import monotonic_ns
 from uuid import uuid4
 
-from . import admission, fixture, gateway, loopback_client, metrics, r08_probe
+from . import admission, fixture, gateway, loopback_client, metrics, observations, r08_probe
 from .gpu_kit import require
 
 LOADS = (1, 5, 10, 20)
@@ -110,6 +110,7 @@ async def stage(users, fault, contexts):
     async with asyncio.timeout(10), worker() as backend:
         service = gateway.Gateway(gateway.ServiceIdentity(token), backend, waiting=users - 1)
         gate = service.gate
+        events = observations.Window(service, users + 3)
         try:
             async with service.loopback(server) as address:
                 try:
@@ -145,7 +146,8 @@ async def stage(users, fault, contexts):
                     require(len(health) == 1 and health[0]["correlation_id"] == probe
                             and health[0]["outcome"] == "unavailable", "missing_pressure_probe")
                     reconcile([r for r in rows if r["stage"] != "health"], keys, overflow)
-                    down = await loopback_client.exchange(address, tls, token, ready=True)
+                    down_key = str(uuid4())
+                    down = await loopback_client.exchange(address, tls, token, ready=True, key=down_key)
                     require(down.status == 503 and down.echoed, "unverified_health")
                     verified = True
                 finally:
@@ -158,6 +160,13 @@ async def stage(users, fault, contexts):
         require(verified and uncertain == (fault != "shutdown") and not service.connections and not service.responses
                 and backend.starts == gate.dispatched == 1 and service.accepted == users + 3
                 and not service.traces.evicted and len(service.traces.export()) == users + 3, "unresolved")
+        expected = {key: [("execute", "unavailable")] for key in keys}
+        expected[overflow] = [("execute", "capacity")]
+        expected[probe] = expected[down_key] = [("ready", "unavailable")]
+        report = events.report(service)
+        require(events.matches(expected) and report["covered"] and report["reconciliation_required"] == uncertain
+                and report["busy_ready"] == report["down_ready"] == report["refused_before_queue"] == 1
+                and report["failed_wait"] == users - 1 and report["failed_dispatch"] == 1, "outage_observations")
         observed = metrics.incidents(gate)
         require(observed["failed_wait_ms"]["n"] == users and observed["failed_service_ms"]["n"] == 1
                 and observed["overflows"] == 1 and not observed["timing_drops"], "unmeasured_outage")

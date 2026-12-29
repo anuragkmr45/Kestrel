@@ -69,6 +69,15 @@ class Smoke(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result["smoke_complete"])
         self.assertEqual(result["dispatches"], 0)
 
+    async def test_successful_fixture_counts_cannot_mask_a_missing_service_observation(self):
+        async with self.pair.loopback(self.server) as address:
+            await self.valid(address)
+        self.assertTrue(self.pair.report()["smoke_complete"])
+        self.pair.observations.rows[-1].settled_ms = None
+        result = self.pair.report()
+        self.assertEqual(result["successes"], 5)
+        self.assertFalse(result["smoke_complete"])
+
     async def test_second_send_of_same_fixture_rejected_before_dispatch(self):
         async with self.pair.loopback(self.server) as address:
             self.assertEqual(await self.call(address), 200)

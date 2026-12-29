@@ -7,8 +7,8 @@ import secrets
 from time import monotonic_ns
 from uuid import uuid4
 
-from . import (fixture, gateway, loopback_client as client, metrics, model_service, pilot_gates, proposal,
-               qualification_case, r08_probe, resident, trace)
+from . import (fixture, gateway, loopback_client as client, metrics, model_service, observations, pilot_gates,
+               proposal, qualification_case, r08_probe, resident, trace)
 from .gpu_kit import require
 
 LOADS = (1, 5, 10, 20)
@@ -99,6 +99,7 @@ async def stage(users, requests, contexts, *, backend=None, control=None, monito
         require(warm["correlation_id"] == key and warm["stage"] == "health" and warm["outcome"] == "ok"
                 and not service.traces.evicted and not service.connections, "readiness_trace")
         service.traces = trace.Collector(requests)
+        events = observations.Window(service, requests)
         resources = monitor.interval() if live else metrics.monitor(
             required=False, active=lambda: service.gate.available(False))
         async with resources as peaks:
@@ -122,6 +123,7 @@ async def stage(users, requests, contexts, *, backend=None, control=None, monito
                     await asyncio.sleep(0.001)
     row = record(responses, service.completed_ms, elapsed, service.gate.dispatched)
     ledger = receipts(keys[:len(responses)], responses, service.traces)
+    evidence = events.report(service)
     row.update(users=users, requested=requests, peak_waiting=service.gate.peak_waiting,
                peak_running=service.gate.peak_running, finished=service.gate.finished, receipts=ledger,
                generation_limit=1, resources=stage_resources if live else peaks.public(), gateway_idle=True,
@@ -138,6 +140,8 @@ async def stage(users, requests, contexts, *, backend=None, control=None, monito
             await backend.check()
             row["guest_memory_cumulative"] = backend.memory
     row["passed"] = (row["outcomes"] == {"ok": requests}
+                     and evidence["covered"] and not evidence["reconciliation_required"]
+                     and events.matches({k: [("execute", "ok")] for k in keys})
                      and service.gate.dispatched == service.gate.finished == requests
                      and service.gate.peak_running == 1 and not service.gate.running
                      and ledger == dict(matched=requests, missing=0, unexpected=0, duplicates=0, dropped=0)

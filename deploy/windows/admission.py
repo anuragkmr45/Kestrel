@@ -43,6 +43,10 @@ class GenerationGate:
         return self._available and not self._uncertain and not self._closed
 
     @property
+    def uncertain(self):
+        return self._uncertain
+
+    @property
     def active(self):
         return int(self._ticket is not None)
 
@@ -114,20 +118,24 @@ class GenerationGate:
                 self._uncertain = True
         self._release(ticket)
 
-    async def _measure(self, operation):
+    async def _measure(self, operation, observation):
         """Count actual service executions, excluding a slot reserved for a waking waiter."""
         self.running += 1
         self.peak_running = max(self.peak_running, self.running)
+        loop = asyncio.get_running_loop()
+        began = loop.time()
         try:
             if self.running != 1:
                 self._uncertain = True
                 raise Uncertain("concurrent_dispatch")
             return await operation()
         finally:
+            if observation is not None:
+                observation.settled_ms = 1000 * (loop.time() - began)
             self.running -= 1
             self.finished += 1
 
-    async def run(self, operation, deadline):
+    async def run(self, operation, deadline, *, observation=None):
         loop = asyncio.get_running_loop()
         arrival = loop.time()
         if type(deadline) not in (float, int) or not math.isfinite(deadline) or deadline <= arrival:
@@ -158,7 +166,7 @@ class GenerationGate:
                     raise TimeoutError
                 start = dispatch
                 self.dispatched += 1
-                task = asyncio.create_task(self._measure(operation))
+                task = asyncio.create_task(self._measure(operation, observation))
                 self._running = task
                 task.add_done_callback(lambda done: self._finish(ticket, done))
                 # Wait without propagating client cancellation to cleanup. The gate
@@ -190,6 +198,11 @@ class GenerationGate:
         finally:
             cut = loop.time()
             wait_ms = 1000 * ((cut if start is None else start) - arrival)
+            if observation is not None:
+                # The caller can lose the reply before the worker finishes cancellation.
+                observation.wait_ms = wait_ms
+                if start is not None:
+                    observation.service_ms = 1000 * ((finish if completed else cut) - start)
             self.peak_queue_ms = max(self.peak_queue_ms, wait_ms)
             if not completed:
                 # Elapsed at failure, never a claim that cancellation has settled on the device.

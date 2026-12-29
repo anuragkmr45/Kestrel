@@ -65,7 +65,7 @@
   },
   "K33": {
     "state": "blocked",
-    "note": "K24 pending. MAC-K33-001 reviewed at 497c0de. Separate Mac volatile diagnostics and durable receipts. Windows queue and fresh stage coverage controls passed. Need per-attempt reconciliation, paired trace, GPU health and genuine outage evidence."
+    "note": "K24 pending. GPU-K33-002 accepts MAC-K33-001. win-observation-01 matched 400 CPU successes, 108 interrupted calls and 12 replacements. Local cleanup outlasted caller timeout on both platforms. Need paired trace, measured GPU operation and outage."
   },
   "K25": {
     "state": "blocked",

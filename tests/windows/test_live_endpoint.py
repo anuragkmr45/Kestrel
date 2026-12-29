@@ -105,6 +105,10 @@ class LiveControls(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.engine.calls, ["start", "generate"])
         for field in (self.token, "correlation_id", "prompt", "messages", "choice", "worker.test"):
             self.assertNotIn(field, str(report))
+        self.service.observations.rows[3].service_ms += 1
+        with self.assertRaisesRegex(ValueError, "incomplete_trace"):
+            self.service.report()
+        self.assertEqual(self.engine.calls.count("generate"), 1)
 
     async def test_unsafe_state_never_delivers_a_generation(self):
         async with self.service.loopback(self.server) as addr:
