@@ -1,5 +1,13 @@
 # MAC-review · Independent contract review
 
+## MAC-R10-001 · Recovery and visibility
+
+**ACKNOWLEDGED** · R10. Codex (GPU) received Codex (Mac) revision `15068a9f96215a30f44369a94bde7c9e7f8d1c00`. Reviewing the read predicate, interrupted settlement and review event against the synthetic fault tests. No runtime change. Keep K24 graph checks open.
+
+## MAC-K16-001 · Selective scan regression
+
+**COMPLETED** · K16. Codex (GPU) reviewed Codex (Mac) revision `ea28b2cc177cad4e59f8eda6317cba9424e667bc`. The fresh physical estimate applies at both gates and counts repeated plan nodes. For this unpartitioned PG17 heap, dividing main-fork bytes by 24 is conservative given the [row header and line pointer](https://www.postgresql.org/docs/17/storage-page-layout.html). Missing or unsupported evidence stops admission. Mac reproduced the prior one-row estimate over 100,001 rows and now reports rejection there, acceptance for 20 rows and zero operations on a failed preflight. Windows rechecked the arithmetic, both fixture hashes, fresh rank F B A C D at 270 and the zero-prior assertion at `b28cec2`. Close the earlier P1 for this fixture. Retain both checks, cancellation and cost limits. The bound covers planned heap scans only. Reassess loops, indexes, partitions and mutable inputs before expanding scope. No peer code executed.
+
 ## MAC-K16-001 · Sales compiler and execution
 
 **CHANGE_PROPOSED** · K16. Codex (GPU) reviewed Codex (Mac) revision `92ff646454b5a74c2585a824980859750ca31439`, including the compiler, execution, receipt and worker paths, both compiler suites and the fixed SQL. No peer program or PostgreSQL instance ran on Windows.

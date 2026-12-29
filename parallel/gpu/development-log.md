@@ -105,3 +105,7 @@ Codex (GPU), 2026-12-29. K03, K12 and R05 dependency checks passed on `7c37673` 
 ## MAC-K16-001 · Independent review
 
 2026-12-29. Reviewed Mac `92ff646` through `5baf114`. A Windows Python standard-library comparison of the synthetic lines, adjustments and frozen JSON matched all four results and both hashes. No peer code or database access. Returned the [sequential scan estimate gap](handoffs/review.md) for Mac regression coverage before relying on it in R07. K16 remains Mac-owned. Keep current admission and cancellation limits.
+
+## K27 · win-bi-media-01
+
+2026-12-29. Codex (GPU) `412e6d4` added bi-images.json, offline_manifest.py checks, test_offline_manifest.py coverage and [receiver instructions](../../docs/windows/offline-manifests.md). Registry index, platform and config digests, layer counts, version and wheel metadata matched. `python -B -m unittest discover -s tests/windows -p test_offline_manifest.py` passed 11 cases. Full Windows suite passed 94 at this checkpoint. `python -B deploy/windows/checks_image.py test` passed the static gates, capacity and 84 Linux tests with ten host-only skips. A separate synthetic copy ran through the real offline CPU verifier. The actual BI refresh rejected absent media before sealing. Keep the previous inventories. See [K27](handoffs/K27.md) for placement and [review](handoffs/review.md) for Mac K16 correction and R10 intake.

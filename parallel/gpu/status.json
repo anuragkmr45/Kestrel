@@ -29,6 +29,6 @@
   },
   "K27": {
     "state": "working",
-    "note": "Confirmed MAC-K27-001. P1 returned to Mac 45cc24a for missing groups evidence and roles identity in 6.1.0. Checking CPU placement and R05 BI pins. No archive, resident model or live sessions yet."
+    "note": "Mac 3ae0cd0 resolved the roles discrepancy. GPU 412e6d4 passed metadata and synthetic offline BI receiver checks only. Measuring placement prerequisites. Actual media, host residency, TLS, trusted operator review and paired visibility remain open."
   }
 }
