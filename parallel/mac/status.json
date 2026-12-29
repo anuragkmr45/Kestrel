@@ -38,5 +38,9 @@
   "R04": {
     "state": "verified",
     "note": "K06 and D04. PG17 real logins, synthetic issuer, explicit object actions, grant locks and invalidation. 20 operations across four identities shared one connection without leakage. 47 contract and 10 PG application tests passed."
+  },
+  "K09": {
+    "state": "verified",
+    "note": "K05 R02. Browser replay, branch isolation, feedback, cancellation and paged results passed with synthetic routes. See apps/web/tests/workspace.spec.ts. Live acceptance remains K18."
   }
 }

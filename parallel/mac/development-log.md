@@ -113,3 +113,13 @@ Joint R03 commit `4505a0e`.
 - Mac, BE and OPS. K06 and D04 verified. Added db/004_entitlements.sql, checks/identities.py, src/kestrel/{http/auth,store}.py, tests/{contract/test_auth,db/test_identity}.py and handoffs/review.md. Updated checks/install.py, domain/identity.py, pyproject.toml, uv.lock and Mac records.
 - PG 17.12, Python 3.12.12, PyJWT 2.15.1 and psycopg-pool 3.3.4. Renamed the initial reserved SQL column to can_analyze. Replaced a deprecated test transport with direct ASGI. Ran `uv lock --check`, `python -B checks/verify.py`, `python -B -m unittest discover -s tests/contract` and `python -B checks/isolated_pg.py`. Baseline, 47 contract and 10 app DB tests passed. Invalid issuer, dates, audience, client grants, missing and ambiguous identity, disabled owner and stale revisions failed closed. Independent grants, concurrent revocation fencing, rollback cleanup and 20 requests on one reused backend matched expectations.
 - Development issuer only. Review request and rollback in plan.md. Next K07 uses this binding on each call.
+
+## K09 Thread workspace
+
+- Mac UI, K05 and R02. Updated apps/web/app/page.tsx, workspace.css and lib/api/transport.ts. Added lib/replay.ts, playwright.workspace.ts and tests/workspace.spec.ts. Used the existing synthetic cohort wire examples and installed Chrome on loopback.
+- Node 24, npm run build and npm test -- --config playwright.workspace.ts from apps/web. The initial run lacked the default browser. Installed Chrome exposed an unbound fetch receiver. Fixed the default transport and rechecked. One full browser journey and two stream negatives passed. Observed cursor 1 then 2, a single INR 180 answer after duplicate replay, a clean fork, result paging, feedback and cancellation. Wrong turn and oversized frame rejected. checks/verify.py and capacity self-test passed.
+- No real session, service or inference. Revert web changes together to restore the compile probe. K11 and K17 inherit the typed client. K18 needs service evidence.
+
+## Phase 0 review
+
+Mac 4505a0e and GPU c5256e2 share the baseline contract. K03 inventories and R03 paired synthetic spans passed. Four PG17.12 installation tests rerun after K06. No overlapping branch paths or schema edits. K19 remains a driver gate. K21 must verify the 6144 input and 2048 output limits, protected endpoint, deadlines and correlation. K27 and R12 cover the dashboard adapter. No merge or publication requested.

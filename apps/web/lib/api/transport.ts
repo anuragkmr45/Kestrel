@@ -66,7 +66,7 @@ async function page(response: Response, max: number): Promise<unknown> {
 
 // A fresh token is obtained on every attempt. This layer never retries a mutation.
 export abstract class Transport {
-  constructor(private readonly token: () => string, private readonly request: typeof fetch = fetch) {}
+  constructor(private readonly token: () => string, private readonly request: typeof fetch = (url, init) => fetch(url, init)) {}
 
   protected async send<T>(route: Route, input: Input, signal?: AbortSignal): Promise<T> {
     const [name, method, template, params, success, schema, errors] = route

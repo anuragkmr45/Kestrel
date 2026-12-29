@@ -1,0 +1,165 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f6f7f3;
+  color: #183832;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+}
+main {
+  max-width: 1200px;
+  margin: auto;
+  padding: 0 4%;
+}
+header,
+nav {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+header {
+  padding: 24px 0;
+  border-bottom: 1px solid #ccd8d1;
+}
+header strong {
+  font-size: 22px;
+  letter-spacing: -0.7px;
+}
+header span {
+  color: #526a61;
+  margin-right: auto;
+}
+.entry {
+  max-width: 480px;
+  margin: 10vh auto;
+}
+.shell {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 5%;
+  padding: 40px 0;
+}
+aside {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+small,
+label {
+  font-size: 13px;
+  color: #416158;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+}
+h1 {
+  font-size: clamp(26px, 4vw, 38px);
+  letter-spacing: -0.04em;
+  line-height: 1.18;
+  margin: 10px 0 24px;
+}
+h2,
+.answer {
+  font-size: 18px;
+  white-space: pre-wrap;
+}
+button,
+input,
+textarea {
+  font: inherit;
+  border: 1px solid #bccdc6;
+  border-radius: 8px;
+  padding: 10px 14px;
+  color: inherit;
+  background: white;
+}
+button {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 550;
+}
+button:hover,
+button[aria-pressed="true"] {
+  background: #dfede6;
+  border-color: #407563;
+}
+button.primary {
+  background: #12584a;
+  color: white;
+  padding: 12px 26px;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+input,
+textarea {
+  width: 100%;
+  display: block;
+  margin: 8px 0 14px;
+  font-size: 16px;
+}
+textarea {
+  min-height: 94px;
+  resize: vertical;
+}
+form,
+article,
+.results {
+  margin: 22px 0;
+  padding: 24px;
+  background: white;
+  border-radius: 14px;
+  border: 1px solid #d9e2db;
+}
+article button,
+.results button {
+  margin: 5px 8px 0 0;
+}
+[role="status"] {
+  color: #246756;
+}
+[role="alert"] {
+  color: #952d19;
+}
+.results {
+  overflow: auto;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin-bottom: 16px;
+}
+th,
+td {
+  text-align: left;
+  border-bottom: 1px solid #d9e2db;
+  padding: 10px;
+  font-variant-numeric: tabular-nums;
+}
+section,
+aside {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .shell {
+    display: block;
+    padding-top: 16px;
+  }
+  aside {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+  }
+  aside small {
+    width: 100%;
+  }
+  form,
+  article,
+  .results {
+    padding: 16px;
+  }
+}
