@@ -26,6 +26,24 @@ VISIBLE = """
             AND r.expires_at > statement_timestamp() AND r.revoked_at IS NULL))
 """
 
+# An external effect can commit after cancellation or before control settlement.
+# Only the final state or an explicitly published verified checkpoint is readable.
+READABLE_RESULT = """
+    o.status='succeeded' AND o.external_ref=r.result_id::text
+    AND t.admitted_scope=r.scope_ref AND t.admitted_policy=current_setting('kestrel.policy_revision')
+    AND (
+        (t.status='succeeded' AND EXISTS (
+            SELECT 1 FROM analysis_states s WHERE s.tenant_id=t.tenant_id AND s.thread_id=t.thread_id
+               AND s.turn_id=t.turn_id AND s.result_id=r.result_id))
+        OR (t.status='failed' AND t.checkpoint->>'verified_result_id'=r.result_id::text)
+    )
+    AND (r.manifest#>>'{analysis,population}' IS DISTINCT FROM 'fixed'
+         OR EXISTS (SELECT 1 FROM results parent WHERE parent.tenant_id=r.tenant_id
+           AND parent.result_id=(r.manifest#>>'{analysis,cohort,result_id}')::uuid
+           AND parent.thread_id=r.thread_id AND parent.scope_ref=r.scope_ref
+           AND parent.revoked_at IS NULL AND parent.expires_at>clock_timestamp()))
+"""
+
 
 def found(row):
     if row is None:
@@ -70,9 +88,12 @@ def evidence(c: Connection, thread_id, result_id):
         return
     (valid,) = found(
         c.execute(
-            """SELECT expires_at>clock_timestamp() FROM results
-        WHERE thread_id=%s AND result_id=%s AND scope_ref=current_setting('kestrel.scope_ref')
-          AND revoked_at IS NULL""",
+            """SELECT r.expires_at>clock_timestamp() FROM results r
+        JOIN operations o USING(tenant_id,thread_id,operation_id)
+        JOIN turns t USING(tenant_id,thread_id,turn_id)
+        WHERE r.thread_id=%s AND r.result_id=%s AND r.scope_ref=current_setting('kestrel.scope_ref')
+          AND r.revoked_at IS NULL AND """
+            + READABLE_RESULT,
             (thread_id, result_id),
         ).fetchone()
     )

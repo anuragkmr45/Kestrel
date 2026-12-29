@@ -34,3 +34,7 @@ sandbox-exec -p '(version 1)(allow default)(deny network-outbound (remote ip "*:
 ```
 
 At K21 refresh the separately approved Windows model, tokenizer, templates and image records. At K27 add BI images and plugin records. Never treat the starter kit as evidence for either. K35 must repeat the full restore.
+
+## Mac SQL dependency refresh
+
+Rehearsed private directory .private/pilot-k16 at 92ff646454b5a74c2585a824980859750ca31439. Preserve the original K12 kit. The 91-file manifest retained the identical 90 prior artifact records. The new wheel is sqlglot 30.41.0, MIT metadata, SHA-256 fe974bf4560d68a748c2defe14eba2873af6308a16fb43aa482d7539d86ae502. Trusted manifest SHA-256 ca416567de6765cb835d70284155bffff04223787854e8491d07664cbe6815ce. Windows independently checked the new wheel digest in its K16 review. The same receiver harness rejected a wrong pin, a changed byte and a missing wheel, then passed the disconnected build. Run from the root with -I for the single-file stage tool or use -m checks.kit_stage so checks/queue.py cannot shadow the standard library. Use the new kit path and pin for this dependency revision. The model and BI stacks still need their own inventories.

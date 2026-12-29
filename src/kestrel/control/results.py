@@ -24,19 +24,14 @@ class Results:
                 JOIN operations o USING(tenant_id,thread_id,operation_id)
                 JOIN turns t USING(tenant_id,thread_id,turn_id)
                 JOIN threads h USING(tenant_id,thread_id)
-                WHERE r.tenant_id=%s AND r.result_id=%s AND o.status='succeeded'
+                WHERE r.tenant_id=%s AND r.result_id=%s
                   AND h.archived_at IS NULL AND r.revoked_at IS NULL AND r.scope_ref=%s
-                  AND t.admitted_policy=%s AND t.admitted_scope=r.scope_ref
-                  AND (r.manifest#>>'{analysis,population}' IS DISTINCT FROM 'fixed'
-                    OR EXISTS (SELECT 1 FROM results parent WHERE parent.tenant_id=r.tenant_id
-                        AND parent.result_id=(r.manifest#>>'{analysis,cohort,result_id}')::uuid
-                        AND parent.thread_id=r.thread_id AND parent.scope_ref=r.scope_ref
-                        AND parent.revoked_at IS NULL AND parent.expires_at>clock_timestamp()))""",
+                  AND """
+                    + access.READABLE_RESULT,
                     (
                         call.principal.tenant_id,
                         key,
                         call.principal.scope_ref,
-                        call.principal.policy_revision,
                     ),
                 ).fetchone()
             )

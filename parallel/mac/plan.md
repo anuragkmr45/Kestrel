@@ -109,3 +109,9 @@ Server cursors fetch eight aggregates or fewer. Store at most 100 rows and 1 MiB
 ## R06 · Financial checks
 
 Reuse the frozen K04 oracle and fail on any changed fixture digest. The PG17 cases in tests/db/test_operations.py call the generated API, worker and aggregator without a result mock. The original five keep the result handle and order A, B, C, D, E. An explicit new rank in 2024 gets F, B, A, C, D. Retain zero, missing amounts and missing growth separately. Sum only observed amounts for a partial group and call out the missing count. K18 uses the same sales_turn check and frozen inputs. Direct source mutations in R06 only target a disposable synthetic cluster. Restore fixtures in finally blocks.
+
+## R10 · Query recovery
+
+A new lease inspects the original intent and digest. A confirmed ready receipt settles once and can resume with live grant, budget and no cancel. An empty successful lookup competes with late submission by recording a stop on that same key. A transport failure, a mismatched intent or unavailable authority never proves absence. Inspect again under a new lease with exponential delay capped at 30 seconds. After two minutes record one review_required audit event. Operators can join that event to operations by tenant, turn and query kind to obtain the immutable key. These records are private. Avoid identifiers in metrics.
+
+Preserve an external acknowledgement even if user cancellation won. Only a committed success referencing the result, or a failed turn with that specific verified checkpoint, can display or reuse it. Turns awaiting reconciliation, denied, expired or cancelled remain unpublished. Never reissue a query to repair an uncertain response. K24 must repeat the same fault points with graph execution.

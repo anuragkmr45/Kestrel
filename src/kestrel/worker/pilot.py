@@ -54,7 +54,11 @@ class PilotWorker:
             jobs.stop(lease, code="budget_exhausted")
             return "stopped"
         jobs.checkpoint(lease, "execute")
-        op = self.effects.dispatch(lease, source)
+        try:
+            op = self.effects.dispatch(lease, source)
+        except PermissionError:
+            jobs.stop(lease, outcome="denied", code="scope_denied")
+            return "denied"
         # Recheck the worker token after the dispatch commit. The warehouse fences late arrivals by key.
         try:
             with jobs.locked(lease):
@@ -76,7 +80,7 @@ class PilotWorker:
             except (psycopg.Error, OSError, ValueError):
                 self.effects.uncertain(lease, op)
                 return "reconcile"
-        except (psycopg.Error, OSError, ValueError):
+        except (psycopg.Error, OSError):
             self.effects.uncertain(lease, op)
             return "reconcile"
         if receipt.status == "unknown":
@@ -85,7 +89,10 @@ class PilotWorker:
         return self.finish(lease, op, source, receipt)
 
     def recover(self, lease):
-        record = self.effects.read(lease)
+        try:
+            record = self.effects.read(lease)
+        except ValueError:
+            return self.effects.defer(lease)
         if record is None:
             return self.jobs.recover_empty(lease)
         op, status, source = record
@@ -93,12 +100,20 @@ class PilotWorker:
             self.jobs.stop(lease)
             return "stopped"
         if status == "reserved":
-            return "reconcile"
-        # A dropped reply is not permission to dispatch. Ask the same adapter by the immutable key.
-        with self.jobs.tracer.worker(lease.correlation, "reconcile"):
-            receipt = self.warehouse.receipt(lease.actor, op, source)
-        if receipt.status == "unknown":
-            return "reconcile"
+            self.effects.abandon_reservation(lease, op)
+            self.jobs.stop(lease, code="recovery_exhausted")
+            return "stopped"
+        try:
+            with self.jobs.tracer.worker(lease.correlation, "reconcile"):
+                receipt = self.warehouse.receipt(lease.actor, op, source)
+                if receipt.status == "unknown" and status in ("dispatching", "unknown"):
+                    # A successful empty lookup is not proof of failure. Race late arrivals
+                    # on the same key. Never invoke submit from this path.
+                    receipt = self.warehouse.receipt(lease.actor, op, source, action="stop_if_absent")
+        except (psycopg.Error, OSError, ValueError):
+            return self.effects.defer(lease)
+        if receipt.status == "unknown" or status == "succeeded" and receipt.status != "ready":
+            return self.effects.defer(lease)
         return self.finish(lease, op, source, receipt)
 
     def finish(self, lease, op, source, receipt):
@@ -113,7 +128,7 @@ class PilotWorker:
                 if row["cancel_requested_at"] or not row["in_budget"]:
                     raise Stopped("inactive")
                 c.execute(
-                    "UPDATE turns SET status='running',stage='resumed' WHERE turn_id=%s",
+                    "UPDATE turns SET status='running',stage='resumed',reason_code=NULL WHERE turn_id=%s",
                     (lease.turn_id,),
                 )
                 append(c, lease)

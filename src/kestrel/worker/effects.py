@@ -38,6 +38,7 @@ class Effects:
     def dispatch(self, lease: Lease, source: Source) -> UUID:
         key = uuid4()
         with self.jobs.locked(lease) as (c, row):
+            head(c, row)
             c.execute(
                 """INSERT INTO operations(tenant_id,thread_id,turn_id,operation_id,step_key,kind,
                        status,input_digest,metadata)
@@ -83,11 +84,60 @@ class Effects:
                 (lease.turn_id, key),
             )
             c.execute(
-                """UPDATE turns SET status='reconciling',stage='reconcile'
+                """UPDATE turns SET status='reconciling',stage='reconcile',
+                           lease_until=least(lease_until,clock_timestamp()+interval '1 second')
                        WHERE turn_id=%s""",
                 (lease.turn_id,),
             )
             return append(c, lease)
+
+    def abandon_reservation(self, lease: Lease, key: UUID):
+        """A reservation that never became dispatching cannot have left this service."""
+        with self.jobs.locked(lease, cleanup=True) as (c, _):
+            closed = c.execute(
+                """UPDATE operations SET status='failed'
+                WHERE turn_id=%s AND operation_id=%s AND kind='query' AND status='reserved'
+                RETURNING operation_id""",
+                (lease.turn_id, key),
+            ).fetchone()
+            if not closed:
+                raise Stopped("changed_reservation")
+
+    def defer(self, lease: Lease):
+        """Persist bounded inspection backoff. Escalate once after two minutes."""
+        with self.jobs.locked(lease, cleanup=True) as (c, row):
+            age = c.execute(
+                """SELECT created_at<=clock_timestamp()-interval '2 minutes'
+                FROM operations WHERE turn_id=%s AND kind='query'""",
+                (lease.turn_id,),
+            ).fetchone()
+            if not age:
+                raise Stopped("missing_operation")
+            escalate = age[0] and row["reason_code"] != "recovery_review"
+            if escalate:
+                # Join by (tenant, turn, kind='query') to obtain the one immutable operation key.
+                c.execute(
+                    """INSERT INTO audit(tenant_id,audit_id,principal_id,turn_id,action,
+                        decision,policy_revision,trace_ref)
+                    VALUES(%s,gen_random_uuid(),%s,%s,'reconcile_query','review_required',%s,%s)""",
+                    (
+                        lease.actor.tenant_id,
+                        lease.actor.principal_id,
+                        lease.turn_id,
+                        lease.actor.policy_revision,
+                        str(lease.correlation),
+                    ),
+                )
+            delay = min(30, 2 ** min(lease.attempt - 1, 5))
+            c.execute(
+                """UPDATE turns SET lease_until=clock_timestamp()+%s * interval '1 second',
+                   reason_code=CASE WHEN %s THEN 'recovery_review' ELSE reason_code END
+                   WHERE turn_id=%s""",
+                (delay, escalate, lease.turn_id),
+            )
+            if escalate:
+                append(c, lease)
+        return "reconcile"
 
     def settle(self, lease: Lease, key: UUID, source: Source, receipt: Receipt):
         if receipt.status not in ("ready", "stopped"):

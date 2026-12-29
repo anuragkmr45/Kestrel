@@ -100,8 +100,8 @@
     "note": "Mac integration lane owns 5bc5f5e K16 selective scan correction in warehouse/compiler.py, execution.py and test_scan_budget.py, then isolated scale tests."
   },
   "R10": {
-    "state": "working",
-    "note": "Mac backend testing recovery after acknowledgement loss, stale workers and value changes. No graph completion claim."
+    "state": "verified",
+    "note": "K08 K15 K16. Six database fault tests. Fixed INR 180 survived source change, one answer and one effect. New read guard hides cancelled and unsettled results. Repeat at K24 with graph."
   },
   "K18": {
     "state": "working",
