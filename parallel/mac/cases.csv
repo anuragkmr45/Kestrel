@@ -7,3 +7,4 @@ R01,mac-restrict-01,,R01-sales-v1,synthetic,,,,,,,,postgres17,checks/discovery.p
 K04,mac-oracle-01,,sales-critical-v1,synthetic,,,,,,,,unit,checks/journey.py,eval/sales/v1/critical.json,development-log.md#k04-freeze-paired-evaluation-cases,,,,0,,,,,,,PASS scorer only,,
 K05,mac-workspace-01,,0.3,synthetic,,,,,,1,OpenAPI 0.3.0,contract,checks/offline.sh,docs/04-API.md,development-log.md#k05-contract-and-repository-bootstrap,,,,0,,,,,,,PASS offline cache,,
 K03,mac-joint-03,,07912b2+7b5b2d4,synthetic,,,,,,,,inventory,restricted Git fetch,handoffs/K03.md,handoffs/R03.md,,,,0,,,,,,,PASS both inventories only,,
+R02,mac-contract-02,,0.3,synthetic,,,,,,,,http,checks.api_map,parallel/mac/operations.csv,development-log.md#r02-assign-all-api-operations,,,,0,,,,,,,PASS contract only,,

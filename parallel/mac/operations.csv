@@ -1,0 +1,16 @@
+operation,handler,client,owner,test,implementation,acceptance
+listThreads,list_threads,listThreads,BE+UI,test_list_threads,K07,K18
+createThread,create_thread,createThread,BE+UI,test_create_thread,K07,K18
+getThread,get_thread,getThread,BE+UI,test_get_thread,K07,K18
+listBranches,list_branches,listBranches,BE+UI,test_list_branches,K07,K18
+createBranch,create_branch,createBranch,BE+UI,test_create_branch,K07,K18
+listTurns,list_turns,listTurns,BE+UI,test_list_turns,K08,K18
+createTurn,create_turn,createTurn,BE+UI,test_create_turn,K07,K18
+getTurn,get_turn,getTurn,BE+UI,test_get_turn,K08,K18
+getTurnEvents,get_turn_events,getTurnEvents,BE+UI,test_get_turn_events,K08,K18
+clarifyTurn,clarify_turn,clarifyTurn,BE+UI,test_clarify_turn,K14,K18
+cancelTurn,cancel_turn,cancelTurn,BE+UI,test_cancel_turn,K07,K18
+submitFeedback,submit_feedback,submitFeedback,BE+UI,test_submit_feedback,K07,K18
+getResult,get_result,getResult,DATA+BE+UI,test_get_result,K16,K18
+getDashboard,get_dashboard,getDashboard,BI+BE+UI,test_get_dashboard,K29,K32
+reviseDashboard,revise_dashboard,reviseDashboard,BI+BE+UI,test_revise_dashboard,K31,K32

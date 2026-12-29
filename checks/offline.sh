@@ -17,6 +17,7 @@ python -B checks/scope.py
 python -B checks/journey.py
 python -B -m checks.sales_scope --dataset synthetic_only --environment synthetic_pilot
 python -B -m checks.generate --check
+python -B -m checks.api_map
 python -B -m unittest discover -s tests/contract
 (
   cd apps/web

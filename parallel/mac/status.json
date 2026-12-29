@@ -22,5 +22,9 @@
   "K05": {
     "state": "verified",
     "note": "Locked Python 3.12 and Node 24. Offline indexed checkout passed generated clients for 15 operations, 22 Python tests, 4 web tests, Next build and PG17. Loopback inference and malformed turn denial passed. See CONTRIBUTING.md."
+  },
+  "R02": {
+    "state": "verified",
+    "note": "K05. All 15 FastAPI bindings, generated clients, owners and named tests match OpenAPI. checks/api_map.py and 40 tests passed. Resource services, K18 and K32 remain separate."
   }
 }

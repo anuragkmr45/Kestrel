@@ -73,3 +73,11 @@ K05 commit `07912b2`. Confirmed a second clean local clone of that commit passed
 - Both OPS, no predecessors. Mac `33090b1` and GPU `19d9c04` with `7b5b2d4` reviewed by Codex (Mac). See parallel/gpu/handoffs/K03.md at that peer commit and parallel/mac/handoffs/R03.md at Mac `73e579b`. Updated Mac records only.
 - Ran restricted Git fetch, checked ancestry from `8398115`, diff paths, status and handoff. Windows confirmed fetch through `07912b2`. Expected both inventories and staging proof. Windows 11, 31.11 GiB, 325.37 GiB free, RTX 4000 Ada 20,475 MiB, driver 536.96, WSL2 2.7.10 and CPU Docker checked by the GPU lane. Windows reports a Linux 3.12 offline validation pass and native 3.14 policy denial. Approved local staging tested. No peer code executed on Mac.
 - The driver, approved CUDA image and passthrough remain K19 gates. No policy change needed for CPU checks. Withdraw acceptance if transfer or staging evidence changes. R03 and K12 can proceed. Next R02.
+
+Joint K03 record `ad2b18a`.
+
+## R02 Assign all API operations
+
+- Mac, BE and UI. K05 passed. Added parallel/mac/operations.csv, src/kestrel/{domain/identity,http/routes}.py, checks/api_map.py and tests/contract/test_routes.py. Added the inventory check to checks/offline.sh and updated Mac records.
+- Python 3.12.12. Ran `python -B checks/verify.py`, `python -B -m checks.api_map` and `python -B -m unittest discover -s tests/contract`. Baseline, exact one-to-one map and 40 tests passed including 15 named endpoints, peer denial, map drift, malformed bytes, replay, lost response and display-safe errors. Resource doubles are in-process. Live data and viewer acceptance remain K18 and K32.
+- Rollback and owner map in plan.md. Pass the bindings to K07, K09, K18 and K32. Next R03 and K06.
