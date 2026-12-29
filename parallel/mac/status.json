@@ -80,8 +80,8 @@
     "note": "K13 cce56f5. Four PG17 tests cover duplicate and competing replies, branch isolation, expiry, cancellation, two-question limit and resumed budget. See tests/db/test_clarifications.py."
   },
   "K17": {
-    "state": "working",
-    "note": "Mac web lane implementing scoped provenance, branch reset and expiry checks after cce56f5."
+    "state": "verified",
+    "note": "Six workspace browser cases and nine web contract/recovery tests passed. Synthetic INR 180. Hidden and expired differentiated. K18 owns live journey."
   },
   "K16": {
     "state": "working",

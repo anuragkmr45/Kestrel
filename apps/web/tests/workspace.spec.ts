@@ -154,3 +154,67 @@ test("a foreign event cannot update a visible turn", async () => {
 test("a stream cannot accumulate an unlimited frame", async () => {
   await expect(frames(new Response("x".repeat(17000))).next()).rejects.toThrow("frame_too_large")
 })
+
+for (const outcome of ["expired", "hidden", "reset"]) {
+  test("authorized result followed by " + outcome, async ({ page }, testInfo) => {
+    const root = { thread_id, branch_id, version: 4, created_at }
+    const clean = { thread_id, branch_id: randomUUID(), version: 0, created_at }
+    let read = false
+    await page.route("**/v1/**", async route => {
+      const req = route.request()
+      const url = new URL(req.url())
+      const send = (json: unknown, status = 200) => route.fulfill({status, json})
+      if (url.pathname.endsWith("/threads"))
+        return send({ items: [{ thread_id, root_branch_id: branch_id, title: "Retail review", created_at }] })
+      if (url.pathname.endsWith("/branches")) {
+        if (req.method() === "GET") return send({items: [root]})
+        expect(req.postDataJSON()).toEqual({})
+        expect(req.headers()["idempotency-key"]).toBeTruthy()
+        return send(clean, 201)
+      }
+      if (url.pathname.endsWith("/turns"))
+        return send({items: url.searchParams.get("branch_id") === branch_id ? [done] : []})
+      if (!url.pathname.endsWith(result.result_id)) throw Error("unexpected route")
+      if (!read) {
+        read = true
+        return send(result)
+      }
+      const expired = outcome === "expired"
+      return send({ code: expired ? "result_expired" : "not_found",
+        request_id: randomUUID(), detail: "Private label" }, expired ? 410 : 404)
+    })
+    const click = (name: string) => page.getByRole("button", {name, exact: true}).click({timeout: 5000})
+    await page.goto("/")
+    await page.getByLabel("Test session token").fill(randomUUID())
+    await click("Open workspace")
+    await click("Retail review")
+    await click("View results")
+    const panel = page.locator(".results")
+    for (const item of [result.source, "net_revenue · revision 5 · INR", "country = India",
+      "Fixed membership", "2024-01-01 to before 2025-01-01", result.as_of, result.expires_at])
+      await expect(panel).toContainText(item)
+    const amounts = await panel.locator("tbody td:last-child").allTextContents()
+    expect(amounts.reduce((sum, x) => sum + Number(x), 0)).toBe(180)
+    if (outcome === "reset") {
+      await page.screenshot({path: testInfo.outputPath("fixed.png"), fullPage: true})
+      await page.getByLabel("Question").fill("unused draft")
+      await click("Reset analysis")
+      await expect(page.getByRole("button", {name: "Branch " + clean.branch_id.slice(0,8)}))
+        .toHaveAttribute("aria-pressed", "true")
+      await expect(page.getByLabel("Question")).toHaveValue("")
+      await expect(page.getByText(done.answer)).toHaveCount(0)
+      await click("Original")
+      await expect(page.getByText(done.answer)).toBeVisible()
+    } else {
+      await click("View results")
+      if (outcome === "expired") await expect(page.getByText(/This result expired/)).toBeVisible()
+      else {
+        await expect(page.getByLabel("Test session token")).toBeVisible()
+        await expect(page.locator("body")).not.toContainText(/expired|India|Retail review/)
+      }
+      await expect(page.locator("body")).not.toContainText("Private label")
+      await page.screenshot({path: testInfo.outputPath(outcome + ".png"), fullPage: true})
+    }
+    await expect(panel).toHaveCount(0)
+  })
+}

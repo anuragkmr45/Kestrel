@@ -1,13 +1,39 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Branch, KestrelClient, ResultPage, Thread, Turn } from "../lib/api/generated/client"
+import { AnalysisView, Branch, KestrelClient, ResultPage, Thread, Turn } from "../lib/api/generated/client"
 import { ApiError, ProtocolError } from "../lib/api/transport"
 import { finished, follow, scoped } from "../lib/replay"
 import "./workspace.css"
 
 const key = () => ({ idempotency_key: crypto.randomUUID() })
 type Run = (work: (signal: AbortSignal) => Promise<void>) => void
+
+function Provenance({ analysis: a, page }: { analysis: AnalysisView; page?: ResultPage }) {
+  const period = (p: AnalysisView["period"]) => p.start + " to before " + p.end_exclusive
+  const filters = a.filters.map(f => [f.field, f.operator === "eq" ? "=" : f.operator, f.values.join(", ")].join(" "))
+  const group = a.cohort || a.population === "fixed" ? "Fixed membership"
+    : a.population === "rank" ? (a.top_n ? "Ranked top " + a.top_n : "Ranked")
+    : a.population === "all_permitted" ? "All permitted records" : "Unspecified"
+  const fields = [
+    ["Measure", [a.metric, "revision " + a.metric_revision, a.currency].filter(Boolean).join(" · ")],
+    ["Scope", ["Authorized rows", ...filters].join(" · ")],
+    ["Cohort", group],
+    ["Group by", a.dimensions.join(", ") || "Total"],
+    ["Period", period(a.period)],
+    ["Comparison", a.comparison_period && period(a.comparison_period)],
+    ["Calendar", [a.calendar, a.reporting_timezone].filter(Boolean).join(" · ")],
+    ["Snapshot", page?.as_of],
+    ["Expires", page?.expires_at],
+  ]
+  return (
+    <dl className="provenance">
+      {fields.map(([label, value]) => value && (
+        <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+      ))}
+    </dl>
+  )
+}
 
 export default function Home() {
   const [api, connect] = useState<KestrelClient>()
@@ -163,6 +189,8 @@ function Conversation({
   const fail = (err: unknown) => {
     if (err instanceof ApiError && [401, 403, 404].includes(err.status)) return logout()
     setResult(undefined)
+    if (err instanceof ApiError && err.status === 410 && err.problem.code === "result_expired")
+      return notify("This result expired. Run a new analysis to get a fresh snapshot.")
     warn("Request interrupted. Refresh the branch to confirm its state.")
   }
   const run: Run = async (work) => {
@@ -285,6 +313,19 @@ function Conversation({
         <button onClick={() => open(branch?.branch_id ?? thread.root_branch_id)} disabled={busy}>
           Refresh branch
         </button>
+        <button
+          disabled={blocked || !!active}
+          onClick={() => run(async signal => {
+            const b = await api.createBranch({ thread_id, ...key(), body: {} }, signal)
+            signal.throwIfAborted()
+            if (b.thread_id !== thread_id || b.version !== 0 || b.from_turn_id || b.active_turn_id ||
+                branches.some(old => old.branch_id === b.branch_id))
+              throw new ProtocolError("invalid_reset")
+            open(b.branch_id, b)
+          })}
+        >
+          Reset analysis
+        </button>
       </nav>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
@@ -294,6 +335,9 @@ function Conversation({
           <p role="status">
             {t.cancel_requested_at && !finished(t.status) ? "Cancellation pending" : t.status}
           </p>
+          {t.status === "succeeded" && t.analysis && (
+            <details><summary>Analysis details</summary><Provenance analysis={t.analysis} /></details>
+          )}
           {t.answer && <p className="answer">{t.answer}</p>}
           {t.clarification && t.status === "needs_input" && <p>{t.clarification.question}</p>}
           {t.result_id && (
@@ -372,7 +416,9 @@ function Conversation({
       )}
       {result && (
         <div className="results">
+          <small>RESULT SOURCE</small>
           <h2>{result.source}</h2>
+          <Provenance analysis={result.analysis} page={result} />
           <table>
             <thead>
               <tr>
