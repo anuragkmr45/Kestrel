@@ -11,7 +11,7 @@ from warehouse.sales import Receipt, Source
 
 from ..control.pages import instant
 from ..http.contract import encode
-from .leases import Lease, Leases, Stopped, append
+from .leases import LIMITS, Lease, Leases, Stopped, append, bound
 from .state import document, head
 
 
@@ -39,6 +39,10 @@ class Effects:
         key = uuid4()
         with self.jobs.locked(lease) as (c, row):
             head(c, row)
+            # Leave room to verify, compose and commit after dispatch. A lost
+            # response may require additional inspections outside this budget.
+            if row["checkpoint"].get("visits", 0) + 4 > LIMITS["graph_node_visits"]:
+                raise Stopped("node_limit")
             c.execute(
                 """INSERT INTO operations(tenant_id,thread_id,turn_id,operation_id,step_key,kind,
                        status,input_digest,metadata)
@@ -59,6 +63,8 @@ class Effects:
             ).fetchone()
             if not issued:
                 raise Stopped("lost_reservation")
+            self.jobs.record(c, row, lease, "execute", operation_id=str(key), plan_ref=str(key))
+            append(c, lease)
         return key
 
     def read(self, lease: Lease):
@@ -177,6 +183,27 @@ class Effects:
                         source.expires_at,
                     ),
                 )
+                if (
+                    row["in_budget"]
+                    and not row["cancel_requested_at"]
+                    and bound(row, lease)
+                    and row["checkpoint"].get("operation_id", str(key)) == str(key)
+                    and row["checkpoint"].get("plan_ref", str(key)) == str(key)
+                    and row["checkpoint"].get("verified_result_id", str(receipt.result_id))
+                    == str(receipt.result_id)
+                    and row["checkpoint"].get("visits", 0) < LIMITS["graph_node_visits"]
+                    and source.expires_at > datetime.now(UTC)
+                ):
+                    self.jobs.record(
+                        c,
+                        row,
+                        lease,
+                        "verify",
+                        operation_id=str(key),
+                        plan_ref=str(key),
+                        verified_result_id=str(receipt.result_id),
+                    )
+                    append(c, lease)
 
     def complete(self, lease: Lease, source: Source, receipt: Receipt, answer: str, *, cohort=None):
         with self.jobs.locked(lease) as (c, row):
@@ -196,6 +223,7 @@ class Effects:
             if cohort != source.plan.cohort or cohort is not None and cohort != prior.cohort:
                 raise Stopped("unverified_cohort")
             state = document(source.plan, receipt.result_id)
+            self.jobs.record(c, row, lease, "complete")
             return c.execute(
                 """SELECT commit_success(%s,%s,%s,%s,%s,%s,%s,%s,2)""",
                 (

@@ -47,6 +47,19 @@ def append(c, lease):
     return c.execute("SELECT append_event(%s,%s)", (lease.actor.tenant_id, lease.turn_id)).fetchone()[0]
 
 
+def bound(row, lease: Lease) -> bool:
+    """Earlier cursors may contain only a clock. Never overwrite a stale binding."""
+    state = row["checkpoint"]
+    expected = {
+        "schema_version": 1,
+        "source_branch_version": row["expected_version"],
+        "release_id": str(row["release_id"]),
+        "scope_ref": lease.actor.scope_ref,
+        "catalogue_id": str(row["catalogue_id"]),
+    }
+    return all(state.get(k, value) == value for k, value in expected.items())
+
+
 def context(c, lease: Lease, *, cleanup: bool = False):
     with c.cursor(row_factory=dict_row) as cursor:
         row = cursor.execute(
@@ -133,6 +146,15 @@ class Leases:
                     ),
                 ).fetchone()
                 lease = Lease(actor, key, token, trace, attempt, phase, deadline)
+                current = context(c, lease, cleanup=True)
+                state = current["checkpoint"]
+                if (
+                    phase == "running"
+                    and bound(current, lease)
+                    and state.get("visits", 0) < LIMITS["graph_node_visits"]
+                ):
+                    self.record(c, current, lease, "resolve")
+                # Recovery remains possible even after the dispatch budget has expired.
                 append(c, lease)
                 return lease
         return None
@@ -184,6 +206,13 @@ class Leases:
                         await task
 
     def checkpoint(self, lease: Lease, stage: str, **changes):
+        with self.tracer.worker(lease.correlation, stage), self.locked(lease) as (c, row):
+            self.record(c, row, lease, stage, **changes)
+            return append(c, lease)
+
+    @staticmethod
+    def record(c, row, lease: Lease, stage: str, **changes):
+        """Write the cursor in the caller's locked transaction, before its event."""
         if stage not in WORKFLOW["stages"] or set(changes) - {
             "plan_ref",
             "summary_id",
@@ -205,45 +234,45 @@ class Leases:
                     raise ValueError("invalid_revision")
             elif not isinstance(value, str) or len(value) != 36 or str(UUID(value)) != value:
                 raise ValueError("invalid_reference")
-        with self.tracer.worker(lease.correlation, stage), self.locked(lease) as (c, row):
-            previous = row["checkpoint"]
-            if "verified_result_id" in changes:
-                ok = c.execute(
-                    """SELECT 1 FROM results r JOIN operations o USING (tenant_id,thread_id,operation_id)
-                    WHERE o.turn_id=%s AND o.kind='query' AND o.status='succeeded' AND r.result_id=%s
-                    AND r.expires_at>clock_timestamp() AND r.revoked_at IS NULL AND r.scope_ref=%s""",
-                    (lease.turn_id, changes["verified_result_id"], lease.actor.scope_ref),
-                ).fetchone()
-                if not ok:
-                    raise ValueError("unverified_result")
-            # Persist only references and counters. Never accept a caller-supplied deadline or visit count.
-            attempts = previous.get("attempts", {})
-            if "attempts" in changes:
-                for key, n in attempts.items():
-                    if changes["attempts"].get(key, 0) < n:
-                        raise ValueError("attempt_counter_decreased")
-            if previous.get("visits", 0) >= LIMITS["graph_node_visits"]:
-                raise Stopped("node_limit")
-            state = (
-                previous
-                | changes
-                | dict(
-                    schema_version=1,
-                    next_node=stage,
-                    visits=previous.get("visits", 0) + 1,
-                    source_branch_version=row["expected_version"],
-                    release_id=str(row["release_id"]),
-                    scope_ref=lease.actor.scope_ref,
-                )
+        previous = row["checkpoint"]
+        if not bound(row, lease):
+            raise Stopped("stale_cursor")
+        if "verified_result_id" in changes:
+            ok = c.execute(
+                """SELECT 1 FROM results r JOIN operations o USING (tenant_id,thread_id,operation_id)
+                WHERE o.turn_id=%s AND o.kind='query' AND o.status='succeeded' AND r.result_id=%s
+                AND r.expires_at>clock_timestamp() AND r.revoked_at IS NULL AND r.scope_ref=%s""",
+                (lease.turn_id, changes["verified_result_id"], lease.actor.scope_ref),
+            ).fetchone()
+            if not ok:
+                raise ValueError("unverified_result")
+        # Persist only references and counters. Never accept a caller-supplied deadline or visit count.
+        attempts = previous.get("attempts", {})
+        if "attempts" in changes:
+            for key, n in attempts.items():
+                if changes["attempts"].get(key, 0) < n:
+                    raise ValueError("attempt_counter_decreased")
+        if previous.get("visits", 0) >= LIMITS["graph_node_visits"]:
+            raise Stopped("node_limit")
+        state = (
+            previous
+            | changes
+            | dict(
+                schema_version=1,
+                next_node=stage,
+                visits=previous.get("visits", 0) + 1,
+                source_branch_version=row["expected_version"],
+                release_id=str(row["release_id"]),
+                scope_ref=lease.actor.scope_ref,
             )
-            encode(state, LIMITS["checkpoint_bytes_exclusive"] - 1)
-            if not c.execute("SELECT valid_checkpoint(%s)", (Jsonb(state),)).fetchone()[0]:
-                raise ValueError("invalid_checkpoint")
-            c.execute(
-                "UPDATE turns SET stage=%s,checkpoint=%s WHERE turn_id=%s",
-                (stage, Jsonb(state), lease.turn_id),
-            )
-            return append(c, lease)
+        )
+        encode(state, LIMITS["checkpoint_bytes_exclusive"] - 1)
+        if not c.execute("SELECT valid_checkpoint(%s)", (Jsonb(state),)).fetchone()[0]:
+            raise ValueError("invalid_checkpoint")
+        c.execute(
+            "UPDATE turns SET stage=%s,checkpoint=%s WHERE turn_id=%s",
+            (stage, Jsonb(state), lease.turn_id),
+        )
 
     def stop(self, lease: Lease, *, outcome="failed", code="analysis_failed"):
         if outcome not in ("failed", "denied", "expired", "cancelled") or code not in {

@@ -177,8 +177,8 @@ def reduce(base: Base, evidence: Evidence, proposal: dict, requested: Explicit) 
     return plan
 
 
-def scripted(base: Base, evidence: Evidence, requested: Explicit) -> SalesPlan:
-    """Exercise precisely the same reducer on the deterministic route."""
+def candidate(base: Base, evidence: Evidence, requested: Explicit) -> dict:
+    """Build a deterministic candidate. Validation is mandatory before use."""
     prior = base.plan or SalesPlan(snapshot=evidence.snapshot)
     mode = requested.population or "inherit"
     comparison = requested.comparison or "inherit"
@@ -193,7 +193,7 @@ def scripted(base: Base, evidence: Evidence, requested: Explicit) -> SalesPlan:
                 values=[f"e{evidence.product_codes.index(code) + 8}" for code in edit.values],
             )
         )
-    proposal = dict(
+    return dict(
         action="analysis",
         metric="e1",
         period=period(requested.year or prior.year),
@@ -204,4 +204,8 @@ def scripted(base: Base, evidence: Evidence, requested: Explicit) -> SalesPlan:
         top_n=requested.top_n,
         comparison=comparison,
     )
-    return reduce(base, evidence, proposal, requested)
+
+
+def scripted(base: Base, evidence: Evidence, requested: Explicit) -> SalesPlan:
+    """Exercise precisely the same reducer on the deterministic route."""
+    return reduce(base, evidence, candidate(base, evidence, requested), requested)
