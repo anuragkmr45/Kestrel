@@ -104,8 +104,8 @@
     "note": "K08 K15 K16. Six database fault tests. Fixed INR 180 survived source change, one answer and one effect. New read guard hides cancelled and unsettled results. Repeat at K24 with graph."
   },
   "K18": {
-    "state": "working",
-    "note": "Backend lane owns private BI stub and full paired API and Chrome tests in apps/pilot.py and apps/web/scripts. K17 web lane retains UI code and R07 scale work."
+    "state": "verified",
+    "note": "K14 K15 K16 K17 R06 R02. Real PostgreSQL, FastAPI and Chrome. 87/87 fields, all 13 non-BI success/denial routes, edit and two scopes. In-memory BI fixture only. See eval/sales/observed.k18.json."
   },
   "K20": {
     "state": "verified",
@@ -114,5 +114,9 @@
   "K22": {
     "state": "working",
     "note": "Mac synthetic retrieval checks passed. Await Windows optional dense decision and joint review."
+  },
+  "R08": {
+    "state": "blocked",
+    "note": "K19 remains external. Mac backend preparing the disabled client and isolated TLS fault cases under MAC-R08-001. No endpoint activation or live result."
   }
 }

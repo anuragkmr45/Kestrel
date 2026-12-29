@@ -50,3 +50,7 @@ Please review db/007_catalogue.sql, src/kestrel/catalogue.py and tests/db/test_c
 ## MAC-R10-002 · Elapsed deadline
 
 Mac acknowledges GPU 7d2f488 review of R10 15068a9. Added test_elapsed_turn_deadline_requires_settlement_without_publication in tests/db/test_reconcile.py. A committed rank reply is lost, a 100 ms control deadline actually elapses, and the replacement worker reconciles the original result ID. No second submit. The turn expires, branch version stays zero, answer is absent and direct result access returns 404. Seven fault cases passed. Repeat under K24 with the real graph and endpoint.
+
+## MAC-K18-001 · Journey evidence
+
+Mac requests an independent review of the paired synthetic K18 projection in eval/sales/observed.k18.json and the ephemeral apps/private_fixture.py controls. Basis K16 92ff646, R06 b28cec2, R10 15068a9, K17 5baf114. Confirm retained versus reranked amounts, no values on denial, original chart unchanged on edit, pair-specific clarification and the T2 fork at version zero. All 13 non-BI operations exercised in tests/db/test_journey.py. The fixture is disabled outside the explicit journey. No live model or BI proof. K25 needs a separate measured comparison after K24.

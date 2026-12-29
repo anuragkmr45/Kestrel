@@ -113,6 +113,19 @@ class Warehouse:
                 policy_revision=p.policy_revision,
             )
 
+    def permits_market(self, p: Principal, plan: SalesPlan, country: str) -> bool:
+        """A scoped metadata check. No facts or alternate markets are returned."""
+        if not p.allows("analyze"):
+            return False
+        with self.session(p) as c:
+            return bool(
+                c.execute(
+                    """SELECT 1 FROM certified.scope_versions
+                WHERE snapshot_id=%s AND country=%s AND expires_at>clock_timestamp()""",
+                    (plan.snapshot, country),
+                ).fetchone()
+            )
+
     @staticmethod
     def group(c, p, plan):
         from .cohorts import resolve

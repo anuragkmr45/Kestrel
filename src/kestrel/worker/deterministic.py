@@ -35,7 +35,7 @@ def request(base: Base, text: str, reply: tuple[str, str] | None) -> Explicit | 
     ):
         return Explicit(comparison="prior_year")
     if previous and previous.year == 2025 and base.cohort:
-        if ask in {"and in 2024", "what about 2024", "2024"}:
+        if ask in {"and in 2024", "what about 2024", "2024", "show the top five for 2024 too"}:
             if reply and reply[0] == "cohort":
                 if reply[1] in {"keep the 2025 group fixed", "same group", "fixed"}:
                     return Explicit(year=2024, population="fixed")

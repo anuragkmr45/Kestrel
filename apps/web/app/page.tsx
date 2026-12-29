@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { AnalysisView, Branch, KestrelClient, ResultPage, Thread, Turn } from "../lib/api/generated/client"
 import { ApiError, ProtocolError } from "../lib/api/transport"
 import { finished, follow, scoped } from "../lib/replay"
+import { Comparison, loadPreview, Preview } from "./comparison"
 import "./workspace.css"
 
 const key = () => ({ idempotency_key: crypto.randomUUID() })
@@ -177,6 +178,8 @@ function Conversation({
   const [branch, select] = useState<Branch>()
   const [turns, setTurns] = useState<Turn[]>([])
   const [result, setResult] = useState<ResultPage>()
+  const [preview, showPreview] = useState<Preview>()
+  const [restored, restore] = useState<Turn>()
   const [cursor, more] = useState<string>()
   const [draft, edit] = useState("")
   const [error, warn] = useState("")
@@ -195,6 +198,8 @@ function Conversation({
     stream.current.abort()
     monitor(undefined)
     setResult(undefined)
+    showPreview(undefined)
+    restore(undefined)
     setTurns([])
     more(undefined)
     select(undefined)
@@ -202,11 +207,12 @@ function Conversation({
     notify("This result expired. Reopen the branch to check available messages.")
   }
   useEffect(() => {
-    if (!result) return
+    if (!result && !preview) return
     let timer: ReturnType<typeof setTimeout>
     const check = () => {
       clearTimeout(timer)
-      const left = Date.parse(result.expires_at) - Date.now()
+      const left = (preview ? Math.min(Date.parse(preview.ranked.expires_at), Date.parse(preview.fixed.expires_at))
+        : Date.parse(result!.expires_at)) - Date.now()
       if (!(left > 0)) return expireResult()
       timer = setTimeout(check, Math.min(left, 2147483647))
     }
@@ -216,10 +222,11 @@ function Conversation({
       clearTimeout(timer)
       document.removeEventListener("visibilitychange", check)
     }
-  }, [result])
+  }, [result, preview])
   const fail = (err: unknown) => {
     if (err instanceof ApiError && [401, 403, 404].includes(err.status)) return logout()
     setResult(undefined)
+    showPreview(undefined)
     if (err instanceof ApiError && err.status === 410 && err.problem.code === "result_expired")
       return expireResult()
     warn("Request interrupted. Refresh the branch to confirm its state.")
@@ -283,6 +290,8 @@ function Conversation({
     pending.current = false
     setTurns([])
     setResult(undefined)
+    showPreview(undefined)
+    restore(undefined)
     monitor(undefined)
     edit("")
     more(undefined)
@@ -304,6 +313,13 @@ function Conversation({
       setBranches(all)
       const b = all.find((x) => x.branch_id === id)
       if (!b) throw new ProtocolError("missing_branch")
+      if (b.version === 0 && b.from_turn_id) {
+        const prior = await api.getTurn({ turn_id: b.from_turn_id },signal)
+        signal.throwIfAborted()
+        if (prior.thread_id !== thread_id || prior.turn_id !== b.from_turn_id || prior.status !== "succeeded")
+          throw new ProtocolError("invalid_parent")
+        restore(prior)
+      }
       select(b)
       await load(b, signal)
     })
@@ -321,6 +337,7 @@ function Conversation({
       signal.throwIfAborted()
       if (page.result_id !== result_id) throw new ProtocolError("wrong_result")
       if (!(Date.parse(page.expires_at) > Date.now())) return expireResult()
+      showPreview(undefined)
       setResult(page)
     })
   }
@@ -361,6 +378,11 @@ function Conversation({
       </nav>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
+      {restored?.analysis && branch?.version === 0 && <section aria-label="Restored state">
+        <h2>Restored analysis</h2>
+        <Provenance analysis={restored.analysis} />
+        {restored.result_id && <button disabled={busy} onClick={() => results(restored.result_id!)}>View restored results</button>}
+      </section>}
       {turns.map((t) => (
         <article key={t.turn_id}>
           <h2>{t.text}</h2>
@@ -371,6 +393,16 @@ function Conversation({
             <details><summary>Analysis details</summary><Provenance analysis={t.analysis} /></details>
           )}
           {t.answer && <p className="answer">{t.answer}</p>}
+          {t.problem && <p className="problem">{t.problem.detail}</p>}
+          {t.status === "succeeded" && t.dashboard_id && t.analysis?.cohort && (
+            <button className="primary" disabled={busy} onClick={() => run(async signal => {
+              const data = await loadPreview(api,t,signal)
+              setResult(undefined)
+              showPreview(data)
+            })}>Open private preview</button>
+          )}
+          {preview && preview.board.dashboard_id === t.dashboard_id &&
+            <Comparison preview={preview} close={() => showPreview(undefined)} />}
           {t.clarification && t.status === "needs_input" && <p>{t.clarification.question}</p>}
           {t.result_id && (
             <button disabled={busy} onClick={() => results(t.result_id!)}>

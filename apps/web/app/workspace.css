@@ -187,3 +187,73 @@ summary {
   margin: 3px 0 0;
   font-variant-numeric: tabular-nums;
 }
+
+.comparison {
+  background: #fbfcfa;
+  padding: 20px;
+}
+.comparison h2 {
+  margin-bottom: 4px;
+  font-size: 24px;
+  letter-spacing: -.025em;
+}
+.comparison p {
+  margin-top: 0;
+  color: #49625c;
+}
+.comparison svg {
+  width: 100%;
+  display: block;
+  font: 14px system-ui, sans-serif;
+  fill: #395650;
+  margin: 10px 0;
+}
+.comparison th:not(:first-child), .comparison td {
+  text-align: right;
+}
+.legend {
+  display: flex;
+  gap: 24px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.legend span::before {
+  content: "";
+  margin-right: .5em;
+  width: .75em;
+  height: .75em;
+  border-radius: 3px;
+  display: inline-block;
+  background: #136158;
+}
+.legend span:last-child::before {
+  background: #d89549;
+}
+.problem {
+  font-size: 15px;
+  color: #833919;
+}
+@media (max-width: 700px) {
+  .comparison {
+    padding: 12px;
+    margin: 14px -8px;
+  }
+  .comparison small {
+    font-size: 11px;
+  }
+  .comparison h2 {
+    font-size: 20px;
+    line-height: 1.25;
+  }
+  .comparison svg {
+    font-size: 22px;
+  }
+  .comparison td,
+  .comparison th {
+    font-size: 14px;
+    padding: 8px 4px;
+  }
+  .comparison th:first-child {
+    white-space: nowrap;
+  }
+}

@@ -32,6 +32,17 @@ class PilotWorker:
                 base = head(c, row)
                 reply = questions.answer(c, row)
             evidence = authorize(self.warehouse, lease, base)
+            if questions.words(row["input_text"]) == "now compare germany":
+                if not base.plan or not self.warehouse.permits_market(lease.actor, base.plan, "Germany"):
+                    raise PermissionError("scope_denied")
+                if reply is None:
+                    return questions.pause(jobs, lease, "market")
+                raise ValueError("unapproved_market_plan")
+            if row["referenced_result_id"] is not None and row["referenced_result_id"] not in (
+                base.result,
+                base.cohort,
+            ):
+                raise ValueError("reference_mismatch")
             request = deterministic.request(base, row["input_text"], reply)
             if isinstance(request, str):
                 return questions.pause(jobs, lease, request)

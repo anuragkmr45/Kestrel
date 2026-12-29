@@ -1,10 +1,11 @@
-// Actual Chrome, loopback-only FastAPI and PostgreSQL. No request or response mocks.
+// Actual Chrome, loopback-only FastAPI and PostgreSQL. K18 uses a server-side BI fixture.
 import { chromium, expect } from "@playwright/test"
 import { readFileSync } from "node:fs"
 
 const [origin, scenario] = process.argv.slice(2)
-if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin) || scenario !== "t1") throw Error("Local pilot only")
-const token = readFileSync(0, "ascii")
+if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin) || !["t1","journey"].includes(scenario)) throw Error("Local pilot only")
+const input = readFileSync(0, "ascii")
+const [token, regional, viewer] = scenario === "journey" ? JSON.parse(input) : [input]
 const browser = await chromium.launch({ channel: "chrome", headless: true })
 try {
   const context = await browser.newContext({ serviceWorkers: "block" })
@@ -38,12 +39,17 @@ try {
   await expect(page.getByText("Show India revenue in 2025.",{exact:true})).toHaveCount(1)
   await button("View results").click()
   await expect(page.getByRole("cell", {name:"400.00",exact:true})).toBeVisible()
+  if (scenario === "journey") {
+    const { journey } = await import("./journey.mjs")
+    await journey({page, button, regional, viewer})
+  }
   const persisted = await page.evaluate(() => JSON.stringify([localStorage,sessionStorage,document.cookie]))
-  if (persisted.includes(token) || persisted.includes("400.00") || external || errors.length)
+  if ([token,regional,viewer].filter(Boolean).some(t => persisted.includes(t)) || persisted.includes("400.00") || external || errors.length)
     throw Error("Unexpected persistence, browser error or network destination")
   await button("Sign out").click()
   await expect(answer).toHaveCount(0)
   console.log("PASS K11 real browser T1, INR 400.00, reload, authorized result page, sign out")
+  if(scenario === "journey") console.log("PASS K18 Chrome T1–T7, both access scopes, private fixture and edit, rerank and monthly restore")
 } finally {
   await browser.close()
 }

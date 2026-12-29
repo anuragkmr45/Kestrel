@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import base64
 import hashlib
+import json
 import os
 import re
 import socket
@@ -60,6 +61,9 @@ def frontend(api):
 
 async def exercise(origin, token, scenario):
     clean = {k: os.environ[k] for k in ("HOME", "PATH", "TMPDIR", "LANG") if k in os.environ}
+    if scenario == "journey" and os.environ.get("KESTREL_K18_CAPTURE") == "1":
+        (ROOT / ".private").mkdir(mode=0o700, exist_ok=True)
+        clean["KESTREL_K18_CAPTURE"] = "1"
     child = await asyncio.create_subprocess_exec(
         "node", "scripts/live.mjs", origin, scenario, env=clean, cwd=WEB, stdin=asyncio.subprocess.PIPE
     )
@@ -85,12 +89,18 @@ async def serve(scenario):
         ]
         issuer = SyntheticIssuer(environment="development")
         data = Warehouse(wh)
-        control = Control(pool, warehouse=data)
+        roster = Leases(workers, tuple((TENANT, p) for p in (INDIA, REGIONAL, VIEWER)))
+        if scenario == "journey":
+            from .private_fixture import Drafts, FixtureControl, FixtureWorker
+
+            drafts = Drafts()
+            control = FixtureControl(pool, data, drafts)
+            worker = FixtureWorker(roster, data, drafts)
+        else:
+            control = Control(pool, warehouse=data)
+            worker = PilotWorker(roster, data)
         api = create_api(Identity(issuer, pool), control.handlers())
         frontend(api)
-        worker = PilotWorker(
-            Leases(workers, tuple((TENANT, p) for p in (INDIA, REGIONAL, VIEWER))), data
-        )
         halt = asyncio.Event()
         server = uvicorn.Server(
             uvicorn.Config(
@@ -127,6 +137,10 @@ async def serve(scenario):
                     print(f"Open {origin} and use the temporary session from {session.name}", flush=True)
                     await asyncio.wait({task, dispatch, expiry}, return_when=asyncio.FIRST_COMPLETED)
             else:
+                if scenario == "journey":
+                    token = json.dumps(
+                        [token, issuer.issue("synthetic-regional"), issuer.issue("synthetic-viewer")]
+                    )
                 await exercise(origin, token, scenario)
         finally:
             halt.set()
@@ -137,7 +151,7 @@ async def serve(scenario):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bin", type=Path, default=ROOT / ".private/pg17/bin")
-    parser.add_argument("--scenario", choices=("t1", "interactive"), default="t1")
+    parser.add_argument("--scenario", choices=("t1", "interactive", "journey"), default="t1")
     parser.add_argument("--child", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.child:
