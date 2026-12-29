@@ -43,3 +43,14 @@ if ($LASTEXITCODE) { throw 'Reject model transfer' }
 Only after verification may the recipient import the exact untagged archive on the local Linux amd64 engine. Recheck the platform digest and image config. Some engines lose the repository reference on archive import. Stop if the digest cannot be resolved locally. No online resolution or tag substitution. Never attach a GPU or execute inference as part of a media check.
 
 For a refresh, re-review the source, new authorization scope, runtime requirements and license, update pins and tests, then generate and compare fresh candidate records before K21 or K35. Retain the previous accepted records and bytes together for rollback. A mismatch blocks use of the affected component. Restore a verified copy and repeat the disconnected check. K27 needs a separate CPU-only BI pin and manifest. K12/R05 acceptance also depends on the starter kit and Mac records.
+
+## Offline receiver rehearsal
+
+Once a full component manifest is independently pinned, run these separately on the Windows staging host. Use the recorded manifest hashes, without substituting archive, image or model file digests.
+
+```powershell
+python -B -m deploy.windows.gpu_transfer vllm --trusted-sha256 $imageManifest
+python -B -m deploy.windows.gpu_transfer 4b --trusted-sha256 $modelManifest
+```
+
+The receiver checks the master before use. It needs room for one additional component plus 40 GiB free. A disposable external directory receives only independently selected paths. The negative case flips one byte in that copy, verifies rejection, restores the byte and checks all files in an isolated non-root Python 3.12 container. Only the transferred files and small verification modules are mounted read-only. Networking, image pulls, Docker sockets, GPUs and inference stay disabled. Dispose of the temporary copy on exit. This rehearsal does not import an image on a clean daemon or qualify a GPU.
