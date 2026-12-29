@@ -1,5 +1,5 @@
-"""K25 transport accounting. In-memory observations only. No authority to advance or retry."""
-from collections import Counter
+"""K25 and K36 transport accounting. In-memory observations only. No authority to advance or retry."""
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 import json
 from uuid import UUID
@@ -23,8 +23,9 @@ class Receipt:
     key: str
     runtime_id: UUID
 
-    def check(self):
-        require(type(self.position) is int and 1 <= self.position <= cases.COUNT
+    def check(self, *, positions=cases.COUNT):
+        require(type(positions) is int and 1 <= positions <= 20
+                and type(self.position) is int and 1 <= self.position <= positions
                 and type(self.transport) is int and 1 <= self.transport <= MAX_ATTEMPTS
                 and type(self.runtime_id) is UUID and self.runtime_id.int
                 and type(self.call_kind) is str and type(self.status) is str
@@ -41,16 +42,21 @@ def paired(receipt, event):
             and event.span.outcome == "ok" and event.valid())
 
 
-def compare(service, receipts, runtime_id):
-    """Compare a single ordered window to caller evidence without exporting trace identities."""
+def checked_window(service, receipts, runtime_id, positions):
     require(type(runtime_id) is UUID and runtime_id.int and type(receipts) is list
-            and len(receipts) <= cases.COUNT * MAX_ATTEMPTS and service.observations is not None, "family_bound")
+            and len(receipts) <= positions * MAX_ATTEMPTS and service.observations is not None, "family_bound")
     for item in receipts:
         require(type(item) is Receipt, "receipt_type")
-        item.check()
+        item.check(positions=positions)
     window = service.observations
     counts = window.report(service)
     require(counts["local_idle"], "unsettled")
+    return window, counts
+
+
+def compare(service, receipts, runtime_id):
+    """Compare a single ordered window to caller evidence without exporting trace identities."""
+    window, counts = checked_window(service, receipts, runtime_id, cases.COUNT)
     clean = (counts["covered"] and not counts["unattributed"] and not counts["reconciliation_required"])
     active = all(r.runtime_id == runtime_id for r in receipts)
     generation = [r for r in receipts if r.call_kind != "health"]
@@ -95,4 +101,62 @@ def compare(service, receipts, runtime_id):
                 failed_dispatch=counts["failed_dispatch"], requires_review=not complete,
                 queue_ms=counts["queue_ms"], service_ms=counts["service_ms"],
                 failed_service_ms=metrics.incidents(service.gate)["failed_service_ms"],
+                settlement_ms=counts["local_settlement_ms"])
+
+
+def compare_wave(service, keys, receipts, runtime_id):
+    """K36 final model wave. Compare a private ordered caller roster, never global reply order.
+
+    Separate owners may interleave. Each position still needs one completed probe
+    before its own analysis arrives. Only the caller can confirm receipt.
+    """
+    from .benchmark import LOADS
+
+    require(type(keys) is tuple and len(keys) in LOADS
+            and len({trace.correlation(key) for key in keys}) == len(keys), "invalid_roster")
+    users = len(keys)
+    window, counts = checked_window(service, receipts, runtime_id, users)
+    callers = defaultdict(list)
+    arrivals = defaultdict(list)
+    for item in receipts:
+        callers[item.position].append(item)
+    for event in window.rows:
+        arrivals[event.turn].append(event)
+
+    matches = 0
+    overlaps = 0
+    for i, key in enumerate(keys, 1):
+        pair = callers[i]
+        events = arrivals[key]
+        if (len(pair) != 2 or len(events) != 2
+                or not all(r.runtime_id == runtime_id and r.key == key for r in pair)
+                or (pair[0].transport, pair[0].call_kind, pair[0].status) != (1, "health", "probe")
+                or (pair[1].transport, pair[1].call_kind) != (2, "analysis")
+                or not all(paired(r, event) for r, event in zip(pair, events, strict=True))):
+            continue
+        if events[0].last_arrival >= events[1].arrival:
+            overlaps += 1
+        elif pair[1].status == "answered":
+            matches += 1
+    generation = [r for r in receipts if r.call_kind != "health"]
+    attempted = Counter(r.key for r in generation if r.status != "not_sent")
+    observed = Counter(r.turn for r in window.rows if r.turn and r.route == "execute")
+    unresolved = sum(r.status in UNRESOLVED for r in generation)
+    gate = service.gate
+    complete = (counts["covered"] and not counts["reconciliation_required"] and not counts["unattributed"]
+                and matches == users == gate.dispatched == gate.finished and gate.peak_running == 1
+                and gate.peak_waiting < users and len(receipts) == counts["seen"] == users * 2)
+    return dict(transport_complete=complete, planned=users, matched=matches, overlaps=overlaps,
+                probes=len(receipts) - len(generation), generation_records=len(generation),
+                generation_outcomes=dict(Counter(r.status for r in generation)), unresolved=unresolved,
+                omitted=users - len({r.position for r in generation}),
+                duplicates=len(generation) - len({r.position for r in generation}),
+                without_trusted_arrival=(attempted - observed).total() if counts["covered"] else None,
+                unexpected_arrivals=(observed - attempted).total() if counts["covered"] else None,
+                unattributed=counts["unattributed"], failed_dispatch=counts["failed_dispatch"],
+                refused_before_queue=counts["refused_before_queue"], failed_wait=counts["failed_wait"],
+                dispatches=gate.dispatched, peak_running=gate.peak_running, peak_waiting=gate.peak_waiting,
+                requires_review=not complete, arrivals=counts["seen"], covered=counts["covered"],
+                queue_ms=counts["queue_ms"], service_ms=counts["service_ms"],
+                failed_service_ms=metrics.incidents(gate)["failed_service_ms"],
                 settlement_ms=counts["local_settlement_ms"])

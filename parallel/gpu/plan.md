@@ -139,3 +139,7 @@ Keep the approved scoped request intact and validate the entire immutable input 
 ## K21 · Measure the cache floor before residency
 
 Use the pinned CUDA planner with descriptions of both layer types. Cross-check its minimum against separate arithmetic and an intentionally short hypothetical pool. A text-only proportional estimate would miss recurrent states, page alignment and the reserved block. Leave the SDK internals out of the service and preserve the existing utilization and admission limits. Revisit the estimate with real peak measurements after K19 and R08.
+
+## K36 and R14 · Separate concurrent owners from dependent turns
+
+Review each caller's probe, analysis and local settlement in turn order. Do not require global arrival order across independent owners. Keep the six Mac positions separate from the one simulated model position in the Windows control. Use one warm CPU worker and the existing pinned projection to isolate transport pressure without loading a model. Never count a missing host sample, an unsent request or an unobserved result as zero.

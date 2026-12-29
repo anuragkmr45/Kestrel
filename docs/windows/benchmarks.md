@@ -162,3 +162,22 @@ On 2026-12-29 UTC we ran `python -B -m deploy.windows.compose benchmark` and `py
 `win-mixed-01`. All 400 normal requests passed. Each independent fault trial planned 120 calls, withheld final review at dispatch 100, observed one safe 503 after 99 good replies, then left 20 unsent. Each trial recorded 100 client, queue, service and settlement intervals. Mixed percentiles include all 100 issued calls. Each successful subset contains only 99 samples, so it has no p99. Each failure subset has one sample and no percentile. No retry. No comparison to D10 full-chat targets.
 
 For live or unsuccessful stages inspect `attempts` for all issued intervals, missing coverage, omitted calls, refusals, failed waits, failed dispatches and required reconciliation. Counts of omitted work cannot create zero-time observations. The successful CPU Compose format is unchanged. An uncorrelated error cannot establish a capacity refusal. A retired or unhealthy worker invalidates a stage even after good usage counters. The live launcher rechecks the committed K36 prerequisites and revision before increasing load. A later hold retains earlier measurements with the remaining client counts under `pending_users`. Inspect the gate and local worker before a new trial. Do not replay unresolved work.
+
+## K36 · Independent callers in the final wave
+
+MAC-K36-001 has six positions per user. Five use deterministic application paths. Only the final position needs a model probe followed by one analysis. Run `python -B -m tests.windows.probe_chat_stage` from the reviewed Windows checkout with an idle worker slot and the verified Docker artifacts. In a verified transfer containing this script use `--from-kit` for the same frozen control. Do not mix source revisions. No new route, model or database is needed.
+
+One offline Linux AMD64 Compose worker uses the real tokenizer and iterator with simulated events, no GPU access and no weights. Windows measures authenticated loopback exchanges. Each stage uses distinct synthetic turn keys, admits the probes, then submits the analyses together. This barrier deliberately concentrates demand. The worker accepts only 36 such requests for this test and checks 400 input and 66 output tokens including the stop at the two boundaries. A failed or uncertain call stops the run. Verify shutdown before investigation. Never infer client receipt or a warehouse effect from local completion.
+
+`win-wave-01` on 2026-12-29 UTC settled all 36 generation calls on one active slot. Caller times below cover the analysis transport. The health check is separate. Independent maxima and percentiles need not come from the same request.
+
+| Clients | Transports | Peak waiting | Statistic | Queue ms | Service ms | Caller ms | Fresh host readings |
+|---:|---:|---:|---|---:|---:|---:|---:|
+| 1 | 2 | 0 | Max | 0.009 | 54.665 | 57.385 | 0 |
+| 5 | 10 | 4 | Max | 13.682 | 5.746 | 25.458 | 0 |
+| 10 | 20 | 8 | Max | 29.246 | 10.067 | 49.656 | 0 |
+| 20 | 40 | 17 | p95 | 57.065 | 11.559 | 95.552 | 1 |
+
+Caller p50 for 5, 10 and 20 clients was 19.023, 32.066 and 64.075 ms. No stage supports p99. The worker's cumulative peak charge was 2,486 MiB and working set 821 MiB under the 12 GiB cgroup cap. Only the last stage captured a host sample. That sample showed 306 MiB device memory in use, 0% GPU, 13,189 MiB system RAM in use and 11.56% CPU over the counter interval. The GPU was idle. Leave the other readings missing. Keep this separate from measured inference and D10 targets.
+
+The local receipt comparison requires the trusted turn for each position, original runtime, probe ordinal one, analysis ordinal two and an observed end to each probe before its own analysis starts. Other owners may interleave. All 147 changed evidence variants held without another call. A lost reply retains its observed cost. A request known to be unsent contributes no latency sample. Full chat needs the original Mac positions, scope and effect checks, both observations, complete resource coverage and the interruption drill.

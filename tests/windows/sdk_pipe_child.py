@@ -22,7 +22,7 @@ async def exercise(wire):
     async with asyncio.timeout(45):
         hello = await reader.readline()
         modes = {"cpu_fixture": 4, "cpu_guard": 6, "cpu_eof": 2, "cpu_stop": 2, "cpu_recovered": 1,
-                 "cpu_positive": 10}
+                 "cpu_positive": 10, "cpu_wave": 36}
         accepted = {fixture.encode({"op": mode}) + b"\n": mode for mode in modes}
         require(hello in accepted, "fixture_only")
         mode = accepted[hello]
@@ -121,6 +121,8 @@ async def exercise(wire):
         require(events.counts == [400, context_limit.CAP, 400, 400] and events.aborts == [True, False], "aborts")
     elif mode == "cpu_recovered":
         require(events.counts == [400] and not events.aborts, "fresh_probe")
+    elif mode == "cpu_wave":
+        require(events.counts == [400] * 36 and not events.aborts, "wave_inputs")
     else:
         require(mode == "cpu_eof" and events.counts in ([400, 420], [400, 470])
                 and events.aborts == [True, False], "drain")
