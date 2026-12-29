@@ -140,7 +140,11 @@
     "note": "K27 K15 accepted. Joint 661e032, native 50e2320, Windows 3617cd5. MAC-K28-004 Linux ARM64 Docker repeated 350/180, viewer 403, Chrome and withdrawal. No persistent draft or publication."
   },
   "R12": {
+    "state": "verified",
+    "note": "K27 K28 accepted. MAC-R12-002. Mac d20e48e and Windows 60165b3 matched. One private chart, no duplicate, zero-byte denials, unknown held. K29 gates persistent drafts."
+  },
+  "K29": {
     "state": "working",
-    "note": "K27 K28 accepted. MAC-R12-001 and mac-draft-loss-01. Real private chart, dropped response, lookup, no repeat or publication. Await Windows comparison with 49f23b2. K29 still gates persistent drafts."
+    "note": "K08, K28 and joint R12 accepted. Developing the immutable effect ledger, private revision commit and recovery tests in isolation."
   }
 }
