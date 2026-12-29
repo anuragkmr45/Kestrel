@@ -658,3 +658,7 @@ Mac OPS on ff7cbdd depends on R14 and K35. Find this commit with `git log --diff
 ## K37 · Pilot decision preparation · 2026-12-29 UTC
 
 Mac integration on ff7cbdd, same commit as MAC-R15-001. Requires K26 K34 K35 K36 R14 R15. Compared documented Q1–Q8 criteria with the local and peer handoffs. pilot-review.md limits participation under R01 and preserves both early latency breaches and missing GPU, outage and offline evidence. equipment.md records the no-model GPU observation and existing capacity limits, with no procurement request. `python -B checks/queue.py mac --peer refs/remotes/peer/dev/gpu` confirms the six dependencies. These are advisory drafts and may be superseded. Anurag Kumar retains the decision. Next K32 browser work under the existing synthetic scope.
+
+## K32 · MAC-K32-005 compatibility review request · 2026-12-29 UTC
+
+Mac integration on 21d3858. K30 K31 R13 and R02 verified, K25 outstanding. Reviewed the existing oldest-first v1 listTurns, turns_history index, current browser memory and viewer scope. Sent the optional order proposal to Windows QA through handoffs/K32.md and updated plan.md. No API change in this handoff. GPU-K25-006 reviewed in handoffs/K25.md. Keep the existing path if the opt-in comparison fails. Next verify the independent product drill-down and exercise the proposed read in isolation.

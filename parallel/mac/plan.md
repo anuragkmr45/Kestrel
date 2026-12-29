@@ -261,3 +261,9 @@ Preserve the 0.3.0 ARM64 release independently of the local development tags. Us
 Use disposable, isolated Chrome sessions with a QA-only set of synthetic principals. Keep the two warehouse sessions and the one-generation limit. After admission, match the browser independently to the control and warehouse receipts and to the local stage timings. Preserve incomplete and unsuccessful observations and their measured costs. The concurrent workload exposed overlapping branch reads and idle event-stream pressure. Serialize the two UI reads and coalesce empty wakes for up to 200 ms under contention. Check the current principal and every citation before each event. The source check still applies to any referenced, verified, current or cohort result. No changes to wire contracts, admission ceilings or public release gates.
 
 GPU-K35-008 identified an unpinned helper behind the tests profile. Retain the old kit privately for evidence and verify the final test copies inside both exported and received containers on the next rebuild. Keep the browser pins independent.
+
+## K09, K17 and K32 · Preserve the latest authorized context
+
+MAC-K32-005 proposes an optional reverse keyset history read. Approval of the existing decisions and the current API ownership remain unchanged. A page at the latest accepted turn requires one bounded index walk instead of walking every earlier message. Avoid retaining a browser catalogue of turns or continuing a conversation from an older page presented as current. Keep the oldest-first behavior by default and deploy both local clients with the accepting server. Test the old method and the new opt-in method independently.
+
+Inspect dashboard values within the existing private, ordered result. Keep row focus and filter state local to that view. No new saved BI filters, authorization grants or per-click SQL. Preserve explicit nulls and fixed membership.
