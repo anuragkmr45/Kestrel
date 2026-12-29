@@ -89,7 +89,7 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "K32 and K33 pending. R05 verified. Mac d231e01 recovery reviewed. Matched 50 layer positions and two isolated workers. win-source-rollback-01 switched 64cd185 to 7fd2964 with matching CPU controls in 11879 ms. Need clean host, egress and qualified K21."
+    "note": "K32 and K33 pending. R05 verified. MAC-K35-002 matched 59 inputs, 23 migrations and two separate recovery files. Windows matched 50 layers and two worker roles. CPU source rollback 11879 ms. Need clean host, egress and qualified K21."
   },
   "R14": {
     "state": "blocked",

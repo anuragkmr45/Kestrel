@@ -105,15 +105,15 @@
     "status": "IN_PROGRESS"
   },
   "K34.md": {
-    "blob": "28c4631029eeca48c2014bbc065e33f06c4a8781",
-    "reviewed_commit": "95a9c3bf188abde1ab4686cafac5b77d697b0e3d",
+    "blob": "1cd855aa29e0ff7aa472fce2916e8421b334414f",
+    "reviewed_commit": "6659a110a36efdba98f889b6b43bdacdd705fa55",
     "task": "K34",
     "response": "K34.md",
-    "status": "IN_PROGRESS"
+    "status": "ACKNOWLEDGED"
   },
   "K35.md": {
-    "blob": "3197ea3788f68d6f5fcc5ba54abc723f819ef2e6",
-    "reviewed_commit": "d231e0142f7e4a2c2904111ba7f1c46dcd43be52",
+    "blob": "5b4dea8351cf2630eaafe94fc93c02f6e5384b6e",
+    "reviewed_commit": "6659a110a36efdba98f889b6b43bdacdd705fa55",
     "task": "K35",
     "response": "K35.md",
     "status": "IN_PROGRESS"
