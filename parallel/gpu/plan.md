@@ -83,3 +83,7 @@ Add bounded Linux memory observations to the private worker health messages. Win
 ## R11 · Split representation and device eligibility
 
 Recheck static eligibility with the active driver. Exercise FP8 arithmetic in the existing isolated CPU image for the model runtime. Keep the native operator probe gated on R11 without a model mount. A CPU reference cannot settle fit or select a model. Leave the original K19 pair and probe unchanged.
+
+## K23 and K25 · Frozen development projections
+
+Use MAC-K21-002 as the verified second turn of MAC-K23-001. Generate the 99 follow-ups from independent expected bases to distinguish model mistakes from accumulation in the application. Keep a separate 7/2/1 language slice in the same development family. Compare both tokenizers and both validators before a gated model replay. No new shared schema or inference authority. Mac owns the durable state and independent end-to-end scoring. Never read or tune against holdout labels.

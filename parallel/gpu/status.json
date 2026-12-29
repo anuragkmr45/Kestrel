@@ -37,7 +37,7 @@
   },
   "K23": {
     "state": "blocked",
-    "note": "P1. Reviewed edit fix 3c38352. Mac turn two rendered 224 tokens at GPU 939b219. Original XGrammar refusal recorded. Narrower CPU fixture passed five decoder and eight state controls. K21 and R11 still gate model replay."
+    "note": "K21 and R11 pending. GPU-K23-004 win-period-inputs-01 froze a seeded history and separate 7/2/1 language control. Both CPU passes matched 109 references and detected 109 wrong years and 10 invalid outputs. No live model or saved-state verification."
   },
   "R09": {
     "state": "blocked",
@@ -66,5 +66,9 @@
   "K33": {
     "state": "blocked",
     "note": "K24/mac pending. win-guest-memory-01 and win-load-watch-01 passed. win-queue-alert-01 observed 12 saturated readiness denials and 12 queue alerts, 108 failed wait and 12 dispatched service samples. Still need the paired trace, real model and incident verification."
+  },
+  "K25": {
+    "state": "blocked",
+    "note": "K24/mac pending. K18 peer prerequisite recorded. GPU-K23-004 supplies one development family only. Need paired frozen evaluation projections and live timing before comparing with the deterministic path. Holdout untouched."
   }
 }

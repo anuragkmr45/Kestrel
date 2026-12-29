@@ -7,7 +7,7 @@ import sys
 import tempfile
 
 from . import (catalogue_tokens, checks_image, context_limit, development_cases, fixture,
-               gpu_kit, proposal, qualification_case, runtime_worker, stage_model, token_budget)
+               gpu_kit, period_cases, proposal, qualification_case, runtime_worker, stage_model, token_budget)
 from .gpu_kit import require
 
 EXPECTED = {"t4", "t5", "clarify", "lookup", "edit", "retention", "exclude", "rank", "monthly"}
@@ -56,7 +56,7 @@ def verify_controls(tokenizer, compiler):
     return counts
 
 
-def measure(tokenizer, paired=False):
+def measure(tokenizer, paired=False, *, history=False):
     import xgrammar as xgr
 
     args = runtime_worker.args_for(Path("/tokenizer"))
@@ -67,6 +67,9 @@ def measure(tokenizer, paired=False):
             and not args.enable_log_requests and not args.enable_prefix_caching, "engine_profile")
     info = xgr.TokenizerInfo.from_huggingface(tokenizer)
     compiler = xgr.GrammarCompiler(info, max_threads=2, cache_enabled=False)
+    if history:
+        control = qualification_case.validate(Path("/work/control.json").read_bytes(), "adapter")
+        return period_cases.measure(tokenizer, compiler, control)
     if paired:
         return qualification_case.measure(tokenizer, compiler, Path("/work/control.json").read_bytes())
     return verify_controls(tokenizer, compiler)
@@ -81,8 +84,8 @@ def report(data):
     return data
 
 
-def run(paired=False, *, limits=False):
-    require(not (paired and limits), "single_check")
+def run(paired=False, *, limits=False, history=False):
+    require(sum((paired, limits, history)) <= 1, "single_check")
     gpu_kit.inspect_local()
     folder = Path(os.environ["LOCALAPPDATA"]) / "Kestrel/development/models" / stage_model.PIN["revision"]
     with tempfile.TemporaryDirectory(prefix="kestrel-grammar-") as temporary:
@@ -94,7 +97,8 @@ def run(paired=False, *, limits=False):
                   "examples/agent.json", "deploy/windows/Dockerfile.checks", "deploy/windows/checks.lock",
                   "deploy/windows/runtime.json", "deploy/windows/qwen4b.files.json")
         modules = ("catalogue_tokens", "checks_image", "context_limit", "coordination", "development_cases",
-                   "fixture", "gpu_kit", "proposal", "qualification_case", "runtime_worker",
+                   "fixture", "gpu_kit", "history_budget", "period_cases", "template_probe",
+                   "proposal", "qualification_case", "runtime_worker",
                    "pilot_gates", "readiness", "schema_probe", "stage_model", "token_budget")
         checks_image.copy_inputs(work, inputs + tuple(f"deploy/windows/{name}.py" for name in modules))
         cmd = ["docker", "run", "--rm", "--network=none", "--pull=never", "--read-only", "--user=65534:65534",
@@ -105,9 +109,9 @@ def run(paired=False, *, limits=False):
                "--env=HF_HUB_DISABLE_TELEMETRY=1", "--env=VLLM_NO_USAGE_STATS=1", "--env=VLLM_LOGGING_LEVEL=ERROR",
                checks_image.mount(root / "tokenizer", "/tokenizer"), checks_image.mount(work, "/work"),
                "--entrypoint=python3", gpu_kit.DIGEST, "-B", "-m", "deploy.windows.schema_probe", "--receiver"]
-        if paired or limits:
+        if paired or limits or history:
             (work / "control.json").write_bytes(fixture.encode(qualification_case.read()) + b"\n")
-            cmd.append("--limits" if limits else "--projection")
+            cmd.append("--history" if history else "--limits" if limits else "--projection")
         result = subprocess.run(cmd, capture_output=True, timeout=180)
         if result.returncode:
             # Report only exception types and fixed check names. Do not copy logs or vector content.
@@ -121,13 +125,15 @@ def run(paired=False, *, limits=False):
                         reason = detail
                     raise ValueError("grammar_probe_" + reason)
             raise ValueError("grammar_receiver")
-        reporting = context_limit.report if limits else qualification_case.report if paired else report
+        reporting = (period_cases.report if history else context_limit.report if limits
+                     else qualification_case.report if paired else report)
         return reporting(fixture.decode(result.stdout.splitlines()[-1], 4096))
 
 
 if __name__ == "__main__":
     try:
-        if sys.argv[1:] in (["--receiver"], ["--receiver", "--projection"], ["--receiver", "--limits"]):
+        if sys.argv[1:] in (["--receiver"], ["--receiver", "--projection"], ["--receiver", "--limits"],
+                            ["--receiver", "--history"]):
             require({p.name for p in Path("/sys/class/net").iterdir()} == {"lo"}, "network")
             require(not Path("/dev/dxg").exists() and not Path("/dev/nvidia0").exists(), "unexpected_device")
             require({p.name for p in Path("/tokenizer").iterdir()} == set(catalogue_tokens.FILES), "unexpected_file")
@@ -135,13 +141,16 @@ if __name__ == "__main__":
             if "--limits" in sys.argv:
                 control = qualification_case.validate(Path("/work/control.json").read_bytes(), "adapter")
                 result = context_limit.report(context_limit.measure(tokenizer, control))
+            elif "--history" in sys.argv:
+                result = measure(tokenizer, history=True)
             else:
                 paired = "--projection" in sys.argv
                 reporting = qualification_case.report if paired else report
                 result = reporting(measure(tokenizer, paired))
             print(json.dumps(result, sort_keys=True))
-        elif sys.argv[1:] in ([], ["--projection"], ["--limits"]):
-            print(json.dumps(run("--projection" in sys.argv, limits="--limits" in sys.argv), sort_keys=True))
+        elif sys.argv[1:] in ([], ["--projection"], ["--limits"], ["--history"]):
+            print(json.dumps(run("--projection" in sys.argv, limits="--limits" in sys.argv,
+                                 history="--history" in sys.argv), sort_keys=True))
         else:
             sys.exit("No additional host arguments")
     except (OSError, ValueError, IndexError, subprocess.SubprocessError) as error:
