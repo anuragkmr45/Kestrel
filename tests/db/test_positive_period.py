@@ -1,0 +1,101 @@
+"""K25. Independent authorized projection from the real application, no live transport."""
+
+import asyncio
+from time import perf_counter_ns
+
+from apps.mock_runtime import proposal
+from checks.catalogue import refresh
+from checks.evaluation import observe
+from checks.positive import ORACLE, ROOT, Requests, cases, read, score
+from src.kestrel.adapters.inference.projection import project
+from src.kestrel.catalogue import Catalogue
+from src.kestrel.domain.proposal import BYTE_FIXTURE
+from src.kestrel.http.contract import decode, encode
+from src.kestrel.worker.guard import ProposalGuard
+from src.kestrel.worker.idle import IdleHistory
+from tests.db.test_pilot import PilotCase
+
+
+class Positive(PilotCase):
+    async def test_eligible_family_preserves_exact_membership_and_scoped_evidence(self):
+        refresh(self.admin)
+        case = cases()
+        facts = frozenset(read(ROOT / "oracle.json", ORACLE)["evidence"])
+        digest = Requests()
+        guard = ProposalGuard(self.worker.jobs, self.warehouse, BYTE_FIXTURE)
+        history = IdleHistory(self.worker.jobs, self.warehouse)
+        index = Catalogue(self.workers)
+        rows = []
+        for v, (name, _, command) in enumerate([("setup", "en", case["setup"]), *case["cases"]]):
+            start = perf_counter_ns()
+            request = self.command(command, v)
+            ticket = await self.api.createTurn(**request)
+            lease = self.worker.jobs.claim()
+            self.assertEqual(str(lease.turn_id), ticket["turn_id"])
+            if v:
+                prompt = await asyncio.to_thread(guard.prompt, lease)
+                wire = project(prompt, BYTE_FIXTURE).wire
+                digest.add(wire)
+                # No reference answer enters the simulated proposal or worker.
+                reply = proposal(decode(wire))
+                checked = await asyncio.to_thread(guard.check, lease, prompt, encode(reply))
+                self.assertEqual(checked.products, ("C",))
+                self.assertEqual(checked.excluded, ())
+            self.assertEqual(await asyncio.to_thread(self.worker.process, lease), "succeeded")
+            turn = await self.api.getTurn(turn_id=ticket["turn_id"])
+            page = await self.api.getResult(result_id=turn["result_id"])
+            elapsed = (perf_counter_ns() - start) // 1000
+            self.assertEqual(await self.api.createTurn(**request), ticket)
+            if v:
+                self.assertEqual(turn["analysis"], checked.analysis())
+            observation = observe(index, lease.actor, lease.turn_id, elapsed)
+            self.assertEqual(observation.facts, facts)
+            self.assertEqual(observation.attempts, 0)
+            self.assertTrue(0 < observation.schema_bytes <= 2048)
+            state = self.scalar(
+                "SELECT state FROM kestrel.analysis_states WHERE turn_id=%s", lease.turn_id
+            )
+            self.assertEqual(turn["analysis"], state["analysis"])
+            self.assertEqual(page["analysis"], turn["analysis"])
+            self.assertEqual(turn["result_id"], state["result_id"])
+            ops = self.admin.execute(
+                "SELECT kind||'/'||status,operation_id FROM kestrel.operations WHERE turn_id=%s LIMIT 2",
+                (lease.turn_id,),
+            ).fetchall()
+            self.assertEqual(len(ops), 1)
+            receipts = self.source.execute(
+                """SELECT count(*) FROM kestrel_jobs.receipts WHERE result_id=%s
+                    AND tenant_id=%s AND operation_id=%s AND principal_id=%s AND status='ready'
+                    AND revoked_at IS NULL AND expires_at>statement_timestamp()""",
+                (turn["result_id"], lease.actor.tenant_id, ops[0][1], lease.actor.principal_id),
+            ).fetchone()[0]
+            rows.append(
+                dict(
+                    id=name,
+                    state=turn["analysis"],
+                    version=turn["committed_version"],
+                    rows=page["rows"],
+                    answer=turn["answer"],
+                    snapshot=state["snapshot_id"],
+                    role=lease.actor.role,
+                    effects=[op[0] for op in ops],
+                    receipts=receipts,
+                    transports=[],
+                    correlated=True,
+                    elapsed_us=elapsed,
+                )
+            )
+            if v == 7:
+                # Place this case first in a shared synthetic test cluster.
+                self.admin.execute(
+                    """UPDATE kestrel.summary_work SET due_at=clock_timestamp()-interval '2 days'
+                    WHERE branch_id=%s""",
+                    (self.branch,),
+                )
+                self.assertIsNotNone(await asyncio.to_thread(history.once))
+        digest.verify()
+        result = score("deterministic", rows)
+        self.assertTrue(result["passed"], result["failures"])
+        self.assertEqual(result["fields"], [90, 90])
+        self.assertEqual(result["answered"], 0)
+        self.assertEqual(result["exact"], 10)

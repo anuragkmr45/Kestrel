@@ -243,3 +243,7 @@ Validate the independent deterministic reduction against the prepared warehouse 
 ## R09 · Schedule cited context from a durable branch reference
 
 The earlier tests called compaction explicitly. Schedule it during normal worker idle time. PostgreSQL keeps one coalesced row per pending branch so a process restart loses no pending context and requires no separate message service. Independent review and retirement checks remain in the existing summary path. Preserve the accepted turn and use the authorized typed state if optional context is unavailable.
+
+## K25 · Explicitly eligible year changes
+
+The existing K04 journey supplies no live year-only proposals. Keep its controls intact. Add one positive inclusion validation family separate from the K23 development exclusion and the sealed holdout. Verify the exact bound bytes, underlying receipts, role, source set and state independently of surface answers. Compare an isolated simulation on the same snapshot. Require a real paired worker for the later service and quality comparison. See MAC-K25-002.

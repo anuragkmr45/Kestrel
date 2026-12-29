@@ -169,7 +169,7 @@
   },
   "K25": {
     "state": "blocked",
-    "note": "d6a80f7 mac-evaluation-01. Deterministic 10/10 cases, 87/87 protected fields and 8/8 source sets matched Windows 2717842 with 121 mutations held. K24 and qualified paired model comparison pending. Holdout untouched."
+    "note": "mac-positive-01. One eligible validation family matched 10/10 positions, 90/90 fields, 10/10 source sets and pinned K21 requests. 22 Docker receipts across CPU routes. K24 and real model comparison pending."
   },
   "K34": {
     "state": "blocked",
