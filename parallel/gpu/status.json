@@ -13,7 +13,7 @@
   },
   "R05": {
     "state": "verified",
-    "note": "Joint starter at Mac b1e276c. Windows refreshed CPU, 4B, vLLM and Mac BI receipts. win-portable-01 verified 206 files, 32 offline packages and four negative copies at c92b54f. Existing Docker store only. Distribution and K35 still open."
+    "note": "Joint starter at Mac b1e276c. Windows refreshed CPU, 4B, vLLM and Mac BI receipts. win-portable-02 checked 236 files at 9c6426d and rejected a wrong receipt. No replacements. Existing Docker store only. Distribution and K35 still open."
   },
   "K19": {
     "state": "blocked",
@@ -25,7 +25,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "K19 pending. win-pair-window-01 at 37661b9 confirms health plus four distinct projections over loopback mutual TLS. Zero of five identity files. Need provisioned private route, joint controls and verified Mac counters."
+    "note": "K19 pending. win-issuer-01 rejects extra trust, names and usage. Loopback 401 then 200. win-pair-window-01 verified one correlated synthetic turn. Zero of five identity files. Need approved private route, operator provisioning and joint Mac counters."
   },
   "K22": {
     "state": "verified",

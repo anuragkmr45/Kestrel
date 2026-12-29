@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from deploy.windows import fixture, gateway, private_endpoint as endpoint, trace_probe
+from deploy.windows import fixture, gateway, loopback_client, private_endpoint as endpoint, trace_probe
 
 
 def private(n):
@@ -47,34 +47,70 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 endpoint.parse(self.config, {**self.secret, **delta}, self.now)
 
-    def test_server_cert_is_bound_to_private_trust_and_ip(self):
+    def issuer(self):
+        if Path(tempfile.gettempdir()).resolve().is_relative_to(fixture.ROOT):
+            self.fail("isolated_temp_required")
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         openssl = shutil.which("openssl")
         if os.name == "nt" and not openssl:
             openssl = Path(os.environ["ProgramFiles"]) / "Git/usr/bin/openssl.exe"
-        if Path(tempfile.gettempdir()).resolve().is_relative_to(fixture.ROOT):
-            self.fail("isolated_temp_required")
-        with tempfile.TemporaryDirectory() as temporary:
-            folder = Path(temporary).resolve()
-            trace_probe.tls_pair(folder)
-            shutil.copyfile(folder / "ca.crt", folder / "root.crt")
-            tls = endpoint.context(folder, "127.0.0.1", openssl)
-            self.assertEqual(tls.verify_mode, ssl.CERT_REQUIRED)
-            with self.assertRaises(subprocess.CalledProcessError):
-                endpoint.context(folder, "127.0.0.1", openssl, model=True)
-            for leaf in ("root.crt", "server.crt", "server.key"):
-                shutil.copyfile(folder / leaf, folder / ("model-" + leaf))
-            model = endpoint.context(folder, "127.0.0.1", openssl, model=True)
-            self.assertEqual(model.verify_mode, ssl.CERT_REQUIRED)
-            with self.assertRaises(subprocess.CalledProcessError):
-                endpoint.context(folder, private(4), openssl)
-            for name in ("endpoint.json", "identity.json"):
-                (folder / name).write_bytes(b"{}")
-            previous = endpoint.stamp(folder)
-            (folder / "endpoint.json").write_bytes(b"changed")
-            self.assertNotEqual(endpoint.stamp(folder), previous)
-            (folder / "identity.json").write_bytes(b"a" * 2049)
-            with self.assertRaisesRegex(ValueError, "invalid_private_file"):
-                endpoint.stamp(folder)
+        _, client = trace_probe.tls_pair(folder)
+        shutil.copyfile(folder / "ca.crt", folder / "root.crt")
+        return folder, openssl, client
+
+    def test_server_cert_is_bound_to_private_trust_and_ip(self):
+        folder, openssl, _ = self.issuer()
+        tls = endpoint.context(folder, "127.0.0.1", openssl)
+        self.assertEqual(tls.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(tls.verify_flags & ssl.VERIFY_X509_STRICT)
+        with self.assertRaises(subprocess.CalledProcessError):
+            endpoint.context(folder, "127.0.0.1", openssl, model=True)
+        for leaf in ("root.crt", "server.crt", "server.key"):
+            shutil.copyfile(folder / leaf, folder / ("model-" + leaf))
+        model = endpoint.context(folder, "127.0.0.1", openssl, model=True)
+        self.assertEqual(model.verify_mode, ssl.CERT_REQUIRED)
+        with self.assertRaises(subprocess.CalledProcessError):
+            endpoint.context(folder, private(4), openssl)
+        for name in ("endpoint.json", "identity.json"):
+            (folder / name).write_bytes(b"{}")
+        previous = endpoint.stamp(folder)
+        (folder / "endpoint.json").write_bytes(b"changed")
+        self.assertNotEqual(endpoint.stamp(folder), previous)
+        (folder / "identity.json").write_bytes(b"a" * 2049)
+        with self.assertRaisesRegex(ValueError, "invalid_private_file"):
+            endpoint.stamp(folder)
+
+    async def test_scoped_server_completes_mutual_tls(self):
+        folder, openssl, client = await asyncio.to_thread(self.issuer)
+        tls = endpoint.context(folder, "127.0.0.1", openssl)
+        service = gateway.Gateway(gateway.ServiceIdentity(self.token), gateway.Synthetic())
+        async with service.loopback(tls) as target:
+            denied = await loopback_client.exchange(target, client, secrets.token_hex(32))
+            self.assertEqual(denied.status, 401)
+            ready = await loopback_client.exchange(target, client, self.token, ready=True)
+            self.assertTrue(ready.status == 200 and ready.echoed)
+        self.assertEqual(service.gate.dispatched, 0)
+
+    def test_additional_trust_root_is_not_an_issuer_rotation(self):
+        folder, openssl, _ = self.issuer()
+        other, _, _ = self.issuer()
+        with (folder / "root.crt").open("ab") as f:
+            f.write((other / "ca.crt").read_bytes())
+        with self.assertRaisesRegex(ValueError, "issuer_scope"):
+            endpoint.context(folder, "127.0.0.1", openssl)
+
+    def test_matching_ip_does_not_permit_other_names_or_dual_role(self):
+        folder, openssl, _ = self.issuer()
+        for role, other in (("serverAuth", ",DNS:alias.test"), ("serverAuth,clientAuth", ""), (None, "")):
+            usage = f"extendedKeyUsage={role}\n" if role else ""
+            (folder / "extensions").write_text(
+                "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n"
+                f"{usage}subjectAltName=IP:127.0.0.1{other}\n", encoding="ascii")
+            subprocess.run([openssl, "x509", "-req", "-in", "server.csr", "-CA", "ca.crt", "-CAkey",
+                            "ca.key", "-CAcreateserial", "-days", "1", "-extfile", "extensions",
+                            "-out", "server.crt"], cwd=folder, check=True, capture_output=True, timeout=5)
+            with self.assertRaisesRegex(ValueError, "server_(scope|extensions)"):
+                endpoint.context(folder, "127.0.0.1", openssl)
 
     async def test_no_listener_before_prerequisites_and_private_identity(self):
         with (patch.object(endpoint.pilot_gates, "check") as gate,

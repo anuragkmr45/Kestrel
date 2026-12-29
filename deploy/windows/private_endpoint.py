@@ -58,16 +58,33 @@ def stamp(folder, *, model=False):
     return result
 
 
+def server_extensions(raw, address):
+    """OpenSSL 3 prints a heading and one value for each permitted extension."""
+    lines = [line.strip() for line in raw.decode("ascii").splitlines()]
+    require(len(lines) == 6, "server_extensions")
+    pairs = {name.removesuffix(" critical"): value for name, value in zip(lines[::2], lines[1::2])}
+    require(pairs == {"X509v3 Basic Constraints:": "CA:FALSE",
+                      "X509v3 Extended Key Usage:": "TLS Web Server Authentication",
+                      "X509v3 Subject Alternative Name:": "IP Address:" + address}, "server_scope")
+
+
 def context(folder, address, openssl, *, model=False):
-    """Require certificates rooted at the isolated issuer and an exact server IP SAN."""
+    """Require one isolated development issuer and exactly one server address and role."""
     _, _, root, cert, key = identity_store.MODEL_FILES if model else FILES
-    subprocess.run([str(openssl), "verify", "-trusted", root, "-purpose", "sslserver",
-                    "-verify_ip", address, cert], cwd=folder, capture_output=True,
-                   timeout=5, check=True)
+    def run(*args):
+        return subprocess.run([str(openssl), *args], cwd=folder, capture_output=True,
+                              timeout=5, check=True).stdout
+
+    run("verify", "-x509_strict", "-trusted", root, "-purpose", "sslserver", "-verify_ip", address, cert)
+    # Chain verification checks permitted use and a matching SAN. Restrict additional roles and names too.
+    server_extensions(run("x509", "-in", cert, "-noout", "-ext",
+                          "subjectAltName,extendedKeyUsage,basicConstraints"), address)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.minimum_version = ssl.TLSVersion.TLSv1_2
     tls.verify_mode = ssl.CERT_REQUIRED
+    tls.verify_flags |= ssl.VERIFY_X509_STRICT
     tls.load_verify_locations(cafile=str(folder / root))
+    require(tls.cert_store_stats() == {"x509": 1, "x509_ca": 1, "crl": 0}, "issuer_scope")
     tls.load_cert_chain(folder / cert, folder / key, password=lambda: "")
     return tls
 

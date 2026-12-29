@@ -85,3 +85,9 @@ The protected directory and one inherited disposable file passed on Windows. The
 ## Admission status
 
 The existing authenticated `GET /ready` also checks free admission capacity. A full queue, a busy zero-wait service or an already-used one-request model window returns 503. `GET /health` checks the service and backend independently of spare slots. Both require the same identity and retain the same successful response shape. Queue alerts, Linux memory and service timings stay inside local operator reports. [Failure measurements](benchmarks.md#queue-alerts-and-failed-attempts) describe the local development thresholds.
+
+## Development issuer scope
+
+The server accepts one isolated development CA. Issue a non-CA server certificate with only the bound IPv4 SAN and only the server authentication extended key usage. Keep the Mac client key separate and use its single approved DNS SAN and client role. Both Windows configurations apply strict X.509 checks. Replacement requires a stopped window and a freshly verified issuer, without overlap in the trust file.
+
+[OpenSSL verification](https://docs.openssl.org/3.5/man1/openssl-verification-options/) checks trust, permitted purpose and the address. The Windows preflight additionally checks the [displayed extensions](https://docs.openssl.org/3.5/man1/openssl-x509/) and [loaded trust store](https://docs.python.org/3.12/library/ssl.html#ssl.SSLContext.cert_store_stats). An unexpected issuer count, extension format, additional identity or role stops startup before binding. Inspect provisioning on the protected host. Do not log certificate text or relax verification.
