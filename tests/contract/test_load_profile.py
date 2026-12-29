@@ -5,7 +5,8 @@ from unittest.mock import patch
 
 from apps.monitor import workload
 from apps.qa_load import STAGES, owners, roster, seed
-from scripts.validation.load_fixture import stage
+from scripts.portable.images import USERS, locked_services, release
+from scripts.validation.load_fixture import pinned_builds, stage
 
 
 class LoadProfiles(unittest.TestCase):
@@ -58,6 +59,39 @@ class LoadProfiles(unittest.TestCase):
                     with self.assertRaises(RuntimeError):
                         seed()
                     db.assert_not_called()
+
+    def test_missing_build_prevents_provisioning_before_the_first_qa_service(self):
+        for position in range(3):
+            with (
+                patch("scripts.validation.load_fixture.engine"),
+                patch(
+                    "scripts.validation.load_fixture.present", side_effect=[True] * position + [False]
+                ),
+                patch("scripts.validation.load_fixture.disposable") as create,
+                self.assertRaisesRegex(RuntimeError, "missing approved local build"),
+                stage(1),
+            ):
+                self.fail("entered a mixed-version project")
+            create.assert_not_called()
+
+    def test_qa_images_bound_to_same_reviewed_builds(self):
+        doc = release()
+        with (
+            patch("scripts.validation.load_fixture.engine"),
+            patch("scripts.validation.load_fixture.present", return_value=True) as check,
+        ):
+            roles = pinned_builds()
+        for role in ("api", "postgres", "web"):
+            check.assert_any_call(doc["images"][role]["index"], USERS[role])
+        for name in ("api", "worker", "mock", "migrate"):
+            self.assertEqual(roles[name], doc["images"]["api"]["index"])
+        self.assertEqual(roles["web"], doc["images"]["web"]["index"])
+        config = locked_services(roles)
+        self.assertNotIn(b"kestrel-local", config)
+        self.assertEqual(config.count(b"pull_policy: never"), len(roles))
+        for key, ref in (("api\n", roles["api"]), ("api", "local:latest")):
+            with self.assertRaises(ValueError):
+                locked_services({key: ref})
 
     def test_no_unbounded_or_boolean_stage(self):
         with patch("scripts.validation.load_fixture.disposable") as create:

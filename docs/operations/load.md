@@ -4,19 +4,18 @@ K36 and R14 measure a development workload. This route has no Windows or Superse
 
 ## Run on the Mac
 
-Use a clean reviewed checkout and the Python 3.12, Node, Chrome, Docker Desktop and private working directory prerequisites in [core setup](../deployment/core.md). The ordinary web image and PostgreSQL image must match the checkout. Build the separate QA application from the same source. No model, real identities or persistent project volumes participate.
+Use a clean reviewed checkout and the Python 3.12, Node, Chrome, Docker Desktop and private working directory prerequisites in [core setup](../deployment/core.md). The reviewed ARM64 release must be present locally. The launcher checks the release inputs and the immutable IDs for the Mac API, PostgreSQL and web builds before creating any service. It uses the same API build for migration, worker and mock, disables pulls and builds, and compares running image IDs. A stale local load tag cannot select a different reader. No model, real identities or persistent project volumes participate.
 
 ```sh
 source .venv/bin/activate
-KESTREL_QA_USERS=1 docker compose -f compose.yaml -f compose.test.yaml \
-  -f scripts/validation/load.yaml --profile core build migrate
+node --test apps/web/scripts/host-cpu.test.mjs
 python -B -m scripts.validation.load_fixture
 python -B -m scripts.validation.load_browser
 python -B -m scripts.validation.compose_load --users 1 5 10 20
 python -B -m scripts.validation.compose_overload
 ```
 
-The build selector is for Compose interpolation. Only the Python launcher sets the actual stage for a new, randomly named disposable project. Keep the overlay out of ordinary application startup. It requires local observation, synthetic development, mock inference and dashboards off. Each principal may analyze and read India sales only. A second seed or an ordinary login fails. Every stage discards only its own newly created resources. Do not run the fault drill against a persistent stack.
+Only the Python launcher sets the actual stage for a new, randomly named disposable project. Keep the overlay out of ordinary application startup. It requires local observation, synthetic development, mock inference and dashboards off. Each principal may analyze and read India sales only. A second seed or an ordinary login fails. Every stage discards only its own newly created resources. Do not run the fault drill against a persistent stack.
 
 * The fixture check covers denial between owners. The browser control signs in 20 users, creates a second thread for each and submits no questions. Keep startup and login separate from the measured turns.
 * Start with an idle host. Stop on low host memory, more than 128 MiB additional host swap, less than 20 GiB free disk, cgroup pressure beyond the guard, service restart, missing observations, a wrong answer or a target breach. Diagnose before rerunning. Use the same image and host limits across a series.
@@ -28,15 +27,21 @@ The build selector is for Compose interpolation. Only the Python launcher sets t
 
 Use the saved acceptance evidence and the [Mac handoff](../../parallel/mac/handoffs/K36.md) to compare releases. A live decision requires reviewed shared traces, including Windows GPU loss and recovery, matched identities and an agreed workload.
 
+### Whole-host CPU
+
+Measure the Mac separately from Linux cgroup statistics. Read Node's cumulative per-CPU millisecond counters on entry to each browser wave, at 250 ms intervals and just before reporting completion. Keep only relative times and aggregate busy and total deltas. Exclude initialization, inter-wave waits, staging and observer queries from this measure. Other programs can contribute while the wave is running. Do not attribute host time to a single service.
+
+Each interval needs two fresh observations from the same wave. Combine a final interval shorter than 125 ms with its predecessor. Hold the result on missing samples, a CPU count change, stalled counters, large gaps, an incomplete boundary or more than 480 observations. Do not resubmit an admitted request for missing telemetry. The stage average is weighted by total observed ticks. The peak is the highest interval percentage. Neither metric determines admission or replaces the queue and service clocks.
+
 ## Recheck a complete series
 
 The launcher prints an opaque local run name on the operator console. Keep it private. To compute a candidate digest, set `RUN` to that name in the same private workspace. For later reviews set `PIN` to the independently saved digest. Neither step starts a service.
 
 ```sh
-python -B -m scripts.validation.load_report "$RUN"
-python -B -m scripts.validation.load_report "$RUN" --expected-sha256 "$PIN"
+python -B -m scripts.validation.load_report "$RUN" --require-host
+python -B -m scripts.validation.load_report "$RUN" --require-host --expected-sha256 "$PIN"
 ```
 
-The reviewer requires the 29 owner-only files for the whole four-stage series. It checks all 216 positions, distinct per-operation references, stage completeness, timing order, effect counts, sealed inputs and recomputed summaries. A candidate only establishes internal consistency. A trusted pin additionally detects replacement of the series. For partial stages keep the original observations and failed waits. Do not treat an incomplete stage as an empty successful one.
+For an older series without host samples, omit `--require-host` only when reviewing historical evidence. These records cannot demonstrate whole-host CPU coverage. The reviewer requires the 29 owner-only files for the whole four-stage series. It checks all 216 positions, distinct per-operation references, stage completeness, timing order, effect counts, sealed inputs and recomputed summaries. A candidate only establishes internal consistency. A trusted pin additionally detects replacement of the series. For partial stages keep the original observations and failed waits. Do not treat an incomplete stage as an empty successful one.
 
 The worker-loss drill also captures the sole ready warehouse result before starting the replacement. It binds the owner and operation in memory, requires the same source and control result after settlement, and reports both the time to terminal status and the time through final owner and denial checks. A count alone cannot establish preservation.

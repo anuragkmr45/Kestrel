@@ -12,6 +12,7 @@ from pathlib import Path
 from apps.qa_load import STAGES
 from scripts.portable.sealed import private_writer, seal
 from scripts.validation.compose_core import require
+from scripts.validation.host_cpu import PROFILE, clean, cpu_stage, cpu_wave
 from scripts.validation.load_browser import CASES, browser, observations
 from scripts.validation.load_fixture import stage
 from scripts.validation.load_ledger import ledger, totals
@@ -60,8 +61,9 @@ async def exercise(trial, users, baseline, waves, folder):
             safe(host(), baseline)
             stats = pg(run)
             left = snapshot(refs)
-            rows, elapsed = await ui.submit()
+            rows, elapsed, cpu = await ui.submit()
             wave = audit.offered(case, rows, elapsed)
+            wave["host_cpu"] = clean(cpu)
             waves.append(wave)
             try:
                 wave["services"] = usage(left, snapshot(refs))
@@ -73,6 +75,7 @@ async def exercise(trial, users, baseline, waves, folder):
                 wave["warehouse"] = pg_delta(stats, pg(run))
                 require(containers(run) == refs, "uninterrupted services")
                 audit.verify_wave(wave, rows, matches, api, worker)
+                cpu_wave(wave["host_cpu"], elapsed)
                 print("OBS users", users, case, "verified", len(rows), "batch ms", elapsed, flush=True)
             finally:
                 write(folder, f"u{users}-{case}.json", wave)
@@ -93,6 +96,8 @@ def measure(users, folder, baseline):
             result["counts"] = actual
         result["host_after"] = host()
         safe(result["host_after"], baseline)
+        result["host_cpu"] = cpu_stage(waves)
+        print("OBS host CPU", users, result["host_cpu"], flush=True)
         result["intact"] = True
     finally:
         result["classes"] = summary(users, waves, healthy=result["intact"])
@@ -126,7 +131,11 @@ def main():
     baseline = host()
     safe(baseline, baseline)
     folder = evidence_path()
-    write(folder, "series.json", {"users": counts, "baseline": baseline, "cases": CASES})
+    write(
+        folder,
+        "series.json",
+        {"users": counts, "baseline": baseline, "cases": CASES, "cpu_profile": PROFILE},
+    )
     print("OBS private series", folder.name, flush=True)
     for count in counts:
         measure(count, folder, baseline)

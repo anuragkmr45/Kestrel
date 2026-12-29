@@ -3,6 +3,7 @@
 import { chromium } from "@playwright/test"
 import { readFileSync } from "node:fs"
 import { createInterface } from "node:readline"
+import { observeWave } from "./host-cpu.mjs"
 
 const origin = process.argv[2]
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw Error("Local test endpoint required")
@@ -252,10 +253,9 @@ try {
     await Promise.all(users.map(user => prepare(user, item)))
     send({ stage:"prepared", task:item.id })
     if ((await read()) !== "go") break
-    const started = performance.now()
-    const rows = await Promise.all(users.map(user => submit(user, item)))
-    send({ stage:"observed", task:item.id, rows, external, broken, elapsed_ms:ms(started) })
-    if (external || broken || rows.some(row=>row.status!=="succeeded")) break
+    const wave = await observeWave(() => Promise.all(users.map(user => submit(user, item))))
+    send({ stage:"observed", task:item.id, external, broken, ...wave })
+    if (external || broken || wave.rows.some(row=>row.status!=="succeeded")) break
   }
   await Promise.all(users.map(async ({page},i) => {
     const leaked = await page.evaluate(t => {

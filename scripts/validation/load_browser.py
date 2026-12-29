@@ -114,7 +114,7 @@ class Browser:
             )
         self.step += 1
         self.ended = self.step == len(CASES) or any(r["status"] != "succeeded" for r in rows)
-        return rows, data["elapsed_ms"]
+        return rows, data["elapsed_ms"], data.get("host_cpu")
 
     async def signout(self):
         if not self.ended:

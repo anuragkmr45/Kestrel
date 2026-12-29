@@ -4,13 +4,17 @@ import asyncio
 import json
 import re
 import shutil
+import tempfile
 from contextlib import contextmanager
+from pathlib import Path
 
 from apps.qa_load import STAGES
+from scripts.portable.images import USERS, VARIANTS, engine, locked_services, present, release
 from scripts.validation.compose_core import ask, client, key, posture, rejected, require
 from scripts.validation.compose_drafts import sql
 from scripts.validation.compose_mock import EXCLUDE, KEEP, evidence
 from scripts.validation.compose_monitor import report
+from scripts.validation.compose_received import observed, validate
 from scripts.validation.project import ROOT, disposable, loopback
 
 OVERLAYS = ("compose.test.yaml", "scripts/validation/load.yaml")
@@ -39,11 +43,33 @@ def origin(trial):
     return "http://127.0.0.1:" + trial.env["KESTREL_WEB_PORT"]
 
 
+def pinned_builds():
+    """Use the same reviewed API, web and database builds as the current Mac pilot."""
+    engine()
+    refs = release()["images"]
+    for role in ("api", "web", "postgres"):
+        require(present(refs[role]["index"], USERS[role]), "missing approved local build")
+    return {name: refs[role]["index"] for name, role in VARIANTS["test"].items()}
+
+
+@contextmanager
+def pinned_project(count):
+    roles = pinned_builds()
+    with tempfile.TemporaryDirectory() as private:
+        path = Path(private) / "load-images.yaml"
+        path.write_bytes(locked_services(roles))
+        with disposable(
+            *OVERLAYS, str(path), KESTREL_QA_USERS=str(count), KESTREL_WEB_PORT=loopback()
+        ) as trial:
+            validate(trial, roles)
+            yield trial, roles
+
+
 @contextmanager
 def stage(count, *, check_seed=False, worker=True):
     require(type(count) is int and count in STAGES, "approved stage")
     require(shutil.disk_usage(ROOT).free >= 20 * 1024**3, "storage reserve")
-    with disposable(*OVERLAYS, KESTREL_QA_USERS=str(count), KESTREL_WEB_PORT=loopback()) as trial:
+    with pinned_project(count) as (trial, roles):
         run = trial.compose
         run("up", "-d", "--no-build", "--pull", "never", "--wait", "control", "warehouse")
         run("run", "--rm", "-T", "--no-deps", "migrate")
@@ -77,6 +103,8 @@ def stage(count, *, check_seed=False, worker=True):
         )
         if worker:
             posture(run)
+        expected = {"api", "migrate", "web", "control", "warehouse", "mock"}
+        observed(run, roles, expected | ({"worker"} if worker else set()))
         require(
             run(
                 "exec", "-T", "api", "python", "-B", "-m", "apps.session", "analyst", check=False

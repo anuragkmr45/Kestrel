@@ -181,11 +181,11 @@
   },
   "K36": {
     "state": "blocked",
-    "note": "MAC-K36-002 observed the original ready warehouse result before and after replacement. 29851 ms to terminal, 31446 ms through readback. 216/216 staged CPU turns. K32 K33 and joint GPU loss open."
+    "note": "MAC-K36-003 pinned pilot, 216/216 CPU turns, worker terminated with a ready operation, 29865 ms to terminal and 31427 ms through viewer readback. K32 K33 and live GPU loss outstanding."
   },
   "R14": {
     "state": "blocked",
-    "note": "mac-load-01 four complete CPU stages. Latest 20-user simple and standard p95 4850 and 6777 ms. Prior simple breach at 5051 ms retained for K37. K36 live combined run with VRAM and queue measurements required."
+    "note": "MAC-K36-003 sealed 216/216 CPU turns, 224 in-wave intervals, 20-user simple and standard p95 4810 and 6534 ms. T1 max 5061. Preserve earlier 5051 class breach. K36 paired GPU and VRAM evidence pending."
   },
   "R15": {
     "state": "blocked",

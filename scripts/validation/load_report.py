@@ -9,6 +9,7 @@ from apps.qa_load import STAGES
 from scripts.portable.images import private
 from scripts.portable.sealed import exact_entries, reader
 from scripts.validation.compose_core import require
+from scripts.validation.host_cpu import PROFILE, cpu_stage
 from scripts.validation.load_browser import CASES
 from scripts.validation.load_resources import ROLES, safe
 from scripts.validation.load_score import API, CLOCKS, KINDS, MOCK, WORKER, integer, summary
@@ -70,7 +71,7 @@ def verify_position(case, row, position, seen):
         seen.add(value)
 
 
-def read_series(folder, expected=None):
+def read_series(folder, expected=None, *, require_host=False, cpu_rows=None):
     private(folder)
     require(exact_entries(folder, FILES), "complete staged workload")
     digest = hashlib.sha256()
@@ -85,13 +86,16 @@ def read_series(folder, expected=None):
 
     setup = read("series.json")
     require(setup["cases"] == list(CASES) and setup["users"] == list(STAGES), "series ordering")
+    measured = setup.get("cpu_profile") == PROFILE
+    require(measured or ("cpu_profile" not in setup and not require_host), "CPU measurement profile")
     base = setup["baseline"]
     safe(base, base)
-    output, seen = [], set()
+    output, seen, recorded = [], set(), []
     for users in STAGES:
         waves, peaks, spills = [], {}, 0
         for case in CASES:
             wave = read(f"u{users}-{case}.json")
+            require(("host_cpu" in wave) == measured, "CPU series completeness")
             require(
                 wave["case"] == case
                 and wave["class"] == KINDS[case]
@@ -120,6 +124,7 @@ def read_series(folder, expected=None):
         safe(result["host_after"], base)
         n = len(CASES) * users
         stats = summary(users, waves)
+        cpu = cpu_stage(waves) if measured else None
         require(
             canonical(result)
             == canonical(
@@ -128,6 +133,7 @@ def read_series(folder, expected=None):
                     "route": "cpu-mock",
                     "intact": True,
                     "host_after": result["host_after"],
+                    **({"host_cpu": cpu} if measured else {}),
                     "counts": [n] * 6 + [users * 2, 0] + [n] * 3,
                     "classes": stats,
                     "accepted": all(s["decision"] == "below" for s in stats.values()),
@@ -136,8 +142,12 @@ def read_series(folder, expected=None):
             "summary mismatch",
         )
         output.append((users, stats, sum(peaks.values()), spills))
+        if measured:
+            recorded.append((users, cpu))
     pin = digest.hexdigest()
     require(expected is None or pin == expected, "trace digest mismatch")
+    if cpu_rows is not None:
+        cpu_rows.extend(recorded)
     return pin, output
 
 
@@ -145,13 +155,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run")
     parser.add_argument("--expected-sha256")
+    parser.add_argument("--require-host", action="store_true")
     args = parser.parse_args()
     require(re.fullmatch(r"cpu-load-[a-z0-9_]{8}", args.run), "local run name")
     try:
-        pin, rows = read_series(ROOT / ".private" / args.run, args.expected_sha256)
+        cpu_rows = []
+        pin, rows = read_series(
+            ROOT / ".private" / args.run,
+            args.expected_sha256,
+            require_host=args.require_host,
+            cpu_rows=cpu_rows,
+        )
     except (ValueError, OSError, RuntimeError, AttributeError, KeyError, TypeError):
         raise SystemExit("Held. Incomplete or inconsistent CPU series.") from None
     print("Reviewed" if args.expected_sha256 else "Candidate", "CPU-only SHA-256", pin)
+    if cpu_rows:
+        print("users complete_intervals host_busy_percent host_interval_peak_percent")
+        for users, cpu in cpu_rows:
+            print(users, cpu["intervals"], cpu["busy_bp"] / 100, cpu["peak_bp"] / 100)
+    else:
+        print("Legacy series without whole-host CPU measurements")
     print(
         "users class verified decision queue_p95_ms service_p95_ms complete_p95_ms peak_sum_bytes temp_bytes"
     )

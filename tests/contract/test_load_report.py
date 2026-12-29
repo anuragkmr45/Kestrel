@@ -6,6 +6,7 @@ from copy import deepcopy
 from pathlib import Path
 
 from scripts.validation.compose_load import write
+from scripts.validation.host_cpu import PROFILE, cpu_stage
 from scripts.validation.load_report import (
     CASES,
     KINDS,
@@ -17,6 +18,7 @@ from scripts.validation.load_report import (
     verify_position,
 )
 from scripts.validation.load_score import Audit
+from tests.contract.test_host_cpu import BASE
 from tests.contract.test_load_score import sample, verify
 
 
@@ -59,9 +61,18 @@ class Reports(unittest.TestCase):
         verify_position("simulation", row | {"generation_ms": 44}, 1, set())
 
     def test_complete_series_must_match_and_remain_sealed(self):
+        self.series(measured=False)
+
+    def test_replay_host_counts_and_prohibit_cpu_downgrade(self):
+        self.series(measured=True)
+
+    def series(self, *, measured):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         baseline = {"free_percent": 70, "free_disk_mib": 29000, "swap_mib": 40}
-        write(folder, "series.json", {"users": STAGES, "cases": CASES, "baseline": baseline})
+        setup = {"users": STAGES, "cases": CASES, "baseline": baseline}
+        if measured:
+            setup["cpu_profile"] = PROFILE
+        write(folder, "series.json", setup)
         for users in STAGES:
             n = users * len(CASES)
             waves = []
@@ -91,6 +102,8 @@ class Reports(unittest.TestCase):
                     "warehouse": {"temp_bytes": 0},
                     "host": baseline,
                 }
+                if measured:
+                    wave["host_cpu"] = BASE
                 waves.append(wave)
                 write(folder, f"u{users}-{case}.json", wave)
             result = {
@@ -102,9 +115,18 @@ class Reports(unittest.TestCase):
                 "counts": [n] * 6 + [users * 2, 0] + [n] * 3,
                 "host_after": baseline,
             }
+            if measured:
+                result["host_cpu"] = cpu_stage(waves)
             write(folder, f"u{users}-summary.json", result)
         pin, output = read_series(folder)
         self.assertEqual(len(output), 4)
+        if measured:
+            totals = []
+            self.assertEqual(read_series(folder, pin, require_host=True, cpu_rows=totals)[1], output)
+            self.assertEqual([cpu["intervals"] for _, cpu in totals], [12] * 4)
+        else:
+            with self.assertRaises(RuntimeError):
+                read_series(folder, pin, require_host=True)
         self.assertEqual(read_series(folder, pin)[1], output)
         with self.assertRaises(RuntimeError):
             read_series(folder, "0" * 64)
