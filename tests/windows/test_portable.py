@@ -1,0 +1,143 @@
+"""Exercise transfer, space limits and import order without changing an engine or repository."""
+from hashlib import sha256
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from deploy.windows import portable as p
+
+REV = "a" * 40
+ALL = {pin for pin, _ in p.IMAGES}
+
+
+class Portable(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.src, self.dst = self.root / "src", self.root / "target"
+        self.src.mkdir()
+        self.dst.mkdir()
+        self.raw = b"offline"
+        self.row = p.member("kit.tar", len(self.raw), sha256(self.raw).hexdigest())
+        (self.src / "kit.tar").write_bytes(self.raw)
+        self.space = self.enterContext(patch.object(p.shutil, "disk_usage",
+                                                    return_value=SimpleNamespace(free=p.RESERVE + 9999)))
+
+    def transfer(self):
+        return p.transfer(self.src, self.dst, [self.row])
+
+    def test_resume_and_idempotent_match(self):
+        (self.dst / "kit.tar.partial").write_bytes(b"off")
+        self.assertEqual(self.transfer(), 4)
+        self.assertEqual((self.dst / "kit.tar").read_bytes(), self.raw)
+        self.assertFalse((self.dst / "kit.tar.partial").exists())
+        self.assertEqual(self.transfer(), 0)
+        (self.dst / "kit.tar.partial").write_bytes(b"x")
+        with self.assertRaisesRegex(ValueError, "ambiguous_copy"):
+            self.transfer()
+
+    def test_modified_or_short_unverified_files_are_never_replaced(self):
+        for name in ("kit.tar.partial", "kit.tar"):
+            path = self.dst / name
+            path.write_bytes(b"bad")
+            with self.assertRaises(ValueError):
+                self.transfer()
+            self.assertEqual(path.read_bytes(), b"bad")
+        self.assertEqual((self.src / "kit.tar").read_bytes(), self.raw)
+
+    def test_space_and_source_drift_fail_before_install(self):
+        self.space.return_value.free = p.RESERVE + len(self.raw) - 1
+        with self.assertRaisesRegex(ValueError, "disk_reserve"):
+            self.transfer()
+        self.assertEqual(list(self.dst.iterdir()), [])
+        self.space.return_value.free += 1
+        (self.src / "kit.tar").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "file_conflict"):
+            self.transfer()
+        self.assertFalse((self.dst / "kit.tar").exists())
+
+    def test_small_complete_carrier_and_untrusted_receiver(self):
+        carrier = self.root / "carrier"
+        with (patch.object(p.coordination, "gpu_commit", return_value=REV),
+              patch.object(p, "source_rows", return_value=[self.row]),
+              patch.object(p.kit, "ROOT", self.src), patch.object(p, "verified_media", return_value=[self.row])):
+            result = p.pack(self.src, carrier)
+            self.assertEqual(result["copied_bytes"], 2 * len(self.raw))
+            self.assertEqual(p.pack(self.src, carrier)["copied_bytes"], 0)
+            pin = result["receipt"]
+            self.assertEqual(p.receive(carrier, REV, pin)["media_bytes"], len(self.raw))
+            (carrier / "media" / "kit.tar").write_bytes(b"changed")
+            with (patch.object(p, "local_images") as engine, self.assertRaises(ValueError)):
+                p.receive(carrier, REV, pin, self.dst / "Kestrel" / "development")
+            engine.assert_not_called()
+            self.assertFalse((self.dst / "Kestrel").exists())
+
+    def test_no_untrusted_junction_path_or_in_tree_copy(self):
+        with self.assertRaises(ValueError):
+            p.directory(self.dst, "../out")
+        with patch.object(p.kit, "ROOT", self.dst), self.assertRaisesRegex(ValueError, "external_target_required"):
+            self.transfer()
+        with self.assertRaisesRegex(ValueError, "external_carrier_required"):
+            p.pack(self.src, self.root)
+
+    def test_source_must_match_reviewed_git_tree(self):
+        oid = p.hashlib.sha1(b"blob 7\0offline", usedforsecurity=False).hexdigest()
+        tree = ("100644 blob " + oid + "\tkit.tar\0").encode()
+        with (patch.object(p.kit, "ROOT", self.src), patch.object(p, "INPUTS", ("*.tar",)),
+              patch.object(p.coordination, "gpu_commit", return_value=REV),
+              patch.object(p.coordination, "git", side_effect=[tree, b"", tree, tree])):
+            self.assertEqual(p.source_rows(REV), [self.row])
+            (self.src / "kit.tar").write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "uncommitted_input"):
+                p.source_rows(REV)
+            (self.src / "kit.tar").write_bytes(self.raw)
+            (self.src / "other.tar").write_bytes(b"additional")
+            with self.assertRaisesRegex(ValueError, "untracked_input"):
+                p.source_rows(REV)
+
+    def test_foreign_tag_and_other_engine_refused(self):
+        store = '[["driver-type","io.containerd.snapshotter.v1"]]'
+        with patch.object(p.kit, "require_local"), patch.object(p.kit, "docker") as docker:
+            docker.side_effect = [store, p.kit.IMAGE + " " + p.cpu.BASE]
+            with self.assertRaisesRegex(ValueError, "local_tag_conflict"):
+                p.local_images()
+            docker.side_effect = ["[]"]
+            with self.assertRaisesRegex(ValueError, "local_image_store"):
+                p.local_images()
+            docker.side_effect = [store, "<none>:<none> " + p.cpu.CHECKS]
+            self.assertNotIn(p.cpu.CHECKS, p.local_images())
+            docker.side_effect = [store, p.kit.IMAGE + " " + p.cpu.CHECKS]
+            self.assertEqual(p.local_images(), {p.cpu.CHECKS})
+
+    def test_skip_present_load_only_missing_then_inspect(self):
+        self.space.return_value.free = 90 * p.gpu.GIB
+        archive = self.src / "images" / p.gpu.ARCHIVE
+        archive.parent.mkdir()
+        archive.write_bytes(b"sample")
+        missing = ALL - {p.gpu.DIGEST}
+        with (patch.object(p.kit, "docker") as docker, patch.object(p.cpu, "require_engine"),
+              patch.object(p.gpu, "inspect_local") as inspect, patch.object(p, "local_images") as ids):
+            self.assertEqual(p.import_missing(self.src, ALL), 0)
+            docker.assert_not_called()
+            ids.side_effect = [missing, ALL]
+            self.assertEqual(p.import_missing(self.src, missing), 1)
+            docker.assert_called_once_with("image", "load", "--platform=linux/amd64", "--input",
+                                           str(archive), capture=True, timeout=1800)
+            self.assertEqual(inspect.call_count, 2)
+            self.space.return_value.free = p.RESERVE
+            with self.assertRaisesRegex(ValueError, "docker_storage"):
+                p.import_missing(self.src, missing)
+
+    def test_conflict_or_failed_import_cannot_trigger_retry(self):
+        archive = self.src / "images" / p.gpu.ARCHIVE
+        archive.parent.mkdir()
+        archive.write_bytes(b"sample")
+        self.space.return_value.free = 90 * p.gpu.GIB
+        missing = ALL - {p.gpu.DIGEST}
+        with (patch.object(p.kit, "docker") as engine, patch.object(p, "local_images", return_value=missing),
+              self.assertRaisesRegex(ValueError, "missing_import")):
+            p.import_missing(self.src, missing)
+        self.assertEqual(engine.call_count, 1)

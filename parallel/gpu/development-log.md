@@ -307,3 +307,7 @@ Windows OPS, 2026-12-29. Added `inventory_guest.py`, `image_inventory.py` and `t
 ## K28 · win-tiles-02
 
 Windows BI, 2026-12-29. K15 K27 verified. Accepted the bounded Mac `50e2320` comparison. Extended `tile_review.py` and `test_tile_review.py`. `python -B -m deploy.windows.tile_review --mac-tiles --render` matched 20 source values and four sums. Eight data and four gate tests passed. Reviewed the private source checks, two user sessions and Chrome results. [Evidence and limits](handoffs/K28.md). No Windows service or capacity result. Next R12 upon combined K28 acceptance. Persistent writes stay off.
+
+## R05 and K35 preparation · win-transfer-controls-01
+
+Windows OPS, 2026-12-29. Added `portable.py`, `verify_package.py`, both matching unit suites and the [transfer procedure](../../docs/windows/portable.md). Rechecked all 55 original media files, 19,184,799,745 bytes. Fourteen focused controls passed for signed-off source selection, transfer, tampering, interrupted sidecar, storage limits, conflict handling and failed import. These tests used small local fixtures and simulated import errors. No live service or clean-machine claim. Next pack from this reviewed source commit. Preserve conflicts on rollback. K35 still requires K32 K33 R05.

@@ -63,3 +63,7 @@ The owner approved Docker-first development, independent Mac-local CPU Superset 
 ## K19 and K21 · Native kernel and package controls
 
 The original K19 script and open pair stay unchanged. Add a model-free native library exercise to verify the upstream NCCL override, absence of the unused exporter and the actual vLLM kernel under the container limits. A private executable compiler tmpfs is necessary for Triton. Limit it to 128 MiB and leave the other 384 MiB of cache non-executable. Disable external telemetry and unexpected dependencies. Keep the vendor image immutable and the approval limited to synthetic single-device operation. Review the complete dependency inventory before release.
+
+## R05 and K35 · Portable transfer
+
+Reuse the approved 32 wheels, CPU images, vLLM, Qwen snapshot and three software inventories separately from immutable source revisions. The receipt and standalone verifier each require a trusted independent hash. Do not repackage private host logs, Git history, installer packages or credentials. Protect existing environments through exact comparisons and selective imports. Rehearse offline CPU controls from the transfer on this host. A new machine, paired Mac restore and production delivery remain separate.
