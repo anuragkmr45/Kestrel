@@ -19,7 +19,8 @@ from .gpu_kit import require
 
 CPU_PIN = "a41a1a638d6fcce9ffc836f25df0d48db32bc5784c917d275626242e99e3f7c4"
 GPU_PINS = {"vllm": resident.IMAGE_PIN, "4b": resident.MODEL_PIN}
-INPUTS = kit.INPUTS + ("deploy/windows/*.ps1", "docs/windows/*.md", "parallel/gpu/RESUME.md")
+INPUTS = kit.INPUTS + ("deploy/windows/*.ps1", "tests/windows/probe_tiles.mjs",
+                       "docs/windows/*.md", "parallel/gpu/RESUME.md")
 IMAGES = [(cpu.BASE, cpu.IMAGES[0][0]), (cpu.CHECKS, cpu.IMAGES[1][0]), (gpu.DIGEST, gpu.ARCHIVE)]
 RESERVE = 40 * gpu.GIB
 CHUNK = 1024**2

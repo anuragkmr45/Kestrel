@@ -1,4 +1,4 @@
-"""An offline visual comparison aid for K28 reviewers. No adapter, login, publication or dynamic inputs."""
+"""An offline visual comparison aid for K28 and K30 reviewers. No adapter, login, publication or dynamic inputs."""
 from hashlib import sha256
 import os
 
@@ -6,11 +6,8 @@ from . import gpu_kit, runtime_log, tile_review
 from .coordination import require
 
 
-def render():
-    """Render the pinned reference only. No remote text or browser-side code."""
-    report = tile_review.reference()
-    bars, table = report["tiles"]
-    chart, rows = [], []
+def vertical(bars):
+    chart = []
     for tick in range(0, 101, 20):
         y = 256 - tick * 2
         chart.append(f'<text x="28" y="{y+4}" text-anchor="end">{tick}</text>'
@@ -22,6 +19,62 @@ def render():
             h = 2 * int(value.split(".")[0])
             chart.append(f'<rect class="{color}" x="{center + offset}" y="{256-h}" width="22" height="{h}" rx="3"/>'
                          f'<text class="amount" x="{center + offset+11}" y="{249-h}">{h//2}</text>')
+    return chart
+
+
+def horizontal(bars):
+    chart = []
+    for tick in range(0, 101, 20):
+        x = 44 + tick * 5
+        chart.append(f'<text x="{x}" y="22" text-anchor="middle">{tick}</text>'
+                     f'<line x1="{x}" x2="{x}" y1="32" y2="356" stroke="#dce4e7"/>')
+    for i, (product, current, previous) in enumerate(bars["rows"]):
+        center = 64 + i * 65
+        chart.append(f'<text class="product" x="18" y="{center+5}">{product}</text>')
+        for offset, value, color in ((-22, current, "current"), (3, previous, "previous")):
+            amount = int(value.split(".")[0])
+            width = amount * 5
+            chart.append(f'<g class="series-{color}"><rect class="{color}" x="44" y="{center+offset}"'
+                         f' width="{width}" height="18" rx="3"/>'
+                         f'<text class="amount" x="{52+width}" y="{center+offset+15}">{amount}</text></g>')
+    return chart
+
+
+FILTER = """
+<div role="group" class="switch" aria-label="Visible years">
+<input type="radio" name="year" id="both" checked="checked"/><label for="both">Both years</label>
+<input type="radio" name="year" id="prior"/><label for="prior">2024 only</label>
+</div>"""
+STYLE = """
+.switch {display:inline-flex;margin-top:22px;background:#dfebea;border-radius:10px;padding:4px;gap:3px}
+.switch input {position:absolute;width:1px;height:1px;clip-path:inset(100%)}
+.switch label {border-radius:7px;font-size:14px;padding:7px 15px;color:#2f5055;cursor:pointer;font-weight:600}
+.switch input:checked+label {background:#fff;color:#075548;box-shadow:0 1px 3px #11384422}
+.switch input:focus-visible+label {outline:3px solid #41558d}
+section {margin-top:14px}
+.amount {text-anchor:start}
+main:has(#prior:checked) :is(.series-current,b:first-child,tr>:nth-child(2)) {display:none}
+main:has(#prior:checked) .series-previous {transform:translateY(-12px)}
+@media (max-width:520px) {
+  svg {font-size:20px}
+  header {gap:4px;letter-spacing:0;flex-direction:column;align-items:start}
+  header span {font-weight:500;color:#425f6d}
+  h1 {text-wrap:balance;margin-top:21px}
+  figcaption {row-gap:8px}
+  figcaption span {white-space:nowrap}
+}
+"""
+
+
+def render(*, edited=False):
+    """Render the fixed references without network content or browser scripts."""
+    report = tile_review.reference()
+    bars, table = report["tiles"]
+    chart = horizontal(bars) if edited else vertical(bars)
+    rows = []
+    style, switch = (STYLE, FILTER) if edited else ("", "")
+    label = "K30 · Revision 2" if edited else "K28"
+    viewbox = 'viewBox="0 0 560 368"' if edited else 'viewBox="0 0 560 298"'
     for product, current, previous in table["rows"]:
         rows.append(f'<tr><th scope="row">{product}</th><td>{current}</td><td>{previous}</td></tr>')
     total, prior = table["totals"]
@@ -61,12 +114,12 @@ aside {padding:6px 0 6px 15px;border-left:3px solid #ce7f36}
 footer {margin-top:24px;font-size:13px;color:#486673}
 @media (max-width:800px) {section {grid-template-columns:1fr} main {margin-top:18px} header {gap:14px}}
 @media (max-width:520px) {svg {font-size:19px} figure,article {padding:15px} figcaption {row-gap:8px}}
-</style></head><body><main>
-<header><strong>KESTREL · K28</strong><span>Synthetic reference only · Offline</span></header>
+""" + style + """</style></head><body><main>
+<header><strong>KESTREL · """ + label + """</strong><span>Synthetic reference only · Offline</span></header>
 <h1>India’s top five products of 2025</h1>
-<p>Net revenue in INR for the 2025 and 2024 calendar years. Both series use the 2025 ranking.</p>
+<p>Net revenue in INR for the 2025 and 2024 calendar years. Both series use the 2025 ranking.</p>""" + switch + """
 <section><figure><figcaption>Revenue by product <span><b>2025</b><b>2024</b></span></figcaption>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 298" role="img" aria-labelledby="desc">
+<svg xmlns="http://www.w3.org/2000/svg" """ + viewbox + """ role="img" aria-labelledby="desc">
 <title id="desc">Annual net revenue in INR for products A to E. The table gives the exact values.</title>
 """ + "".join(chart) + """</svg></figure>
 <article><table><caption>Retained products · INR</caption>
@@ -81,9 +134,9 @@ footer {margin-top:24px;font-size:13px;color:#486673}
     return body.encode("utf8")
 
 
-def write():
-    raw = render()
-    name = "k28-reference-" + sha256(raw).hexdigest()[:16] + ".html"
+def write(*, edited=False):
+    raw = render(edited=edited)
+    name = ("k30-reference-" if edited else "k28-reference-") + sha256(raw).hexdigest()[:16] + ".html"
     path = runtime_log.evidence() / name
     if not path.exists():
         with path.open("xb") as out:

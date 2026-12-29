@@ -91,8 +91,8 @@
     "status": "BLOCKED"
   },
   "R12.md": {
-    "blob": "1852263a8b13b46bf911bd248ffd27c7a1a55ab1",
-    "reviewed_commit": "d20e48e90be5306491f0348b7077f081bcfd9f43",
+    "blob": "b153ac496719d9fcda05ccb78a29039e7297a06a",
+    "reviewed_commit": "5e2e41734507c983f85ad3dba5c6ec0bd69bacd9",
     "task": "R12",
     "response": "R12.md",
     "status": "COMPLETED"

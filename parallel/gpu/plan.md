@@ -71,3 +71,7 @@ Reuse the approved 32 wheels, CPU images, vLLM, Qwen snapshot and three software
 ## R08 and K21 · Model window and interruption controls
 
 Review MAC-K24-005 with actual loopback authentication. Keep Mac simulation entirely separate. Prepare the existing Windows supervisor for a bounded, explicitly configured live pairing after a successful local smoke test on the same boot and runtime. Bind interrupted commands before dispatch on a separate single-use exercise. Windows cannot settle a Mac reservation. Use CPU tests while K19 and R08 are incomplete. Keep model network access disabled and retain all approval, TLS, cancellation and independent verification boundaries.
+
+## K30 · Windows comparison
+
+Joint R12 is accepted at Mac `5e2e417`. Keep the sealed K28 vertical reference unchanged. Prepare a local horizontal counterpart, prior-year view and independent comparison of old, copied and concurrently edited observations while Mac implements K29. Use frozen values only, with no Windows writer. Verify live observations through the separate BI handoff after K29.
