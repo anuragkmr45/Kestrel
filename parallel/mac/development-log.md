@@ -495,3 +495,10 @@ Mac UI and BI. K25 remains pending. At fa4e473 the new thread path repeated both
 - Added scripts/bootstrap/workspace.py with the registered K29 receiver, restricted analyst input and interactive session limit. Reused scripts/validation/compose_boards.py, compose_viewer.py and apps/web/scripts/boards.mjs. Documentation in docs/deployment/{core,compose-drafts}.md.
 - `python -B -m scripts.bootstrap.workspace --check` opened the four answers on a fresh Docker deployment, verified the empty dashboard ledger before and after sign-out and cleaned only the trial. The headless check excludes manual desktop interaction and the full ten-minute cutoff. Existing deployments kept. Source, capacity, 144 contract and 17 integration tests passed. To roll back, use the ordinary core profile.
 - MAC-R08-006 reviewed isolated Windows identity, interruption and recovery evidence through 51b1113. Compatible profile, same external holds. No live counterpart. Proceed with bounded K33 diagnostics. Locate this checkpoint with `git log --diff-filter=A -1 --oneline -- scripts/bootstrap/workspace.py`.
+
+## K32 · Check native SVG lengths against the saved cohort
+
+Mac UI and QA. R02 K30 K31 R13 verified. K25 open. GPU-K32-001 at 7bf6fd9 found a gap in the assertions at dd4cb9d. Changes in apps/web/scripts/boards.mjs and MAC-K32-002. Find the commit with `git log -1 --oneline -S 'function checkBars' -- apps/web/scripts/boards.mjs`.
+
+- Ran `node --check apps/web/scripts/boards.mjs` and the Docker journey in scripts.validation.compose_viewer with the optional private K33 observer. Real Chrome and local Superset 6.1.0 ARM64 checked the frozen amounts including the prior-only filter and all three revisions. All 125 visible bar lengths and titles matched ordered rows. The test rejected 15 swapped pairs with unchanged sums. Both widths, owner reload, excluded direct visit, 15/15 R02 routes and the critical T1–T7 sequence passed.
+- Synthetic disposable run only, no change to runtime or ledger. On a mismatch hold the release and inspect the series and chart before rechecking. Continue K33 and R08 offline coverage.

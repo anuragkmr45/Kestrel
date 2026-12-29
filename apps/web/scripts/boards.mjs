@@ -27,7 +27,9 @@ const button = (page, name) => page.getByRole("button", { name, exact: true })
 const browser = await chromium.launch({ channel: "chrome", headless: phase !== "desktop" })
 let stage = "open",
   blocked = 0,
-  errors = 0
+  errors = 0,
+  checkedBars = 0,
+  rejectedSwaps = 0
 function passed(next) {
   console.log("PASS K31 " + stage)
   stage = next
@@ -75,6 +77,76 @@ function readDashboard(page) {
 const article = (page, text) =>
   page.getByRole("article").filter({ has: page.getByRole("heading", { name: text, exact: true }) })
 const panel = (page) => page.getByRole("region", { name: "Private comparison" })
+
+function checkBars(bars, horizontal, prior) {
+  const expected = rank.expected.rows.flatMap(([id, current], i) => {
+    const previous = fixed.expected.rows[i][1]
+    return [...(prior ? [] : [[id, 2025, current]]), [id, 2024, previous]]
+  })
+  assert.equal(bars.length, expected.length)
+  let end = -1
+  for (const [i, [id, year, amount]] of expected.entries()) {
+    const { title, fill, x, y, width, height, visible } = bars[i]
+    assert.equal(title, id + " · " + year + " · INR " + amount)
+    assert.equal(fill, year === 2025 ? "#136158" : "#d89549")
+    assert(visible && width > 0 && height > 0)
+    // The frozen chart uses an INR 100 axis, even in the 2024-only view.
+    const length = Number(amount) * (horizontal ? 5.4 : 2.2)
+    assert(Math.abs((horizontal ? width : height) - length) < 0.01)
+    assert(Math.abs(horizontal ? x - 54 : 240 - (y + height)) < 0.01)
+    const start = horizontal ? y : x
+    const left = (horizontal ? 20 : 54) + (horizontal ? 44 : 108) * Math.floor(i / (prior ? 1 : 2))
+    assert(start >= left && start > end)
+    end = start + (horizontal ? height : width)
+    assert(end <= left + (horizontal ? 44 : 108))
+  }
+}
+
+async function geometry(section, horizontal, prior) {
+  const svg = section.locator("svg")
+  await expect(svg.locator("text")).toHaveText([
+    "0",
+    "20",
+    "40",
+    "60",
+    "80",
+    "100",
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+  ])
+  const bars = await svg.locator("rect").evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const { x, y, width, height } = node.getBBox()
+      const visible = node.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+      return {
+        x,
+        y,
+        width,
+        height,
+        visible,
+        title: node.querySelector("title")?.textContent,
+        fill: node.getAttribute("fill"),
+      }
+    }),
+  )
+  checkBars(bars, horizontal, prior)
+  checkedBars += bars.length
+  // Exchange A and B lengths within a series, preserving the baseline and the total.
+  // Use a detached copy so the display and saved chart are never changed.
+  const changed = structuredClone(bars)
+  const a = changed[0],
+    b = changed[prior ? 1 : 2]
+  for (const key of horizontal ? ["width"] : ["height", "y"]) {
+    const saved = a[key]
+    a[key] = b[key]
+    b[key] = saved
+  }
+  assert.throws(() => checkBars(changed, horizontal, prior), assert.AssertionError)
+  rejectedSwaps++
+}
 async function inspect(page, rev, prior = false) {
   const section = panel(page)
   await expect(section.getByText("PRIVATE DRAFT · REVISION " + rev, { exact: true })).toBeVisible({
@@ -87,6 +159,7 @@ async function inspect(page, rev, prior = false) {
     }),
   ).toBeVisible()
   await expect(section.locator("rect")).toHaveCount(prior ? 5 : 10)
+  await geometry(section, rev === 2, prior)
   const rows = section.locator("tbody tr")
   await expect(rows).toHaveCount(5)
   for (const [i, [product, left]] of rank.expected.rows.entries()) {
@@ -241,6 +314,11 @@ async function dashboards() {
   await inspect(page, 1, true)
   await button(page, "Both years").click()
   await page.setViewportSize({ width: 1210, height: 850 })
+  if (journey) {
+    await button(page, "2024 only").click()
+    await inspect(page, 1, true)
+    await button(page, "Both years").click()
+  }
   passed("private horizontal copy")
   await button(page, "Edit product chart").click()
   await button(page, "Save horizontal copy").click()
@@ -250,8 +328,18 @@ async function dashboards() {
   assert.equal(changes, 1)
   await button(article(page, board.input), "Open private preview").click()
   await inspect(page, 2)
+  if (journey) {
+    await button(page, "2024 only").click()
+    await inspect(page, 2, true)
+    await button(page, "Both years").click()
+  }
   await page.setViewportSize({ width: 390, height: 844 })
   await inspect(page, 2)
+  if (journey) {
+    await button(page, "2024 only").click()
+    await inspect(page, 2, true)
+    await button(page, "Both years").click()
+  }
   await page.setViewportSize({ width: 1210, height: 850 })
   passed("stale edit conflict")
   // Admit a separate current edit, then deliver the original stale command unmodified.
@@ -346,6 +434,12 @@ async function dashboards() {
   passed("owner direct navigation")
   const direct = await open(owner, path)
   await inspect(direct, 3)
+  if (journey) {
+    await direct.setViewportSize({ width: 390, height: 844 })
+    await inspect(direct, 3)
+    await button(direct, "2024 only").click()
+    await inspect(direct, 3, true)
+  }
   await noLeak(direct)
   passed("excluded direct navigation")
   const other = await open(viewer, path)
@@ -359,6 +453,7 @@ try {
   else if (phase === "desktop" || phase === "check") await workspace()
   else await dashboards()
   assert.equal(errors + blocked, 0)
+  if (journey) console.log("PASS K31 bars " + checkedBars + " rejected swaps " + rejectedSwaps)
   for (const name of observed) console.log("ROUTE " + name)
   passed("Chrome complete")
   console.log("PASS K31 Chrome complete")

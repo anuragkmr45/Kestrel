@@ -161,6 +161,6 @@
   },
   "K32": {
     "state": "blocked",
-    "note": "fa4e473. All 15 operations observed through Chrome in CPU mode. Both changed R13 browser scenarios and the disposable workspace check passed. K25 and paired real-model replay still required."
+    "note": "CPU replay fa4e473 with review 7bf6fd9. All 15 browser routes, both R13 browser scenarios, workspace check and mac-bars-01 geometry passed. K25 and paired real-model replay outstanding."
   }
 }
