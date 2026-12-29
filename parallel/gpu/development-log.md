@@ -177,3 +177,7 @@ Windows GPU session, 2026-12-29. Read Mac `de1e111`, GPU `54d847f` and the K19 h
 ## MAC-K23-003 · Undo ambiguity resolved in fixture
 
 2026-12-29. Reviewed Mac `3c38352` for the [K23 response](handoffs/K23.md) and checked four positive and sixteen negative forms independently on Windows. The question and multi-filter clarification controls agree with the request at GPU `f1e1a28`. The frozen synthetic totals are unchanged. Keep stricter recognition or disable edits. GPU `939b219` passed 160 native tests and isolated verification, capacity and 144 tests with 16 host-only skips in the same checkout. Keep live evaluation closed.
+
+## K21 · win-schema-prep-01
+
+Windows GPU session, 2026-12-29. K19 and R08 pending. R05 accepted. Reviewed MAC-K23-002 at `11761bb` and product-edit changes at `3c38352`. Implemented scoped analysis, clarification, lookup and draft validation in `proposal.py`, `development_cases.py` and `schema_probe.py`. Eleven `test_proposal.py` cases passed. CPU vLLM checked nine action grammars with the real tokenizer and 38 rejection controls. The exact Mac vector independently matched `939b219`. See [case counts](handoffs/K21.md) and [withdrawal procedure](../../docs/windows/inference.md). No holdout, model execution, BI action or performance claim. Await Mac alignment and continue isolated worker preparation.
