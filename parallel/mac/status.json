@@ -189,7 +189,7 @@
   },
   "R15": {
     "state": "blocked",
-    "note": "MAC-R15-001 draft. Offline check of two hosts and 29 CPU trace files. Loss of inference host leaves zero serving replicas. R14, K35 and operations review pending. Q7 open."
+    "note": "MAC-R15-002. Windows 7f940e1 reviewed. Joint counterexample now reports zero serving pairs. R14, K35, operational approval and actual site evidence pending. Q7 open."
   },
   "K37": {
     "state": "blocked",

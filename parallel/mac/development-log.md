@@ -662,3 +662,9 @@ Mac integration on ff7cbdd, same commit as MAC-R15-001. Requires K26 K34 K35 K36
 ## K32 · MAC-K32-005 compatibility review request · 2026-12-29 UTC
 
 Mac integration on 21d3858. K30 K31 R13 and R02 verified, K25 outstanding. Reviewed the existing oldest-first v1 listTurns, turns_history index, current browser memory and viewer scope. Sent the optional order proposal to Windows QA through handoffs/K32.md and updated plan.md. No API change in this handoff. GPU-K25-006 reviewed in handoffs/K25.md. Keep the existing path if the opt-in comparison fails. Next verify the independent product drill-down and exercise the proposed read in isolation.
+
+## R15 and K36 · Private binding after a shared loss · 2026-12-29 UTC
+
+Mac OPS on 25542b9. R15 needs R14 and K35. K36 needs K32 K33 K29 R07. Locate with `git log -1 --oneline -S intact_pairs -- scripts/validation/failover.py`. GPU-R15-001 at 7f940e1 supplied a counterexample reproduced on the original diagnostic. Replaced a count of surviving roles with explicit intact private bindings, and retained physical model totals separately. Updated tests/contract/test_fault_domains.py and handoffs/R15.md. GPU-K36-005 independently accepted the original result witness. See handoffs/K36.md for separate CPU observations.
+
+Python 3.12 `python -B -m unittest tests.contract.test_fault_domains` 9/9. The pinned series check, verify.py, capacity self-test, 229 contract and 24 loopback checks passed. Shared loss left all role types but zero serving paths, tied rack losses left three pairs. No outage performed. Disable the offline comparison if site bindings differ. Next K32 Chrome and results.

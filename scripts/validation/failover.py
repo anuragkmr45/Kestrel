@@ -33,6 +33,7 @@ class Placement:
     role: str
     replica: str
     domains: frozenset[str]
+    target: str | None = None  # Private model replica bound to this gateway.
 
 
 def pilot():
@@ -41,7 +42,7 @@ def pilot():
     local = set(VARIANTS["boards"]) - PROVISIONING
     require(local == CORE | DASHBOARD, "review changed application inventory")
     return tuple(
-        Placement(role, role, frozenset({host}))
+        Placement(role, role, frozenset({host}), "model" if role == "gateway" else None)
         for host, roles in (("application-host", local), ("inference-host", SERVING))
         for role in sorted(roles)
     )
@@ -50,9 +51,12 @@ def pilot():
 def loss_matrix(placements):
     require(0 < len(placements) <= 1024, "bounded placement")
     names, domains = set(), set()
+    targets = set()
     for p in placements:
         require(
-            p.role in ROLES
+            type(p.role) is str
+            and p.role in ROLES
+            and type(p.replica) is str
             and p.replica not in names
             and isinstance(p.domains, frozenset)
             and 0 < len(p.domains) <= 16
@@ -63,23 +67,37 @@ def loss_matrix(placements):
         )
         names.add(p.replica)
         domains.update(p.domains)
+        if p.role == "gateway":
+            require(type(p.target) is str and p.target not in targets, "missing or shared worker")
+            targets.add(p.target)
+        else:
+            require(p.target is None, "only gateways can bind a model")
     require({p.role for p in placements} == ROLES, "missing service")
     require(len(domains) <= 256, "domain bound")
+    require(targets <= {p.replica for p in placements if p.role == "model"}, "unknown worker")
     losses = {}
     for domain in sorted(domains):
-        remaining = [p.role for p in placements if domain not in p.domains]
-        roles = set(remaining)
+        remaining = {p.replica: p for p in placements if domain not in p.domains}
+        roles = {p.role for p in remaining.values()}
+        # A model without its own surviving gateway cannot accept work. The
+        # local private pipe offers no cross-pair failover or shared routing.
+        intact = sum(p.target in remaining for p in remaining.values() if p.role == "gateway")
+        usable = roles if intact else roles - SERVING
         losses[domain] = {
-            "surviving_model_replicas": remaining.count("model"),
+            "surviving_model_replicas": sum(p.role == "model" for p in remaining.values()),
+            "intact_pairs": intact,
             "missing_roles": sorted(ROLES - roles),
-            "lost_paths": sorted(name for name, need in PATHS.items() if not need <= roles),
+            "lost_paths": sorted(name for name, need in PATHS.items() if not need <= usable),
         }
-    worst = min(row["surviving_model_replicas"] for row in losses.values())
+
+    def worst_losses(measure):
+        worst = min(row[measure] for row in losses.values())
+        return [domain for domain, row in losses.items() if row[measure] == worst]
+
     return {
         "single_domain_loss": losses,
-        "largest_model_losses": [
-            domain for domain, row in losses.items() if row["surviving_model_replicas"] == worst
-        ],
+        "largest_model_losses": worst_losses("surviving_model_replicas"),
+        "largest_serving_losses": worst_losses("intact_pairs"),
         "every_route_has_a_survivor": all(not v["lost_paths"] for v in losses.values()),
         "q7": "open",
     }
