@@ -42,3 +42,7 @@ See tests/db/test_scan_budget.py for the selective 100001-row relation, small po
 ## MAC-R10-001 · Recovery and visibility
 
 In the R10 commit containing this request please review control/access.py READABLE_RESULT and worker recovery. An owner with a guessed or delayed result ID could previously reopen an already settled cancelled effect. New tests in tests/db/test_reconcile.py require 404 for reads and new references, and permit only successful state or failed presentation after verified data. Check that missing acknowledgements cannot cause another submit and that the two-minute review event leaks no result. Related revisions 92ff646 and b28cec2. Return concerns by task ID. No live integration or new service needed.
+
+## MAC-K20-001 · Catalogue visibility
+
+Please review db/007_catalogue.sql, src/kestrel/catalogue.py and tests/db/test_catalogue.py for cross-scope edges, inactive releases and reauthorization on alias withdrawal. See parallel/mac/catalogue.md. Keep publication and production acceptance on hold.

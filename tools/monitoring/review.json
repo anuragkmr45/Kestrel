@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "5bc5f5ec4f9c1d3caa532de87ceb684246d35fb9",
+  "peer": "7d2f4882661997e97ac019bec05b8577fe46b986",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -86,6 +86,9 @@
     },
     "R10": {
       "mac": "mac-recovery-01"
+    },
+    "K20": {
+      "mac": "mac-catalogue-01"
     }
   },
   "holds": {

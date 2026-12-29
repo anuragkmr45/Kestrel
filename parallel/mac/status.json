@@ -108,7 +108,7 @@
     "note": "Backend lane owns private BI stub and full paired API and Chrome tests in apps/pilot.py and apps/web/scripts. K17 web lane retains UI code and R07 scale work."
   },
   "K20": {
-    "state": "working",
-    "note": "Mac integration lane owns PG17 versioned catalogue, alias withdrawal and independent scale index. K22 handoff next."
+    "state": "verified",
+    "note": "Three PG17 role, revocation and refresh tests. Separate 510000-item catalogue and 9999 joins verified. K22 evidence checks next."
   }
 }
