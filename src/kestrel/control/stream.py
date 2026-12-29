@@ -16,8 +16,9 @@ TERMINAL = frozenset(WORKFLOW["terminal"])
 
 
 class Streams:
-    def __init__(self, pool):
+    def __init__(self, pool, results=None):
         self.pool = pool
+        self.results = results
         self.watching: set[asyncio.Event] = set()
         self.listener = None
         self.heartbeat = 5.0
@@ -82,7 +83,9 @@ class Streams:
                         occurred_at=instant(created),
                     )
                 )
-            return events, status in TERMINAL and last == after + len(events)
+        if self.results:
+            self.results.check(call, call.args["turn_id"])
+        return events, status in TERMINAL and last == after + len(events)
 
     async def open(self, call: Call):
         after = call.args.get("last_event_id", 0)

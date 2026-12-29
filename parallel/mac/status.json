@@ -53,7 +53,11 @@
   },
   "K08": {
     "state": "verified",
-    "note": "K07. Six worker tests on PG17.12 passed. Concurrent claim, fenced callbacks, bounded checkpoints, ordered notifications, disconnect, revocation, cancellation and unresolved-operation barrier. See tests/db/test_leases.py."
+    "note": "Mac 6a9984c and 754ffcf. Seven lease and stream tests. Recheck active rights before each event, including a slow reader after disablement. See K08 slow-reader log."
+  },
+  "K11": {
+    "state": "verified",
+    "note": "K08 K09 K10 R03. Real Chrome to FastAPI, worker and PG17 with inference off. INR 400.00 survives reload and API replacement. Original receipt recovered after response loss. Withdrawal hides answer and result. See apps/pilot.py."
   },
   "K12": {
     "state": "verified",

@@ -57,3 +57,17 @@ The origin is `http://127.0.0.1:8711`. Use a bearer header for GET /health and P
 Stage only the intended paths. Run `git diff --cached --check`, review the patch, then run `python -B checks/source_guard.py --history`. The guard checks indexed paths, file size, common secret patterns and reachable file versions. It cannot certify binary documents, Git metadata or absence of sensitive business content. Inspect those separately. Request independent review for state, access, metrics and publication. Expose only the machine-owned handoff record with the relevant commit. Review actual peer changes and evidence before using their status.
 
 For an approved future central repository, require review of generated files and lock diffs, passing isolated CI and separate approval of security-sensitive changes before integrating into main. No hosting rules or remote workflows are enabled here. Public release needs a fresh history, identity, license, document and credential review plus explicit owner authorization.
+
+## Run a real local chat
+
+Use the pinned workspace and PostgreSQL 17 tools above. The synthetic launcher serves an exported Next.js client and FastAPI on the same random IPv4 loopback port. Use the installed Chrome channel for browser acceptance. No GPU, remote model, organization login or production database is used.
+
+```sh
+(cd apps/web && NEXT_TELEMETRY_DISABLED=1 KESTREL_WEB_EXPORT=1 npm run build)
+.venv/bin/python -B -m apps.pilot --scenario t1
+.venv/bin/python -B -m apps.pilot --scenario interactive
+```
+
+The first run checks an actual HTTP conversation, sign-out and reload in Chrome. The second starts a new temporary deployment. Open the printed local origin. Use the temporary synthetic session from the printed private file on this Mac. Do not log or share it. Start a thread and ask “Show India revenue in 2025.” The expected answer is INR 400.00. The token lasts 15 minutes. Ctrl+C stops the interactive server. Each invocation has its own empty PostgreSQL directory and removes it after shutdown. Reloading within a session retains the database. A new run deliberately starts fresh. Rerun the export after client changes. For the mocked Next server browser suite run a normal build first, without KESTREL_WEB_EXPORT.
+
+The static export is ignored by Git. The application sets a local CSP using hashes for the initial inline scripts. Its HTTP server, database and session key are private development resources. The API never accepts a path to another deployment.

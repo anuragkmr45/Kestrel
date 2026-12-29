@@ -1,0 +1,162 @@
+"""One scoped query effect and one result manifest. Never hold a control lock across a call."""
+
+import hashlib
+import json
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
+
+from psycopg.types.json import Jsonb
+
+from warehouse.sales import Receipt, Source
+
+from ..control.pages import instant
+from ..http.contract import encode
+from .leases import Lease, Leases, Stopped, append
+
+
+def digest(source: Source) -> str:
+    data = json.dumps(source.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
+def manifest(source: Source, result_id: UUID) -> dict:
+    return dict(
+        result_id=str(result_id),
+        as_of=instant(source.as_of),
+        expires_at=instant(source.expires_at),
+        source="Synthetic retail sales · certified.daily_sales · net_revenue@5",
+        analysis=source.plan.analysis(),
+        columns=source.plan.columns(),
+    )
+
+
+class Effects:
+    def __init__(self, jobs: Leases):
+        self.jobs = jobs
+
+    def dispatch(self, lease: Lease, source: Source) -> UUID:
+        key = uuid4()
+        with self.jobs.locked(lease) as (c, row):
+            c.execute(
+                """INSERT INTO operations(tenant_id,thread_id,turn_id,operation_id,step_key,kind,
+                       status,input_digest,metadata)
+                 VALUES (%s,%s,%s,%s,'primary','query','reserved',%s,%s)""",
+                (
+                    lease.actor.tenant_id,
+                    row["thread_id"],
+                    lease.turn_id,
+                    key,
+                    digest(source),
+                    Jsonb(source.model_dump(mode="json")),
+                ),
+            )
+            issued = c.execute(
+                """UPDATE operations SET status='dispatching'
+                          WHERE operation_id=%s AND status='reserved' RETURNING operation_id""",
+                (key,),
+            ).fetchone()
+            if not issued:
+                raise Stopped("lost_reservation")
+        return key
+
+    def read(self, lease: Lease):
+        with self.jobs.locked(lease, cleanup=True) as (c, _):
+            row = c.execute(
+                """SELECT operation_id,status,input_digest,metadata FROM operations
+                    WHERE turn_id=%s AND kind='query'""",
+                (lease.turn_id,),
+            ).fetchone()
+            if not row:
+                return None
+            key, status, expected, data = row
+            source = Source.model_validate_json(encode(data))
+            if digest(source) != expected:
+                raise ValueError("intent_mismatch")
+            return key, status, source
+
+    def uncertain(self, lease: Lease, key: UUID):
+        with self.jobs.locked(lease, cleanup=True) as (c, row):
+            c.execute(
+                """UPDATE operations SET status='unknown' WHERE turn_id=%s AND operation_id=%s
+                         AND status='dispatching'""",
+                (lease.turn_id, key),
+            )
+            c.execute(
+                """UPDATE turns SET status='reconciling',stage='reconcile'
+                       WHERE turn_id=%s""",
+                (lease.turn_id,),
+            )
+            return append(c, lease)
+
+    def settle(self, lease: Lease, key: UUID, source: Source, receipt: Receipt):
+        if receipt.status not in ("ready", "stopped"):
+            raise Stopped("unsettled")
+        with self.jobs.locked(lease, cleanup=True) as (c, row):
+            p = lease.actor
+            success = receipt.status == "ready" and receipt.result_id is not None
+            existing = c.execute(
+                """SELECT status,external_ref FROM operations WHERE operation_id=%s
+                 AND turn_id=%s AND input_digest=%s AND kind='query' FOR UPDATE""",
+                (key, lease.turn_id, digest(source)),
+            ).fetchone()
+            if not existing:
+                raise ValueError("intent_mismatch")
+            old, ref = existing
+            if old == "succeeded" and success and ref == str(receipt.result_id):
+                return
+            if old not in ("dispatching", "unknown"):
+                raise Stopped("unexpected_effect")
+            c.execute(
+                """UPDATE operations SET status=%s, external_ref=%s WHERE operation_id=%s""",
+                ("succeeded" if success else "failed", str(receipt.result_id) if success else None, key),
+            )
+            if success:
+                c.execute(
+                    """INSERT INTO results (tenant_id,result_id,thread_id,operation_id,snapshot_ref,
+                    data_ref,scope_ref,manifest,expires_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                    (
+                        p.tenant_id,
+                        receipt.result_id,
+                        row["thread_id"],
+                        key,
+                        str(source.plan.snapshot),
+                        str(key),
+                        p.scope_ref,
+                        Jsonb(manifest(source, receipt.result_id)),
+                        source.expires_at,
+                    ),
+                )
+
+    def complete(self, lease: Lease, source: Source, receipt: Receipt, answer: str, *, cohort=None):
+        with self.jobs.locked(lease) as (c, row):
+            if (
+                source.expires_at <= datetime.now(UTC)
+                or not c.execute(
+                    """
+                    SELECT 1 FROM results r JOIN operations o USING(tenant_id,thread_id,operation_id)
+                    WHERE o.turn_id=%s AND o.kind='query' AND o.status='succeeded' AND o.input_digest=%s
+                    AND r.result_id=%s AND r.expires_at>clock_timestamp() AND r.revoked_at IS NULL
+                    AND r.scope_ref=%s""",
+                    (lease.turn_id, digest(source), receipt.result_id, lease.actor.scope_ref),
+                ).fetchone()
+            ):
+                raise Stopped("unverified")
+            state = dict(
+                schema_version=1,
+                analysis=source.plan.analysis(),
+                snapshot_id=str(source.plan.snapshot),
+                result_id=str(receipt.result_id),
+            )
+            return c.execute(
+                """SELECT commit_success(%s,%s,%s,%s,%s,%s,%s,%s)""",
+                (
+                    lease.actor.tenant_id,
+                    lease.turn_id,
+                    lease.token,
+                    uuid4(),
+                    Jsonb(state),
+                    answer,
+                    receipt.result_id,
+                    cohort,
+                ),
+            ).fetchone()[0]

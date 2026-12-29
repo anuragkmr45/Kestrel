@@ -11,6 +11,7 @@ from ..http.routes import Call, Problem
 from ..store import scoped
 from . import access, commands, history
 from .pages import Cursors, instant
+from .results import Results
 from .stream import Streams
 
 RELEASE = UUID("40000000-0000-4000-8000-000000000001")
@@ -29,12 +30,20 @@ def branch_doc(row):
 
 
 class Control:
-    def __init__(self, pool: ConnectionPool, release_id: UUID = RELEASE, cursors: Cursors | None = None):
+    def __init__(
+        self,
+        pool: ConnectionPool,
+        release_id: UUID = RELEASE,
+        cursors: Cursors | None = None,
+        *,
+        warehouse=None,
+    ):
         if pool.name != "k_api":
             raise ValueError("API binding required")
         self.pool, self.release_id = pool, release_id
         self.cursors = cursors or Cursors()
-        self.streams = Streams(pool)
+        self.results = Results(pool, warehouse, self.cursors) if warehouse is not None else None
+        self.streams = Streams(pool, self.results)
         self.actions = {
             "listThreads": self.threads,
             "getThread": lambda c, call: access.thread(c, call.args["thread_id"]),
@@ -49,21 +58,26 @@ class Control:
         }
 
     def handlers(self):
-        return {operation: self.handle for operation in self.actions} | {
+        handlers = {operation: self.handle for operation in self.actions} | {
             "getTurnEvents": self.streams.open
         }
+        if self.results:
+            handlers["getResult"] = self.results.get
+        return handlers
 
     async def handle(self, call: Call):
         return await asyncio.to_thread(self.run, call)
 
     def run(self, call: Call):
         try:
+            if self.results:
+                self.results.before(call)
             with scoped(self.pool, call.principal, call.operation) as c:
                 doc = self.actions[call.operation](c, call)
                 # An invalid wire representation must roll back the command.
                 validate(OPERATIONS[call.operation].response, doc)
                 encode(doc, MAX_PAGE)
-                return doc
+            return self.results.after(call, doc) if self.results else doc
         except psycopg.errors.UniqueViolation as exc:
             if exc.diag.constraint_name in ("one_open_turn", "one_open_dashboard_edit"):
                 raise Problem(
