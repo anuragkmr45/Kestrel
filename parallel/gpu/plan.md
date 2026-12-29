@@ -55,3 +55,7 @@ On resumption, check the current driver and existing setup first. Avoid a second
 ## K19 · Resumption after the upgrade
 
 The first Windows restart returned to the default Restricted PowerShell policy. Keep policy and Application Control unchanged. Use `windows_probe.py` with fixed read-only Windows queries and the existing Python verifier for the driver and device checks. The original PowerShell inventory remains for permitted environments. Retain the validated CUDA test script and private pair across the owner's next clean restart. Do not acquire additional software or advance R08 on the initial result alone.
+
+## Docker-first deployment
+
+The owner approved Docker-first development, independent Mac-local CPU Superset and a Windows-owned Compose project under `deploy/windows`. See [gap assessment](../../docs/windows/containerization.md). Reuse the approved images, verified external kit, existing worker protocol and authenticated gateway. Introduce short-lived Compose jobs for CPU tests, gateway controls, benchmarks and device checks before staging the gated model definition. Keep the current K19 command unchanged for the pending restart pair. Compare actual container identity, runtime behavior and isolation before switching the model launcher. Keep prior commands available for recovery without automatic fallback. Mac owns root files and shared application services. No merge or publication.

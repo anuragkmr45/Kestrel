@@ -1,0 +1,53 @@
+# Windows Docker deployment assessment
+
+Observed on 2026-12-29 at 14:16 UTC from `dev/gpu` after recovery of `ea7a455`. The device evidence is at `fba849c`. The Mac owns shared Compose, web, API, worker, PostgreSQL, dashboards and the application mock. Windows owns the following Linux AMD64 workloads. Mac-local CPU Superset is approved for independent synthetic development. No BI or database service is required on Windows.
+
+| Component | Observed before Compose migration | Action and acceptance |
+|---|---|---|
+| Host and device | Windows 11, NVIDIA 621.47, WSL2 2.7.10.0, Docker Desktop 4.83.0, engine 29.6.2 and Compose 5.3.1 | Keep driver, local Docker, Git and operating system instrumentation on the host. Preserve the OEM rollback and the same K19 probe for the second boot. |
+| Approved images | Python 3.12.16 slim, locked checks and vLLM 0.33.0 present on Linux AMD64 | Verify platform and content IDs before use. No network pulls during deployment. Use architecture-specific archives. |
+| CPU verification | Python dependencies run inside a non-root image. Direct Docker commands stage an allowlisted temporary context. | Reuse these checks in the test profile and keep original commands as parity controls. |
+| GPU diagnostics | One fresh K19 BF16 operation passed in the pinned vLLM container with no model mount | Validate Compose's single device reservation independently. Recheck both sides of the actual restart before release. |
+| Inference | A private pipe and supervisor already isolate one pinned resident worker. Both K21 media receivers passed. No live engine yet. | Reuse the isolated worker under Compose. Require health, bounded resources, no network, no database material and a separate writable temporary cache. Never replace the gate with direct detached startup. |
+| Gateway and benchmarking | Windows supervisor, mTLS gateway and measurement driver use the host standard library. Disposable loopback controls also run in the checks image. | Containerize self-contained transport tests and keep hardware sampling native. The live host must be able to inspect immutable container identity, process exit, Windows ACLs and the authorized network peer. Never delegate this through a mounted Docker socket. |
+| Persistence and recovery | External verified model, runtime and starter archives. Separate private launch receipts. No Docker volumes, no existing Compose project and no running or stopped containers at inventory. | Keep verified snapshots read-only and preserve incomplete receipts across restarts. Keep cache disposable. Preserve any pre-existing jobs and recover only by verified immutable ID. |
+
+## Resource baseline
+
+The WSL2 engine reported 16 logical CPUs and 16,298,696,704 bytes (15.18 GiB) of memory. Windows reported 31.11 GiB usable and 18.50 GiB available, with 273.56 GiB free on the artifact drive. The host GPU had 20,169 of 20,475 MiB available. No native Kestrel application, PostgreSQL, Superset or inference process was observed. The selected development ports had no listener at the sample. No port reservation follows from that observation. Recheck capacity for each run.
+
+Use the separate Windows Compose project with no bridge, public ports, cross-host Docker DNS or automatic restarts. The first target remains one 4B BF16 model with at most 8192 total tokens, 6144 input and 2048 output. Keep the 0.80 GPU memory fraction and restrict the container to six CPUs and 12 GiB without additional swap. Enforce the per-run admission and recovery records outside Docker. A service restart may never clear an unresolved operation.
+
+## Tested one-shot profiles
+
+Run these from the Windows checkout root with the existing standard-library Python launcher and local Linux Docker engine. Each command stages approved inputs outside the checkout, disables Compose environment-file discovery and refuses pulls. The Windows project has no default service. See [Compose GPU reservations](https://docs.docker.com/compose/how-tos/gpu-support/) and [one-off runs](https://docs.docker.com/reference/cli/docker/compose/run/).
+
+```powershell
+python -B -m deploy.windows.compose validate
+python -B -m deploy.windows.compose tests
+python -B -m deploy.windows.compose transport
+python -B -m deploy.windows.compose benchmark
+python -B -m deploy.windows.compose device
+```
+
+| Job and profile | Observed on this host with Compose 5.3.1 |
+|---|---|
+| validate | Five profiles rendered and both platform image IDs inspected. Zero launches. |
+| tests · test | Python 3.12.16 imports, 60-task verification, capacity self-test, queue and 250 discovered Windows tests, including 24 skips. Three native Compose configuration tests also passed. |
+| transport · mock | Eight synthetic mTLS cases in the isolated container. 15 calls, 12 dispatches finished, one interruption and zero retries. Pairing remains open. |
+| benchmark · monitoring | Authenticated synthetic CPU service with one slot. See the table below. |
+| device · device | No weights. One NVIDIA reservation, device 0. Exact BF16, 19,243 of 20,474 MiB free and 11,404,800 peak tensor bytes. 274.631750 ms for this diagnostic. Same boot as the first K19 record. |
+| resident · gpu | Configuration validation only. One-model supervised pipe with a separate read-only snapshot and volatile caches. Model launch remains blocked on K19 and R08. |
+
+The first K19 attempt on 2026-12-29 at 14:05:44 UTC failed during container creation. Docker Desktop's VM log recorded the Kestrel CUDA create and start, an unresolved CDI device warning and a fatal OCI prestart failure. The NVIDIA container runtime hook exited 2 with SIGSEGV in the dynamic library load during `HasNvml` platform detection. The worker never started. Neither the warning nor the timing proves the cause of the library fault. The original pinned image and unchanged CUDA script ran successfully after the owner reboot and again under Compose. Retain the second-boot requirement. On recurrence stop the run, preserve the private Docker diagnostic and inspect driver state, boot and device access. Never install a host driver in the container.
+
+| Synthetic clients | Requests | p50 ms | p95 ms | p99 ms | Peak waiting |
+|---|---:|---:|---:|---:|---:|
+| 1 | 100 | 1.929 | 2.230 | 2.422 | 0 |
+| 5 | 100 | 8.018 | 8.609 | 8.850 | 4 |
+| 10 | 100 | 15.186 | 17.376 | 18.311 | 9 |
+| 20 | 100 | 29.821 | 32.248 | 32.974 | 19 |
+
+All 400 calls returned the expected structured fixture with zero failures or timeouts. The measurement excludes real generation, networking between hosts, warehouse, BI and application traffic. Keep the production admission limit unchanged.
+
+The launcher validates the normalized configuration against the local identities and fixed guest settings. Each job uses `run --rm --no-deps -T --pull never`. No persistent data volume is changed. Abort with Ctrl+C and check for removal. On interruption the supervisor stops only the matching immutable container ID with the expected name, label, project, image and network. Leave an unexplained survivor for operator inspection. Return to `python -B deploy/windows/checks_image.py test` for CPU checks if Compose validation fails. Never start the resident with detached `up`. It depends on the supervised pipe and durable receipts. The credential store, evidence and snapshots stay outside the build context.

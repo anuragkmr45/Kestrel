@@ -1,0 +1,7 @@
+# Never use the repository or the general artifact store as a build context.
+**
+!Dockerfile
+!Dockerfile.checks
+!checks.lock
+!wheels/
+!wheels/*.whl

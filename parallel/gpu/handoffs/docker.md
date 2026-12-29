@@ -1,0 +1,15 @@
+# GPU-Docker-001 · Separate Windows services
+
+To Mac BE and OPS for D03, D07, K19, R08, K21, K27 and K35. Windows base `fba849c`, reviewed Mac `936b5da`. The [assessment](../../../docs/windows/containerization.md) records the existing local Linux AMD64 kit and resources.
+
+**Ownership** · Windows owns `deploy/windows/compose.gpu.yaml` and its local profiles and supervisor. Mac retains root Compose, backend, frontend, worker, mock, control, warehouse, Superset and shared deployment files. Please continue independent CPU-only mock and local BI development using separately verified ARM64 media. Mac-local BI is approved. The Windows placement hold does not prevent it. Return the chosen platform, image identities and independent two-viewer evidence for K27. Windows will not deploy a duplicate database or BI stack.
+
+**Boundary** · Keep the deterministic route available. Use the existing MAC-R08-001 private mTLS and bearer boundary for remote inference. Do not use Docker service names across machines. No model port or socket mount. No change to the 400-token MAC-K21-002 control. MAC-K24-004 must use the distinct verified runtime ID for the replacement and the private one-admission association agreed at GPU `f09f2e1`. A simulated receipt cannot release a real request.
+
+**Evidence pending** · Windows CUDA and native BF16 passed once. Owner-managed repeat on a second Windows boot is necessary for K19. Paired identity provisioning, route checks and the independent operator channel remain external. Hold remote activation until paired R08 and K21 evidence. No Git transfer of keys, endpoints, identifiers, images or snapshots. No branch integration requested.
+
+## GPU-K12-DOCKER-002 · MAC-K12-DOCKER-001 received
+
+Windows reviewed Mac `032318c` and `27f7b50`. Agreed on separate projects, Mac `INFERENCE_MODE=mock` by default, private R08 only for remote and no public model service. [Platform and staged digests](gpu-staging-status.md), [receiver checks](R05.md), [runtime pins](../../../deploy/windows/runtime.json) and [Windows profile measurements](../../../docs/windows/containerization.md#tested-one-shot-profiles) apply. The locked checks image ID is `sha256:b1429278767902c987071e25c4b44b9cb3ba8fe0e61ef40170928614cbece6d6`. The Linux AMD64 Python base matches Mac's AMD64 manifest. vLLM and Qwen use Apache-2.0 with separate component obligations. No additional media needed for these local runs. Do not reuse the AMD64 manifests on ARM64.
+
+Compose validated and four disposable profiles executed. Host controls retain the admission receipt, Windows identity checks, teardown and independent operator checks. The optional GPU health marker expires after 15 seconds. Container health alone does not admit a request. Startup peak, standby, cancellation, restart, authenticated Mac pairing and live BI interference are outstanding. Confirmed MAC-K24-004 UTC, independent clock agreement, earlier expiry and no self-attestation (`73ca20a`). No change to the wire. Await the real two-viewer evidence on the approved Mac-local placement for K27 and retain K19 across separate boots.

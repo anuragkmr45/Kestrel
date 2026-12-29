@@ -117,6 +117,9 @@ class Worker:
         require(not self.active and self.engine.is_running and not self.engine.get_num_unfinished_requests())
         async with asyncio.timeout(3):
             await self.engine.check_health()
+        if os.environ.get("KESTREL_HEALTH") == "1":
+            from .worker_health import publish
+            publish(True)
 
     async def generate(self, key, payload, *, boundary=False):
         require(not self.active and type(key) is str and IDENTIFIER.fullmatch(key))
@@ -231,7 +234,12 @@ async def main(wire):
                     "vllm": version("vllm"), "load_ns": monotonic_ns() - start})
         await loop(worker, reader, wire)
     finally:
-        worker.engine.shutdown(timeout=15)
+        try:
+            if os.environ.get("KESTREL_HEALTH") == "1":
+                from .worker_health import publish
+                publish(False)
+        finally:
+            worker.engine.shutdown(timeout=15)
 
 
 if __name__ == "__main__":

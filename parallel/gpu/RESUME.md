@@ -6,9 +6,9 @@ Resumed on 2026-12-29 from `ea7a455` after the driver restart. This checkpoint n
 
 - Jointly verified K03, R03, K12, R05 and K22. The starter and both GPU refreshes have separate retained pins. K22 used lexical retrieval without an extra embedding model.
 - **K19 in progress.** NVIDIA setup returned 0. Windows sees signed 621.47, CUDA UMD 13.5 and RTX 4000 Ada WDDM, 20,475 MiB total and 20,169 MiB free at idle. The ten-minute check had no display or hardware errors. No setup process or Windows restart flag remained. Preserve rollback 536.96 and the exported original package. Do not reinstall.
-- **One private K19 pair is open.** The pre-restart diagnostic had failed before recording evidence. After the upgrade restart, `win-cuda-before-01` passed once. WSL2, the local container, PyTorch 2.14.0+cu130, CUDA API 13050, runtime 13000 and exact 512 by 512 BF16 all passed. The same-boot guard rejected a repeat. No worker, outstanding model receipt or test container remained. Do not create a new first record or edit the approved smoke script.
+- **One private K19 pair is open.** The pre-restart NVIDIA OCI hook crashed in NVML detection before Python started. After the upgrade restart, `win-cuda-before-01` passed once. WSL2, the local container, PyTorch 2.14.0+cu130, CUDA API 13050, runtime 13000 and exact 512 by 512 BF16 all passed. The same-boot guard rejected a repeat. No worker, outstanding model receipt or test container remained. Do not create a new first record or edit the approved smoke script.
 - [Staging report](handoffs/gpu-staging-status.md) retains the full identities and checksums. vLLM 0.33.0, 9,738,493,172 distinct compressed bytes, 9,738,588,160-byte archive. Qwen3.5-4B BF16 revision `851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a`, 14 verified files, 9,342,907,469 bytes. Retain all files under `%LOCALAPPDATA%\Kestrel\development` outside Git. No 9B acquisition.
-- CPU checks use the approved offline Docker Python 3.12.16 environment. Use native Python for standard-library orchestration. The old native rpds denial stays enforced. The post-upgrade checks passed verification, capacity and 212 tests with 21 host-specific skips before adding native diagnostics. 41 focused native tests then passed. Windows mock TLS, lifecycle, limits and supervision are implemented through `a690f5f`. [4000 CPU calls](../../docs/windows/benchmarks.md) passed. No GPU model or full-chat result.
+- CPU checks use the approved offline Docker Python 3.12.16 environment. Use native Python for standard-library orchestration. The old native rpds denial stays enforced. The post-upgrade checks passed verification, capacity and 212 tests with 21 host-specific skips before adding native diagnostics. 41 focused native tests then passed. Windows mock TLS, lifecycle, limits and supervision are implemented through `a690f5f`. [4000 CPU calls](../../docs/windows/benchmarks.md) passed. [Compose controls](../../docs/windows/containerization.md#tested-one-shot-profiles) passed, including a device supplement on this same boot. No GPU model or full-chat result.
 
 ## Resume in PowerShell at the repository root
 
@@ -21,7 +21,7 @@ if ((git branch --show-current) -ne 'dev/gpu' -or (git remote get-url --push ori
 git ls-remote mac refs/heads/dev/mac
 git fetch mac refs/heads/dev/mac:refs/remotes/peer/dev/mac
 if ($LASTEXITCODE) { throw 'Review peer connectivity' }
-git log --oneline 936b5da..refs/remotes/peer/dev/mac
+git log --oneline 27f7b50..refs/remotes/peer/dev/mac
 git show refs/remotes/peer/dev/mac:parallel/mac/status.json
 python -B checks/queue.py gpu --peer refs/remotes/peer/dev/mac
 nvidia-smi
@@ -40,11 +40,11 @@ python -B -m deploy.windows.pilot_gates K19
 if ($LASTEXITCODE) { throw 'Review K19 prerequisites' }
 ```
 
-Review changes since Mac `936b5da` as data. Check WSL2, idle GPU, display stability and verified local image. If there is exactly one open pair and a later Windows boot, run `python -B -m deploy.windows.qualify_cuda --resume`. If it reports `manual_restart_required`, the owner still needs to restart. If zero pairs are open inspect the private before and after records first. Never issue a new first probe blindly. After a successful repeat verify both records, clean shutdown and device idle before committing the K19 verdict and returning evidence to Mac. See [K19](../../docs/windows/driver.md#k19-device-check). The default PowerShell policy restricts script files. Use native Python instrumentation and keep policy enforcement in place.
+Review changes since Mac `27f7b50` as data. Check WSL2, idle GPU, display stability and verified local image. If there is exactly one open pair and a later Windows boot, run `python -B -m deploy.windows.qualify_cuda --resume`. If it reports `manual_restart_required`, the owner still needs to restart. If zero pairs are open inspect the private before and after records first. Never issue a new first probe blindly. After a successful repeat verify both records, clean shutdown and device idle before committing the K19 verdict and returning evidence to Mac. See [K19](../../docs/windows/driver.md#k19-device-check). The default PowerShell policy restricts script files. Use native Python instrumentation and keep policy enforcement in place.
 
 ## Remaining dependencies and handoffs
 
 1. K19 precedes R08. Verify MAC-R08-001 with a provisioned private identity and route. Return denial, rotation, interruption, timeout, idle and trace counts. MAC-K24-003 and MAC-K24-004 need an independently authenticated operator channel and real retirement evidence. The synthetic receipt shape passed at `f09f2e1`. Never transmit credentials or raw evidence through Git.
 2. K21 needs K19 and paired R08 plus R05. Keep the endpoint disabled. Then use [local checks](../../docs/windows/model-service.md) with MAC-K21-002. CPU controls matched 400 and 6144 tokens and rejected 6145. One active generation and one model only. R11, K23, R09, K25 and K26 need the live baseline and their backlog prerequisites. Preserve the frozen holdout. K26 lacks challenger download authorization.
-3. K27 is held for placement, approved BI media, grant review and private two-viewer tests. K28, R12, K30, R13 and K32 depend on BI and Mac integration. K33, K34, K35, K36 and R14 await their upstream milestones. Recheck the queue before each task. Keep pending work open until live evidence and shared acceptance exist.
+3. Mac-local CPU Superset is approved. K27 awaits Mac ARM64 receiver, grants and private two-viewer tests. Windows reviews evidence. K28, R12, K30, R13 and K32 depend on BI and Mac integration. K33, K34, K35, K36 and R14 await their upstream milestones. Recheck the queue before each task. Keep pending work open until live evidence and shared acceptance exist.
 4. Update `status.json`, `development-log.md` and handoffs with redacted observations. Commit only reviewed Windows-owned files locally. The Mac owns consolidated tracking.

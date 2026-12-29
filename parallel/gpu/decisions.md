@@ -17,3 +17,7 @@ Anurag Kumar, Project Owner and Acting PM, supplied the consolidated authorizati
 | D11 | PostgreSQL 17 only for pilot. Separate control and warehouse on Mac. Optional search extensions need evidence. | Oracle remains outside this pilot. |
 
 The [plan](plan.md) records implementation and rollback. The Windows administrator and independent access, state, metrics and release reviewers must be identified by the owners before their respective sign-offs.
+
+## Docker-first extension · Approved development default
+
+Anurag Kumar authorized a Windows-owned Compose implementation under `deploy/windows` with local AMD64 images. Use Docker for the application runtime and keep Windows device, ACL, peer verification, admission receipts and Docker process control local to the operator. Preserve all active policies and existing environments. The Mac now has explicit development approval for independent local CPU Superset. Leave dashboard images and database credentials on the Mac. Windows will supply GPU and interference evidence where applicable. No live inference, persistent dashboard writes, public exposure or production approval follows from this direction.

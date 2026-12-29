@@ -28,7 +28,9 @@ INPUTS = ("checks/*.py", "checks/requirements.txt", "db/001_core.sql", "contract
           "planning/Kestrel-Task-Tracker-Integrated.xlsx", "planning/Agent-briefs.md",
           "planning/Case-report.csv", "examples/agent.json", "examples/api/cohort*",
           "examples/capacity.json", "parallel/mac/status.json", "parallel/gpu/status.json",
-          "deploy/windows/*.py", "deploy/windows/*.json", "deploy/windows/checks.lock",
+          "deploy/windows/*.py", "deploy/windows/bi-images.json", "deploy/windows/driver-packages.json",
+          "deploy/windows/endpoint.example.json", "deploy/windows/qwen4b.files.json", "deploy/windows/runtime.json",
+          "deploy/windows/compose.gpu.yaml", "deploy/windows/.dockerignore", "deploy/windows/checks.lock",
           "deploy/windows/Dockerfile.checks", "tests/windows/*.py")
 
 
@@ -119,6 +121,7 @@ def build(wheels):
     with TemporaryDirectory(prefix="kestrel-build-") as td:
         ctx = Path(td)
         shutil.copyfile(RECIPE, ctx / "Dockerfile")
+        shutil.copyfile(HERE / ".dockerignore", ctx / ".dockerignore")
         shutil.copyfile(LOCK, ctx / LOCK.name)
         (ctx / "wheels").mkdir()
         for name in wheel_pins():

@@ -1,0 +1,299 @@
+"""Windows-owned Compose jobs. No implicit .env, registry fetches, database, socket or ports."""
+import argparse
+from contextlib import contextmanager
+import json
+from math import isfinite
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+
+from . import (checks_image as kit, driver_media, fixture, gpu_kit, offline_checks, pilot_gates,
+               qualify_cuda, readiness, r08_probe, stage_model)
+from .gpu_kit import require
+
+FILE = kit.HERE / "compose.gpu.yaml"
+PROJECT = "kestrel-windows"
+PROFILES = dict(tests="test", transport="mock", benchmark="monitoring", device="device", resident="gpu")
+CPU = {"tests", "transport", "benchmark"}
+RESIDENT = "kestrel-qwen-dev"
+LABEL = "org.kestrel.resident"
+DEVICES = [{"driver": "nvidia", "capabilities": ["gpu"], "device_ids": ["0"]}]
+ALLOWED = {"profiles", "image", "entrypoint", "command", "user", "platform", "volumes", "tmpfs", "logging",
+           "working_dir", "pull_policy", "read_only", "network_mode", "cap_drop", "security_opt", "restart",
+           "stop_grace_period", "cpus", "mem_limit", "memswap_limit", "pids_limit", "environment"}
+COMMANDS = {
+    "tests": ["-m", "deploy.windows.container_checks"],
+    "transport": ["-m", "deploy.windows.container_checks", "transport"],
+    "benchmark": ["-m", "deploy.windows.benchmark", "--stub", "--samples", "100"],
+    "device": ["/work/deploy/windows/cuda_smoke.py"],
+    "resident": [],
+}
+HEALTH = ["CMD", "python3", "-I", "-B", "/work/deploy/windows/worker_health.py"]
+
+
+def clean_environment(work, model):
+    # A shell can set profiles, build, orphan removal and extra files via COMPOSE_*.
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("COMPOSE_", "KESTREL_"))}
+    env.update(COMPOSE_DISABLE_ENV_FILE="1", KESTREL_STAGE=str(work), KESTREL_SNAPSHOT=str(model))
+    return env
+
+
+def validate_service(name, service, work, model):
+    cpu, resident = name in CPU, name == "resident"
+    extras = set() if cpu else {"deploy"}
+    if resident:
+        extras.update({"healthcheck", "shm_size", "stdin_open", "tty", "container_name"})
+    require(set(service) <= ALLOWED | extras and service["profiles"] == [PROFILES[name]], "unexpected_service")
+    require(service["image"] == (offline_checks.CHECKS if cpu else gpu_kit.DIGEST)
+            and service["platform"] == "linux/amd64" and service["pull_policy"] == "never", "image_identity")
+    require(service["network_mode"] == "none" and service["read_only"] is True
+            and service["user"] == "65534:65534" and service["cap_drop"] == ["ALL"]
+            and service["security_opt"] == ["no-new-privileges:true"]
+            and service["logging"] == {"driver": "none"} and service["working_dir"] == "/work"
+            and service["restart"] == "no" and service["stop_grace_period"] == "30s", "isolation")
+    cpus, mib, pids = (2, 768, 64) if cpu else (6, 12288, 384) if resident else (2, 4096, 96)
+    require(service["cpus"] == cpus and service["pids_limit"] == pids
+            and int(service["mem_limit"]) == int(service["memswap_limit"]) == mib * 2**20, "resource_limits")
+    binds = [(work, "/work")]
+    if resident:
+        binds.append((model, "/models/selected"))
+    require(len(service["volumes"]) == len(binds), "mount_count")
+    for row, (source, target) in zip(service["volumes"], binds):
+        require(row == {"source": str(source), "target": target, "read_only": True,
+                        "type": "bind", "bind": {"create_host_path": False}}, "unsafe_bind")
+    entrypoint = ["python", "-B"] if cpu else ["python3", "-I", "-B"]
+    if resident:
+        entrypoint = ["python3", "-B", "-m", "deploy.windows.runtime_worker"]
+    require(service["entrypoint"] == entrypoint and service.get("command", []) == COMMANDS[name], "unexpected_command")
+    allowed = {"HOME": "/tmp"}
+    if cpu:
+        allowed.update(PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1")
+    else:
+        require(service["deploy"]["resources"] == {"reservations": {"devices": DEVICES}}
+                and not service["deploy"].get("placement") and set(service["deploy"]) <= {"placement", "resources"},
+                "gpu_reservation")
+        allowed.update(NVIDIA_DRIVER_CAPABILITIES="compute,utility", HF_HUB_OFFLINE="1",
+                       HF_HUB_DISABLE_TELEMETRY="1", TRANSFORMERS_OFFLINE="1", VLLM_NO_USAGE_STATS="1",
+                       DO_NOT_TRACK="1")
+    if resident:
+        require(service["container_name"] == RESIDENT and service["stdin_open"] is True
+                and not service.get("tty") and int(service["shm_size"]) == 2**30
+                and service["healthcheck"] == dict(test=HEALTH, interval="10s", timeout="3s",
+                                                   retries=2, start_period="10m0s"), "resident_control")
+        allowed.update(HF_HOME="/run/kestrel-cache/hf", XDG_CACHE_HOME="/run/kestrel-cache",
+                       VLLM_CACHE_ROOT="/run/kestrel-cache/vllm", TRITON_CACHE_DIR="/run/kestrel-cache/triton",
+                       TORCHINDUCTOR_CACHE_DIR="/run/kestrel-cache/torch", CUDA_CACHE_PATH="/run/kestrel-cache/cuda",
+                       VLLM_HOST_IP="127.0.0.1", VLLM_WORKER_MULTIPROC_METHOD="spawn", VLLM_LOGGING_LEVEL="ERROR",
+                       OMP_NUM_THREADS="2", TOKENIZERS_PARALLELISM="false", KESTREL_HEALTH="1")
+        tmpfs = ["/tmp:rw,nosuid,nodev,size=1g,mode=1777",
+                 "/run/kestrel-cache:rw,nosuid,nodev,size=512m,uid=65534,gid=65534,mode=0700",
+                 "/run/kestrel-health:rw,nosuid,nodev,noexec,size=1m,uid=65534,gid=65534,mode=0700"]
+    else:
+        if not cpu:
+            allowed.update(CUDA_CACHE_DISABLE="1")
+        tmpfs = ["/tmp:rw,nosuid,nodev,noexec,size=" + ("192m" if cpu else "256m") + ",mode=1777"]
+    require(service["environment"] == allowed and service["tmpfs"] == tmpfs, "guest_environment")
+
+
+def validate(config, work, model):
+    require(config["name"] == PROJECT and set(config) <= {"name", "services", "x-base", "x-cpu", "x-device"}
+            and set(config["services"]) == set(PROFILES), "compose_project")
+    for name, service in config["services"].items():
+        validate_service(name, service, work, model)
+
+
+def runtime_image(digest):
+    kit.require_local()
+    if digest == gpu_kit.DIGEST:
+        gpu_kit.inspect_local()
+        return
+    require(digest == offline_checks.CHECKS, "unapproved_image")
+    data, = json.loads(kit.docker("image", "inspect", digest, capture=True, timeout=15))
+    require(data["Id"] == data["Descriptor"]["digest"] == digest and data["Os"] == "linux"
+            and data["Architecture"] == "amd64" and data["Config"]["User"] == "65534:65534", "checks_identity")
+
+
+class Project:
+    """Validate a private copy of the deployment before composing any command."""
+    def __init__(self, work, model=None):
+        require(work == work.resolve(strict=True) and work.name == "work"
+                and not work.is_relative_to(kit.ROOT), "private_work")
+        if model is not None:
+            require(model == model.resolve(strict=True) and not model.is_relative_to(kit.ROOT)
+                    and model.name == stage_model.PIN["revision"] and model.is_dir(), "selected_snapshot")
+        self.folder = work.parent
+        self.model = model
+        self.spec = self.folder / FILE.name
+        gpu_kit.regular(FILE)
+        raw = FILE.read_bytes()
+        require(len(raw) < 16384, "compose_size")
+        with self.spec.open("xb") as out:
+            out.write(raw)
+        self.source = raw
+        placeholder = self.folder / "no-model"
+        require(not placeholder.exists(), "model_alias")
+        self.env = clean_environment(work, model or placeholder)
+        self.base = ["docker", "compose", "--project-directory", str(self.folder), "--project-name", PROJECT,
+                     "-f", str(self.spec)]
+        kit.require_local()
+        response = subprocess.run([*self.base, "--profile", "*", "config", "--format", "json"],
+                                  env=self.env, capture_output=True, check=True, timeout=30)
+        require(0 < len(response.stdout) <= 65536, "compose_output")
+        validate(gpu_kit.parse(response.stdout), work, model or placeholder)
+
+    def command(self, job, name, *, run=None):
+        require(job in PROFILES and re.fullmatch("[a-z0-9-]{3,80}", name), "unknown_job")
+        require(self.spec.read_bytes() == self.source, "changed_compose")
+        common = [*self.base, "--profile", PROFILES[job], "run", "--rm", "--no-deps", "-T",
+                  "--pull", "never", "--name", name]
+        if job == "resident":
+            require(name == RESIDENT and self.model is not None and type(run) is str
+                    and re.fullmatch("[a-f0-9]{32}", run), "supervised_only")
+            pilot_gates.check("K21")
+            return [*common, "-i", "--label", LABEL + "=" + run, job]
+        require(self.model is None and run is None and name.startswith("kestrel-check-"), "job_scope")
+        return [*common, "-i=false", "--label", "org.kestrel.check=" + name, job]
+
+
+@contextmanager
+def staged(job):
+    require(job in CPU | {"validate", "device"}, "supervised_only")
+    with TemporaryDirectory(prefix="kestrel-compose-") as temp:
+        work = Path(temp).resolve() / "work"
+        require(not work.is_relative_to(kit.ROOT), "private_stage")
+        work.mkdir()
+        if job == "device":
+            kit.copy_inputs(work, ("deploy/windows/cuda_smoke.py",))
+        elif job in CPU:
+            kit.copy_inputs(work)
+        yield Project(work)
+
+
+def device_preflight():
+    pilot_gates.check("K19")
+    root = offline_checks.store_root(Path(os.environ["LOCALAPPDATA"]) / "Kestrel/development")
+    driver_media.check("after", root)
+    host = driver_media.probe("host")
+    require(not readiness.evaluate(host)["static_blockers"] and host["gpu"][0]["utilization_pct"] == 0, "device_busy")
+    return host, qualify_cuda.check_stability(driver_media.probe("stability"))
+
+
+def benchmark_report(data):
+    """The measurement format permits finite decimals. The inference contract remains integer-only."""
+    row = gpu_kit.parse(data)
+    require(set(row) == {"kind", "stages", "generation_limit", "full_chat", "warehouse"}
+            and row["kind"] == "cpu_k05_loopback" and row["full_chat"] is row["warehouse"] is False
+            and type(row["generation_limit"]) is int and row["generation_limit"] == 1, "report_scope")
+    stages = row["stages"]
+    require(type(stages) is list and [r["users"] for r in stages] == [1, 5, 10, 20], "stage_count")
+    series = {"end_to_end_ms", "service_ms", "gateway_queue_ms"}
+    for sample in stages:
+        require(set(sample) == series | {"dispatches", "failed_ms", "failure_pct", "gateway_idle",
+                "generation_limit", "outcomes", "passed", "peak_waiting", "requested", "requests",
+                "resources", "structured_success_pct", "successful_per_second", "timeout_pct", "users",
+                "wall_seconds"}, "stage_fields")
+        require(sample["passed"] is sample["gateway_idle"] is True and sample["failed_ms"] == {"n": 0}
+                and sample["generation_limit"] == 1 and sample["outcomes"] == {"ok": 100}
+                and sample["requested"] == sample["requests"] == sample["dispatches"] == 100
+                and sample["structured_success_pct"] == 100 and sample["failure_pct"] == sample["timeout_pct"] == 0
+                and sample["resources"] == {"fault": False, "samples": 0}
+                and type(sample["peak_waiting"]) is int and 0 <= sample["peak_waiting"] < sample["users"],
+                "stage_failed")
+        for key in ("wall_seconds", "successful_per_second"):
+            value = sample[key]
+            require(type(value) in (int, float) and isfinite(value) and value > 0, "stage_timing")
+        for key in series:
+            fields = ("min", "p50", "p95", "p99", "max")
+            values = sample[key]
+            require(set(values) == {"n", *fields} and values["n"] == 100, "stage_samples")
+            points = [values[k] for k in fields]
+            require(all(type(v) in (float, int) and isfinite(v) and 0 <= v <= 3000 for v in points)
+                    and points == sorted(points), "stage_timing")
+    return row
+
+
+def transport_report(data):
+    record = fixture.decode(data)
+    require(set(record) == {"kind", "paired", "cases"} and record["kind"] == "synthetic_loopback"
+            and record["paired"] is False
+            and [r["case"] for r in record["cases"]] == list(r08_probe.CASES), "transport_report")
+    for row in record["cases"]:
+        require(set(row) == {"case", "observations", "requests", "first_admission_ms", "last_admission_ms",
+                              "finished", "interrupted", "elapsed_ms", "dispatches", "verified_echoes",
+                              "visible", "clean", "retries"}
+                and row["clean"] is True and row["retries"] == 0 and row["finished"] == row["dispatches"]
+                and tuple(row["observations"]) == r08_probe.CASES[row["case"]]
+                and row["requests"] == len(row["observations"]), "transport_case")
+        require(all((v is None and k in ("first_admission_ms", "last_admission_ms"))
+                    or (type(v) is int and 0 <= v <= 240000)
+                    for k, v in row.items() if k not in ("clean", "case", "observations")), "transport_counter")
+    return record
+
+
+def finish_job(name, job, *, interrupted):
+    """Resolve an interrupted one-shot only by its exact name, label, image and immutable ID."""
+    require(job in CPU | {"device"} and re.fullmatch(r"kestrel-check-[a-f0-9]{32}", name), "job_scope")
+    kit.require_local()
+    args = ("container", "ls", "-aq", "--no-trunc", "--filter", "name=^/" + name + "$")
+    cid = kit.docker(*args, capture=True, timeout=10)
+    if not cid:
+        return
+    require(interrupted and re.fullmatch("[a-f0-9]{64}", cid), "job_still_present")
+    view = ('{{.Id}} {{.Name}} {{.Config.Image}} {{index .Config.Labels "org.kestrel.check"}} '
+            '{{index .Config.Labels "com.docker.compose.project"}} {{.HostConfig.NetworkMode}}')
+    expected = [cid, "/" + name, offline_checks.CHECKS if job in CPU else gpu_kit.DIGEST, name, PROJECT, "none"]
+    observed = kit.docker("container", "inspect", "--format", view, cid, capture=True, timeout=10)
+    require(observed.split() == expected, "unexpected_job")
+    kit.docker("stop", "--time=10", cid, capture=True, timeout=20)
+    require(not kit.docker(*args, capture=True, timeout=10), "job_still_present")
+
+
+def run(job):
+    with staged(job) as project:
+        if job == "validate":
+            runtime_image(offline_checks.CHECKS)
+            runtime_image(gpu_kit.DIGEST)
+            return {"kind": "compose_config", "profiles": sorted(PROFILES.values()), "started": 0}
+        runtime_image(offline_checks.CHECKS if job in CPU else gpu_kit.DIGEST)
+        if job == "device":
+            host, boot = device_preflight()
+        name = "kestrel-check-" + uuid4().hex
+        cmd = project.command(job, name)
+        try:
+            data = subprocess.run(cmd, env=project.env, capture_output=True, timeout=240)
+        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            finish_job(name, job, interrupted=True)
+            raise
+        finish_job(name, job, interrupted=False)
+        require(data.returncode == 0 and len(data.stdout) < 262144, "job_" + job)
+        if job == "device":
+            require(qualify_cuda.check_stability(driver_media.probe("stability")) == boot, "device_stability")
+            return {"kind": "compose_device_supplement", "paired": False,
+                    "device": qualify_cuda.validate_device(gpu_kit.parse(data.stdout), host)}
+        if job == "tests":
+            report = re.search(rb"Ran (\d+) tests? in .*?OK(?: \(skipped=(\d+)\))?", data.stderr, re.S)
+            require(report and b"PASS 60 tasks" in data.stdout and b"Capacity example" in data.stdout, "missing_tests")
+            return {"kind": "isolated_checks", "tests": int(report[1]), "skipped": int(report[2] or b"0"),
+                    "verified": True}
+        return transport_report(data.stdout) if job == "transport" else benchmark_report(data.stdout)
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("job", choices=sorted(CPU | {"validate", "device"}))
+    args = cli.parse_args()
+    print(json.dumps(run(args.job), sort_keys=True, allow_nan=False))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        reason = str(error) if type(error) is ValueError else type(error).__name__
+        if not re.fullmatch("[a-zA-Z0-9_]{1,48}", reason):
+            reason = "invalid_observation"
+        sys.exit("Compose held. Check gated inputs and local Docker status. " + reason)

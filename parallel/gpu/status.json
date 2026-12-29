@@ -17,7 +17,7 @@
   },
   "K19": {
     "state": "working",
-    "note": "win-cuda-before-01. Signed 621.47 healthy after upgrade restart. CUDA API 13050 and runtime 13000 on WSL2 Docker. Exact BF16 512x512 passed. One open pair. A same-boot repeat was refused. Owner manual restart and qualify_cuda --resume pending. No inference."
+    "note": "win-cuda-before-01 on 621.47, CUDA API 13050, runtime 13000, PyTorch BF16 passed. Compose device supplement passed on same boot. Earlier failure isolated to NVIDIA OCI prestart SIGSEGV in NVML detection. One open pair. Owner manual boot and matching repeat pending."
   },
   "K21": {
     "state": "blocked",
@@ -25,7 +25,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "K19 pending. MAC-K24-002 agreed at 87093a7. Ten authenticated CPU interruption trials confirmed that health alone cannot prove retirement. Live association, paired counts, identities, route and operator evidence pending. No enabled endpoint."
+    "note": "K19 pending. win-compose-transport-01 passed eight synthetic exercises. MAC-K24-004 clock agreement acknowledged. Need paired private identities, route, real counts and independent operator evidence. No enabled endpoint."
   },
   "K22": {
     "state": "verified",
@@ -33,7 +33,7 @@
   },
   "R11": {
     "state": "blocked",
-    "note": "P1 dependency K21. K22 accepted. Verified the four MAC-R11-001 hashes at 8c17d80 and ten validation expectations. Holdout only hashed. Driver and CUDA API prevent FP8 qualification. Measured 4B fallback, cold restart and service rollback pending."
+    "note": "P1 dependency K21. K22 accepted. Verified the four MAC-R11-001 hashes at 8c17d80 and ten validation expectations. Holdout only hashed. 621.47 now active. No 9B acquisition or FP8 qualification. Measured 4B fallback, cold restart and service rollback pending."
   },
   "K23": {
     "state": "blocked",
@@ -45,6 +45,6 @@
   },
   "K27": {
     "state": "blocked",
-    "note": "P1. Windows observer win-bi-sample-01 verified without model or BI load. Placement still held for residency and BI peaks or an approved VM. Need approved media, independent grant review, private TLS and two authenticated visibility checks."
+    "note": "Approved Mac-local CPU placement. MAC-K12-DOCKER-001 acknowledged through 27f7b50. Independent Windows review awaits Mac ARM64 receiver, restricted connector, grants and two authenticated visibility checks. No Windows BI deployment."
   }
 }
