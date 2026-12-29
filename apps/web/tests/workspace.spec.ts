@@ -373,3 +373,63 @@ test("session field stays out of native serialization when active", async ({ pag
     [...new FormData(el).entries()].length)).toBe(0)
   await expect(page.locator("form.entry")).toHaveAttribute("aria-busy", "false")
 })
+
+for (const outcome of [200, 503, 403]) {
+  test("thread receipt refresh finishes before branch reads, HTTP " + outcome, async ({ page }) => {
+    const thread = { thread_id, title: "New comparison", root_branch_id: branch_id, created_at }
+    let unblock!: () => void
+    const gate = new Promise<void>((resolve) => { unblock = resolve })
+    let requests = 0, posts = 0, reads = 0
+    const seen: string[] = []
+    await page.route("**/v1/**", async (route) => {
+      const req = route.request()
+      const path = new URL(req.url()).pathname
+      if (req.method() === "POST" && path === "/v1/threads") {
+        posts++
+        seen.push("create")
+        return route.fulfill({status:201, json:thread})
+      }
+      if (path === "/v1/threads") {
+        if (++requests === 1) return route.fulfill({json:{items:[]}})
+        seen.push("refresh")
+        await gate
+        seen.push("settled")
+        return route.fulfill({status:outcome,json:outcome === 200 ? {items:[thread]} : {
+          code:outcome===403 ? "action_denied" : "service_busy", detail:"Unavailable", request_id:randomUUID(),
+        }})
+      }
+      if (path.endsWith("/branches")) {
+        reads++
+        seen.push("branch")
+        return route.fulfill({json:{items:[{thread_id,branch_id,version:0,created_at}]}})
+      }
+      if (path.endsWith("/turns")) {
+        seen.push("turns")
+        return route.fulfill({json:{items:[]}})
+      }
+      throw Error("Unexpected read")
+    })
+    await page.goto("/")
+    await page.getByLabel("Test session token").fill(randomUUID())
+    await page.getByRole("button",{name:"Open workspace"}).click()
+    await page.getByLabel("Thread name").fill(thread.title)
+    await page.getByRole("button",{name:/New thread/}).click()
+    try {
+      await expect.poll(()=>requests).toBe(2)
+      await expect(page.getByText("Opening workspace…")).toBeVisible()
+      expect(reads).toBe(0)
+    } finally {
+      unblock()
+    }
+    if (outcome === 403) {
+      await expect(page.getByLabel("Test session token")).toBeVisible()
+      await expect(page.locator("body")).not.toContainText(thread.title)
+      expect(seen).toEqual(["create","refresh","settled"])
+    } else {
+      await expect(page.getByLabel("Question",{exact:true})).toBeEnabled()
+      expect(seen).toEqual(["create","refresh","settled","branch","turns"])
+      if(outcome===503) await expect(page.getByText(/Thread created\. Refresh/)).toBeVisible()
+    }
+    expect(posts).toBe(1)
+  })
+}

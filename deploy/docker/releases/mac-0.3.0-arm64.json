@@ -15,8 +15,8 @@
       "manifest": "sha256:300a738e680c96f4788eddfec81cb138077125e6f7d0a87c2d1c885f1579a0d2"
     },
     "web": {
-      "index": "sha256:b6e86529ba4f9ea523a8cfe7ab0c69d2f8d85338277fa59035409f1322cd7cbe",
-      "manifest": "sha256:5b4cb0e21f1eb7030bb0fe64c8710817254ee87333fe6f7611112041e96c48cc"
+      "index": "sha256:106b954e253f93b9a9e15a2b73b71cb4e53fe82cec38a128de45eb8eb9256003",
+      "manifest": "sha256:443caf9cb17ae4f85496bae8e373401cccbd2b10e071794cf02a1a107bceb597"
     },
     "postgres": {
       "index": "sha256:2bba3752314b21d0fddf3ecb2463313596b9a0f92673dab9f7249cc40d49d2fe",
@@ -45,7 +45,7 @@
     "apps/bi/pyproject.toml": "30a2c7c51dd140492022b1667251554579fcadcb1e6be8a9c89047cf28ee751e",
     "apps/bi/uv.lock": "192996604fdf823599a7993d4679c3a04337ce487ba05a699d5c54482c679fb4",
     "apps/web/.npmrc": "f6d1e8dce896f0edbef3f55571514aab2bc1b7330945ed835667e1fba522be8f",
-    "apps/web/app/page.tsx": "8d7560e2e2df95f628a8cd35b6e9c948885617fa36f2e3035646bf4309911e0c",
+    "apps/web/app/page.tsx": "e102317db1717a67bf40498772c47958f1410d7a021e28c83323aef56a3199b6",
     "apps/web/next.config.ts": "126d27f664e59a7ce21d9b3a1e5648e84a8926629723e994d70a4494d0b48f16",
     "apps/web/package-lock.json": "290916ef1918e32639117049a22e0bb4bface61853211c23a102575a49af337d",
     "apps/web/package.json": "90d39a9407356cca91fc751ba5c1a7e2bb94222da26bf85b7510a2ae2d780498",

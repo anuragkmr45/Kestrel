@@ -1,0 +1,122 @@
+"""R14. Recompute a sealed, deterministic four-stage workload without host services."""
+
+import tempfile
+import unittest
+from copy import deepcopy
+from pathlib import Path
+
+from scripts.validation.compose_load import write
+from scripts.validation.load_report import (
+    CASES,
+    KINDS,
+    MOCK,
+    ROLES,
+    STAGES,
+    read_series,
+    summary,
+    verify_position,
+)
+from scripts.validation.load_score import Audit
+from tests.contract.test_load_score import sample, verify
+
+
+def successful():
+    row, control = sample()
+    return verify(Audit(1), row, control)["positions"][0]
+
+
+class Reports(unittest.TestCase):
+    def test_no_substitution_across_slots(self):
+        row = successful()
+        seen = set()
+        verify_position("T1", row, 1, seen)
+        with self.assertRaises(RuntimeError):
+            verify_position("T1", row, 1, seen)
+        for name, change in (
+            ("verified", 1),
+            ("submission_ref", None),
+            ("answered", True),
+            ("admitted", False),
+            ("first_ms", 701),
+            ("queue_ms", -1),
+            ("render_ms", 300),
+            ("http", 503),
+            ("status", "timeout"),
+            ("customer_data", "unexpected"),
+            ("generation_ms", 99),
+            ("stages_ms", {}),
+        ):
+            with self.subTest(name=name), self.assertRaises(RuntimeError):
+                verify_position("T1", row | {name: change}, 1, set())
+
+    def test_simulation_requires_separate_measurement(self):
+        row = successful()
+        row.update(answered=1, transports=2)
+        row["stages_ms"].update(dict.fromkeys(MOCK, 37))
+        for bad in (None, True, -1):
+            with self.assertRaises(RuntimeError):
+                verify_position("simulation", row | {"generation_ms": bad}, 1, set())
+        verify_position("simulation", row | {"generation_ms": 44}, 1, set())
+
+    def test_complete_series_must_match_and_remain_sealed(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        baseline = {"free_percent": 70, "free_disk_mib": 29000, "swap_mib": 40}
+        write(folder, "series.json", {"users": STAGES, "cases": CASES, "baseline": baseline})
+        for users in STAGES:
+            n = users * len(CASES)
+            waves = []
+            for case in CASES:
+                positions = []
+                for pos in range(1, users + 1):
+                    row = successful()
+                    row["position"] = pos
+                    if case == "simulation":
+                        row.update(answered=1, transports=2, generation_ms=27)
+                        row["stages_ms"].update(dict.fromkeys(MOCK, 15))
+                    positions.append(row)
+                wave = {
+                    "case": case,
+                    "class": KINDS[case],
+                    "positions": positions,
+                    "wall_ms": 500,
+                    "services": {
+                        k: {
+                            "peak_bytes": 2048,
+                            "maximum_bytes": 4096,
+                            "swap_bytes": 0,
+                            "end_bytes": 1024,
+                        }
+                        for k in ROLES
+                    },
+                    "warehouse": {"temp_bytes": 0},
+                    "host": baseline,
+                }
+                waves.append(wave)
+                write(folder, f"u{users}-{case}.json", wave)
+            result = {
+                "classes": summary(users, waves),
+                "intact": True,
+                "route": "cpu-mock",
+                "users": users,
+                "accepted": True,
+                "counts": [n] * 6 + [users * 2, 0] + [n] * 3,
+                "host_after": baseline,
+            }
+            write(folder, f"u{users}-summary.json", result)
+        pin, output = read_series(folder)
+        self.assertEqual(len(output), 4)
+        self.assertEqual(read_series(folder, pin)[1], output)
+        with self.assertRaises(RuntimeError):
+            read_series(folder, "0" * 64)
+        file = folder / "u20-summary.json"
+        file.chmod(0o600)
+        with self.assertRaises(RuntimeError):
+            read_series(folder)
+        file.unlink()
+        with self.assertRaises(RuntimeError):
+            read_series(folder)
+        changed = deepcopy(result)
+        changed["classes"]["standard"]["timings"]["service_ms"]["p95_ms"] -= 1
+        write(folder, file.name, changed)
+        with self.assertRaisesRegex(RuntimeError, "summary mismatch"):
+            read_series(folder)

@@ -255,3 +255,9 @@ Keep both the original state and the staged backup separate from a disposable re
 ## K35 · Pinned development media
 
 Preserve the 0.3.0 ARM64 release independently of the local development tags. Use native manifests, a separately held receipt checksum, exact deployment inputs, closed Compose overrides, one read-only descriptor per verified archive and no build or pull at the receiver. Keep the d231e01 application and the 95a9c3b fallback against the identical migration inventory. The stage and receiver use existing images. Rehearse authorization withdrawal only on the restored QA instance after the timed interval. Keep Windows archives on their own host. Evidence of in-place installation on this Mac cannot close clean-site or live GPU gates.
+
+## K36 and R14 · Local load before live qualification
+
+Use disposable, isolated Chrome sessions with a QA-only set of synthetic principals. Keep the two warehouse sessions and the one-generation limit. After admission, match the browser independently to the control and warehouse receipts and to the local stage timings. Preserve incomplete and unsuccessful observations and their measured costs. The concurrent workload exposed overlapping branch reads and idle event-stream pressure. Serialize the two UI reads and coalesce empty wakes for up to 200 ms under contention. Check the current principal and every citation before each event. The source check still applies to any referenced, verified, current or cohort result. No changes to wire contracts, admission ceilings or public release gates.
+
+GPU-K35-008 identified an unpinned helper behind the tests profile. Retain the old kit privately for evidence and verify the final test copies inside both exported and received containers on the next rebuild. Keep the browser pins independent.

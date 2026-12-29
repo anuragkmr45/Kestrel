@@ -217,7 +217,6 @@ function Workspace({
               signal.throwIfAborted()
               creation.current = undefined
               setTitle("")
-              select(t)
               // Creation is final even if refreshing the bounded first page is interrupted.
               setThreads([t])
               setNext(undefined)
@@ -231,6 +230,10 @@ function Workspace({
                   throw err
                 warn("Thread created. Refresh threads to see your other conversations.")
               }
+              // Mounting the conversation starts its own authorized branch read.
+              // Keep this switch to one active request per signed-in user.
+              signal.throwIfAborted()
+              select(t)
             })
           }}
         >

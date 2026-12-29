@@ -161,7 +161,7 @@
   },
   "K32": {
     "state": "blocked",
-    "note": "CPU replay fa4e473 with review 7bf6fd9. All 15 routes, R13 and SVG controls passed. mac-entry-01 secured cold sign-in and 20 startup contexts. K36 concurrent thread switching under investigation. K25 and live replay outstanding."
+    "note": "15-route CPU replay fa4e473, R13, 125 SVG checks and 6875e3e sign-in control passed. GPU-K32-003 source review received. mac-switch-01 confirmed 20 of 20 new threads. Live K25 replay outstanding."
   },
   "K33": {
     "state": "blocked",
@@ -177,6 +177,14 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "mac-entry-media-01 replaces interactive d231e01 package. Seven ARM64 archives, 61 inputs and six late files. Core and test passed, 69a2080 reviewed prior inputs. K32, K33, clean host, provenance, egress, live rollback and continuous writes pending."
+    "note": "mac-entry-media-01 offline interrupted restore passed. GPU-K35-008 correctly identified a base tests image input. Seven ARM64 archives held for refresh with the current browser and test checks. K32 K33 clean host, egress and live recovery open."
+  },
+  "K36": {
+    "state": "blocked",
+    "note": "MAC-K36-001 synthetic CPU 216/216 across four stages. R07 scale repeated. K29 and R07 verified. K32, K33 and Windows GPU interruption with full chat traces outstanding."
+  },
+  "R14": {
+    "state": "blocked",
+    "note": "mac-load-01 four complete CPU stages. Latest 20-user simple and standard p95 4850 and 6777 ms. Prior simple breach at 5051 ms retained for K37. K36 live combined run with VRAM and queue measurements required."
   }
 }

@@ -13,6 +13,7 @@ from psycopg_pool import PoolTimeout, TooManyRequests
 
 from apps.health import HTTP, PULSE
 from apps.monitor import observe
+from apps.qa_load import owners
 from apps.session import operator
 from checks.identities import INDIA, REGIONAL, TENANT, VIEWER
 from src.kestrel.adapters import board_socket
@@ -28,7 +29,7 @@ from src.kestrel.worker.model import ModelRoute
 from src.kestrel.worker.pilot import PilotWorker
 from warehouse.sales import Warehouse
 
-OWNERS = tuple((TENANT, key) for key in (INDIA, REGIONAL, VIEWER))
+OWNERS = owners() or tuple((TENANT, key) for key in (INDIA, REGIONAL, VIEWER))
 
 
 def mode():

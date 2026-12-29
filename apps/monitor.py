@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
+from apps.qa_load import owners as load_owners
 from src.kestrel.deployment import require_runtime
 from src.kestrel.http.contract import decode, encode
 from src.kestrel.http.routes import Problem
@@ -45,7 +46,10 @@ MODEL = """
 
 def workload(pool, owners):
     """Return aggregate warnings only. No new role, connection pool, warehouse read or DB write."""
-    if pool.name not in ("k_api", "k_worker") or not 1 <= len(owners) <= 3:
+    permitted = load_owners()
+    if pool.name not in ("k_api", "k_worker") or (
+        owners != permitted if permitted else not 1 <= len(owners) <= 3
+    ):
         raise ValueError("unexpected_scope")
     counts, ages = Counter(), Counter()
     for tenant, user in owners:

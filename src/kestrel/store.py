@@ -122,10 +122,15 @@ def transaction(pool: ConnectionPool) -> Iterator[Connection]:
         with pool.connection() as conn, conn.transaction():
             if conn.info.user != pool.name or conn.info.dbname != DATABASES[pool.name][0]:
                 raise RuntimeError("Unexpected service binding")
-            conn.execute("SET LOCAL statement_timeout = '3s'")
-            conn.execute("SET LOCAL lock_timeout = '1s'")
-            conn.execute("SET LOCAL transaction_timeout = '5s'")
-            conn.execute("SET LOCAL TIME ZONE 'UTC'")
+            # Fixed SQL only. One exchange sets all four transaction-local
+            # bounds before any operation or principal is bound.
+            conn.execute(
+                "SET LOCAL statement_timeout = '3s';"
+                "SET LOCAL lock_timeout = '1s';"
+                "SET LOCAL transaction_timeout = '5s';"
+                "SET LOCAL TIME ZONE 'UTC'",
+                prepare=False,
+            )
             yield conn
     except (PoolTimeout, TooManyRequests):
         raise Problem(503, "service_busy", retry_after=2) from None

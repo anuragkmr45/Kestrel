@@ -1,0 +1,18 @@
+# Disposable K36 measurements only. No external identity, BI or live model.
+x-load: &load
+  KESTREL_QA_PROJECT: ${COMPOSE_PROJECT_NAME}
+  KESTREL_QA_USERS: ${KESTREL_QA_USERS:?explicit synthetic stage required}
+  KESTREL_OBSERVE: local
+  INFERENCE_MODE: mock
+services:
+  migrate:
+    image: kestrel-local/load:0.3.0
+    environment: *load
+  api:
+    image: kestrel-local/load:0.3.0
+    environment: *load
+  worker:
+    image: kestrel-local/load:0.3.0
+    environment: *load
+  mock:
+    image: kestrel-local/load:0.3.0

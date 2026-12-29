@@ -22,6 +22,15 @@ _ORIGIN = """
         =(cited.tenant_id,cited.thread_id,cited.operation_id))
 """
 
+# Also projected by the stream reader. A checkpoint alone can expose a
+# previously verified answer, even when there is no final analytical state.
+CITATIONS = """
+    SELECT t.referenced_result_id AS id
+    UNION ALL SELECT (t.checkpoint->>'verified_result_id')::uuid
+    UNION ALL SELECT unnest(ARRAY[s.result_id,s.cohort_result_id]) FROM analysis_states s
+              WHERE s.tenant_id=t.tenant_id AND s.turn_id=t.turn_id
+"""
+
 # The same predicate is used by history, replay, branch forks and command replays.
 # Current scope and policy are taken from the server, never the request body.
 VISIBLE = f"""
@@ -35,10 +44,7 @@ VISIBLE = f"""
          AND EXISTS(SELECT FROM dashboards d WHERE d.tenant_id=t.tenant_id
                     AND d.dashboard_id=t.dashboard_id AND d.thread_id=t.thread_id AND d.revision>0)))
     AND NOT EXISTS (
-        SELECT FROM (SELECT t.referenced_result_id AS id
-            UNION ALL SELECT (t.checkpoint->>'verified_result_id')::uuid
-            UNION ALL SELECT unnest(ARRAY[s.result_id,s.cohort_result_id]) FROM analysis_states s
-                    WHERE s.tenant_id=t.tenant_id AND s.turn_id=t.turn_id) refs
+        SELECT FROM ({CITATIONS}) refs
         WHERE refs.id IS NOT NULL AND (
             SELECT cited.scope_ref=t.admitted_scope AND cited.expires_at > statement_timestamp()
                AND cited.revoked_at IS NULL AND {_ORIGIN}

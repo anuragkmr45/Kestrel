@@ -59,6 +59,22 @@ class IdentityTests(unittest.TestCase):
         with self.assertRaises(Problem):
             self.auth.resolve(self.token, "createThread")
 
+    def test_transaction_bounds_are_local_and_applied_before_use(self):
+        query = """SELECT current_setting('statement_timeout'),current_setting('lock_timeout'),
+                   current_setting('transaction_timeout'),current_setting('TimeZone')"""
+        with self.pool.connection() as c:
+            baseline = c.execute(query).fetchone()
+        for should_abort in (False, True):
+            try:
+                with transaction(self.pool) as c:
+                    self.assertEqual(c.execute(query).fetchone(), ("3s", "1s", "5s", "UTC"))
+                    if should_abort:
+                        raise ValueError("rollback")
+            except ValueError as exc:
+                self.assertEqual(str(exc), "rollback")
+            with self.pool.connection() as c:
+                self.assertEqual(c.execute(query).fetchone(), baseline)
+
     def test_reuse_and_rollback(self):
         with self.assertRaises(ValueError), scoped(self.pool, self.actor, "listThreads") as c:
             c.execute("SELECT set_config('kestrel.lease_token',%s,false)", (str(uuid4()),))

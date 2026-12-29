@@ -8,6 +8,7 @@ import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from apps.qa_load import roster
 from src.kestrel.deployment import require_runtime
 
 
@@ -21,7 +22,7 @@ def operator_path():
 
 
 OPERATOR = operator_path()
-SUBJECTS = {
+SUBJECTS = {profile.role: profile.subject for profile in roster()} or {
     "analyst": "synthetic-india",
     "viewer": "synthetic-viewer",
     "regional": "synthetic-regional",

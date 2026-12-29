@@ -22,7 +22,7 @@ from scripts.validation.project import ROOT, docker
 from scripts.validation.software import inventory, system_inventory
 
 LOCK = "deploy/docker/releases/mac-0.3.0-arm64.json"
-LOCK_PIN = "56c2f1aa1b21be7eba04ced3f24417b3d80007263d468bbd7423eb2a8e6bfec5"
+LOCK_PIN = "8eb61ebf3ed226a150fde09d88a8e089bb0a8da6edc37ec0ae404410b0c66561"
 USERS = {
     "api": "11001:11001",
     "tests": "11001:11001",
