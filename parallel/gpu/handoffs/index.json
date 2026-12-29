@@ -21,11 +21,11 @@
     "status": "COMPLETED"
   },
   "K23.md": {
-    "blob": "f3ee539851d66319ce656de4ea817d2ce642a434",
-    "reviewed_commit": "11761bb4a4ee169246c9d501d5ae756f2f77771c",
+    "blob": "d976984652890a1bb16c3b848b00b78714cd298d",
+    "reviewed_commit": "3c383521f8fecc6c9eee9e51a0b73d48391da808",
     "task": "K23",
     "response": "K23.md",
-    "status": "CHANGE_PROPOSED"
+    "status": "BLOCKED"
   },
   "K27.md": {
     "blob": "e3489ed27d80791c70e68047e23e7a3cab9a2eed",

@@ -37,7 +37,7 @@
   },
   "K23": {
     "state": "blocked",
-    "note": "P1. MAC-K23-002 at 11761bb rendered 224 tokens. XGrammar refused two uniqueItems predicates. Turn-specific narrower copy, five decoder and eight state controls passed on CPU. K21 and R11 still gate model replay. Explicit undo review pending."
+    "note": "P1. Reviewed edit fix 3c38352. Mac turn two rendered 224 tokens at GPU 939b219. Original XGrammar refusal recorded. Narrower CPU fixture passed five decoder and eight state controls. K21 and R11 still gate model replay."
   },
   "R09": {
     "state": "blocked",

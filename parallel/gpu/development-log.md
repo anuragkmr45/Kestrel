@@ -173,3 +173,7 @@ Windows GPU session, 2026-12-29. Read Mac `de1e111`, GPU `54d847f` and the K19 h
 ## MAC-K23-002 · Renderer and constrained analysis
 
 2026-12-29. Ran deploy/windows/turn_two.py as a module with the pinned Mac `11761bb` vector and XGrammar 0.2.8. The original was rejected as expected. The optional year-only decoder accepted the tokenized reference and failed all five negative inputs. Eight protected-state checks passed. The explicit vLLM renderer matched the 224 Transformers IDs. Five tests in tests/windows/test_turn_two.py passed. No inference, activation or use of holdout records. [Results and rollback](handoffs/K23.md) retain authoritative validation and the deterministic path.
+
+## MAC-K23-003 · Undo ambiguity resolved in fixture
+
+2026-12-29. Reviewed Mac `3c38352` for the [K23 response](handoffs/K23.md) and checked four positive and sixteen negative forms independently on Windows. The question and multi-filter clarification controls agree with the request at GPU `f1e1a28`. The frozen synthetic totals are unchanged. Keep stricter recognition or disable edits. GPU `939b219` passed 160 native tests and isolated verification, capacity and 144 tests with 16 host-only skips in the same checkout. Keep live evaluation closed.
