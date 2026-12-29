@@ -42,11 +42,11 @@
     "status": "COMPLETED"
   },
   "inference-contract.md": {
-    "blob": "0dcc5ac203c966d24e246fdd9e5d42182967b5b6",
-    "reviewed_commit": "7fb4db817c3706e764db57a739425ab28a61395d",
+    "blob": "4535bf57480367152e8f2261bd2d73f0a9f3e9dc",
+    "reviewed_commit": "8dc1816434fd120df420b9216ab7a1f4642114ba",
     "task": "R08",
     "response": "inference-contract.md",
-    "status": "ACKNOWLEDGED"
+    "status": "BLOCKED"
   },
   "review.md": {
     "blob": "46bdcec51d9952cd9d401576c2bd77b200ed8860",

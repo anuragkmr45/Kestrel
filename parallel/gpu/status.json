@@ -25,7 +25,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "P1 dependency K19. Agreed eight disabled MAC-R08-001 cases with 7fb4db8. R03 accepted. No endpoint activated. Windows owns stub verdicts and Mac owns client checks after K19."
+    "note": "P1 dependency K19. Reviewed mac-mtls-01 at 8dc1816. Four synthetic cases matched on Windows. Requested Mac elapsed-time checks and shared worker SAN alignment. Paired admission, interruption and cleanup proof pending. Route disabled."
   },
   "K22": {
     "state": "verified",
