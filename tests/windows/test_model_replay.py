@@ -1,0 +1,146 @@
+"""Loopback mutual TLS with a simulated private pipe. No model or Mac data."""
+from contextlib import asynccontextmanager
+from hashlib import sha256
+import unittest
+from unittest.mock import AsyncMock, call, patch
+
+from deploy.windows import fixture, model_replay as replay, proposal
+from tests.windows import test_period_cases as inputs
+from tests.windows.test_model_service import Simulated
+
+
+class PeriodReplay(unittest.IsolatedAsyncioTestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.contexts = replay.r08_probe.credentials()
+
+    async def asyncSetUp(self):
+        self.control = inputs.control()
+        pin = sha256(fixture.encode(self.control) + b"\n").hexdigest()
+        self.enterContext(patch.dict(replay.cases.seed.HASHES, {"adapter": pin}))
+        digest = replay.cases.digest(replay.cases.examples(self.control))
+        self.enterContext(patch.object(replay.cases, "FROZEN", digest))
+        self.counts = inputs.report()
+        counter = sha256(fixture.encode(self.counts["rendered"])).hexdigest()
+        self.enterContext(patch.object(replay.cases, "TOKEN_COUNTS", counter))
+        self.peaks = replay.metrics.ResourcePeaks()
+        self.engine = Simulated()
+        self.backend = self.engine.backend
+        await self.backend.start()
+
+    async def exercise(self):
+        return await replay.evaluate(self.backend, self.peaks, self.contexts, self.control, self.counts)
+
+    async def test_correct_history_and_translations_over_tls_only_aggregates(self):
+        source = self.backend.exchange
+
+        async def opposite(packet):
+            if packet["op"] == "generate":
+                base = proposal.servable(packet["payload"])["state"]["year"]
+                self.engine.changes["period"] = replay.cases.calendar(2024 if base == 2025 else 2025)
+            return await source(packet)
+
+        self.backend.exchange = opposite
+        result = await self.exercise()
+        self.assertTrue(result["all_matched"])
+        self.assertEqual(result["dispatches"], 109)
+        self.assertEqual(result["history"]["matched"], 99)
+        self.assertEqual(result["history"]["checkpoints"], {"5": True, "20": True, "50": True, "100": True})
+        self.assertEqual({k: v["matched"] for k, v in result["languages"].items()}, {"en": 7, "hi_en": 2, "hi": 1})
+        self.assertFalse(any(result["field_misses"].values()))
+        self.assertEqual(result["service_ms"]["n"], 109)
+        self.assertEqual(result["engine"]["validated"], 109)
+        for marker in ("conditions", "correlation", "content", "credential", "Bearer", "messages", "request"):
+            self.assertNotIn(marker, str(result))
+
+    async def test_constant_valid_year_never_counts_as_retention(self):
+        result = await self.exercise()  # Every synthetic response proposes the same year.
+        self.assertEqual(result["matched"], 60)
+        self.assertEqual(result["engine"]["validated"], 109)
+        self.assertEqual(result["field_misses"]["period"], 49)
+        self.assertEqual(result["missed_positions"], {"history": list(range(3, 100, 2)), "languages": []})
+        self.assertFalse(result["history"]["checkpoints"]["5"])
+        self.assertFalse(result["all_matched"])
+
+    async def test_wrong_tokenization_aborts_without_repeating_or_omitting_denominator(self):
+        self.engine.bad_count = True
+        report = await self.exercise()
+        self.assertEqual(report["failures"], {"renderer_drift": 1})
+        self.assertEqual((report["omitted"], report["planned"]), (108, 109))
+        self.assertFalse(report["all_matched"])
+        self.assertIsNone(report["history"]["checkpoints"]["5"])
+        self.assertEqual(self.engine.calls.count("generate"), 1)
+
+    async def test_invalid_output_is_held_and_never_retried(self):
+        source = self.backend.exchange
+
+        async def invalid(packet):
+            reply = await source(packet)
+            if packet["op"] == "generate":
+                reply.pop("completion")
+                reply["status"] = "invalid_output"
+            return reply
+
+        self.backend.exchange = invalid
+        result = await self.exercise()
+        self.assertEqual(result["failures"], {"invalid_output": 1})
+        self.assertEqual(result["omitted"], 108)
+        self.assertEqual(result["engine"]["validated"], 0)
+        self.assertEqual(self.engine.calls.count("generate"), 1)
+
+    async def test_missing_prerequisites_no_docker_certificates_or_model(self):
+        with (patch.object(replay.pilot_gates, "check", side_effect=ValueError("hold")) as gate,
+              patch.object(replay.schema_probe, "run") as probe,
+              patch.object(replay.r08_probe, "credentials") as keys,
+              patch.object(replay.resident, "resident") as launch):
+            with self.assertRaisesRegex(ValueError, "hold"):
+                await replay.run()
+        gate.assert_called_once_with("K23")
+        probe.assert_not_called()
+        keys.assert_not_called()
+        launch.assert_not_called()
+
+    @asynccontextmanager
+    async def demo(self, watch):
+        watch.worker = self.backend
+        self.backend.startup_ns = 456000
+        try:
+            yield self.backend
+        finally:
+            self.backend.withdraw()
+
+    @asynccontextmanager
+    async def monitor(self, **kwargs):
+        self.assertTrue(kwargs["required"])
+        self.peaks.samples = 2
+        yield self.peaks
+
+    def isolated(self, gates):
+        self.enterContext(patch.object(replay.qualification_case, "read", return_value=self.control))
+        self.enterContext(patch.object(replay.schema_probe, "run", return_value=self.counts))
+        self.enterContext(patch.object(replay.r08_probe, "credentials", return_value=self.contexts))
+        self.enterContext(patch.object(replay.metrics, "monitor", self.monitor))
+        self.enterContext(patch.object(replay.resident, "resident", self.demo))
+        return self.enterContext(patch.object(replay.pilot_gates, "check", side_effect=gates))
+
+    async def test_wrapper_waits_for_retirement_and_reports_only_local_scope(self):
+        gates = self.isolated([None] * 3)
+        with patch.object(replay, "evaluate", AsyncMock(return_value={"all_matched": True})) as requests:
+            result = await replay.run()
+        self.assertEqual(gates.call_args_list, [call("K23")] * 3)
+        requests.assert_awaited_once_with(self.backend, self.peaks, self.contexts, self.control, self.counts)
+        self.assertTrue(self.backend.retired and result["retired"])
+        self.assertFalse(result["saved_state_verified"] or result["business_scored"])
+        self.assertEqual((result["startup_ms"], result["load_ms"]), (0.456, 0.123))
+        self.assertEqual(result["model_revision"], replay.stage_model.PIN["revision"])
+        self.assertEqual(result["engine_image"], replay.gpu_kit.DIGEST)
+        self.assertEqual(len(result["tokenizer_sha256"]), 64)
+        self.assertEqual(len(result["template_blob"]), 40)
+
+    async def test_gate_withdrawn_during_startup_prevents_tls_and_retires(self):
+        self.isolated([None, None, ValueError("changed")])
+        with patch.object(replay, "evaluate", AsyncMock()) as requests:
+            with self.assertRaisesRegex(ValueError, "changed"):
+                await replay.run()
+        self.assertTrue(self.backend.retired)
+        requests.assert_not_called()
