@@ -133,3 +133,7 @@ Use eval/fallback/v1 and the original K04 freeze. Match exact terms first and re
 ## K23 · Controlled edits
 
 The synthetic pilot admits narrowly phrased single-product selections and exclusions. Require exact user text and prior state. Resolve a maximum of twenty named codes through the approved scoped product dictionary and check again in the transaction obtaining the current warehouse scope version. Use only metadata for code lookup. The dictionary is materialized from the first immutable synthetic snapshots inside the warehouse and has no amount columns. Keep snapshot population in the owner transaction before exposing future snapshots. Append exclusions, keep them on follow-ups, and support only an explicit reversal. History and model proposals confer no edit permission. Preserve original branch state when forking.
+
+## R04 and K08 · Revocation at the source
+
+An administrative change to identity or entitlement invalidates all that owner's active commands in the same transaction. Lock order is grants then turns. Revoke the lease and deny unissued work. If any operation is reserved, dispatching or unknown, preserve the original key, withhold output and record review_required. Do not re-enable a stale identity to settle the operation. An authorized operator must consult the ledger and independent receipt before deciding how to settle quarantined work. Its admission slot remains occupied. No runtime role gains administrative permissions. A rollback must retain the same fail-closed behavior or stop application traffic.

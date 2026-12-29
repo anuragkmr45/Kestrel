@@ -40,3 +40,4 @@ R08,mac-mtls-02,,MAC-R08-001,synthetic,,,,,,,,,tests/integration/test_private_in
 K23,mac-edits-01,,MAC-K23-001,synthetic,,,,,,,,synthetic,tests/db/test_edits.py,handoffs/K23.md,development-log.md#k23-explicit-product-edits,,,,0,,,,,,,PASS four PG17 cases. Pinned-model gate remains open.,,
 K23,mac-guard-02,,MAC-K23-002,synthetic,,,,,,,,synthetic,analysis proposal guard,eval/memory/v1/proposal.json,development-log.md#k23-scoped-proposals,,,,0,,,,,,,PASS offline only. Live parsing remains open.,,
 K23,mac-edits-03,,MAC-K23-003,synthetic,,,,,,,,synthetic,tests/db/test_edits.py,GPU f1e1a28,handoffs/K23.md#mac-k23-003--explicit-reversal-reply,,,,0,,,,,,,"PASS corrected grammar, no unconfirmed reversals.",,
+R04,mac-revoke-03,,control-008,synthetic,,,,,,,,revocation,tests/db/test_revocation.py,parallel/mac/plan.md,development-log.md#r04-and-k08-revocation-recovery,,,,0,,,,,,,"PASS 5 revocation, 7 lease and 4 installer cases.",,

@@ -23,6 +23,7 @@ MIGRATIONS = {
         "db/005_admission.sql",
         "db/006_leases.sql",
         "db/007_catalogue.sql",
+        "db/008_revocation.sql",
     ),
     WAREHOUSE: (
         "warehouse/001_receipts.sql",

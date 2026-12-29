@@ -37,7 +37,7 @@
   },
   "R04": {
     "state": "verified",
-    "note": "K06 and D04. PG17 real logins, synthetic issuer, explicit object actions, grant locks and invalidation. 20 operations across four identities shared one connection without leakage. 47 contract and 10 PG application tests passed."
+    "note": "fe3c8e8 plus mac-revoke-03. Five new PG17 cases. Policy withdrawal atomically fences active work, releases settled capacity and preserves unsettled receipts for review."
   },
   "K09": {
     "state": "verified",

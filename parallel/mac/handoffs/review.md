@@ -54,3 +54,7 @@ Mac acknowledges GPU 7d2f488 review of R10 15068a9. Added test_elapsed_turn_dead
 ## MAC-K18-001 · Journey evidence
 
 Mac requests an independent review of the paired synthetic K18 projection in eval/sales/observed.k18.json and the ephemeral apps/private_fixture.py controls. Basis K16 92ff646, R06 b28cec2, R10 15068a9, K17 5baf114. Confirm retained versus reranked amounts, no values on denial, original chart unchanged on edit, pair-specific clarification and the T2 fork at version zero. All 13 non-BI operations exercised in tests/db/test_journey.py. The fixture is disabled outside the explicit journey. No live model or BI proof. K25 needs a separate measured comparison after K24.
+
+## MAC-R04-003 · Stop revoked work
+
+Mac requests independent review of db/008_revocation.sql and tests/db/test_revocation.py. Basis R04 fe3c8e8, K08 6a9984c, R10 15068a9. A disabled identity could leave interactive work occupying capacity because no further claim or renewal was permitted. The transaction changing the subject or grants now denies and fences work without pending effects. Pending external effects retain the key, a cancellation request, reconciling state and one private review_required audit event. No ordinary identity can settle them. Please check lock order, no replay or exposure on reenablement and duplicate audit prevention. No protocol or Windows change.
