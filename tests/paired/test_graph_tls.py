@@ -71,6 +71,16 @@ class Peer(Loopback):
                 return
             if self.fault == "stall":
                 await self.release.wait()
+        if self.fault == ("withdraw_health" if head[0].startswith("GET ") else "withdraw"):
+            body = b'{"error":"unavailable"}'
+            writer.write(
+                b"HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n"
+                b"Content-Type: application/json\r\n"
+                + f"Content-Length: {len(body)}\r\nX-Correlation-ID: {cid}\r\n\r\n".encode()
+                + body
+            )
+            await writer.drain()
+            return
         writer.write(
             f"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nX-Correlation-ID: {cid}\r\nContent-Length: {len(body)}\r\n\r\n".encode()
             + body
@@ -78,16 +88,18 @@ class Peer(Loopback):
         await writer.drain()
 
 
-class Integrated(PilotCase):
+class GraphPeerCase(PilotCase):
+    peer_type = Peer
+
     @classmethod
     def setUpClass(cls):
-        Peer.setUpClass()
-        cls.addClassCleanup(Peer.doClassCleanups)
+        cls.peer_type.setUpClass()
+        cls.addClassCleanup(cls.peer_type.doClassCleanups)
 
     async def asyncSetUp(self):
         await super().asyncSetUp()
         refresh(self.admin)
-        self.peer = Peer()
+        self.peer = self.peer_type()
         await self.peer.asyncSetUp()
         self.addAsyncCleanup(self.peer.asyncTearDown)
         self.peer.challenges = []
@@ -135,6 +147,34 @@ class Integrated(PilotCase):
             (self.turn,),
         )
 
+    async def recover(self, status):
+        self.expire()
+        worker = PilotWorker(
+            Leases(self.workers, self.worker.jobs.owners), self.warehouse, model=self.route
+        )
+        self.assertEqual(await worker.once(), "reconcile")
+        self.assertEqual((await self.status())["status"], "reconciling")
+        self.assertEqual(self.peer.admitted, 1)
+        self.no_effect()
+        old = self.peer.challenges[0]
+        doc, view = evidence(
+            challenge=old.challenge,
+            correlation=old.correlation,
+            original=old.run_id,
+            ordinal=old.transport,
+        )
+        with connect(CONTROL) as op:
+            op.execute("SET ROLE k_control_owner")
+            retire(op, TENANT, self.turn, encode(doc), issuer=ISSUER, observe=lambda _: view)
+        self.expire()
+        self.assertEqual(await worker.once(), "stopped")
+        self.assertEqual((await self.status())["status"], status)
+        self.assertEqual(self.attempts()[-1], ("analysis", "terminated"))
+        self.assertEqual(len(self.peer.calls), 2)
+        self.no_effect()
+
+
+class Integrated(GraphPeerCase):
     async def test_exact_projection_and_approved_scope(self):
         self.assertEqual(await self.worker.once(), "succeeded")
         self.assertEqual(await self.api.createTurn(**self.args), self.ticket)
@@ -246,32 +286,6 @@ class Integrated(PilotCase):
         self.assertEqual(await self.worker.once(), "failed")
         self.assertEqual(self.peer.calls, [])
         self.assertEqual(self.attempts(), [])
-        self.no_effect()
-
-    async def recover(self, status):
-        self.expire()
-        worker = PilotWorker(
-            Leases(self.workers, self.worker.jobs.owners), self.warehouse, model=self.route
-        )
-        self.assertEqual(await worker.once(), "reconcile")
-        self.assertEqual((await self.status())["status"], "reconciling")
-        self.assertEqual(self.peer.admitted, 1)
-        self.no_effect()
-        old = self.peer.challenges[0]
-        doc, view = evidence(
-            challenge=old.challenge,
-            correlation=old.correlation,
-            original=old.run_id,
-            ordinal=old.transport,
-        )
-        with connect(CONTROL) as op:
-            op.execute("SET ROLE k_control_owner")
-            retire(op, TENANT, self.turn, encode(doc), issuer=ISSUER, observe=lambda _: view)
-        self.expire()
-        self.assertEqual(await worker.once(), "stopped")
-        self.assertEqual((await self.status())["status"], status)
-        self.assertEqual(self.attempts()[-1], ("analysis", "terminated"))
-        self.assertEqual(len(self.peer.calls), 2)
         self.no_effect()
 
     async def test_transport_loss_keeps_admission_across_replacement(self):

@@ -117,7 +117,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "GPU-R08-015 and 016 reviewed. MAC-R08-009 confirmed whole normalized input comparison, exact bytes mandatory at sender. 24 isolated TLS and 13 graph cases passed previously. Need K19 repeat, route permission, one pairing, matching reports and retirement."
+    "note": "GPU-R08-017 and GPU-K21-007 reviewed. MAC-R08-010 and MAC-K21-004 cover withdrawn replies and same-turn qualification. 24 TLS and 28 PG graph cases passed locally. Need K19, private permission, paired observations and retirement."
   },
   "R11": {
     "state": "blocked",

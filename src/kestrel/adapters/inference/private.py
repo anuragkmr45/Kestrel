@@ -276,7 +276,7 @@ class Client:
             raise ValueError("unapproved_fixture")
         chat = Chat(model=ALIAS, messages=[Message(role="user", content=key)], max_tokens=max_tokens)
         complete(chat)  # input and output budgets before any network or slot
-        if self._unsettled:
+        if self._unsettled or budget.uncertain:
             raise Unavailable("reconciliation_required")
         if self._slot.locked():
             raise Unavailable("capacity")
@@ -352,6 +352,10 @@ class Client:
                             "identity_retired",
                             "deadline",
                             "unexpected_status",
+                            # The gateway can withdraw a response after a
+                            # generation was admitted. A 503 cannot prove
+                            # non-dispatch, including in the fixture client.
+                            "unavailable",
                         }:
                             quarantine()
                         issued = False

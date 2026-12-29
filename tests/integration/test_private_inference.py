@@ -581,15 +581,24 @@ class PrivateInference(Loopback):
         with self.assertRaisesRegex(Unavailable, "unavailable"):
             await self.client.health(turn)
         self.assertEqual(len(self.calls), 2)
+        self.assertFalse(turn.uncertain)
+        with patch.object(
+            self.client, "_exchange", AsyncMock(side_effect=httpx.ConnectTimeout("private"))
+        ) as exchange:
+            with self.assertRaisesRegex(Unavailable, "^connect_deadline$"):
+                await self.client.fixture(turn, "fixture:t4")
+            self.assertEqual(exchange.await_count, 2)
+            self.assertIsNone(self.client.unsettled)
         with self.assertRaisesRegex(Unavailable, "unavailable"):
             await self.client.fixture(turn, "fixture:t4")
         self.assertEqual(len(self.calls), 3)
-        self.client._exchange = AsyncMock(side_effect=httpx.ConnectTimeout("private"))
-        with self.assertRaisesRegex(Unavailable, "^connect_deadline$"):
-            await self.client.fixture(turn, "fixture:t4")
-        self.assertEqual(self.client._exchange.await_count, 2)
         self.assertEqual(turn.attempts, 5)
-        self.assertIsNone(self.client.unsettled)
+        self.assertTrue(turn.uncertain)
+        self.assertEqual(self.client.unsettled, turn.correlation)
+        for client, position in ((self.client, budget()), (self.make_client(), turn)):
+            with self.assertRaisesRegex(Unavailable, "reconciliation_required"):
+                await client.fixture(position, "fixture:t4")
+        self.assertEqual(len(self.calls), 3)
 
     async def test_live_shape_loopback_only_with_independent_runtime_observation(self):
         self.runtime = Runtime(*BASELINE, datetime.now(UTC) + timedelta(minutes=1))
