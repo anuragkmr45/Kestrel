@@ -118,6 +118,13 @@
     "response": "R12.md",
     "status": "COMPLETED"
   },
+  "R13.md": {
+    "blob": "dc0b0bc0bc949a09a9ae823e4afb8eb04f8f3dfe",
+    "reviewed_commit": "c64c798b6817848458268e8aa48b5c784f64c3da",
+    "task": "R13",
+    "response": "R13.md",
+    "status": "COMPLETED"
+  },
   "bi-archive.md": {
     "blob": "7ed27e1dd49fa87c90970637fdfb84e07706f477",
     "reviewed_commit": "467dc81e8dd7ff31000b330810f39cd0c95f4376",

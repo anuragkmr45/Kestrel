@@ -12,11 +12,11 @@ Resumed on 2026-12-29 from `ea7a455` after the driver restart. This checkpoint n
 
 ## Current checkpoint
 
-Last verified implementation `85dfd12` validated the effective engine profile. Provisioning profile `eb3dc54`. Mac reviewed through `bd66edb`, MAC-R08-005 and MAC-R13-001 at `c64c798`. R13 is eligible for Windows comparison with `4badb0f`. K19 and R08 are blocked. No live service. See [GPU-R08-009](handoffs/inference-contract.md) and [R13](handoffs/R13.md).
+Last checkpoint `6d4a34b`. Implementation `85dfd12` validated the effective engine profile. Provisioning profile `eb3dc54`. Mac reviewed through `bd66edb`, MAC-R08-005 and MAC-R13-001 at `c64c798`. Windows completed the R13 target review. Mac consolidation remains. K19 and R08 are blocked. No live service. See [GPU-R08-009](handoffs/inference-contract.md) and [R13](handoffs/R13.md).
 
 - `engine_probe.py` used the CUDA SDK and six tokenizer files with zero media cache and no weights. `runtime_worker.py` checks effective config before allocating the model. This does not settle K19. The owner was notified of the [pending interventions](pending-approvals.md). K19 still reports the first OS boot after MAC-K19-REPEAT-002. One open pair. No after test attempted. Check this first after any restart.
 - Windows handles the driver, controlled Docker worker and authenticated transport. Mac owns the application and CPU BI. No model worker, listener or external service running. Windows `enrollment.py` prepared and verified the R08 key and signing request under the protected service store. MAC-R08-004 at `4e3f163` supersedes MAC-R08-003. Use only the original scoped `f7338c6` request. Never send the unsubmitted alternative. The owner-provided temporary status channel passed strict authentication. One-use operations unused. The private helper passed seven isolated tests after correcting the disposable journal ACL. Existing inbound permission could not be verified. R08 has one of five required files and K21 zero. Do not regenerate. Keep exchange on hold. No key or request regeneration. Docker Desktop Linux AMD64, Compose 5.3.1 and WSL2 are available. About 259 GiB free.
-- Partial K19, R08 and R13. K21, R11, K23, R09, K25, K26, K32, K33, K34, K35, K36 and R14 have preparatory work only. Updated R08 checks in `deploy/windows/private_endpoint.py` and `tests/windows/test_endpoint.py` require one trust root, one server IP and a server-only role. Loopback denial and success passed. See the [log](development-log.md) and [status](status.json).
+- Partial K19 and R08. Windows R13 verified against the Mac target. K21, R11, K23, R09, K25, K26, K32, K33, K34, K35, K36 and R14 have preparatory work only. Updated R08 checks in `deploy/windows/private_endpoint.py` and `tests/windows/test_endpoint.py` require one trust root, one server IP and a server-only role. Loopback denial and success passed. See the [log](development-log.md) and [status](status.json).
 
 ## Resume in PowerShell at the repository root
 
@@ -29,7 +29,7 @@ if ((git branch --show-current) -ne 'dev/gpu' -or (git remote get-url --push ori
 git ls-remote mac refs/heads/dev/mac
 git fetch --no-tags mac refs/heads/dev/mac:refs/remotes/peer/dev/mac
 if ($LASTEXITCODE) { throw 'Review peer connectivity' }
-git log --oneline 4e3f163..refs/remotes/peer/dev/mac
+git log --oneline bd66edb..refs/remotes/peer/dev/mac
 git show refs/remotes/peer/dev/mac:parallel/mac/status.json
 python -B checks/queue.py gpu --peer refs/remotes/peer/dev/mac
 nvidia-smi
@@ -55,7 +55,7 @@ Review changes since Mac `4e3f163` as data. Check WSL2, idle GPU, display stabil
 
 1. Require K19 here and on Mac. Run `python -B -m deploy.windows.pilot_gates R08`, `python -B -m deploy.windows.enrollment --check` and `python -B -m deploy.windows.private_endpoint --inventory`. Only during the original authorized window use the private operator helper as directed, starting with status and the read-only route check. Require effective inbound permission and clean local state before any exchange. One scoped issue and one bounded smoke only. On uncertainty close admission, reconcile both sides and never repeat. After cutoff leave it disabled. Return only reviewed aggregates, negative controls, idle and retirement results. Separate identities and approvals apply to live work.
 2. K21 needs K19 and paired R08 plus R05. Keep the endpoint disabled. Then use [local checks](../../docs/windows/model-service.md) with MAC-K21-002. CPU controls matched 400 and 6144 tokens and rejected 6145. Use [the gated model window](../../docs/windows/model-service.md#one-paired-k21-request) from `cce2cb0` only for the agreed paired control. No K24 exercise on the same worker. One active generation and one model only. R11, K23, R09, K25 and K26 need the live baseline and their backlog prerequisites. Preserve the frozen holdout. K26 lacks challenger download authorization.
-3. Mac-local CPU Superset is approved. K27, K28, R12 and K30 closed jointly. K29 and K31 passed on Mac. Review the R13 observation counts and pending preview fixes at `c64c798`. K32 also needs K25 and R02. K33, K34, K35, K36 and R14 await their upstream milestones. Recheck the queue before each task. Keep pending work open until live evidence and shared acceptance exist.
+3. Mac-local CPU Superset is approved. K27, K28, R12 and K30 closed jointly. K29 and K31 passed on Mac. See GPU-R13-004. `python -B -m deploy.windows.viewer_review --mac-viewer` checked 72 observations against `c64c798`. K32 also needs K25 and R02. K33, K34, K35, K36 and R14 await their upstream milestones. Recheck the queue before each task. Keep pending work open until live evidence and shared acceptance exist.
 4. Update `status.json`, `development-log.md` and handoffs with redacted observations. Commit only reviewed Windows-owned files locally. The Mac owns consolidated tracking.
 
 ## Offline package checkpoint

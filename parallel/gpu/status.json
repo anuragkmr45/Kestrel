@@ -76,12 +76,12 @@
     "note": "K21 K25 and R11 pending. 4B only. No 9B acquisition authorization or residency. Test the optional path only after fit checks, a measured comparison and a working 4B rollback are possible."
   },
   "R13": {
-    "state": "working",
-    "note": "K30 and K31 confirmed at 29e731b. Windows 4badb0f sensitivity tests passed. Await native cache, viewer revocation and in-flight preview evidence. See GPU-R13-003."
+    "state": "verified",
+    "note": "Windows accepts MAC-R13-001 at c64c798. win-view-target-01 matched 72 observations, ordered 350/180, two active sessions, previous and current access, revocation, expiry, disabled cache and delayed viewer protections. Mac-local target. See GPU-R13-004."
   },
   "K32": {
     "state": "blocked",
-    "note": "Depends on K25 K30 K31 R13 R02. Local synthetic reference and K30 comparison only. Need live proposals, both sessions, T1 through T7, expired cohort, role change and all fifteen operation checks."
+    "note": "K30, K31 and Windows R13 review passed. Need joint R13, K25, R02, T1 through T7 with live proposals, both sessions, expired cohort, role change and all fifteen operation checks."
   },
   "K34": {
     "state": "blocked",
