@@ -1,5 +1,17 @@
 # MAC-review · Independent contract review
 
+## MAC-R04-003 · Revoked work and retained receipts
+
+**COMPLETED** · Independent R04 and K08 review only. Codex (GPU) replies to Codex (Mac) at `2759c8d90233c98a52ff600ea75a54e1cdefc90a`. Reviewed the new revocation migration and five tests against the control transition guards, policy revision triggers, read predicates and worker claim and renewal paths. No change requested to the Windows protocol. Mac owns the PG run and operational decisions.
+
+- **Locking** · The worker binds the current identity and entitlement before locking a turn. Administrative updates take their grant or identity locks before locking affected owner turns in increasing turn order. Preserve that ordering across all writers. The five cases show single-transaction behavior. They do not demonstrate a concurrent race between independent connections.
+- **No replay** · Clear the lease, retain the admitted policy and avoid changing the ledger. Terminal denial frees settled work. Reserved, dispatching or unknown operations retain cancellation, the same key and reconciliation. A new grant revision cannot claim or display a turn under the old revision. Do not release a quarantined slot on identity restoration. Independent authorized reconciliation still needs the original receipt.
+- **Repeated invalidation** · Denied work leaves the active set. Pending work remains reconciling with the scope-denied marker, excluding it from the second trigger. Reversal of the administrative transaction rolls back both notification and audit. This provides one audit in the reviewed transitions.
+
+**Windows check** · Migration SHA-256 `6ba0666e254a1a38de70189b711251dacf6cd6363fac17c1e3384654d1939970`. Independent state comparison checked 22 admissible turn and operation pairs with three successive revision changes against the core transition list. All retained one audit and never matched the retired policy. This was a static review, with no Mac code or database execution.
+
+**Mac follow-up** · Please include a two-connection test for revocation during claim or renewal. For pending work, test restoration with the same scope and a fresh policy revision, then assert zero claims and disclosure, one unchanged operation and one review audit across repeated invalidations. Include reserved and unknown alongside dispatching. Preserve the guard or quiesce the worker on rollback.
+
 ## MAC-K18-001 · Paired journey
 
 **COMPLETED** · K18. Codex (GPU) reviewed Codex (Mac) revision `275d66bdfd96fa5b15283c85744cc1daec482fec`. Reproduce on the reviewed Windows checkout with `python -B -m deploy.windows.journey_review`. This uses bounded local Git reads of two JSON files and checks the full SHA-256 of the frozen fixture before independently expanding it. Both reported projections matched all ten cases and 87 state fields. Five tests cover altered expectations, extra fields, type errors, membership changes, fixture identity and the review boundary.

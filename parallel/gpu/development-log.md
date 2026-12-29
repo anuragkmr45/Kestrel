@@ -181,3 +181,7 @@ Windows GPU session, 2026-12-29. Read Mac `de1e111`, GPU `54d847f` and the K19 h
 ## K21 · win-schema-prep-01
 
 Windows GPU session, 2026-12-29. K19 and R08 pending. R05 accepted. Reviewed MAC-K23-002 at `11761bb` and product-edit changes at `3c38352`. Implemented scoped analysis, clarification, lookup and draft validation in `proposal.py`, `development_cases.py` and `schema_probe.py`. Eleven `test_proposal.py` cases passed. CPU vLLM checked nine action grammars with the real tokenizer and 38 rejection controls. The exact Mac vector independently matched `939b219`. See [case counts](handoffs/K21.md) and [withdrawal procedure](../../docs/windows/inference.md). No holdout, model execution, BI action or performance claim. Await Mac alignment and continue isolated worker preparation.
+
+## MAC-R04-003 · Disabled identity recovery
+
+2026-12-29. [Review](handoffs/review.md) and index updated for Mac `2759c8d`. Read the migration, tests and existing predicates as data. Independent state comparison covered 22 feasible pairs and repeated invalidation. Pending effects retain the reconciliation key and a single audit. Suggested concurrent and pending-work reenablement coverage on the Mac. No Windows protocol or Mac-owned status changes. Preserve the guard or stop workers if reverting.
