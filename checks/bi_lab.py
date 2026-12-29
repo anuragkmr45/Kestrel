@@ -70,7 +70,7 @@ def provision():
 
 
 @contextmanager
-def server(python):
+def server(python, *, draft=False):
     root = Path(os.environ["PGHOST"])
     issue(root)
     env = {
@@ -84,6 +84,8 @@ def server(python):
         "SUPERSET_HOME": str(root),
         "SUPERSET_CONFIG_PATH": str(BI / "lab_config.py"),
     }
+    if draft:
+        env["KESTREL_BI_DRAFT"] = "1"
     passwords = {who: secrets.token_urlsafe(48) for who in (INDIA, VIEWER)}
     ctx = ssl.create_default_context(cafile=root / "issuer.crt")
     ctx.load_cert_chain(root / "worker.crt", root / "worker.key")

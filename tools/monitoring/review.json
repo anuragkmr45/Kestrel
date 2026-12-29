@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "1b23ef60d465b4995573be8e98f8817994fc9f37",
+  "peer": "3c20b478d6b54433772a5a1525a30965b39b6b69",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -68,10 +68,11 @@
     },
     "R05": {
       "mac": "mac-receiver-01",
-      "gpu": "win-4b-transfer-01",
+      "gpu": "win-image-inventory-01",
       "joint": "parallel/mac/handoffs/R05.md",
       "starter": "win-receiver-01",
-      "archive": "win-vllm-transfer-01"
+      "archive": "win-vllm-transfer-01",
+      "transfer": "win-4b-transfer-01"
     },
     "K13": {
       "mac": "mac-state-02"

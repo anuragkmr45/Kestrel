@@ -28,11 +28,13 @@ flowchart TB
     workflow --> mock["Simulated model over mutual TLS<br/>One admission per operation"]
     mock --> hold["Lost reply · Hold for independent<br/>termination evidence"]
     workflow -.-> model["Gated · Private GPU inference<br/>Repeat CUDA after clean boot"]
-    draft -.-> bi["Gated · Superset<br/>Two live identities required"]
+    scope -.-> bi["Superset 6.1 · Isolated Mac lab<br/>Owner and excluded viewer"]
+    bi --> tiles["Private bar and table · INR<br/>Retained five · 350 and 180"]
+    tiles -.-> writes["Gated · Persistent BI writes<br/>R12 and K29 required"]
     pg -.-> ora["Future · Oracle adapter<br/>Requires parity tests"]
     classDef store fill:#163b51,color:#fff,stroke:#163b51
     classDef pending fill:#fff3df,stroke:#985414,stroke-dasharray:5 4
     classDef future fill:#f2f5f7,stroke:#657681,stroke-dasharray:5 4
     class state,pg store
-    class model,bi pending
+    class model,writes pending
     class ora future

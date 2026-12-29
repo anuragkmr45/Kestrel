@@ -10,7 +10,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 
-def prepare(app, passwords):
+def prepare(app, passwords, *, draft=False):
     from flask_migrate import upgrade
     from superset import appbuilder, db
     from superset import security_manager as sm
@@ -91,7 +91,10 @@ def prepare(app, passwords):
         db.session.commit()
         dataset.fetch_metadata()
         db.session.commit()
-        if {col.column_name for col in dataset.columns} != {"report_year", "inr"}:
+        fields = (
+            ["product_id", "inr_2025", "inr_2024", "rank_order"] if draft else ["report_year", "inr"]
+        )
+        if {col.column_name for col in dataset.columns} != set(fields):
             raise RuntimeError("Unexpected physical fields")
         view = sm.find_permission_view_menu("datasource_access", dataset.get_perm())
         if not view:
@@ -108,8 +111,8 @@ def prepare(app, passwords):
                     "datasource": f"{dataset.id}__table",
                     "viz_type": "table",
                     "query_mode": "raw",
-                    "all_columns": ["report_year", "inr"],
-                    "row_limit": 2,
+                    "all_columns": fields,
+                    "row_limit": 5 if draft else 2,
                 }
             ),
         )
@@ -118,7 +121,7 @@ def prepare(app, passwords):
         return database.id, dataset.id, chart.id
 
 
-def limited(app, dataset, chart, *, local="127.0.0.1"):
+def limited(app, dataset, chart, *, local="127.0.0.1", draft=False):
     paths = {
         "/api/v1/security/login": "POST",
         "/api/v1/me/": "GET",
@@ -128,6 +131,18 @@ def limited(app, dataset, chart, *, local="127.0.0.1"):
         f"/api/v1/chart/{chart}": "GET",
         f"/api/v1/dataset/{dataset}": "GET",
     }
+
+    if draft:
+        import io
+        import runpy
+
+        if os.environ.get("KESTREL_BI") != "disposable" or local != "127.0.0.1":
+            raise RuntimeError("Draft lab only")
+        query = runpy.run_path(
+            str(Path(__file__).resolve().parents[2] / "src/kestrel/adapters/bi_query.py")
+        )["query"]
+        allowed = {query(dataset, kind) for kind in ("bar", "table")}
+        paths["/api/v1/chart/data"] = "POST"
 
     def serve(environ, respond):
         if (
@@ -139,6 +154,17 @@ def limited(app, dataset, chart, *, local="127.0.0.1"):
         ):
             respond("405 Method Not Allowed", [("Content-Length", "0")])
             return [b""]
+        if draft and environ["PATH_INFO"] == "/api/v1/chart/data":
+            length = environ.get("CONTENT_LENGTH", "")
+            if (
+                environ.get("CONTENT_TYPE") != "application/json"
+                or "HTTP_TRANSFER_ENCODING" in environ
+                or length not in {str(len(b)) for b in allowed}
+                or (body := environ["wsgi.input"].read(int(length))) not in allowed
+            ):
+                respond("405 Method Not Allowed", [("Content-Length", "0")])
+                return [b""]
+            environ["wsgi.input"] = io.BytesIO(body)
         return app(environ, respond)
 
     return serve
@@ -151,13 +177,16 @@ def run():
     from werkzeug.serving import make_server
 
     app = create_app()
-    database, dataset, chart = prepare(app, json.loads(sys.stdin.buffer.readline(512)))
+    draft = os.environ.get("KESTREL_BI_DRAFT") == "1"
+    database, dataset, chart = prepare(app, json.loads(sys.stdin.buffer.readline(512)), draft=draft)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.verify_mode = ssl.CERT_REQUIRED
     ctx.load_verify_locations("issuer.crt")
     ctx.load_cert_chain("peer.crt", "peer.key")
-    with make_server("127.0.0.1", 0, limited(app, dataset, chart), ssl_context=ctx) as server:
+    with make_server(
+        "127.0.0.1", 0, limited(app, dataset, chart, draft=draft), ssl_context=ctx
+    ) as server:
         signal({"ready": [server.server_port, database, dataset, chart]})
         server.serve_forever()
 
@@ -175,7 +204,7 @@ if __name__ == "__main__":
     logging.disable(logging.CRITICAL)
     try:
         run()
-    except BaseException as exc:
+    except BaseException as exc:  # noqa: BLE001 - emit only sanitized startup diagnostics
         frames = traceback.extract_tb(exc.__traceback__)[-5:]
         signal(
             {
