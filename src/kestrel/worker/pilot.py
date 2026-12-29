@@ -13,18 +13,19 @@ from . import graph
 from .effects import Effects
 from .flow import Analysis
 from .leases import Fenced, Lease, Leases, Stopped
+from .model import ModelRoute
 
 
 class PilotWorker:
-    def __init__(self, jobs: Leases, warehouse: Warehouse):
+    def __init__(self, jobs: Leases, warehouse: Warehouse, *, model: ModelRoute | None = None):
         self.jobs = jobs
         self.warehouse = warehouse
         self.effects = Effects(jobs)
-
+        self.model = model
         graph.prepare()
 
     def process(self, lease: Lease, cancel: Cancellation | None = None):
-        flow = Analysis(self.jobs, self.effects, self.warehouse, lease, cancel)
+        flow = Analysis(self.jobs, self.effects, self.warehouse, lease, cancel, self.model)
         try:
             return graph.run(flow.entry(), flow)
         except Stopped:

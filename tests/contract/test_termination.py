@@ -55,7 +55,7 @@ def evidence(*, challenge=None, correlation=None, original=None, ordinal=1, when
         issuer=ISSUER,
         receipt_sha256=sha256(encode(doc)).digest(),
         transport=ordinal,
-        runtime=Runtime(*BASELINE, now + timedelta(minutes=5)),
+        runtime=Runtime(*BASELINE, now + timedelta(minutes=5), run_id=ids["replacement"]),
         probe_at=now,
         retired=True,
         service_identity_verified=True,
@@ -82,6 +82,7 @@ class Termination(unittest.TestCase):
             dict(service_identity_verified=False),
             dict(empty=False),
             dict(probe_at=view.probe_at - timedelta(seconds=1)),
+            dict(runtime=replace(view.runtime, run_id=uuid4())),
         ):
             with self.subTest(field=list(change)), self.assertRaises(PermissionError):
                 validate(encode(doc), ISSUER, lambda _: replace(view, **change))

@@ -104,7 +104,7 @@ def credential():
     return Credential(secrets.token_hex(32), datetime.now(UTC) + timedelta(minutes=1))
 
 
-class PrivateInference(unittest.IsolatedAsyncioTestCase):
+class Loopback(unittest.IsolatedAsyncioTestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
@@ -262,6 +262,8 @@ class PrivateInference(unittest.IsolatedAsyncioTestCase):
         writer.write(response[:13] if fault == "partial" else response)
         await writer.drain()
 
+
+class PrivateInference(Loopback):
     async def test_four_shapes_with_bound_echo_and_no_proxy(self):
         turn = budget()
         with patch.dict(os.environ, {"HTTPS_PROXY": "http://127.0.0.1:1", "NO_PROXY": ""}):

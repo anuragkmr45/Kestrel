@@ -11,11 +11,12 @@ import re
 import ssl
 import stat
 from collections.abc import Callable
-from contextlib import aclosing
+from contextlib import aclosing, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
+from typing import Protocol
 from uuid import UUID
 
 import httpx
@@ -96,12 +97,19 @@ class Endpoint:
         return tls
 
 
+class TransportLog(Protocol):
+    def begin(self, generation: bool) -> UUID | None: ...
+    def finish(self, key: UUID, outcome: str) -> None: ...
+
+
 @dataclass(slots=True)
 class TurnBudget:
     correlation: UUID
     deadline: float
     attempts: int = 0
     uncertain: bool = False
+    journal: TransportLog | None = field(default=None, repr=False)
+    answered: UUID | None = field(default=None, init=False)
 
     def __post_init__(self):
         if (
@@ -114,12 +122,16 @@ class TurnBudget:
         ):
             raise ValueError("invalid_transport_budget")
 
-    def claim(self):
+    def claim(self, generation: bool = False):
         if self.uncertain:
             raise Unavailable("reconciliation_required")
         if self.attempts >= LIMITS["model_transport_attempts_per_turn"]:
             raise Unavailable("attempts_exhausted")
+        ticket = self.journal.begin(generation) if self.journal is not None else None
+        if generation and self.journal is not None and not isinstance(ticket, UUID):
+            raise Unavailable("admission_required")
         self.attempts += 1
+        return ticket
 
 
 class Client:
@@ -138,6 +150,40 @@ class Client:
     @property
     def unsettled(self):
         return self._unsettled
+
+    @contextmanager
+    def _admission(self, budget: TurnBudget, generation: bool):
+        key = budget.claim(generation)
+        if not generation or budget.journal is None:
+            yield
+            return
+        budget.answered = None
+        try:
+            yield
+        except BaseException as error:
+            if isinstance(error, (httpx.ConnectTimeout, httpx.ConnectError)):
+                outcome = "not_sent"
+            elif (
+                isinstance(error, PermissionError)
+                or isinstance(error, Unavailable)
+                and str(error) == "capacity"
+            ):
+                outcome = "rejected"
+            elif isinstance(error, Unavailable) and str(error) == "invalid_completion":
+                outcome = "invalid"
+            else:
+                outcome = "unknown"
+                budget.uncertain = True
+                self._unsettled = budget.correlation
+            try:
+                budget.journal.finish(key, outcome)
+            except Unavailable as exc:
+                if outcome != "unknown" or str(exc) != "reconciliation_required":
+                    raise
+            raise
+        else:
+            budget.journal.finish(key, "answered")
+            budget.answered = key
 
     async def health(self, budget: TurnBudget):
         cutoff = min(budget.deadline, monotonic() + 3.0)
@@ -205,18 +251,20 @@ class Client:
                     if generation:
                         headers["Content-Type"] = "application/json"
                     remaining(cutoff)
-                    budget.claim()
                     try:
-                        issued = True
-                        with self._tracer.worker(
-                            budget.correlation, "execute" if generation else "resolve"
-                        ):
-                            raw = await self._exchange(headers, body, cutoff)
+                        with self._admission(budget, generation):
                             remaining(cutoff)
-                            result = parse(raw)
+                            issued = True
+                            with self._tracer.worker(
+                                budget.correlation, "execute" if generation else "resolve"
+                            ):
+                                raw = await self._exchange(headers, body, cutoff)
+                                remaining(cutoff)
+                                result = parse(raw)
+                                remaining(cutoff)
                             remaining(cutoff)
+                            issued = False
                         remaining(cutoff)
-                        issued = False
                         return result
                     except httpx.ConnectTimeout:
                         issued = False  # No connection and hence no application request.

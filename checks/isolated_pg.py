@@ -95,7 +95,14 @@ def disposable(bin_dir: Path):
         shutil.rmtree(work)
 
 
-def run(bin_dir: Path, scale: bool, app_only: bool = False, pattern: str = "test*.py") -> None:
+def run(
+    bin_dir: Path,
+    scale: bool,
+    app_only: bool = False,
+    pattern: str = "test*.py",
+    *,
+    loopback: bool = False,
+) -> None:
     binaries = bin_dir.resolve()
     with disposable(binaries) as (env, invoke):
         if not app_only:
@@ -104,7 +111,8 @@ def run(bin_dir: Path, scale: bool, app_only: bool = False, pattern: str = "test
             invoke(binaries / "createdb", "kestrel_discovery")
             invoke(sys.executable, "-I", "-B", "checks/discovery.py")
         invoke(sys.executable, "-B", "-m", "checks.install")
-        invoke(sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests/db", "-p", pattern, "-v")
+        suite_dir = "tests/paired" if loopback else "tests/db"
+        invoke(sys.executable, "-B", "-m", "unittest", "discover", "-s", suite_dir, "-p", pattern, "-v")
         if scale:
             invoke(binaries / "createdb", "kestrel_scale")
             env["PGDATABASE"] = "kestrel_scale"
@@ -116,6 +124,11 @@ if __name__ == "__main__":
     parser.add_argument("--bin", type=Path, default=ROOT / ".private/pg17/bin")
     parser.add_argument("--scale", action="store_true")
     parser.add_argument("--app-only", action="store_true")
+    parser.add_argument(
+        "--loopback",
+        action="store_true",
+        help="Run the dedicated PG17 and local TLS suite on its own disposable cluster",
+    )
     parser.add_argument("--pattern", default="test*.py")
     args = parser.parse_args()
-    run(args.bin, args.scale, args.app_only, args.pattern)
+    run(args.bin, args.scale, args.app_only or args.loopback, args.pattern, loopback=args.loopback)

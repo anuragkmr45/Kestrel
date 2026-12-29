@@ -8,12 +8,15 @@ import psycopg
 from warehouse.execution import Cancellation
 from warehouse.sales import Receipt, Source, Warehouse
 
+from ..adapters.inference.private import Unavailable
 from ..domain.analysis import Base, Evidence, Explicit, candidate, reduce
 from ..domain.plan import SalesPlan
+from ..http.contract import decode
 from . import deterministic, questions
 from .attempts import recover_model
 from .effects import Effects
 from .leases import Lease, Leases, Stopped, append, bound
+from .model import AwaitingTermination, ModelRoute, Proposed
 from .state import authorize, head, products
 
 
@@ -38,12 +41,15 @@ class Analysis:
         warehouse: Warehouse,
         lease: Lease,
         cancel: Cancellation | None,
+        model: ModelRoute | None = None,
     ):
         self.jobs = jobs
         self.effects = effects
         self.warehouse = warehouse
         self.lease = lease
         self.cancel = cancel
+        self.model = model
+        self.model_reply: Proposed | None = None
 
     def entry(self) -> str:
         # The ledger takes precedence over a cursor even if a process died
@@ -68,6 +74,11 @@ class Analysis:
         try:
             # Stage names come only from the static graph, never a model.
             return getattr(self, "_" + stage)()
+        except AwaitingTermination:
+            return "deferred"
+        except Unavailable:
+            self.jobs.stop(self.lease, code="dependency_offline")
+            return "failed"
         except PermissionError:
             self.jobs.stop(self.lease, outcome="denied", code="scope_denied")
             return "denied"
@@ -117,12 +128,18 @@ class Analysis:
 
     def _plan(self):
         self.jobs.checkpoint(self.lease, "plan")
-        self.proposal = candidate(self.base, self.evidence, self.request)
+        if self.model and self.model.eligible(self.base, self.request):
+            self.model_reply = self.model.propose(self.jobs, self.warehouse, self.lease, self.cancel)
+            self.proposal = decode(self.model_reply.content, 8192)
+        else:
+            self.proposal = candidate(self.base, self.evidence, self.request)
         return "validate"
 
     def _validate(self):
         self.jobs.checkpoint(self.lease, "validate")
         self.plan = reduce(self.base, self.evidence, self.proposal, self.request)
+        if self.model_reply and self.model_reply.check() != self.plan:
+            raise PermissionError("changed_intent")
         self.plan.analysis()
         return "preflight"
 
@@ -139,6 +156,11 @@ class Analysis:
 
     def _execute(self):
         lease = self.lease
+        if self.model_reply and (
+            self.model_reply.prompt.binding.scope_version != self.source.scope_version
+            or self.model_reply.check() != self.source.plan
+        ):
+            raise PermissionError("stale_binding")
         self.op = self.effects.dispatch(lease, self.source)
         try:
             with self.jobs.locked(lease):

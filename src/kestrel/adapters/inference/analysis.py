@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from time import monotonic
+from uuid import UUID
 
 from jsonschema import Draft202012Validator
 
@@ -30,6 +31,7 @@ class Runtime:
     template_blob: str
     engine: str
     expires_at: datetime
+    run_id: UUID | None = None
 
     def verify(self):
         if (
@@ -55,6 +57,11 @@ class AnalysisClient:
         if runtime is None or runtime != self._runtime or monotonic() >= self._valid_until:
             raise Unavailable("probe_required")
         runtime.verify()
+
+    def require_runtime(self, expected: Runtime):
+        self._verify()
+        if expected != self._runtime:
+            raise Unavailable("unqualified_runtime")
 
     async def probe(self, budget: TurnBudget):
         self._runtime = None

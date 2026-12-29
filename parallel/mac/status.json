@@ -133,6 +133,6 @@
   },
   "K24": {
     "state": "blocked",
-    "note": "5c1fdb1 and mac-slot-03. PG17 fenced one generation globally, old lease, revoked actor, late reply and retired run. Synthetic receipt consumed once. R08 K23 R09 live proof and authenticated operator channel pending."
+    "note": "5c1fdb1, a03cdfb and mac-graph-tls-04. Nine PG17 + TLS scenarios including real process kill. One reservation, zero repeats or effects. K23 R09 R08 and authenticated Windows operator test outstanding."
   }
 }

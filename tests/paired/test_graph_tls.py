@@ -1,0 +1,288 @@
+"""Disposable worker + PG17 + real mutual TLS. Only a synthetic response peer."""
+
+import asyncio
+import secrets
+import signal
+import sys
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
+from uuid import UUID, uuid4
+
+from checks.catalogue import refresh
+from checks.identities import TENANT
+from checks.install import CONTROL, connect
+from src.kestrel.adapters.inference.analysis import BASELINE, AnalysisClient, Runtime
+from src.kestrel.adapters.inference.projection import LIVE_HEALTH
+from src.kestrel.control.termination import retire
+from src.kestrel.domain.proposal import BYTE_FIXTURE
+from src.kestrel.http.contract import ROOT, decode, encode
+from src.kestrel.worker.leases import Leases
+from src.kestrel.worker.model import ModelRoute, Reservation
+from src.kestrel.worker.pilot import PilotWorker
+from tests.contract.test_projection import completion, unpack
+from tests.contract.test_termination import ISSUER, evidence
+from tests.db.test_edits import EXCLUDE
+from tests.db.test_pilot import PilotCase
+from tests.integration.test_private_inference import Loopback
+
+
+class Peer(Loopback):
+    async def reply(self, reader, writer):
+        head = (await reader.readuntil(b"\r\n\r\n")).decode("ascii").split("\r\n")
+        headers = {k.lower(): v for k, v in (s.split(": ", 1) for s in head[1:] if s)}
+        raw = await reader.readexactly(int(headers.get("content-length", "0")))
+        self.assertEqual(writer.get_extra_info("peercert")["subjectAltName"], (("DNS", "worker.test"),))
+        self.assertTrue(secrets.compare_digest(self.active.authorization(), headers["authorization"]))
+        cid = headers["x-correlation-id"]
+        self.calls.append((head[0], cid))
+        if head[0] == "GET /health HTTP/1.1":
+            body = encode(LIVE_HEALTH)
+        else:
+            self.assertEqual(head[0], "POST /v1/chat/completions HTTP/1.1")
+            challenge = self.challenges[-1]
+            self.assertEqual(str(challenge.correlation), cid)
+            self.assertEqual(challenge.transport, len(self.calls))
+            self.assertEqual(self.holder(challenge.challenge), "issued")
+            if not self.admitted:
+                self.assertEqual(raw + b"\n", (ROOT / "eval/memory/v1/adapter.json").read_bytes())
+            else:
+                self.assertEqual(unpack(raw)["summary"], "")
+            self.admitted += 1
+            doc = completion()
+            if self.fault == "invalid" or self.fault == "repair" and self.admitted == 1:
+                message = doc["choices"][0]["message"]
+                message["content"] = encode(
+                    decode(message["content"].encode()) | dict(action="edit_draft")
+                ).decode()
+            body = encode(doc)
+            self.entered.set()
+            if self.fault == "drop":
+                return
+            if self.fault == "stall":
+                await self.release.wait()
+        writer.write(
+            f"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nX-Correlation-ID: {cid}\r\nContent-Length: {len(body)}\r\n\r\n".encode()
+            + body
+        )
+        await writer.drain()
+
+
+class Integrated(PilotCase):
+    @classmethod
+    def setUpClass(cls):
+        Peer.setUpClass()
+        cls.addClassCleanup(Peer.doClassCleanups)
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        refresh(self.admin)
+        self.peer = Peer()
+        await self.peer.asyncSetUp()
+        self.addAsyncCleanup(self.peer.asyncTearDown)
+        self.peer.challenges = []
+        self.peer.holder = lambda key: self.scalar(
+            "SELECT status FROM kestrel.inference_attempts WHERE attempt_id=%s", key
+        )
+        self.runtime = Runtime(*BASELINE, datetime.now(UTC) + timedelta(minutes=2), run_id=uuid4())
+        self.allowed = True
+
+        def reserve(challenge):
+            self.peer.challenges.append(challenge)
+            return self.allowed
+
+        self.route = ModelRoute(
+            lambda: AnalysisClient(self.peer.make_client(), lambda: self.runtime, BYTE_FIXTURE), reserve
+        )
+        self.worker = PilotWorker(self.worker.jobs, self.warehouse, model=self.route)
+        first = await self.ask(EXCLUDE)
+        self.assertIn("350.00", first["answer"])
+        self.assertEqual(self.peer.calls, [])
+        self.args = self.command("Keep these filters for 2024.", 1)
+        self.ticket = await self.api.createTurn(**self.args)
+        self.turn = UUID(self.ticket["turn_id"])
+
+    async def status(self):
+        return await self.api.getTurn(turn_id=str(self.turn))
+
+    def attempts(self):
+        return self.admin.execute(
+            "SELECT call_kind,status FROM kestrel.inference_attempts WHERE turn_id=%s ORDER BY transport",
+            (self.turn,),
+        ).fetchall()
+
+    def no_effect(self):
+        self.assertEqual(
+            self.scalar("SELECT count(*) FROM kestrel.operations WHERE turn_id=%s", self.turn), 0
+        )
+        self.assertEqual(
+            self.scalar("SELECT version FROM kestrel.branches WHERE branch_id=%s", self.branch), 1
+        )
+
+    def expire(self):
+        self.admin.execute(
+            "UPDATE kestrel.turns SET lease_until=clock_timestamp()-interval '1 second' WHERE turn_id=%s",
+            (self.turn,),
+        )
+
+    async def test_exact_projection_and_approved_scope(self):
+        self.assertEqual(await self.worker.once(), "succeeded")
+        self.assertEqual(await self.api.createTurn(**self.args), self.ticket)
+        self.assertIsNone(await self.worker.once())
+        self.assertEqual(self.attempts(), [("health", "probe"), ("analysis", "answered")])
+        result = await self.status()
+        self.assertEqual(result["answer"], "India net revenue in 2024 excluding F was INR 180.00.")
+        self.assertEqual(self.peer.admitted, 1)
+        self.assertEqual(
+            self.scalar("SELECT count(*) FROM kestrel.operations WHERE turn_id=%s", self.turn), 1
+        )
+        self.assertEqual(len({cid for _, cid in self.peer.calls}), 1)
+
+    async def test_repair_does_not_echo_invalid_output(self):
+        self.peer.fault = "repair"
+        self.assertEqual(await self.worker.once(), "succeeded")
+        self.assertEqual(
+            self.attempts(),
+            [("health", "probe"), ("analysis", "invalid"), ("health", "probe"), ("repair", "answered")],
+        )
+        self.assertEqual(len({c.challenge for c in self.peer.challenges}), 2)
+        self.assertEqual(
+            self.scalar("SELECT checkpoint->'attempts' FROM kestrel.turns WHERE turn_id=%s", self.turn),
+            dict(plan_repair=1, transport=4),
+        )
+        self.assertIn("180.00", (await self.status())["answer"])
+
+    async def test_malformed_repair_never_dispatches(self):
+        self.peer.fault = "invalid"
+        self.assertEqual(await self.worker.once(), "failed")
+        self.assertEqual(self.peer.admitted, 2)
+        self.assertEqual(self.attempts()[-1], ("repair", "invalid"))
+        self.no_effect()
+
+    async def test_catalogue_withdrawn_after_model_acceptance(self):
+        original = self.warehouse.preflight
+
+        def drift(*args, **kwargs):
+            result = original(*args, **kwargs)
+            refresh(self.admin)
+            return result
+
+        with patch.object(self.warehouse, "preflight", side_effect=drift):
+            self.assertEqual(await self.worker.once(), "denied")
+        self.assertEqual(self.attempts()[-1], ("analysis", "answered"))
+        self.no_effect()
+
+    async def test_unregistered_generation_has_zero_post_requests(self):
+        self.allowed = False
+        self.assertEqual(await self.worker.once(), "failed")
+        self.assertEqual((len(self.peer.calls), self.peer.admitted), (1, 0))
+        self.assertEqual(self.attempts()[-1], ("analysis", "not_sent"))
+        self.no_effect()
+
+    async def test_missing_or_unqualified_observation_never_probes(self):
+        self.runtime = replace(self.runtime, run_id=None)
+        self.assertEqual(await self.worker.once(), "failed")
+        self.assertEqual(self.peer.calls, [])
+        self.assertEqual(self.attempts(), [])
+        self.no_effect()
+
+    async def recover(self, status):
+        self.expire()
+        worker = PilotWorker(
+            Leases(self.workers, self.worker.jobs.owners), self.warehouse, model=self.route
+        )
+        self.assertEqual(await worker.once(), "reconcile")
+        self.assertEqual((await self.status())["status"], "reconciling")
+        self.assertEqual(self.peer.admitted, 1)
+        self.no_effect()
+        old = self.peer.challenges[0]
+        doc, view = evidence(
+            challenge=old.challenge,
+            correlation=old.correlation,
+            original=old.run_id,
+            ordinal=old.transport,
+        )
+        with connect(CONTROL) as op:
+            op.execute("SET ROLE k_control_owner")
+            retire(op, TENANT, self.turn, encode(doc), issuer=ISSUER, observe=lambda _: view)
+        self.expire()
+        self.assertEqual(await worker.once(), "stopped")
+        self.assertEqual((await self.status())["status"], status)
+        self.assertEqual(self.attempts()[-1], ("analysis", "terminated"))
+        self.assertEqual(len(self.peer.calls), 2)
+        self.no_effect()
+
+    async def test_transport_loss_keeps_admission_across_replacement(self):
+        self.peer.fault = "drop"
+        self.assertEqual(await self.worker.once(), "reconcile")
+        self.assertEqual(self.attempts()[-1], ("analysis", "unknown"))
+        await self.recover("failed")
+
+    async def test_cancel_stalled_generation_ignores_late_response(self):
+        self.peer.fault = "stall"
+        work = asyncio.create_task(self.worker.once())
+        try:
+            await asyncio.wait_for(self.peer.entered.wait(), 2)
+            await self.cancel(self.ticket)
+            self.assertEqual(await asyncio.wait_for(work, 1.5), "reconcile")
+        finally:
+            self.peer.release.set()
+        await self.recover("cancelled")
+
+    async def child(self, mode):
+        child = await asyncio.create_subprocess_exec(
+            sys.executable,
+            "-B",
+            "-m",
+            "tests.paired.crash_worker",
+            cwd=ROOT,
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+        )
+
+        async def cleanup():
+            if child.returncode is None:
+                child.kill()
+                await child.wait()
+
+        self.addAsyncCleanup(cleanup)
+        config = dict(mode=mode, turn=str(self.turn))
+        if mode == "issue":
+            config.update(
+                root=str(self.peer.path),
+                port=self.peer.endpoint.port,
+                token=self.peer.active.token,
+                run=str(self.runtime.run_id),
+            )
+        child.stdin.write(encode(config) + b"\n")
+        await child.stdin.drain()
+        return child
+
+    async def test_process_kill_after_generation_admission(self):
+        self.source.close()
+        self.peer.fault = "stall"
+        issuing = await self.child("issue")
+        try:
+            self.assertEqual(await asyncio.wait_for(issuing.stdout.readline(), 15), b"reserved\n")
+            saved = self.admin.execute(
+                """SELECT attempt_id,correlation_id,runtime_id,transport FROM kestrel.inference_attempts
+                   WHERE turn_id=%s AND status='issued'""",
+                (self.turn,),
+            ).fetchone()
+            self.assertIsNotNone(saved)
+            self.peer.challenges.append(Reservation(*saved, BASELINE[0]))
+            issuing.stdin.write(b"ok\n")
+            await issuing.stdin.drain()
+            await asyncio.wait_for(self.peer.entered.wait(), 2)
+            issuing.kill()
+            self.assertEqual(await asyncio.wait_for(issuing.wait(), 2), -signal.SIGKILL)
+        finally:
+            self.peer.release.set()
+        self.assertEqual(self.attempts(), [("health", "probe"), ("analysis", "issued")])
+        self.expire()
+        fresh = await self.child("recover")
+        self.assertEqual(await asyncio.wait_for(fresh.stdout.readline(), 15), b"reconcile\n")
+        self.assertEqual(await asyncio.wait_for(fresh.wait(), 5), 0)
+        self.assertEqual(self.peer.admitted, 1)
+        self.no_effect()
+        await self.recover("failed")

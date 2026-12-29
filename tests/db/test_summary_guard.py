@@ -139,3 +139,31 @@ class DelayedSummary(PilotCase):
         finally:
             self.worker.jobs.stop(lease)
         self.assertEqual(self.count(), 1)
+
+    async def test_delayed_answer_cannot_use_a_revoked_older_citation(self):
+        from src.kestrel.domain.proposal import validate_reply
+        from src.kestrel.http.contract import encode
+        from tests.db.test_proposal import proposal
+
+        self.memory.save(self.actor, self.ticket)
+        await self.api.createTurn(**self.command("Keep these filters for 2025.", 4))
+        lease = self.worker.jobs.claim()
+        try:
+            prompt = self.guard.prompt(lease)
+            self.assertTrue(self.memory.recall(lease).summary)
+            content = encode(proposal(2025))
+            self.assertEqual(
+                validate_reply(prompt, prompt.binding, content, BYTE_FIXTURE).excluded, ("F",)
+            )
+            self.admin.execute(
+                "UPDATE kestrel.results SET revoked_at=clock_timestamp() WHERE result_id=%s",
+                (self.first["result_id"],),
+            )
+            self.assertFalse(self.memory.recall(lease).summary)
+            with self.assertRaisesRegex(PermissionError, "stale_history"):
+                self.guard.check(lease, prompt, content)
+            # A fresh prompt may use the independently authorized head.
+            fresh = self.guard.prompt(lease)
+            self.assertEqual(self.guard.check(lease, fresh, content).excluded, ("F",))
+        finally:
+            self.worker.jobs.stop(lease)

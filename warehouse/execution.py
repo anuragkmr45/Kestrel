@@ -23,6 +23,11 @@ class Cancellation:
         self._connection = None
         self._cancelled = False
 
+    @property
+    def cancelled(self):
+        with self._lock:
+            return self._cancelled
+
     @contextmanager
     def attached(self, c):
         with self._lock:

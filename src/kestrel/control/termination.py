@@ -119,6 +119,7 @@ def validate(
         or trust.empty is not True
         or trust.service_identity_verified is not True
         or not isinstance(trust.runtime, Runtime)
+        or trust.runtime.run_id != r.replacement
         or not isinstance(trust.probe_at, datetime)
         or not trust.probe_at.tzinfo
         or trust.probe_at < r.restarted_at

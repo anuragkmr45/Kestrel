@@ -4,7 +4,7 @@ from ..catalogue import Catalogue
 from ..domain.analysis import scripted
 from ..domain.proposal import Binding, Meter, Prompt, prepare, validate_reply
 from ..evidence import retrieve
-from ..http.contract import encode
+from ..http.contract import decode, encode
 from . import deterministic, questions
 from .leases import Fenced, Lease, Leases
 from .memory import Summaries
@@ -102,6 +102,16 @@ class ProposalGuard:
         plan = validate_reply(prompt, prompt.binding, content, self.meter)
         if self._binding(lease) != prompt.binding:
             raise PermissionError("stale_binding")
+        # A valid head alone does not establish that every cited older result
+        # is still authorized. The prompt carries only a bounded prefix.
+        issued = decode(decode(prompt.messages)[0]["content"].encode())["prior_topics"]
+        if issued:
+            history = self.summaries.recall(lease)
+            valid = [
+                dict(source=cue.version, topic=cue.topic) for cue in history.recent + history.summary
+            ]
+            if issued != valid[: len(issued)]:
+                raise PermissionError("stale_history")
         return plan
 
     def repair(self, lease: Lease, previous: Prompt) -> Prompt:
