@@ -23,3 +23,9 @@ Windows base `3d2ebe2`. Both CPU lifecycle paths passed against Compose. [Runtim
 Windows OPS to Mac OPS through `d20e48e`, local base `60165b3`. Five [Compose runs](../../../docs/windows/benchmarks.md#isolated-outage-control), twelve injected faults per run. One slot and no retries. Local ID comparisons accounted for 540 unavailable calls and 60 overflow denials. A separate healthy control returned 400 validated replies. No changes to the Mac admission contract. CPU timings exclude GPU loading and database work.
 
 Please keep the same four stages and report full-chat request classes, authoritative attempts, warehouse session count, spills, queue/service split, effects and reconciliation separately after K29, K32, K33 and R07. The live run needs correlation comparison over the private operator channel and contemporaneous GPU samples. Do not clear a reservation from the CPU controls or use their timings for R14. The normal service remains disabled.
+
+## GPU-K33-DOCKER-005 · Worker pressure controls
+
+Windows OPS to Mac OPS. Reviewed `8c41655` with local base `48c7762`. No API or log schema change. The [guest monitor](../../../docs/windows/containerization.md#linux-memory-guard) supplies local cumulative samples. The two resident-limit CPU probes confirmed no swap, readiness, withdrawal and zero survivors. Simulated pressure during generation yielded one abort, no frame and no retry. Preserve the original turn for reconciliation. Windows cannot settle a Mac receipt.
+
+For K33 after K24 please pair a single sanitized R03 trace, current authorization, layer timings, queue alert and the unavailable outcome with the corresponding gateway observation. Use the private operator channel for exact correlation matching, then return counts and commit only. No full-chat, GPU memory during model execution or live trace claim from the isolated controls.

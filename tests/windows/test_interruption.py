@@ -27,10 +27,14 @@ def emit(**data):
 if json.loads(sys.stdin.buffer.readline(100)) != {"op": "start"}:
     raise SystemExit(2)
 emit(status="ready", model=model, revision=revision, vllm=version, load_ns=1000)
+samples = 0
 while raw := sys.stdin.buffer.readline(66049):
     packet = json.loads(raw)
     if packet["op"] == "health":
-        emit(status="ready", id=packet["id"], revision=revision)
+        samples += 1
+        emit(status="ready", id=packet["id"], revision=revision,
+             memory=dict(samples=samples, limit_mib=12288, peak_charged_mib=201, peak_working_mib=200,
+                         min_available_mib=8000))
     elif packet["op"] == "generate":
         print(packet["id"], file=sys.stderr, flush=True)
         if sys.stdin.buffer.read(1):

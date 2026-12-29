@@ -1,6 +1,6 @@
 import hashlib
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from deploy.windows import context_limit as limit, development_cases, fixture, proposal, runtime_worker
 
@@ -78,6 +78,6 @@ class OperatorOnly(unittest.IsolatedAsyncioTestCase):
             async def check_health(self):
                 pass
 
-        worker = runtime_worker.Worker(Idle(), PaddingCounter())
+        worker = runtime_worker.Worker(Idle(), PaddingCounter(), Mock())
         result = await worker.generate("a" * 32, proposal.request(development_cases.exclusion()), boundary=True)
         self.assertEqual(result, {"id": "a" * 32, "status": "invalid_input"})

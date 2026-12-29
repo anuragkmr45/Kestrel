@@ -7,7 +7,8 @@ from types import SimpleNamespace as Row
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from deploy.windows import development_cases, fixture, proposal, runtime_worker as worker
+from deploy.windows import development_cases, fixture, guest_memory, proposal, runtime_worker as worker
+from tests.windows.test_guest_memory import summary
 
 
 KEY = "b" * 32
@@ -56,7 +57,7 @@ class Engine:
 class WorkerTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.engine = Engine()
-        self.model = worker.Worker(self.engine, Counter())
+        self.model = worker.Worker(self.engine, Counter(), Row(sample=summary))
         self.request = proposal.request(development_cases.exclusion())
         self.job = proposal.prepare(self.model.tokenizer, self.request)
 
@@ -65,7 +66,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(RuntimeError):
                 worker.args_for(Path(tmp))
         with self.assertRaises(RuntimeError):
-            worker.load()
+            worker.load(Row(sample=summary))
 
     async def test_full_prompt_count_and_guest_timings(self):
         stream = sequence(step(final=False, count=2), step())
@@ -142,13 +143,38 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.engine.abort.assert_awaited_once_with(KEY)
         self.assertFalse(self.model.active)
 
+    async def test_guest_pressure_while_busy_aborts_generation_without_reply(self):
+        reader, writer = asyncio.StreamReader(), io.BytesIO()
+        budget = self.model.budget = guest_memory.Budget()
+        issued = asyncio.Event()
+
+        async def held(*args, **kwargs):
+            issued.set()
+            await asyncio.Event().wait()
+            yield step()
+
+        self.engine.generate = held
+        command = {"op": "generate", "id": KEY, "payload": self.request}
+        reader.feed_data(fixture.encode(command) + b"\n")
+        with (patch.object(worker, "sampling", return_value=object()),
+              patch.object(guest_memory, "read", side_effect=[(8000, 201, 200), (1000, 201, 200)])):
+            async with asyncio.timeout(2):
+                with self.assertRaises(ExceptionGroup) as failure:
+                    await budget.supervise(lambda: worker.loop(self.model, reader, writer))
+        self.assertTrue(issued.is_set())
+        self.assertTrue(budget.failed)
+        self.assertIsInstance(failure.exception.exceptions[0], ValueError)
+        self.assertEqual(writer.getvalue(), b"")
+        self.engine.abort.assert_awaited_once_with(KEY)
+        self.assertFalse(self.model.active)
+
     async def test_control_frames_are_bounded_and_single_use(self):
         reader, writer = asyncio.StreamReader(), io.BytesIO()
         reader.feed_data(fixture.encode({"op": "health", "id": KEY}) + b"\n")
         reader.feed_eof()
         await worker.loop(self.model, reader, writer)
         self.assertEqual(fixture.decode(writer.getvalue()),
-                         {"id": KEY, "status": "ready", "revision": worker.PIN["revision"]})
+                         {"id": KEY, "status": "ready", "revision": worker.PIN["revision"], "memory": summary()})
         with self.assertRaises(RuntimeError):
             worker.send(io.BytesIO(), {"unsafe": "X" * worker.OUT_CAP})
         for op in ({"op": "unknown", "id": KEY}, {"op": "health", "id": "invalid"},

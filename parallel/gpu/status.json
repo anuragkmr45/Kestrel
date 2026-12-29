@@ -62,5 +62,9 @@
   "K30": {
     "state": "blocked",
     "note": "K29 pending on Mac after joint R12. GPU-K30-001 win-revision-reference-01 passed the synthetic two-width comparison and conflict controls. Native concurrent edit and paired isolation evidence outstanding."
+  },
+  "K33": {
+    "state": "blocked",
+    "note": "K24/mac required. Windows host counters, five-field private guest summaries, queue counts and CPU outage controls prepared. win-guest-memory-01 passed with no model. Live paired R03 trace and incident validation outstanding."
   }
 }

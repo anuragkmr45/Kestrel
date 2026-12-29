@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, Mock, patch
 from deploy.windows import (development_cases, fixture, gpu_kit, proposal, resident as host,
                             runtime_worker, worker_pipe)
 from deploy.windows.admission import Uncertain
+from tests.windows.test_guest_memory import summary
 
 
 RUN, ID = "b" * 32, "c" * 64
@@ -217,7 +218,8 @@ class Pipe(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(fixture.Rejected):
             self.backend.health()
         await self.started()
-        self.responder(lambda key: dict(id=key, status="ready", revision=runtime_worker.PIN["revision"]))
+        self.responder(lambda key: dict(id=key, status="ready", revision=runtime_worker.PIN["revision"],
+                                       memory=summary()))
         await self.backend.check()
         self.assertEqual(self.backend.health(), {"model": proposal.MODEL, "synthetic": False, "ready": True})
         self.proc.returncode = 1
@@ -282,6 +284,20 @@ class Pipe(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.backend.retired)
         with self.assertRaises(fixture.Rejected):
             self.backend.prepare(self.payload)
+        self.assertEqual(self.proc.stdin.write.call_count, 2)
+
+    async def test_retirement_discards_a_late_valid_frame(self):
+        await self.started()
+
+        def late(key):
+            self.backend.withdraw()
+            return wire_reply(key)
+
+        self.responder(late)
+        with self.assertRaises(Uncertain):
+            await self.backend.prepare(self.payload)()
+        self.assertTrue(self.backend.retired)
+        self.assertFalse(self.backend.stats)
         self.assertEqual(self.proc.stdin.write.call_count, 2)
 
     async def test_cancellation_closes_input_before_recovery(self):

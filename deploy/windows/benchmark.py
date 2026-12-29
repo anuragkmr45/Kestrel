@@ -96,6 +96,9 @@ async def stage(users, requests, contexts, *, backend=None, control=None):
     if live:
         require(not backend.stats_dropped, "incomplete_statistics")
         row["engine"] = metrics.engine(list(backend.stats)[first_stat:])
+        if not backend.retired:
+            await backend.check()
+            row["guest_memory_cumulative"] = backend.memory
     row["passed"] = (row["outcomes"] == {"ok": requests} and service.gate.dispatched == requests
                      and len(service.completed_ms) == requests and not peaks.pressure and not peaks.fault)
     return row

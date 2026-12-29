@@ -166,12 +166,14 @@ async def serve(seconds):
             local = await model_service.check_local(backend, control, contexts, peaks)
             require(not watch.held and peaks.samples >= 2, "insufficient_monitoring")
             paired = await pair(backend, peaks, control, private, seconds)
+            await backend.check()
+            memory = backend.memory
             startup, load = backend.startup_ns, backend.load_ns
             closing = monotonic_ns()
         watch.worker = None
         stopped = monotonic_ns()
     require(not watch.held and not peaks.pressure and not peaks.fault, "unsafe_measurements")
-    return dict(local=local, paired=paired, resources=peaks.public(), retired=True,
+    return dict(local=local, paired=paired, resources=peaks.public(), guest_memory=memory, retired=True,
                 startup_ms=round(startup / 1e6, 3), worker_load_ms=round(load / 1e6, 3),
                 shutdown_ms=round((stopped - closing) / 1e6, 3), total_ms=round((stopped - start) / 1e6, 3))
 

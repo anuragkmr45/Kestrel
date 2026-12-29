@@ -110,18 +110,21 @@ async def collect(stream, job, key, start):
 
 class Worker:
     """No pending request queue. The Windows gateway handles admission and cancellation."""
-    def __init__(self, engine, tokenizer):
+    def __init__(self, engine, tokenizer, budget):
         self.engine = engine
         self.tokenizer = tokenizer
+        self.budget = budget
         self.active = False
 
     async def ready(self):
         require(not self.active and self.engine.is_running and not self.engine.get_num_unfinished_requests())
         async with asyncio.timeout(3):
             await self.engine.check_health()
+        memory = self.budget.sample()
         if os.environ.get("KESTREL_HEALTH") == "1":
             from .worker_health import publish
             publish(True)
+        return memory
 
     async def generate(self, key, payload, *, boundary=False):
         require(not self.active and type(key) is str and IDENTIFIER.fullmatch(key))
@@ -164,9 +167,10 @@ def check_telemetry(env, modules):
     require(not any(k.startswith("opentelemetry.exporter.otlp.common") for k in modules))
 
 
-def load():
+def load(budget):
     check_telemetry(os.environ, sys.modules)
     require(os.name == "posix" and os.geteuid() == 65534 and Path("/dev/dxg").is_char_device())
+    budget.sample()
     cache = Path("/run/kestrel-cache")
     flags = os.statvfs(cache).f_flag
     require(cache.stat().st_uid == os.geteuid() and cache.stat().st_mode & 0o777 == 0o700
@@ -177,6 +181,7 @@ def load():
     require({p.name for p in MODEL_DIR.iterdir()} == stage_model.EXPECTED)
     for name, spec in stage_model.expected_files().items():
         stage_model.verify_file(MODEL_DIR / name, spec)
+        budget.sample()
     tokenizer = token_budget.load_local(MODEL_DIR)
     args = args_for(MODEL_DIR)
     from vllm.v1.engine.async_llm import AsyncLLM
@@ -186,6 +191,7 @@ def load():
             and torch.cuda.is_bf16_supported(including_emulation=False))
     free, total = torch.cuda.mem_get_info()
     require(free > total * 0.85)
+    budget.sample()
     engine = AsyncLLM.from_engine_args(args)
     try:
         check_telemetry(os.environ, sys.modules)
@@ -194,7 +200,7 @@ def load():
                 and model.max_model_len == 8192 and model.dtype == torch.bfloat16
                 and engine.vllm_config.observability_config.otlp_traces_endpoint is None
                 and engine.vllm_config.scheduler_config.max_num_seqs == 1)
-        return Worker(engine, tokenizer)
+        return Worker(engine, tokenizer, budget)
     except BaseException:
         engine.shutdown(timeout=15)
         raise
@@ -219,8 +225,8 @@ async def loop(worker, reader, wire):
             key = packet.get("id")
             require(type(key) is str and IDENTIFIER.fullmatch(key))
             if set(packet) == {"op", "id"} and packet["op"] == "health":
-                await worker.ready()
-                send(wire, {"id": key, "status": "ready", "revision": PIN["revision"]})
+                memory = await worker.ready()
+                send(wire, {"id": key, "status": "ready", "revision": PIN["revision"], "memory": memory})
                 continue
             require(set(packet) == {"op", "id", "payload"} and packet["op"] in ("generate", "boundary"))
             job = asyncio.create_task(worker.generate(key, packet["payload"], boundary=packet["op"] == "boundary"))
@@ -237,6 +243,7 @@ async def loop(worker, reader, wire):
 
 
 async def main(wire):
+    from .guest_memory import Budget
     reader = asyncio.StreamReader(limit=MAX_LINE)
     await asyncio.get_running_loop().connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader),
                                                         sys.stdin.buffer)
@@ -244,12 +251,12 @@ async def main(wire):
     async with asyncio.timeout(60):
         require(await reader.readline() == b'{"op":"start"}\n')
     start = monotonic_ns()
-    worker = load()
+    worker = load(Budget())
     try:
         await worker.ready()
         send(wire, {"status": "ready", "model": proposal.MODEL, "revision": PIN["revision"],
                     "vllm": version("vllm"), "load_ns": monotonic_ns() - start})
-        await loop(worker, reader, wire)
+        await worker.budget.supervise(lambda: loop(worker, reader, wire))
     finally:
         try:
             if os.environ.get("KESTREL_HEALTH") == "1":

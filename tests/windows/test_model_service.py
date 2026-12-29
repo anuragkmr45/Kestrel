@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from deploy.windows import (context_limit, development_cases, fixture, metrics, model_service as service,
                             proposal, r08_probe, runtime_worker, worker_pipe)
+from tests.windows.test_guest_memory import summary
 
 
 class Simulated:
@@ -27,7 +28,8 @@ class Simulated:
                         vllm=runtime_worker.VERSIONS["vllm"], load_ns=123000)
         key = packet["id"]
         if op == "health":
-            return dict(id=key, status="ready", revision=runtime_worker.PIN["revision"])
+            return dict(id=key, status="ready", revision=runtime_worker.PIN["revision"],
+                        memory=summary(self.calls.count("health")))
         context = proposal.servable(packet["payload"])
         if len(context["request"]) > 810 and self.refuse_budget:
             return dict(status="invalid_input", id=key)

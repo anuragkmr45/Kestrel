@@ -4,7 +4,7 @@ from collections import deque
 from time import monotonic_ns
 from uuid import uuid4
 
-from . import context_limit, fixture, proposal, runtime_worker
+from . import context_limit, fixture, guest_memory, proposal, runtime_worker
 from .admission import Uncertain
 from .runtime_worker import require
 
@@ -18,6 +18,7 @@ class Backend:
         self.retired = False
         self.run_id = None
         self.load_ns = None
+        self.memory = None
         self.stats = deque(maxlen=4096)
         self.stats_dropped = 0
         self.invalid_inputs = 0
@@ -38,7 +39,8 @@ class Backend:
         self.process.stdin.write(data)
         await self.process.stdin.drain()
         raw = await self.process.stdout.readline()
-        require(raw.endswith(b"\n") and len(raw) <= runtime_worker.OUT_CAP)
+        require(not self.retired and self.process.returncode is None
+                and raw.endswith(b"\n") and len(raw) <= runtime_worker.OUT_CAP)
         return fixture.decode(raw, runtime_worker.OUT_CAP)
 
     async def start(self):
@@ -71,7 +73,9 @@ class Backend:
             async with self.lock, asyncio.timeout(4):
                 key = uuid4().hex
                 reply = await self.exchange({"op": "health", "id": key})
+                memory = guest_memory.checked(reply.pop("memory", None), self.memory)
                 require(reply == {"status": "ready", "id": key, "revision": runtime_worker.PIN["revision"]})
+                self.memory = memory
                 self.last_ok = monotonic_ns()
         except BaseException:
             self.withdraw()

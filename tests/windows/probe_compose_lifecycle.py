@@ -9,17 +9,18 @@ from time import monotonic
 from unittest.mock import patch
 from uuid import uuid4
 
-from deploy.windows import compose, gpu_kit, resident
+from deploy.windows import compose, gpu_kit, guest_memory, resident
 from deploy.windows.gpu_kit import require
 
 
 CHILD = r"""
+import json
 import os
 from pathlib import Path
 import signal
 import sys
 
-from deploy.windows import worker_health
+from deploy.windows import guest_memory, worker_health
 
 if (os.geteuid() != 65534 or {p.name for p in Path("/sys/class/net").iterdir()} != {"lo"}
         or any(Path(p).exists() for p in ("/dev/dxg", "/dev/nvidia0", "/var/run/docker.sock",
@@ -32,6 +33,8 @@ if (os.geteuid() != 65534 or {p.name for p in Path("/sys/class/net").iterdir()} 
             "OTEL_LOGS_EXPORTER": "none"}):
     raise SystemExit(2)
 signal.alarm(60)
+budget = guest_memory.Budget()
+budget.sample()
 with Path("/run/kestrel-cache/ok").open("xb") as out:
     out.write(b"ok")
 if worker_health.current() or sys.stdin.buffer.readline() != b"check\n":
@@ -41,6 +44,7 @@ print("ready", flush=True)
 if sys.stdin.buffer.readline() != b"withdraw\n":
     raise SystemExit(4)
 worker_health.publish(False)
+print(json.dumps(budget.sample()), flush=True)
 print("offline", flush=True)
 if sys.stdin.buffer.readline() != b"":
     raise SystemExit(5)
@@ -49,7 +53,7 @@ if sys.stdin.buffer.readline() != b"":
 
 def setup(folder, name, label):
     work = folder / "work"
-    compose.kit.copy_inputs(work, ("deploy/windows/worker_health.py",))
+    compose.kit.copy_inputs(work, ("deploy/windows/worker_health.py", "deploy/windows/guest_memory.py"))
     (work / "control.py").write_text(CHILD, encoding="utf8")
     project = compose.Project(work)
     config = gpu_kit.parse(subprocess.check_output(
@@ -58,9 +62,8 @@ def setup(folder, name, label):
     service = config["services"]["resident"]
     del service["deploy"]
     service["volumes"] = service["volumes"][:1]
-    service.update(container_name=name, profiles=["test"], entrypoint=["python3", "-B", "/work/control.py"],
-                   cpus=1, mem_limit=str(256 * 2**20), memswap_limit=str(256 * 2**20), pids_limit=32,
-                   shm_size=str(64 * 2**20))
+    # Retain all resident limits. Only the measurement program runs in this CPU-only child.
+    service.update(container_name=name, profiles=["test"], entrypoint=["python3", "-B", "/work/control.py"])
     service["healthcheck"].update(interval="1s", start_period="2s", timeout="1s", retries=1)
     # Build a separate CPU-only test specification. The original remains immutable and gated.
     spec = folder / "control.json"
@@ -120,7 +123,14 @@ async def run_case(folder, forced):
             else:
                 raise RuntimeError("foreign_label_accepted")
             require(resident.existing() == cid, "foreign_label_stop")
-            await interact(child, b"withdraw", b"offline")
+            child.stdin.write(b"withdraw\n")
+            await child.stdin.drain()
+            raw = await asyncio.wait_for(child.stdout.readline(), 5)
+            require(0 < len(raw) <= 256, "guest_summary")
+            memory = guest_memory.checked(gpu_kit.parse(raw))
+            require(memory["samples"] == 2 and await asyncio.wait_for(child.stdout.readline(), 5) == b"offline\n",
+                    "guest_withdrawal")
+            print("Guest MiB", memory, flush=True)
             await observe(cid, "unhealthy")
             if forced:
                 await asyncio.to_thread(resident.retire, label)
