@@ -43,12 +43,12 @@ def regular(path):
             "unsafe_or_missing_file")
 
 
-def read_archive(path, pinned):
+def read_archive(path, pinned, *, checks_tag=None):
     """Check every layer against an externally pinned platform manifest without extraction."""
     regular(path)
     require(path.stat().st_size <= 16 * GIB, "archive_too_large")
     require(re.fullmatch(r"sha256:[0-9a-f]{64}", pinned), "bad_image_pin")
-    sizes, metadata = {}, {}
+    sizes, offsets, metadata = {}, {}, {}
     with tarfile.open(path, mode="r|", bufsize=1024**2) as archive:
         for member in archive:
             key = member.name
@@ -69,6 +69,7 @@ def read_archive(path, pinned):
                     for block in iter(lambda: stream.read(1024**2), b""):
                         digest.update(block)
             sizes[key] = member.size
+            offsets[key] = member.offset_data
             if is_blob:
                 require(digest.hexdigest() == key.split("/")[-1], "blob_mismatch")
 
@@ -85,18 +86,39 @@ def read_archive(path, pinned):
     require(index["schemaVersion"] == 2 and len(index["manifests"]) == 1, "expected_one_image")
     image = index["manifests"][0]
     require(image["digest"] == pinned, "wrong_platform_manifest")
-    # An untagged digest export must not carry a mutable tag into docker load.
-    for key in image.get("annotations", {}):
-        require(key in ("containerd.io/distribution.source.docker.io", "config.digest"), "unexpected_tag")
+    # Digest exports must remain untagged. The separately pinned local CPU checks
+    # archive is the only named export, validated as data and never loaded here.
+    annotations = image.get("annotations", {})
+    require(isinstance(annotations, dict), "bad_annotations")
+    allowed = {"containerd.io/distribution.source.docker.io", "config.digest"}
+    if checks_tag is not None:
+        require(checks_tag == checks_image.IMAGE
+                and annotations.get("io.containerd.image.name") == "docker.io/library/" + checks_tag
+                and annotations.get("org.opencontainers.image.ref.name") == checks_tag.split(":")[1],
+                "wrong_checks_tag")
+        allowed.update(("io.containerd.image.name", "org.opencontainers.image.ref.name"))
+    require(annotations.keys() <= allowed, "unexpected_tag")
     manifest_name = descriptor(image)
     manifest = parse(metadata[manifest_name])
     require(manifest["schemaVersion"] == 2 and 0 < len(manifest["layers"]) <= 96, "image_schema")
     config = descriptor(manifest["config"])
+    require(annotations.get("config.digest", manifest["config"]["digest"]) == manifest["config"]["digest"],
+            "config_annotation_mismatch")
     layers = [descriptor(item) for item in manifest["layers"]]
+    # The stream above is an uncompressed tar. Read just the pinned configuration
+    # again at its archive offset instead of retaining arbitrary layers in RAM.
+    require(sizes[config] <= MAX_META, "oversize_image_config")
+    with path.open("rb") as raw:
+        raw.seek(offsets[config])
+        content = raw.read(sizes[config])
+    require(hashlib.sha256(content).hexdigest() == config.split("/")[-1], "config_mismatch")
+    platform = parse(content)
+    require(platform["os"] == "linux" and platform["architecture"] == "amd64", "image_platform")
     expected = {manifest_name, config, *layers, "index.json", "manifest.json", "oci-layout"}
     require(sizes.keys() == expected, "unreferenced_blob")
     docker = parse(metadata["manifest.json"])
-    require(len(docker) == 1 and docker[0]["Config"] == config and not docker[0].get("RepoTags")
+    tags = [checks_tag] if checks_tag is not None else []
+    require(len(docker) == 1 and docker[0]["Config"] == config and (docker[0].get("RepoTags") or []) == tags
             and docker[0]["Layers"] == layers, "docker_mapping")
     return manifest
 

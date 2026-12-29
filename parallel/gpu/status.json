@@ -13,7 +13,7 @@
   },
   "R05": {
     "state": "working",
-    "note": "First 34-file receiver rehearsal passed. Same-prefix wrong digest and single-byte wheel and archive changes stopped before use. Verified four plus six layer references, then clean CPU install. Refresh regression suite pending."
+    "note": "Mac 2ba9176 returned mac-receiver-01. Windows verified both OCI archives, rejected four faults and rebuilt all CPU dependencies. Refresh reproduced the original pin. Final receiver rerun at the reviewed commit next."
   },
   "K19": {
     "state": "blocked",

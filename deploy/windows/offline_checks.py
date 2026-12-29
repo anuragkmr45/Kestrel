@@ -159,20 +159,33 @@ def require_engine():
                 and info["Descriptor"]["digest"] == pin and info["Id"] == pin, "local_image_drift")
 
 
-def rehearse(root, rows):
+def run_checks(media, work, digest):
     require_engine()
+    kit.copy_inputs(work, INPUTS)
+    checked_file(work / "deploy/windows/checks.lock", LOCK_SHA, "lock")
+    guard = [*kit.LIMITS, "--network=none", "--workdir=/work", kit.mount(work, "/work")]
+    kit.docker("run", *guard, kit.mount(media, "/media"),
+               "--tmpfs=/install:rw,nosuid,nodev,exec,size=192m,mode=1777",
+               BASE, "python", "-I", "-B", "deploy/windows/offline_install.py", digest, LOCK_SHA)
+    kit.docker("run", *guard, CHECKS, "python", "-B", "checks/verify.py")
+
+
+def rehearse(root, rows):
     with TemporaryDirectory(prefix="kestrel-cpu-") as tmp:
         workspace = store_root(Path(tmp))
-        media, work = workspace / "media", workspace / "work"
+        media = workspace / "media"
         digest = transfer(root, media, rows)
-        kit.copy_inputs(work, INPUTS)
-        checked_file(work / "deploy/windows/checks.lock", LOCK_SHA, "lock")
-        guard = [*kit.LIMITS, "--network=none", "--workdir=/work", kit.mount(work, "/work")]
-        kit.docker("run", *guard, kit.mount(media, "/media"),
-                   "--tmpfs=/install:rw,nosuid,nodev,exec,size=192m,mode=1777",
-                   BASE, "python", "-I", "-B", "deploy/windows/offline_install.py", digest, LOCK_SHA)
-        kit.docker("run", *guard, CHECKS, "python", "-B", "checks/verify.py")
+        run_checks(media, workspace / "work", digest)
     return digest
+
+
+def verify(root, digest):
+    require(re.fullmatch("[a-f0-9]{64}", digest), "trusted_digest_required")
+    path = root / ("kestrel-cpu-" + digest[:16] + ".json")
+    checked_file(path, digest, "manifest")
+    rows = inventory(root)
+    require(path.read_bytes() == encode(rows), "manifest_mismatch")
+    return rows
 
 
 def main():
@@ -184,11 +197,7 @@ def main():
     root = store_root(args.store or Path(os.environ["LOCALAPPDATA"]) / "Kestrel/development")
     if args.action == "verify":
         digest = args.trusted_sha256 or ""
-        require(re.fullmatch("[a-f0-9]{64}", digest), "trusted_digest_required")
-        path = root / ("kestrel-cpu-" + digest[:16] + ".json")
-        checked_file(path, digest, "manifest")
-        rows = inventory(root)
-        require(path.read_bytes() == encode(rows), "manifest_mismatch")
+        rows = verify(root, digest)
     else:
         require(not args.trusted_sha256, "unexpected_digest")
         rows = inventory(root)

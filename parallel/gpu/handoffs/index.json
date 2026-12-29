@@ -21,8 +21,8 @@
     "status": "COMPLETED"
   },
   "R05.md": {
-    "blob": "6024024305fbf59c79e9e47a7d0ff717f170a66b",
-    "reviewed_commit": "69f7b23827f5962d5a5bf0273ca8f2dfe6c51c5d",
+    "blob": "8af01e93d2ef179c5f079bea39a58813b1dcc546",
+    "reviewed_commit": "2ba9176bfdba027dfa5ff8568266a6570802e646",
     "task": "R05",
     "response": "R05.md",
     "status": "IN_PROGRESS"
