@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "805b07a18c8340229c89628e851a55c613adf0df",
+  "peer": "7c37673354e60f398185fa6c80f33cfd85db9d8a",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -62,7 +62,12 @@
       "mac": "mac-cohort-01"
     },
     "R05": {
-      "mac": "mac-receiver-01"
+      "mac": "mac-receiver-01",
+      "gpu": "win-receiver-01",
+      "joint": "parallel/mac/handoffs/R05.md"
+    },
+    "K13": {
+      "mac": "mac-state-01"
     }
   },
   "holds": {
@@ -80,6 +85,14 @@
       "problem": "Private inference tests gated",
       "cause": "K19 pending",
       "action": "Retain disabled MAC-R08-001 until K19 is verified",
+      "intervention": false
+    },
+    "K21": {
+      "owner": "gpu",
+      "severity": "P1",
+      "problem": "Model benchmarks gated",
+      "cause": "K19 and R08 pending",
+      "action": "Keep serving off until K19 and R08 pass",
       "intervention": false
     }
   },

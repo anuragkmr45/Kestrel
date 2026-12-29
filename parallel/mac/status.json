@@ -73,10 +73,14 @@
   },
   "R05": {
     "state": "verified",
-    "note": "Mac only. Independent 90-file receiver rejected substituted digest, modified wheel and missing wheel before installation. Pending Windows receiver review."
+    "note": "Joint starter accepted. Mac 2ba9176 mac-receiver-01 and Windows 7c37673 win-receiver-01 matched separate trusted pins and rejected pre-install faults. Refresh model and BI inventories separately before K35."
   },
   "K14": {
     "state": "working",
     "note": "Mac backend implementing clarification admission, expiry and budget tests. K16 next. K17 now available to web lane."
+  },
+  "K17": {
+    "state": "working",
+    "note": "Mac web lane implementing scoped provenance, branch reset and expiry checks after cce56f5."
   }
 }
