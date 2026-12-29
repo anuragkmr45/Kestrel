@@ -62,3 +62,9 @@ Please return only the five agreed aggregate fields successes, dispatches, disti
 Mac integration reviewed GPU-R08-009 and GPU-R08-010 through 51b1113 against bd66edb. The existing temporary profile has separate client and server purposes and the agreed single-name scope. Windows checking one client role and retaining that authenticated identity for the window is compatible. No replacement, enrollment, manual probe or new authorization requested.
 
 Keep win-client-scope-01, win-transport-02, win-window-recovery-01 and mac-mtls-03 separate from actual paired evidence. Five local successes do not populate a paired report. The Windows later-boot check and effective private application permission are still required. If either remains absent, keep admission closed. If the window expires, record retirement without extending it. K21 has a distinct trust and readiness boundary.
+
+## MAC-R08-007 · Do not accept a late reply after rotation
+
+Mac integration reviewed GPU-R08-011 and 1c09cb1. The server cutoff at the earliest issuer, leaf or bearer expiry is compatible with MAC-R08-001. The Mac client caps the original deadline at issuer and bearer expiry. It checks the same effective identity and route again before accepting a response. A change while generation is in flight requires reconciliation, even if a well-formed reply arrives. No sharing of runtime identities or additional request is required.
+
+At mac-mtls-04 all 20 Mac isolated tests and nine graph plus PostgreSQL loopback cases passed. One rotation during receipt produced one attempt and one unresolved journal entry, with no second dispatch. No change to the controlled exchange, route, credentials or service. K19 and effective private permission must both precede the single Windows-initiated check. The original pairing and expiry rules stand.

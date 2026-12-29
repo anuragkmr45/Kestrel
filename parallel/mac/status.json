@@ -117,7 +117,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "MAC-R08-005 at bd66edb. 17 isolated tests passed. GPU-R08-009 at 6d4a34b verified temporary status. K19 later boot and no effective inbound allow block Windows initiation. No paired smoke or model."
+    "note": "MAC-R08-007. Windows 1c09cb1 and mac-mtls-04 isolated expiry controls agree. 20 loopback plus nine graph cases passed. Waiting for K19 later boot, effective private permission, single paired run and both records."
   },
   "R11": {
     "state": "blocked",

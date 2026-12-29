@@ -11,7 +11,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from time import monotonic, sleep
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 from uuid import uuid4
 
 import httpx
@@ -260,6 +260,61 @@ class PrivateInference(Loopback):
             with self.assertRaisesRegex(PermissionError, "issuer_scope"):
                 self.make_client(replace(self.endpoint, root=mixed))
         self.assertEqual(self.calls, [])
+
+    async def test_rotated_identity_while_reading_never_accepts_old_reply(self):
+        self.fault = "stall"
+        turn = budget()
+        journal = turn.journal = Mock()
+        ticket = journal.begin.return_value = uuid4()
+        task = asyncio.create_task(self.client.fixture(turn, "fixture:t4"))
+        await asyncio.wait_for(self.entered.wait(), 1)
+        self.current = self.active = credential()
+        self.release.set()
+        with self.assertRaisesRegex(Unavailable, "identity_retired"):
+            await task
+        self.assertTrue(turn.uncertain)
+        self.assertEqual(self.client.unsettled, turn.correlation)
+        journal.begin.assert_called_once_with(True)
+        journal.finish.assert_called_once_with(ticket, "unknown")
+        self.assertIsNone(turn.answered)
+        with self.assertRaisesRegex(Unavailable, "reconciliation_required"):
+            await self.client.fixture(budget(), "fixture:t4")
+        self.assertEqual((turn.attempts, len(self.calls), self.admitted), (1, 1, 1))
+
+    async def test_issuer_retired_before_attempt_and_disabled_route_during_response(self):
+        old = self.make_client()
+        old._issuer_expiry = datetime.now(UTC)
+        before = budget()
+        with self.assertRaisesRegex(Unavailable, "deadline"):
+            await old.health(before)
+        self.assertEqual((before.attempts, len(self.calls)), (0, 0))
+        self.fault = "stall"
+        turn = budget()
+        task = asyncio.create_task(self.client.fixture(turn, "fixture:t4"))
+        await asyncio.wait_for(self.entered.wait(), 1)
+        self.client._identity = Mock(side_effect=PermissionError("route_disabled"))
+        self.release.set()
+        with self.assertRaisesRegex(Unavailable, "identity_retired"):
+            await task
+        self.assertTrue(turn.uncertain)
+        self.assertEqual((turn.attempts, self.admitted), (1, 1))
+
+    async def test_bearer_bounds_response_before_turn_deadline(self):
+        self.fault = "stall"
+        self.current = self.active = replace(
+            self.active, expires_at=datetime.now(UTC) + timedelta(milliseconds=350)
+        )
+        turn = budget(3)
+        task = asyncio.create_task(self.client.fixture(turn, "fixture:t4"))
+        await asyncio.wait_for(self.entered.wait(), 1)
+        try:
+            with self.assertRaisesRegex(Unavailable, "deadline|identity_retired"):
+                await asyncio.wait_for(task, 1)
+        finally:
+            self.release.set()
+        self.assertTrue(turn.uncertain)
+        self.assertEqual(self.client.unsettled, turn.correlation)
+        self.assertEqual((turn.attempts, len(self.calls), self.admitted), (1, 1, 1))
 
     async def test_worker_identity_has_no_server_purpose(self):
         # Ask OpenSSL to evaluate the existing disposable leaf for each purpose.

@@ -47,8 +47,10 @@ class Credential:
 
     def authorization(self):
         if (
-            self.expires_at.tzinfo is None
+            not isinstance(self.expires_at, datetime)
+            or self.expires_at.tzinfo is None
             or self.expires_at <= datetime.now(UTC)
+            or type(self.token) is not str
             or not re.fullmatch(r"[A-Za-z0-9._~-]{32,2048}", self.token)
         ):
             raise PermissionError("identity_unavailable")
@@ -145,6 +147,8 @@ class Client:
     ):
         self._origin = f"https://{endpoint.address}:{endpoint.port}"
         self._tls = endpoint.context()
+        (issuer,) = self._tls.get_ca_certs()
+        self._issuer_expiry = datetime.fromtimestamp(ssl.cert_time_to_seconds(issuer["notAfter"]), UTC)
         self._identity = identity
         self._tracer = tracer or Tracer()
         self._slot = asyncio.Lock()
@@ -153,6 +157,18 @@ class Client:
     @property
     def unsettled(self):
         return self._unsettled
+
+    def _still_authorized(self, original):
+        # A changed operator route or bearer during an admitted call is not
+        # evidence of rejection. Discard the reply and keep its reservation.
+        try:
+            current = self._identity()
+            if current == original and self._issuer_expiry > datetime.now(UTC):
+                current.authorization()
+                return
+        except (OSError, TypeError, ValueError, Unavailable):
+            pass
+        raise Unavailable("identity_retired")
 
     @contextmanager
     def _admission(self, budget: TurnBudget, generation: bool):
@@ -245,14 +261,18 @@ class Client:
             async with asyncio.timeout(remaining(cutoff)):
                 for attempt in range(LIMITS["model_attempts_per_call"]):
                     remaining(cutoff)
+                    credential = self._identity()
                     headers = {
-                        "Authorization": self._identity().authorization(),
+                        "Authorization": credential.authorization(),
                         "X-Correlation-ID": str(budget.correlation),
                         "Accept-Encoding": "identity",
                         "Accept": "application/json",
                     }
                     if generation:
                         headers["Content-Type"] = "application/json"
+                    # Never refresh the original deadline on a retry or rotation.
+                    expiry = min(credential.expires_at, self._issuer_expiry)
+                    cutoff = min(cutoff, monotonic() + (expiry - datetime.now(UTC)).total_seconds())
                     remaining(cutoff)
                     try:
                         with self._admission(budget, generation):
@@ -261,9 +281,11 @@ class Client:
                             with self._tracer.worker(
                                 budget.correlation, "execute" if generation else "resolve"
                             ):
-                                raw = await self._exchange(headers, body, cutoff)
+                                async with asyncio.timeout(remaining(cutoff)):
+                                    raw = await self._exchange(headers, body, cutoff)
                                 remaining(cutoff)
                                 result = parse(raw)
+                                self._still_authorized(credential)
                                 remaining(cutoff)
                             remaining(cutoff)
                             issued = False
@@ -279,6 +301,7 @@ class Client:
                         if str(error) in {
                             "incomplete",
                             "invalid_correlation",
+                            "identity_retired",
                             "deadline",
                             "unexpected_status",
                         }:

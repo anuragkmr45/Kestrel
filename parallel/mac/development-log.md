@@ -502,3 +502,10 @@ Mac UI and QA. R02 K30 K31 R13 verified. K25 open. GPU-K32-001 at 7bf6fd9 found 
 
 - Ran `node --check apps/web/scripts/boards.mjs` and the Docker journey in scripts.validation.compose_viewer with the optional private K33 observer. Real Chrome and local Superset 6.1.0 ARM64 checked the frozen amounts including the prior-only filter and all three revisions. All 125 visible bar lengths and titles matched ordered rows. The test rejected 15 swapped pairs with unchanged sums. Both widths, owner reload, excluded direct visit, 15/15 R02 routes and the critical T1–T7 sequence passed.
 - Synthetic disposable run only, no change to runtime or ledger. On a mismatch hold the release and inspect the series and chart before rechecking. Continue K33 and R08 offline coverage.
+
+## R08 · Bound an in-flight response by authority lifetime
+
+Mac integration. R03 complete. K19 and private permission are still required. Starting at d22a44a, compared the Mac client to Windows 1c09cb1. Changed src/kestrel/adapters/inference/private.py, tests/integration/test_private_inference.py and MAC-R08-007. Locate with `git log -1 --oneline -S 'def _still_authorized' -- src/kestrel/adapters/inference/private.py`.
+
+- Initial focused test exposed a late successful reply after rotation and a blocked read beyond bearer expiry. Keep the earliest monotonic cutoff on every attempt, recheck the identity when accepting the decoded response and retain uncertainty if it changed. One admitted generation with changed credentials ended unknown, no retry. Disabled route during response, expired issuer before contact and short bearer also passed. No changes to the temporary service or its authorization.
+- Python 3.12. Ran verify, capacity self-test, 152 contract tests, 20 integration tests and `python -B checks/isolated_pg.py --loopback` with nine graph cases. All passed. The client change is covered by disposable local TLS, not the paired gateway. Keep the route withdrawn and reconcile a pending operation if any identity check fails. Next check K33 CPU incident evidence, then K25 scoring while the peer gates remain open.
