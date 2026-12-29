@@ -1,0 +1,11 @@
+# Windows lane
+
+Codex (GPU) owns Windows delivery. Codex (Mac) owns the API, databases, shared contracts, fixtures and consolidated evidence. Work only in the four Windows-owned directories on dev/gpu. The [decision record](decisions.md) captures the owner authorization. Retain the original baseline `83981155c028a9f3fcc76fe28e5fb700542ba915` and verify ancestry on every private Git fetch. No branch integration or publication.
+
+## K03
+
+Use read-only host instrumentation, a separate local image store and a non-root Linux amd64 checks image. The previous Windows environment is evidence of a native policy failure. The owner chose Docker for portability. Use the exact Python wheel hashes, keep prior images and avoid all host policy changes. [Operations and rollback](../../docs/windows/README.md) and [compatibility](../../docs/windows/compatibility.md) cover this decision.
+
+After K05 and joint K03, share only a fresh UUID, stage, outcome and elapsed milliseconds with the mock. For K12 use per-host offline inventories with path, version, hash, origin, license and owner. K19 requires both K12 and R05 with a site-approved combination. R08 precedes any live K21 route. Keep K22 optional embeddings off until the Mac comparison justifies them. The 4B route stays first and K26 follows K25 and R11. Keep execution and evidence for blocked dependencies separate from standalone test preparation.
+
+The private handoff is a reviewed commit on dev/gpu fetched by the Mac. Archive a fallback Git bundle outside the checkout and check its SHA-256 independently before import. Images, evidence and model binaries use a separate authorized offline channel.

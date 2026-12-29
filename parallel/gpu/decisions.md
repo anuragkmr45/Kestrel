@@ -1,0 +1,19 @@
+# Windows development decisions
+
+Anurag Kumar, Project Owner and Acting PM, supplied the consolidated authorization on 2026-12-29. These are approved development defaults for a synthetic pilot. Production approval is pending throughout. Codex (GPU) implements Windows work and Codex (Mac) consolidates shared evidence. The Mac register and owner record at `7ff1b95` supersede the initial open defaults in the local baseline. No signatures or administrative changes are implied.
+
+| Decision | Windows interpretation | Verification still required |
+|---|---|---|
+| D01 | Retail sales. English, Hinglish and Hindi at provisional 70/20/10. Owner, developers, QA and simulated analysts. Reviewed the matching K01 approval at `8dace5b`. | Measure the workload at 1, 5, 10 and 20 users with one generation and two warehouse sessions. |
+| D02 and R01 | Owner approved synthetic-only net_revenue@5. Use India, INR, Asia/Kolkata, Gregorian calendar year and equivalent prior period. Preserve transaction grain, single-count refunds, snapshots, zero versus absent and deterministic order. | Mac reports R01 at `bba3bbd`. Preserve 400, 350, retained 180 versus reranked 270. No real data or certification. |
+| D03 | Windows WSL2 Desktop Linux, local vLLM and an external project image store. Path choice expressly approved. Docker Hub Python and PyPI approved for isolated CPU checks only. | [Matrix](../../docs/windows/compatibility.md). Administrator action and approved GPU artifact needed. Test in container before and after restart. |
+| D04 | Mac owns OIDC, tenant, current role, object and RLS checks for synthetic administrator, analyst, restricted viewer and steward. Windows authenticates a dedicated service identity. | R08 denial, rotation and timeout. No database credentials or production identity here. |
+| D05 | [Pinned candidates](../../deploy/windows/runtime.json) for local text only. Start with one BF16 4B sequence, 6144 rendered input plus 2048 output. Only drain and swap to FP8 for separate K26. | K21 licensing, real template, kernels, quality, time and VRAM. No large download authorization. |
+| D06 | Mac keeps ordered membership, receipts, leases and typed analytical state in PG17. Send only minimal permitted aliases and context. | R09 delayed response and revocation tests. No silent rerank or retry of uncertain effects. |
+| D07 | CPU Superset subject to measured headroom. Private disposable drafts with separate viewers and scoped read-only inputs. | K27 isolation, R12 sandbox, K29 reconciliation, R13 and K32 replay. No publication. |
+| D08 | T1–T7 and paired cases frozen by Mac at `4c23212`. Separate families from tuning. | At least 95% business and evidence coverage, 98% state, all critical cases, zero unauthorized effects and duplicate publications. |
+| D09 | 30 minute recovery and five minute state loss targets are provisional. | K35 timed restore and reconciliation. |
+| D10 | Existing two hosts. Simple and standard p95 targets below 5 s and 15 s. Complex separate. | R14 full chat measurement. No procurement or resilience claim. |
+| D11 | PostgreSQL 17 only for pilot. Separate control and warehouse on Mac. Optional search extensions need evidence. | Oracle remains outside this pilot. |
+
+The [plan](plan.md) records implementation and rollback. The Windows administrator and independent access, state, metrics and release reviewers must be identified by the owners before their respective sign-offs.
