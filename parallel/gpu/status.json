@@ -25,7 +25,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "MAC-R08-010 reviewed. win-drain-01 held three late withdrawals. 141 focused checks per platform and 11 isolated controls passed. Original request intact. Need K19, confirmed private permission, paired proof and retirement."
+    "note": "MAC-R08-011 review. win-drain-01 and win-settle-01 held late withdrawals. 124 checks per platform, 11 isolated controls, 37 mismatches held. Need K19, existing private permission, paired evidence and retirement."
   },
   "K22": {
     "state": "verified",

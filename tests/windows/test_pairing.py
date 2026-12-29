@@ -70,6 +70,33 @@ class Smoke(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result["smoke_complete"])
         self.assertEqual(result["dispatches"], 0)
 
+    async def test_retirement_while_collecting_final_observations_holds_complete_deliveries(self):
+        async with self.pair.loopback(self.server) as address:
+            await self.valid(address)
+        original = self.pair.observations.report
+
+        def withdraw(*args):
+            result = original(*args)
+            (self.folder / "stop").touch()
+            return result
+
+        with patch.object(self.pair.observations, "report", side_effect=withdraw):
+            result = self.pair.report()
+        self.assertFalse(result["smoke_complete"])
+        self.assertTrue(result["withdrawn"])
+        self.assertEqual((result["successes"], result["dispatches"], result["distinct_fixtures"]), (5, 4, 4))
+        self.assertFalse(self.pair.report()["smoke_complete"])
+
+    async def test_deadline_during_identity_read_holds_even_if_stamp_matches(self):
+        def elapsed(_, *, model):
+            self.assertIs(model, False)
+            self.pair.end = monotonic() - 1
+            return self.expected
+
+        with patch.object(private, "stamp", side_effect=elapsed):
+            self.assertFalse(self.pair.open())
+        self.assertTrue(self.pair.withdrawn)
+
     async def test_withdrawal_during_final_write_cannot_complete_pairing(self):
         original = self.pair.send
 

@@ -146,6 +146,18 @@ def stamp(folder, *, model=False):
     return tuple(_read(folder / name)[0] for name in names)
 
 
+def verify_files(folder, expected, *, model=False):
+    """Any directory entry at the stop marker withdraws access, even a broken link."""
+    def running():
+        try:
+            (folder / "stop").lstat()
+        except FileNotFoundError:
+            return True
+        return False
+
+    require(running() and stamp(folder, model=model) == expected and running(), "withdrawn_window")
+
+
 def _configuration_item(path, expected):
     observed, raw = _read(path)
     require(observed == expected, "store_changed")
@@ -244,16 +256,23 @@ class Pairing(gateway.Gateway):
         self.withdrawn = True
         self.gate.available(False)
 
-    def open(self):
+    def authorized(self):
+        # The gate has already stopped at final accounting. Recheck the identity
+        # and clock after synchronous file reads independently of admission.
+        if self.withdrawn:
+            return False
         try:
+            verify_files(self.folder, self.expected)
             self.identity.check(self.epoch)
-            require(self.gate.ready and self.accepted < 256 and monotonic() < self.end
-                    and datetime.now(timezone.utc) < self.expires
-                    and not (self.folder / "stop").exists() and stamp(self.folder) == self.expected,
-                    "withdrawn")
+            require(monotonic() < self.end and datetime.now(timezone.utc) < self.expires, "withdrawn")
         except (OSError, ValueError):
             self.withdraw()
         return not self.withdrawn
+
+    def open(self):
+        if not self.gate.ready or self.accepted >= 256:
+            self.withdraw()
+        return self.authorized()
 
     def serial_fixture(self, request):
         """An ordered list of replies alone cannot establish that the calls were serial."""
@@ -323,7 +342,7 @@ class Pairing(gateway.Gateway):
                     and self.gate.dispatched == len(self.completed_ms) == len(self.sent)
                     and stages == ["health"] + ["execute"] * len(fixture.FIXTURES)
                     and all(r["outcome"] == "denied" for r in rows[:-len(ok)])
-                    and rows[-len(ok):] == ok)
+                    and rows[-len(ok):] == ok and self.authorized())
         return dict(requests=self.accepted, successes=self.responses, clean=True, smoke_complete=complete,
                     dispatches=self.gate.dispatched, cancelled=self.gate.cancelled,
                     trace_evictions=self.traces.evicted, successful_spans=len(ok),

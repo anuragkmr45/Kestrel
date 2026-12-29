@@ -438,7 +438,49 @@ class LiveControls(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.backend.retired)
         self.assertFalse(list(self.folder.glob("runtime-*.json")))
 
+    async def test_withdrawal_while_recording_runtime_prevents_binding(self):
+        original = live.private_record.runtime
+
+        def withdraw(*args):
+            value = original(*args)
+            (self.folder / "stop").touch()
+            return value
+
+        with (patch.object(live, "configuration", return_value=self.initial),
+              patch.object(live.private_record, "runtime", withdraw),
+              patch.object(asyncio, "start_server", side_effect=AssertionError("late_bind")) as start):
+            with self.assertRaisesRegex(ValueError, "withdrawn"):
+                await live.pair(self.backend, self.peaks, self.control, self.initial, 60)
+            start.assert_not_called()
+        self.assertEqual(len(list(self.folder.glob("runtime-*.json"))), 1)
+        self.assertEqual(self.engine.calls, ["start", "health"])
+
+    def test_new_stop_during_identity_inspection_blocks_model_authority(self):
+        def change(*args, **kwargs):
+            (self.folder / "stop").touch()
+            return self.initial[2]
+
+        with patch.object(endpoint, "stamp", side_effect=change):
+            with self.assertRaisesRegex(ValueError, "withdrawn"):
+                self.window.verify()
+
+    async def test_withdrawal_while_recording_reply_preserves_span_but_holds_qualification(self):
+        original = live.private_record.span
+
+        def withdraw(*args):
+            value = original(*args)
+            self.identity.rotate(secrets.token_hex(32))
+            return value
+
+        with patch.object(live.private_record, "span", withdraw):
+            report = await self.run_trial()
+        self.assertFalse(report["control_sequence"])
+        self.assertEqual((report["replies"], report["dispatches"]), (1, 1))
+
     async def test_one_worker_full_local_checks_then_restricted_loopback_then_retire(self):
+        self.assertTrue((await self.run_trial())["control_sequence"])
+
+    async def run_trial(self):
         self.backend.startup_ns = 10000000
         self.peaks.samples = 3
         retired = []
@@ -488,7 +530,6 @@ class LiveControls(unittest.IsolatedAsyncioTestCase):
                         await asyncio.gather(task, return_exceptions=True)
             self.assertEqual(config.call_count, 2)
         self.assertTrue(report["retired"])
-        self.assertTrue(report["paired"]["control_sequence"])
         self.assertEqual(report["paired"]["engine"]["observed"], 1)
         self.assertEqual(report["paired"]["engine"]["validated"], 1)
         self.assertEqual(report["local"]["window"]["input_tokens"]["max"], 6144)
@@ -503,3 +544,4 @@ class LiveControls(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(self.token, str(report))
         self.assertNotIn(self.backend.run_id, str(report))
         self.assertNotIn(fixture.decode(span.read_bytes())["correlation_id"], str(report))
+        return report["paired"]

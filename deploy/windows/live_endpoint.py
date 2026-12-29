@@ -26,11 +26,10 @@ class Window:
 
     def verify(self):
         """Check before admission, after waiting, before reply and while idle."""
+        private_endpoint.verify_files(self.folder, self.expected, model=True)
+        self.settings.identity.check(self.epoch)
         require(monotonic() < self.end and datetime.now(timezone.utc) < self.settings.expires_at,
                 "expired_window")
-        self.settings.identity.check(self.epoch)
-        require(not (self.folder / "stop").exists()
-                and private_endpoint.stamp(self.folder, model=True) == self.expected, "withdrawn_window")
 
 
 class Qualification(gateway.Gateway):
@@ -207,6 +206,7 @@ async def pair(backend, peaks, control, initial, seconds):
     service = PairedTrial(window, backend, peaks, control)
     service.check()
     private_record.runtime(window, backend.run_id)
+    service.check()
     async with service._listen(settings.tls, settings.address, settings.port, settings.source):
         print("K21 pairing window open for a single authorized projection.", flush=True)
         await monitor(service)
@@ -215,6 +215,12 @@ async def pair(backend, peaks, control, initial, seconds):
     report = service.report()
     if report["replies"]:
         private_record.span(folder, backend.run_id, service.traces.export(), service.generation_key)
+        try:
+            window.verify()
+        except (ValueError, OSError):
+            # Delivery was observed. Never turn a retired identity into a pass
+            # or erase the settled dispatch to make another attempt possible.
+            report["control_sequence"] = False
     return report
 
 
