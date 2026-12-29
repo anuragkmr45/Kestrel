@@ -24,7 +24,10 @@ flowchart TB
       find --> bundle["Check both relationships<br/>One repair or clarification"]
     end
     bundle -.->|Integration pending| worker
-    worker -.-> model["Gated · LangGraph integration<br/>Private TLS and GPU inference"]
+    state -.-> workflow["Isolated LangGraph tests<br/>Lease, checkpoint and budget"]
+    workflow --> mock["Simulated model over mutual TLS<br/>One admission per operation"]
+    mock --> hold["Lost reply · Hold for independent<br/>termination evidence"]
+    workflow -.-> model["Gated · Private GPU inference<br/>Repeat CUDA after clean boot"]
     draft -.-> bi["Gated · Superset<br/>Two live identities required"]
     pg -.-> ora["Future · Oracle adapter<br/>Requires parity tests"]
     classDef store fill:#163b51,color:#fff,stroke:#163b51

@@ -2,7 +2,7 @@
 
 import unittest
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from hashlib import sha256
 from uuid import uuid4
 
@@ -16,13 +16,13 @@ ISSUER = "isolated-operator"
 
 def evidence(*, challenge=None, correlation=None, original=None, ordinal=1, when=None):
     now = when or datetime.now(UTC)
-    ids = dict(
-        challenge=challenge or uuid4(),
-        correlation=correlation or uuid4(),
-        original=original or uuid4(),
-        replacement=uuid4(),
-        command=uuid4(),
-    )
+    ids = {
+        "challenge": challenge or uuid4(),
+        "correlation": correlation or uuid4(),
+        "original": original or uuid4(),
+        "replacement": uuid4(),
+        "command": uuid4(),
+    }
     doc = {key: str(value) for key, value in ids.items()}
     doc.update(
         proof=str(uuid4()),
@@ -57,6 +57,7 @@ def evidence(*, challenge=None, correlation=None, original=None, ordinal=1, when
         transport=ordinal,
         runtime=Runtime(*BASELINE, now + timedelta(minutes=5), run_id=ids["replacement"]),
         probe_at=now,
+        clocks_agree=True,
         retired=True,
         service_identity_verified=True,
         empty=True,
@@ -65,27 +66,39 @@ def evidence(*, challenge=None, correlation=None, original=None, ordinal=1, when
 
 
 class Termination(unittest.TestCase):
+    def test_utc_required_even_when_instant_matches(self):
+        doc, view = evidence()
+        offset = view.probe_at.astimezone(timezone(timedelta(hours=2)))
+        raw = encode(doc | {"checked_at": offset.isoformat()})
+        with self.assertRaisesRegex(PermissionError, "incomplete_termination"):
+            validate(raw, ISSUER, lambda _: self.fail("invalid timeline reached operator"))
+        with self.assertRaisesRegex(PermissionError, "untrusted_termination"):
+            validate(encode(doc), ISSUER, lambda _: replace(view, probe_at=offset))
+
     def test_ordered_receipt_and_fresh_independent_observation(self):
         doc, view = evidence()
         receipt, _ = validate(encode(doc), ISSUER, lambda challenge: view)
         self.assertEqual(receipt.original, view.original)
         for change in (
-            dict(issuer="different"),
-            dict(receipt_sha256=b""),
-            dict(challenge=uuid4()),
-            dict(original=uuid4()),
-            dict(correlation=uuid4()),
-            dict(replacement=uuid4()),
-            dict(transport=2),
-            dict(command=uuid4()),
-            dict(retired=False),
-            dict(service_identity_verified=False),
-            dict(empty=False),
-            dict(probe_at=view.probe_at - timedelta(seconds=1)),
-            dict(runtime=replace(view.runtime, run_id=uuid4())),
+            {"issuer": "different"},
+            {"receipt_sha256": b""},
+            {"challenge": uuid4()},
+            {"original": uuid4()},
+            {"correlation": uuid4()},
+            {"replacement": uuid4()},
+            {"transport": 2},
+            {"command": uuid4()},
+            {"clocks_agree": False},
+            {"clocks_agree": None},
+            {"clocks_agree": 1},
+            {"retired": False},
+            {"service_identity_verified": False},
+            {"empty": False},
+            {"probe_at": view.probe_at - timedelta(seconds=1)},
+            {"runtime": replace(view.runtime, run_id=uuid4())},
         ):
             with self.subTest(field=list(change)), self.assertRaises(PermissionError):
-                validate(encode(doc), ISSUER, lambda _: replace(view, **change))
+                validate(encode(doc), ISSUER, lambda _, change=change: replace(view, **change))
         with self.assertRaises(Unavailable):
             validate(
                 encode(doc),
@@ -95,7 +108,7 @@ class Termination(unittest.TestCase):
         for delta in (-31, 30):
             old, obs = evidence(when=datetime.now(UTC) + timedelta(seconds=delta))
             with self.assertRaisesRegex(PermissionError, "stale_termination"):
-                validate(encode(old), ISSUER, lambda _: obs)
+                validate(encode(old), ISSUER, lambda _, obs=obs: obs)
 
     def test_incomplete_or_contradictory_evidence(self):
         doc, view = evidence()
@@ -113,10 +126,10 @@ class Termination(unittest.TestCase):
             ):
                 validate(encode(doc | {field: False}), ISSUER, lambda _: view)
         for change in (
-            dict(original=doc["replacement"]),
-            dict(model_revision="0" * 40),
-            dict(stopped_at=doc["checked_at"]),
-            dict(idle_at=doc["restarted_at"]),
+            {"original": doc["replacement"]},
+            {"model_revision": "0" * 40},
+            {"stopped_at": doc["checked_at"]},
+            {"idle_at": doc["restarted_at"]},
         ):
             with self.assertRaisesRegex(PermissionError, "incomplete_termination"):
                 validate(encode(doc | change), ISSUER, lambda _: view)
@@ -127,14 +140,14 @@ class Termination(unittest.TestCase):
             *(
                 encode(doc | v)
                 for v in (
-                    dict(active=1),
-                    dict(queued=1),
-                    dict(admissions=True),
-                    dict(admissions=2),
-                    dict(service_identity=True),
-                    dict(sender_fenced=1),
-                    dict(checked_at="2026-01-01T12:30:11"),
-                    dict(transport=0),
+                    {"active": 1},
+                    {"queued": 1},
+                    {"admissions": True},
+                    {"admissions": 2},
+                    {"service_identity": True},
+                    {"sender_fenced": 1},
+                    {"checked_at": "2026-01-01T12:30:11"},
+                    {"transport": 0},
                 )
             ),
         ):

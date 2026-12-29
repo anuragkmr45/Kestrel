@@ -58,6 +58,7 @@ class Observation:
     replacement: UUID
     runtime: Runtime
     probe_at: datetime
+    clocks_agree: bool
     retired: bool
     service_identity_verified: bool
     empty: bool
@@ -96,6 +97,7 @@ def validate(
                 r.sender_fenced,
             )
         )
+        or any(t.utcoffset() != timedelta(0) for t in times)
         or times != tuple(sorted(times))
         or r.idle_at >= r.restarted_at
     ):
@@ -115,19 +117,20 @@ def validate(
         )
         != (r.challenge, r.correlation, r.original, r.command, r.transport, r.replacement)
         or type(trust.transport) is not int
+        or trust.clocks_agree is not True
         or trust.retired is not True
         or trust.empty is not True
         or trust.service_identity_verified is not True
         or not isinstance(trust.runtime, Runtime)
         or trust.runtime.run_id != r.replacement
         or not isinstance(trust.probe_at, datetime)
-        or not trust.probe_at.tzinfo
+        or trust.probe_at.utcoffset() != timedelta(0)
         or trust.probe_at < r.restarted_at
     ):
         raise PermissionError("untrusted_termination")
     trust.runtime.verify()
     now = datetime.now(UTC)
-    if not all(now - timedelta(seconds=30) <= t <= now for t in (trust.probe_at, r.checked_at)):
+    if not all(now - timedelta(seconds=30) < t <= now for t in (trust.probe_at, r.checked_at)):
         raise PermissionError("stale_termination")
     return r, min(trust.runtime.expires_at, min(trust.probe_at, r.checked_at) + timedelta(seconds=30))
 

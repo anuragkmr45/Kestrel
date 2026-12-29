@@ -2,6 +2,8 @@
 
 from uuid import uuid4
 
+from psycopg.errors import LockNotAvailable
+
 from checks.identities import TENANT
 from src.kestrel.http.routes import Problem
 from src.kestrel.store import service_pool
@@ -52,6 +54,19 @@ class Revocation(DatabaseCase):
             [("review_required" if pending else "denied",)],
         )
         self.assertIsNone(self.jobs.claim())
+
+    async def test_revoke_serializes_with_inflight_worker(self):
+        lease = self.jobs.claim()
+        with self.jobs.locked(lease) as (worker, _):
+            self.assertNotEqual(worker.info.backend_pid, self.admin.info.backend_pid)
+            # A second writer cannot publish revocation halfway through the worker transaction.
+            with self.assertRaises(LockNotAvailable), self.admin.transaction():
+                self.admin.execute("SET LOCAL lock_timeout = '100ms'")
+                self.disable()
+        self.disable()
+        self.check_fence()
+        with self.assertRaises(Problem):
+            self.jobs.renew(lease)
 
     async def test_disabled_queued_turn_does_not_occupy_a_slot(self):
         self.disable()
