@@ -27,6 +27,18 @@ def private(run):
     require(
         sql(
             run,
+            "control",
+            """SELECT count(*),count(DISTINCT metadata#>>'{receipt,version}'),
+            min(metadata#>>'{receipt,version}')
+            FROM kestrel.operations WHERE kind='preview' AND step_key LIKE 'bi.v1.preview_%'
+            AND status='succeeded'""",
+        )
+        == b"4|1|70a018b7fadd34f2199398ca1ed7a5d669bb76dd70534e65de26eae816bfb1c0",
+        "ordered comparison for both tile types and revisions",
+    )
+    require(
+        sql(
+            run,
             "bi-db",
             """SELECT count(*),count(DISTINCT native),bool_and(private),bool_and(cardinality(links)=1)
         FROM qa_write.witness WHERE step LIKE 'chart_%'""",
