@@ -56,3 +56,12 @@ R01 commit `bba3bbd`.
 - Mac, AI. K01 passed. D08 approves the initial critical set. Created eval/sales/v1/{critical.json,families.json,SHA256SUMS,README.md}, checks/journey.py and tests/contract/test_journey.py. Updated Mac records.
 - Python 3.12.12. Ran `python -B checks/journey.py`, `python -B -m unittest discover -s tests/contract -v` and `python -B checks/verify.py`. Fourteen tests and baseline passed. The oracle admitted the complete expected projection and rejected all 15 mutations, including swapped amounts with the same total, month shift, rank order, an incorrect fork and unauthorized values. A modified file, missing and extra case failed. No model or application score is implied.
 - R06 and K22 inherit the fixture when ready. Independent review of the projections is requested for K18. Small holdout only. Rollback in plan.md. Next K05.
+
+K04 commit `4c23212`.
+
+## K05 Contract and repository bootstrap
+
+- Mac, BE. No predecessors. Added pyproject.toml, uv.lock, .python-version, apps/web workspace and lock, both generated clients, src/kestrel/http, the fixture inference adapter, apps/mock_inference.py, checks/{generate.py,offline.sh,source_guard.py}, contract tests, .env.example, CONTRIBUTING.md and SECURITY.md. Expanded .gitignore and Mac records.
+- arm64, Python 3.12.12, uv 0.9.18, Node 24.12.0, npm 11.6.2, Next 16.5.3. The generator initially expected required fields on the empty topic command. Fixed optional fields and forward references. A guard match on the word Task-Tracker was a false positive, fixed with token boundaries and regression coverage.
+- Exported the staged source with `git checkout-index`. First offline run refused a missing psycopg binary wheel. Populated a separate environment with `uv sync --locked --no-build` using the development source. Repeated `KESTREL_PG17_BIN=… sh checks/offline.sh` on the isolated copy using cached dependencies. All 22 Python tests, 4 TypeScript contract tests, 15 operations, baseline, capacity, client regeneration, invalid turn denial, Next compilation and PG17 checks passed. Also ran `python -B -m apps.mock_inference` on loopback with an ephemeral identity. Health without auth returned 401. Authenticated T4 returned the exact fixed proposal. Stopped the server. `python -B checks/source_guard.py --history` passed.
+- This is a warm package-cache build, separate from K12 and R05. No public CI or deployment. See plan.md for rollback. Unblocks R02 and the K05 leg of R03, K06, K07, K09 and K12. Next R02 and K06.

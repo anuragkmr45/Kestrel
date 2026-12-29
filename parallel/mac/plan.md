@@ -39,3 +39,9 @@ The synthetic source uses a security-barrier projection over a private schema. T
 ## K04 frozen regression
 
 Use [sales v1](../../eval/sales/v1/README.md) for R06 and K22. D08 approves the critical set. English examples do not establish multilingual performance. The validation family stays out of training. Changes require a new revision and an independent data check against the source. Roll back by selecting the previous digest and scorer together. The first version has no earlier application baseline.
+
+## K05 contract bootstrap
+
+Use [the offline CI command and workspace instructions](../../CONTRIBUTING.md). uv and npm are installed locally. Their locks pin Python 3.12 and Node 24 dependencies without an extra build backend. The two generated clients share the existing OpenAPI operations, response types and parameters. Validation uses Draft 2020-12 and precompiled Ajv functions. Stream bodies are explicit caller-owned reads. The browser transport uses same-origin requests only. Secrets are obtained per request and never put in URLs. The separate FastAPI loopback fixture has four fixed outputs, no tools, a strict body cap and no privileges. The single-process mock makes no GPU throughput or tokenizer claim.
+
+The Mac reference scripts named checks/queue.py and checks/warehouse.py shadow standard and application imports when called by path. Run new modules with `python -B -m checks.NAME` and use the isolated runner for the existing PG checks. Keep the reviewed contract unchanged. The local source guard is a heuristic, with mandatory human review before any publication. Roll back this workspace by stopping the loopback service, selecting the prior compatible checkout and recreating environments from its pins. No database upgrade is involved. Reconcile external effects before any later rollback.

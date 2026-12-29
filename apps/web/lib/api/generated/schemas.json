@@ -1,0 +1,1206 @@
+{
+  "Id": {
+    "type": "string",
+    "format": "uuid"
+  },
+  "Counter": {
+    "type": "integer",
+    "minimum": 0,
+    "maximum": 9007199254740991
+  },
+  "Revision": {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 9007199254740991
+  },
+  "Cursor": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 2048
+  },
+  "Title": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 200,
+    "pattern": "\\S"
+  },
+  "Message": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 8000,
+    "pattern": "\\S"
+  },
+  "TurnStatus": {
+    "type": "string",
+    "enum": [
+      "queued",
+      "running",
+      "needs_input",
+      "reconciling",
+      "succeeded",
+      "failed",
+      "cancelled",
+      "denied",
+      "expired"
+    ]
+  },
+  "Problem": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "code",
+      "detail",
+      "request_id"
+    ],
+    "properties": {
+      "code": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "examples": [
+          "version_conflict",
+          "branch_busy",
+          "idempotency_conflict",
+          "event_window_expired"
+        ]
+      },
+      "detail": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512
+      },
+      "request_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "current_version": {
+        "$ref": "#/components/schemas/Counter"
+      },
+      "current_revision": {
+        "$ref": "#/components/schemas/Revision",
+        "maximum": 2147483647
+      }
+    }
+  },
+  "CreateThread": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "title"
+    ],
+    "properties": {
+      "title": {
+        "$ref": "#/components/schemas/Title"
+      }
+    }
+  },
+  "Thread": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "thread_id",
+      "title",
+      "root_branch_id",
+      "created_at"
+    ],
+    "properties": {
+      "thread_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "title": {
+        "$ref": "#/components/schemas/Title"
+      },
+      "root_branch_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "created_at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    }
+  },
+  "ThreadPage": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "items"
+    ],
+    "properties": {
+      "items": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+          "$ref": "#/components/schemas/Thread"
+        }
+      },
+      "next_cursor": {
+        "$ref": "#/components/schemas/Cursor"
+      }
+    }
+  },
+  "CreateBranch": {
+    "type": "object",
+    "additionalProperties": false,
+    "description": "Use an empty object for a fresh topic. The source turn, when set, must have succeeded in this thread.",
+    "properties": {
+      "from_turn_id": {
+        "$ref": "#/components/schemas/Id"
+      }
+    }
+  },
+  "Branch": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "branch_id",
+      "thread_id",
+      "version",
+      "created_at"
+    ],
+    "properties": {
+      "branch_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "thread_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "version": {
+        "$ref": "#/components/schemas/Counter"
+      },
+      "created_at": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "from_turn_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "active_turn_id": {
+        "$ref": "#/components/schemas/Id"
+      }
+    }
+  },
+  "BranchPage": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "items"
+    ],
+    "properties": {
+      "items": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+          "$ref": "#/components/schemas/Branch"
+        }
+      },
+      "next_cursor": {
+        "$ref": "#/components/schemas/Cursor"
+      }
+    }
+  },
+  "CreateTurn": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "branch_id",
+      "expected_version",
+      "text"
+    ],
+    "properties": {
+      "branch_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "expected_version": {
+        "$ref": "#/components/schemas/Counter"
+      },
+      "text": {
+        "$ref": "#/components/schemas/Message"
+      },
+      "referenced_result_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "dashboard_id": {
+        "$ref": "#/components/schemas/Id",
+        "description": "Context for reading or discussing a dashboard. Changes require the revision endpoint."
+      }
+    }
+  },
+  "ClarifyTurn": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "clarification_id",
+      "text"
+    ],
+    "properties": {
+      "clarification_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "text": {
+        "$ref": "#/components/schemas/Message"
+      }
+    }
+  },
+  "Clarification": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "clarification_id",
+      "question",
+      "expires_at"
+    ],
+    "properties": {
+      "clarification_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "question": {
+        "$ref": "#/components/schemas/Message"
+      },
+      "expires_at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    }
+  },
+  "ClarificationReply": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "clarification_id",
+      "question",
+      "text"
+    ],
+    "properties": {
+      "clarification_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "question": {
+        "$ref": "#/components/schemas/Message"
+      },
+      "text": {
+        "$ref": "#/components/schemas/Message"
+      }
+    }
+  },
+  "TurnTicket": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "thread_id",
+      "branch_id",
+      "turn_id",
+      "status_url",
+      "events_url"
+    ],
+    "properties": {
+      "thread_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "branch_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "turn_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "status_url": {
+        "type": "string",
+        "pattern": "^/v1/turns/[a-f0-9-]{36}$"
+      },
+      "events_url": {
+        "type": "string",
+        "pattern": "^/v1/turns/[a-f0-9-]{36}/events$"
+      }
+    }
+  },
+  "Turn": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "thread_id",
+      "branch_id",
+      "turn_id",
+      "expected_version",
+      "text",
+      "status",
+      "last_event_id",
+      "created_at"
+    ],
+    "properties": {
+      "thread_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "branch_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "turn_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "expected_version": {
+        "$ref": "#/components/schemas/Counter"
+      },
+      "committed_version": {
+        "$ref": "#/components/schemas/Revision"
+      },
+      "text": {
+        "$ref": "#/components/schemas/Message"
+      },
+      "status": {
+        "$ref": "#/components/schemas/TurnStatus"
+      },
+      "stage": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "description": "Current workflow stage at last_event_id. Fall back to status when unavailable."
+      },
+      "cancel_requested_at": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Time cancellation intent was accepted. Omit until requested. Check status for the final outcome."
+      },
+      "last_event_id": {
+        "$ref": "#/components/schemas/Revision"
+      },
+      "created_at": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "answer": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 32000,
+        "description": "Display-safe text. For schema lookups the server formats authorized catalogue metadata here."
+      },
+      "analysis": {
+        "$ref": "#/components/schemas/AnalysisView"
+      },
+      "result_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "dashboard_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "dashboard_revision": {
+        "$ref": "#/components/schemas/Revision",
+        "maximum": 2147483647
+      },
+      "clarification": {
+        "$ref": "#/components/schemas/Clarification"
+      },
+      "clarification_history": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ClarificationReply"
+        }
+      },
+      "problem": {
+        "$ref": "#/components/schemas/Problem"
+      }
+    },
+    "dependentRequired": {
+      "dashboard_revision": [
+        "dashboard_id"
+      ]
+    },
+    "allOf": [
+      {
+        "if": {
+          "properties": {
+            "status": {
+              "const": "needs_input"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "clarification"
+          ]
+        },
+        "else": {
+          "not": {
+            "required": [
+              "clarification"
+            ]
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "status": {
+              "const": "succeeded"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "committed_version",
+            "answer"
+          ],
+          "not": {
+            "required": [
+              "cancel_requested_at"
+            ]
+          }
+        },
+        "else": {
+          "not": {
+            "required": [
+              "committed_version"
+            ]
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "status": {
+              "enum": [
+                "failed",
+                "denied",
+                "expired"
+              ]
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "problem"
+          ]
+        }
+      }
+    ]
+  },
+  "TurnPage": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "items"
+    ],
+    "properties": {
+      "items": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+          "$ref": "#/components/schemas/Turn"
+        }
+      },
+      "next_cursor": {
+        "$ref": "#/components/schemas/Cursor"
+      }
+    }
+  },
+  "TurnEvent": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "event_id",
+      "turn_id",
+      "status",
+      "stage",
+      "occurred_at"
+    ],
+    "properties": {
+      "event_id": {
+        "$ref": "#/components/schemas/Revision"
+      },
+      "turn_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "status": {
+        "$ref": "#/components/schemas/TurnStatus"
+      },
+      "stage": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+      },
+      "occurred_at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    }
+  },
+  "Feedback": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "category"
+    ],
+    "properties": {
+      "category": {
+        "type": "string",
+        "enum": [
+          "wrong_source",
+          "wrong_filter",
+          "wrong_value",
+          "wrong_chart",
+          "other"
+        ]
+      },
+      "comment": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000,
+        "pattern": "\\S"
+      }
+    }
+  },
+  "FeedbackReceipt": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "feedback_id",
+      "turn_id"
+    ],
+    "properties": {
+      "feedback_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "turn_id": {
+        "$ref": "#/components/schemas/Id"
+      }
+    }
+  },
+  "Period": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "start",
+      "end_exclusive"
+    ],
+    "properties": {
+      "start": {
+        "type": "string",
+        "format": "date"
+      },
+      "end_exclusive": {
+        "type": "string",
+        "format": "date"
+      }
+    }
+  },
+  "Filter": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "field",
+      "operator",
+      "values"
+    ],
+    "properties": {
+      "field": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "operator": {
+        "type": "string",
+        "enum": [
+          "eq",
+          "in",
+          "exclude"
+        ]
+      },
+      "values": {
+        "type": "array",
+        "minItems": 1,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "maxLength": 200
+        }
+      }
+    },
+    "if": {
+      "properties": {
+        "operator": {
+          "const": "eq"
+        }
+      }
+    },
+    "then": {
+      "properties": {
+        "values": {
+          "maxItems": 1
+        }
+      }
+    }
+  },
+  "AnalysisView": {
+    "type": "object",
+    "description": "Public summary of approved query context. Registry field names and metric keys are stable slugs.",
+    "additionalProperties": false,
+    "required": [
+      "metric",
+      "metric_revision",
+      "period",
+      "dimensions",
+      "filters"
+    ],
+    "properties": {
+      "metric": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "metric_revision": {
+        "$ref": "#/components/schemas/Revision",
+        "maximum": 2147483647
+      },
+      "currency": {
+        "type": "string",
+        "pattern": "^[A-Z]{3}$"
+      },
+      "calendar": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "description": "Approved calendar key, such as gregorian. Return together with reporting_timezone for new results."
+      },
+      "reporting_timezone": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "description": "IANA time zone used to compute the local reporting dates."
+      },
+      "population": {
+        "type": "string",
+        "enum": [
+          "all_permitted",
+          "rank",
+          "fixed"
+        ],
+        "description": "Applied population after resolving inheritance. Fixed membership uses cohort. A fresh ranking uses top_n."
+      },
+      "top_n": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "description": "Requested ranking size before limiting to available products."
+      },
+      "period": {
+        "$ref": "#/components/schemas/Period"
+      },
+      "comparison_period": {
+        "$ref": "#/components/schemas/Period"
+      },
+      "dimensions": {
+        "type": "array",
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "filters": {
+        "type": "array",
+        "uniqueItems": true,
+        "items": {
+          "$ref": "#/components/schemas/Filter"
+        }
+      },
+      "cohort": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "result_id",
+          "mode"
+        ],
+        "properties": {
+          "result_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "mode": {
+            "const": "fixed"
+          }
+        }
+      }
+    },
+    "dependentRequired": {
+      "calendar": [
+        "reporting_timezone"
+      ],
+      "reporting_timezone": [
+        "calendar"
+      ],
+      "top_n": [
+        "population"
+      ]
+    },
+    "allOf": [
+      {
+        "if": {
+          "required": [
+            "population"
+          ],
+          "properties": {
+            "population": {
+              "const": "rank"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "top_n"
+          ]
+        },
+        "else": {
+          "not": {
+            "required": [
+              "top_n"
+            ]
+          }
+        }
+      },
+      {
+        "if": {
+          "required": [
+            "population"
+          ],
+          "properties": {
+            "population": {
+              "const": "fixed"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "cohort"
+          ]
+        }
+      },
+      {
+        "if": {
+          "required": [
+            "cohort"
+          ]
+        },
+        "then": {
+          "properties": {
+            "population": {
+              "const": "fixed"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "Column": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "name",
+      "type"
+    ],
+    "properties": {
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "type": {
+        "type": "string",
+        "enum": [
+          "text",
+          "decimal",
+          "integer",
+          "boolean",
+          "date",
+          "timestamp"
+        ]
+      },
+      "unit": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      }
+    }
+  },
+  "ResultPage": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "result_id",
+      "as_of",
+      "expires_at",
+      "source",
+      "analysis",
+      "columns",
+      "rows"
+    ],
+    "properties": {
+      "result_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "as_of": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "expires_at": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "source": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      },
+      "analysis": {
+        "$ref": "#/components/schemas/AnalysisView"
+      },
+      "columns": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 100,
+        "items": {
+          "$ref": "#/components/schemas/Column"
+        }
+      },
+      "rows": {
+        "type": "array",
+        "maxItems": 100,
+        "description": "At most 1 MiB of compact UTF-8 JSON including metadata and cursor. Ordered by column. Render all values as plain text. A null cell is missing, never an implicit zero.",
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 8000
+          }
+        }
+      },
+      "next_cursor": {
+        "$ref": "#/components/schemas/Cursor"
+      }
+    }
+  },
+  "Dashboard": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "dashboard_id",
+      "revision",
+      "title",
+      "url_path",
+      "updated_at"
+    ],
+    "properties": {
+      "dashboard_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "revision": {
+        "$ref": "#/components/schemas/Revision",
+        "maximum": 2147483647
+      },
+      "title": {
+        "$ref": "#/components/schemas/Title"
+      },
+      "url_path": {
+        "type": "string",
+        "description": "Same-origin application redirect that authorizes the current viewer before opening the internal BI instance.",
+        "pattern": "^/bi/dashboard/[a-f0-9-]{36}/$"
+      },
+      "updated_at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    }
+  },
+  "ReviseDashboard": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "thread_id",
+      "branch_id",
+      "expected_version",
+      "base_revision",
+      "text"
+    ],
+    "properties": {
+      "thread_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "branch_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "expected_version": {
+        "$ref": "#/components/schemas/Counter"
+      },
+      "base_revision": {
+        "$ref": "#/components/schemas/Revision",
+        "maximum": 2147483647
+      },
+      "text": {
+        "$ref": "#/components/schemas/Message"
+      }
+    }
+  },
+  "listThreads": {
+    "type": "object",
+    "properties": {
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 25
+      },
+      "cursor": {
+        "$ref": "#/components/schemas/Cursor"
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "createThread": {
+    "type": "object",
+    "properties": {
+      "idempotency_key": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "body": {
+        "$ref": "#/components/schemas/CreateThread"
+      }
+    },
+    "required": [
+      "idempotency_key",
+      "body"
+    ],
+    "additionalProperties": false
+  },
+  "getThread": {
+    "type": "object",
+    "properties": {
+      "thread_id": {
+        "$ref": "#/components/schemas/Id"
+      }
+    },
+    "required": [
+      "thread_id"
+    ],
+    "additionalProperties": false
+  },
+  "listBranches": {
+    "type": "object",
+    "properties": {
+      "thread_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 25
+      },
+      "cursor": {
+        "$ref": "#/components/schemas/Cursor"
+      }
+    },
+    "required": [
+      "thread_id"
+    ],
+    "additionalProperties": false
+  },
+  "createBranch": {
+    "type": "object",
+    "properties": {
+      "thread_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "idempotency_key": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "body": {
+        "$ref": "#/components/schemas/CreateBranch"
+      }
+    },
+    "required": [
+      "thread_id",
+      "idempotency_key",
+      "body"
+    ],
+    "additionalProperties": false
+  },
+  "listTurns": {
+    "type": "object",
+    "properties": {
+      "thread_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "branch_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 25
+      },
+      "cursor": {
+        "$ref": "#/components/schemas/Cursor"
+      }
+    },
+    "required": [
+      "thread_id",
+      "branch_id"
+    ],
+    "additionalProperties": false
+  },
+  "createTurn": {
+    "type": "object",
+    "properties": {
+      "thread_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "idempotency_key": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "body": {
+        "$ref": "#/components/schemas/CreateTurn"
+      }
+    },
+    "required": [
+      "thread_id",
+      "idempotency_key",
+      "body"
+    ],
+    "additionalProperties": false
+  },
+  "getTurn": {
+    "type": "object",
+    "properties": {
+      "turn_id": {
+        "$ref": "#/components/schemas/Id"
+      }
+    },
+    "required": [
+      "turn_id"
+    ],
+    "additionalProperties": false
+  },
+  "getTurnEvents": {
+    "type": "object",
+    "properties": {
+      "turn_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "last_event_id": {
+        "$ref": "#/components/schemas/Counter"
+      }
+    },
+    "required": [
+      "turn_id"
+    ],
+    "additionalProperties": false
+  },
+  "clarifyTurn": {
+    "type": "object",
+    "properties": {
+      "turn_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "idempotency_key": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "body": {
+        "$ref": "#/components/schemas/ClarifyTurn"
+      }
+    },
+    "required": [
+      "turn_id",
+      "idempotency_key",
+      "body"
+    ],
+    "additionalProperties": false
+  },
+  "cancelTurn": {
+    "type": "object",
+    "properties": {
+      "turn_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "idempotency_key": {
+        "$ref": "#/components/schemas/Id"
+      }
+    },
+    "required": [
+      "turn_id",
+      "idempotency_key"
+    ],
+    "additionalProperties": false
+  },
+  "submitFeedback": {
+    "type": "object",
+    "properties": {
+      "turn_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "idempotency_key": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "body": {
+        "$ref": "#/components/schemas/Feedback"
+      }
+    },
+    "required": [
+      "turn_id",
+      "idempotency_key",
+      "body"
+    ],
+    "additionalProperties": false
+  },
+  "getResult": {
+    "type": "object",
+    "properties": {
+      "result_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 25
+      },
+      "cursor": {
+        "$ref": "#/components/schemas/Cursor"
+      }
+    },
+    "required": [
+      "result_id"
+    ],
+    "additionalProperties": false
+  },
+  "getDashboard": {
+    "type": "object",
+    "properties": {
+      "dashboard_id": {
+        "$ref": "#/components/schemas/Id"
+      }
+    },
+    "required": [
+      "dashboard_id"
+    ],
+    "additionalProperties": false
+  },
+  "reviseDashboard": {
+    "type": "object",
+    "properties": {
+      "dashboard_id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "idempotency_key": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "body": {
+        "$ref": "#/components/schemas/ReviseDashboard"
+      }
+    },
+    "required": [
+      "dashboard_id",
+      "idempotency_key",
+      "body"
+    ],
+    "additionalProperties": false
+  }
+}

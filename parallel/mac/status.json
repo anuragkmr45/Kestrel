@@ -18,5 +18,9 @@
   "K04": {
     "state": "verified",
     "note": "K01 and D08. eval/sales/v1 frozen with T1–T7, fresh, regional and edit pairs. checks/journey.py and 15 mutation cases passed. Application and live evidence remain separate."
+  },
+  "K05": {
+    "state": "verified",
+    "note": "Locked Python 3.12 and Node 24. Offline indexed checkout passed generated clients for 15 operations, 22 Python tests, 4 web tests, Next build and PG17. Loopback inference and malformed turn denial passed. See CONTRIBUTING.md."
   }
 }
