@@ -389,3 +389,7 @@ Ran scripts.validation.context, compose_core, compose_hot and compose_test. Corr
 ## K28 · mac-tiles-01
 
 Mac BI after 7746f5d. K15 and K27 accepted. Added apps/bi/draft.sql, apps/web/scripts/draft.mjs, checks/draft_lab.py, src/kestrel/adapters/bi_draft.py and bi_query.py, tests/bi/test_draft.py and tests/contract/test_bi_draft.py. Extended apps/bi/lab.py and checks/bi_lab.py with a disposable-only route. See docs/deployment/drafts.md and MAC-K28-002 for run conditions, negative cases, rollback and the pending Windows comparison. An isolated archive plus the listed changes passed checks/verify.py, capacity self-test, 30 monitor and 112 contract tests, checks.draft_lab and checks.bi_lab. R12 and persistent drafts remain gated.
+
+## K28 Joint disposable chart and table comparison
+
+Mac and Windows BI after 50e2320. K15 and K27 verified. Matched the MAC-K28-002 report SHA-256 to Windows 3617cd5, read the K28 case, independent source comparison, handoff and status as data. No peer code ran. Windows checked twenty values, four totals, order and 270 negative against win-tiles-01. Mac previously ran authenticated 403 denials, repeat owner, Chrome and withdrawal on Superset 6.1.0 ARM64. Ran checks/verify.py, 115 contract cases, scoped Git review and queue. Combined record in Mac status, cases, K28 handoff and log. Commit indexed by mac-tiles-joint-02. Keep the K27 reader on rollback. Next R12 with native coordination and isolated Docker parity. No persistence or release enabled.

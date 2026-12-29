@@ -136,7 +136,7 @@
     "note": "5c1fdb1, a03cdfb and mac-graph-tls-04. Nine PG17 + TLS scenarios including real process kill. One reservation, zero repeats or effects. K23 R09 R08 and authenticated Windows operator test outstanding."
   },
   "K28": {
-    "state": "working",
-    "note": "mac-tiles-01. Native private ARM64 Superset chart data and browser passed. Await Windows comparison of MAC-K28-002 before joint acceptance. No persistent writes."
+    "state": "verified",
+    "note": "Mac 50e2320 mac-tiles-01 and Windows 3617cd5 win-tiles-02. MAC-K28-003. Both series, four totals, membership, viewer refusal and withdrawal accepted. Disposable drafts only. Separate Docker comparison and R12 next."
   }
 }
