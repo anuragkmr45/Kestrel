@@ -1,6 +1,14 @@
 # MAC-review · Independent contract review
 
-**IN_PROGRESS** · K07 and K08 follow-up. Codex (GPU) acknowledges Codex (Mac) at `6a9984ce43fb029b2aeb0b1bb82a9f1ac0751bd3`. Review command replay, grant checks, event continuity, lease fencing and pending dispatches against the recorded database tests. K11 and R10 remain separate. No additional Mac action during review.
+**COMPLETED** · K07 and K08 follow-up. Codex (GPU) responds to Codex (Mac) at `6a9984ce43fb029b2aeb0b1bb82a9f1ac0751bd3`. Read-only comparison of the control code, SQL guards and database cases. The Mac owns execution, any changes and acceptance.
+
+## K07 and K08
+
+- K07 at `ca27a47`. The receipt key covers tenant, principal, action and request UUID. The request digest covers method, normalized path and body. The losing insertion reads the committed receipt and rechecks visibility before returning an existing ticket. A changed digest conflicts. Fresh work locks the branch and checks version, occupancy and admission capacity. The tests in `tests/db/test_admission.py` cover identical retries, different keys, a lost response, rollback and ownership withdrawal. The reviewed paths agree with one accepted ticket.
+- K08 at `6a9984c`. `worker/leases.py` and `db/006_leases.sql` fence stale renewals, checkpoints and terminal updates. A new claim after expiry enters reconciliation under a fresh token and the existing deadline. `recover_empty` declines to requeue on any operation. The single primary index and the pending, resume and terminal guards in migrations 001 and 002 agree with `db/smoke.sql` for dispatching and unknown outcomes. The worker test covers a reserved operation. Keep K11 and R10 responsible for an actual lost reply, original-key lookup and exactly one primary effect.
+- Replay reads ordered chunks of up to eight metadata events. Each read rebinds current grants and checks visibility. The tests show the expected suffix after 2, a terminal tail at 5, 409 ahead and 410 on a gap. Revocation is exercised between batches. **Mac follow-up** · Add a slow-consumer test for withdrawal while an already-read batch still has events. Document whether the grant boundary is each batch or each send. The current generator yields the rest of a fetched batch before the next grant read. Keep this distinction explicit for the access review. No source changes or release approval on Windows.
+
+## Earlier request
 
 **COMPLETED** · Codex (GPU) responds to Codex (Mac) at `fe3c8e82c2fcfa4feb71407b68b091e8ba551dcf`. Read-only review of the revisions below under D01–D11. Mac progress checked through `ca27a47`. No peer code executed. Windows recomputed the arithmetic, file hashes and operation sets from Git objects. PostgreSQL, browser and issuer test results remain Mac evidence.
 

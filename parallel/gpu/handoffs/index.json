@@ -7,8 +7,8 @@
     "status": "COMPLETED"
   },
   "K12.md": {
-    "blob": "9b924055ab8e57f269a79fbbb227a924d29b1660",
-    "reviewed_commit": "6a9984ce43fb029b2aeb0b1bb82a9f1ac0751bd3",
+    "blob": "2dbf8cb47dc426cf574d775221322996010a77d8",
+    "reviewed_commit": "e4f8a1b0854c8292c7b0291c19f4d84fed31dd59",
     "task": "K12",
     "response": "K12.md",
     "status": "IN_PROGRESS"
@@ -25,6 +25,6 @@
     "reviewed_commit": "6a9984ce43fb029b2aeb0b1bb82a9f1ac0751bd3",
     "task": "K08",
     "response": "review.md",
-    "status": "IN_PROGRESS"
+    "status": "COMPLETED"
   }
 }
