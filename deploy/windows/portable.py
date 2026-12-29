@@ -188,6 +188,7 @@ def pack(store, carrier):
     carrier = directory(carrier.parent, carrier.name)
     destination = directory(carrier, "media")
     release = directory(directory(carrier, "releases"), rev)
+    check.catalogue(carrier, rev, sender=True)
     source_dir = directory(release, "source")
     controls, copied = pack_control(source_dir)
     copied += transfer(store, destination, media)
@@ -208,6 +209,30 @@ def pack(store, carrier):
     match(receipt, member("release.json", len(data), pin))
     return dict(revision=rev, platform=check.PLATFORM, receipt=pin, copied_bytes=copied,
                 source_files=len(source), media_files=len(media), verifier_sha256=check.digest(Path(check.__file__)))
+
+
+def export_release(carrier, revision, pin, destination):
+    """Project a reviewed local cache onto a separate, single-revision disk tree."""
+    require(destination.is_absolute() and ".." not in destination.parts and destination.name
+            and not any(destination.is_relative_to(tree) or tree.is_relative_to(destination)
+                        for tree in (carrier, kit.ROOT)), "separate_output")
+    check.root(destination.parent)
+    doc = check.read(carrier, revision, pin)
+    prefix = f"releases/{revision}/"
+    rows = [member(prefix + "release.json", len(check.encode(doc)), pin)]
+    for key, path in (("source", prefix + "source/"), ("media", "media/")):
+        check.check_rows(doc[key])
+        rows.extend(dict(row, path=path + row["path"]) for row in doc[key])
+    rows.sort(key=lambda row: row["path"])
+    names = check.check_rows(rows)
+    if os.path.lexists(destination):
+        check.layout(destination, names, resuming=True)
+    check.verify(carrier, revision, pin, sender=True)
+    target = directory(destination.parent, destination.name)
+    copied = transfer(carrier, target, rows)
+    report = check.verify(target, revision, pin)
+    report["copied_bytes"] = copied
+    return report
 
 
 def local_images():
@@ -274,11 +299,16 @@ def main():
     modes = cli.add_subparsers(dest="action", required=True)
     sub = modes.add_parser("pack")
     sub.add_argument("--carrier", type=Path, required=True, help="Absolute path for the private transfer kit")
+    sub = modes.add_parser("export", help="Copy only one pinned release from the local pack cache")
+    check.arguments(sub)
+    sub.add_argument("--destination", type=Path, required=True, help="Separate private single-release directory")
     for action in ("verify", "import"):
         check.arguments(modes.add_parser(action))
     args = cli.parse_args()
     if args.action == "pack":
         result = pack(resident.store(), args.carrier)
+    elif args.action == "export":
+        result = export_release(args.carrier, args.revision, args.trusted_sha256, args.destination)
     else:
         dest = None
         if args.action == "import":

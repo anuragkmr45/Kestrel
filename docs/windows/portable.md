@@ -16,7 +16,19 @@ if ($LASTEXITCODE) { throw 'Keep the sidecars and check the original kit' }
 
 The sender revalidates CPU wheels, archive layers, the Qwen snapshot, package inventories and the approved Git tree. The release contains tracked checks, tests, planning inputs, contracts, templates, Windows implementation and operating notes. The current packer also includes two synthetic data files under `source/synthetic-k21`. The sender needs the already reviewed MAC-K21-002 ancestor `a88ba14` in the Mac tracking branch. It checks the exact adapter and decoder hashes, canonical encoding and generated decoder order. No additional peer files, code or holdout data are imported. Drivers, credentials, local logs, private settings, caches and Git history stay outside the carrier. The model and runtime are **private transfer media**. Never add this directory to Git or distribute without the separate license review.
 
-Record the printed revision, release receipt SHA-256 and verifier SHA-256 in an independent trusted record. Copy only `media` and the chosen `releases/<revision>` directory, retaining that layout. Use an approved private offline channel. Reuse an existing media tree only with identical hashes. A matching `.partial` sidecar resumes after checking every existing byte. A changed prefix, target mismatch or surplus file needs inspection. Preserve the conflict and choose a separate fresh carrier.
+Keep the printed revision, release receipt SHA-256 and verifier SHA-256 in an independent trusted record. The sender cache can retain earlier rollback versions. Transfer only one revision. Use the selected release and receipt to export a **separate** directory on approved private storage. Budget a further 19.2 GB for a new copy plus the reserve on that volume.
+
+```powershell
+$rev = Read-Host 'Reviewed 40 character Windows commit'
+$pin = Read-Host 'Trusted receipt SHA256'
+$single = Read-Host 'Separate absolute output directory under an existing private parent'
+python -B -m deploy.windows.portable export --carrier $carrier --revision $rev --trusted-sha256 $pin --destination $single
+if ($LASTEXITCODE) { throw 'Keep the transfer closed and inspect the selected release' }
+```
+
+The exporter accepts only `media` and `releases` at the cache root. It reads only the independently pinned source and common media. The receiver rejects extra revisions, unexpected siblings and unfinished files. Do not send the parent cache. No credentials, Git directory, driver or local runtime state are needed. Protect both directories from concurrent changes. Use an approved private offline channel after license review.
+
+For an interrupted copy use the same export command. It verifies the original input, checks a retained `.partial` prefix byte for byte and preserves existing matching files. A changed prefix, target mismatch or surplus file needs inspection. Preserve the conflict and use a fresh directory. If copying a previous release use that release's original verifier and pin, then confirm the layout with the updated standalone verifier before any installation. Older helpers predate the single-revision checks.
 
 ## Verify before using receiver code
 

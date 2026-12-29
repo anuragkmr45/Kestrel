@@ -89,13 +89,17 @@ def check_rows(rows):
     return set(names)
 
 
-def layout(folder, names):
+def layout(folder, names, *, resuming=False):
     """No extraction or following paths from an unverified manifest."""
     root(folder)
     expected = {""}
     for name in names:
         parts = name.split("/")
         expected.update("/".join(parts[:i]) for i in range(1, len(parts)))
+    require(not (names & expected))
+    if resuming:
+        suffixes = {name + ".partial" for name in names}
+        require(suffixes.isdisjoint(names) and suffixes.isdisjoint(expected))
     found, dirs = set(), set()
     pending = [""]
     while pending:
@@ -107,10 +111,12 @@ def layout(folder, names):
                 ordinary(item, directory=True)
                 pending.append(relative)
             else:
+                if resuming and relative not in names:
+                    relative = relative.removesuffix(".partial")
                 require(relative in names and relative not in found)
                 ordinary(item)
                 found.add(relative)
-    require(dirs == expected and found == names)
+    require(resuming or (dirs == expected and found == names))
 
 
 def check_tree(folder, rows):
@@ -139,8 +145,22 @@ def read(carrier, revision, trusted):
     return doc
 
 
-def verify(carrier, revision, trusted):
+def catalogue(carrier, revision, *, sender=False):
+    """Only a local sender can select one revision from a multi-release cache."""
+    root(carrier)
+    require({f.name for f in carrier.iterdir()} == {"media", "releases"})
+    revisions = root(carrier / "releases")
+    selected = False
+    for item in revisions.iterdir():
+        require(COMMIT.fullmatch(item.name) and (sender or item.name == revision))
+        ordinary(item, directory=True)
+        selected |= item.name == revision
+    require(selected)
+
+
+def verify(carrier, revision, trusted, *, sender=False):
     doc = read(carrier, revision, trusted)
+    catalogue(carrier, revision, sender=sender)
     src = carrier / "releases" / revision / "source"
     source_bytes = check_tree(src, doc["source"])
     media_bytes = check_tree(carrier / "media", doc["media"])

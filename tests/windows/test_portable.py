@@ -84,6 +84,81 @@ class Portable(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "external_carrier_required"):
             p.pack(self.src, self.root)
 
+    def pack_two(self):
+        cache = self.root / "local"
+        with (patch.object(p.coordination, "gpu_commit", return_value=REV) as commit,
+              patch.object(p, "pack_control", return_value=([], 0)),
+              patch.object(p, "source_rows", return_value=[self.row]),
+              patch.object(p.kit, "ROOT", self.src), patch.object(p, "verified_media", return_value=[self.row])):
+            pin = p.pack(self.src, cache)["receipt"]
+            commit.return_value = "b" * 40
+            p.pack(self.src, cache)
+        return cache, pin
+
+    def test_export_pins_one_release_and_resumes_verified_bytes_only(self):
+        cache, pin = self.pack_two()
+        media = self.dst / "media"
+        media.mkdir()
+        (media / "kit.tar.partial").write_bytes(self.raw[:3])
+        before = self.dst / "releases"
+        with patch.object(p, "local_images") as daemon:
+            report = p.export_release(cache, REV, pin, self.dst)
+            daemon.assert_not_called()
+        receipt_size = (before / REV / "release.json").stat().st_size
+        self.assertEqual(report["copied_bytes"], 2 * len(self.raw) + receipt_size - 3)
+        self.assertEqual(report["receipt"], pin)
+        self.assertEqual([f.name for f in before.iterdir()], [REV])
+        self.assertEqual(len(list((cache / "releases").iterdir())), 2)
+        self.assertEqual(p.export_release(cache, REV, pin, self.dst)["copied_bytes"], 0)
+        self.assertEqual(p.check.verify(self.dst, REV, pin)["media_files"], 1)
+        with patch.object(p, "verified_media") as component, self.assertRaises(ValueError):
+            p.receive(cache, REV, pin, self.root / "installed")
+        component.assert_not_called()
+
+    def test_export_rejects_mixed_targets_before_copy_and_preserves_conflicts(self):
+        cache, pin = self.pack_two()
+        for target in (self.root, cache, cache / "export", p.kit.ROOT / "copy"):
+            with self.assertRaisesRegex(ValueError, "separate_output"):
+                p.export_release(cache, REV, pin, target)
+        for extra in (self.dst / "extra", self.dst / "releases" / ("b" * 40), self.dst / "media" / "wrong"):
+            extra.mkdir(parents=True)
+            with patch.object(p, "transfer") as transfer, self.assertRaises(ValueError):
+                p.export_release(cache, REV, pin, self.dst)
+            transfer.assert_not_called()
+            extra.rmdir()
+        conflict = self.dst / "media" / "kit.tar.partial"
+        conflict.write_bytes(b"bad")
+        with self.assertRaisesRegex(ValueError, "partial_mismatch"):
+            p.export_release(cache, REV, pin, self.dst)
+        self.assertEqual(conflict.read_bytes(), b"bad")
+
+    def test_export_checks_pin_source_and_space_before_copying_content(self):
+        cache, pin = self.pack_two()
+        self.space.return_value.free = p.RESERVE + 1
+        with self.assertRaisesRegex(ValueError, "disk_reserve"):
+            p.export_release(cache, REV, pin, self.dst)
+        self.assertFalse(any(f.is_file() for f in self.dst.rglob("*")))
+        with patch.object(p, "transfer") as transfer:
+            with self.assertRaises(ValueError):
+                p.export_release(cache, REV, "0" * 64, self.dst)
+            (cache / "media" / "kit.tar").write_bytes(b"tamper")
+            with self.assertRaises(ValueError):
+                p.export_release(cache, REV, pin, self.dst)
+            transfer.assert_not_called()
+
+    def test_export_cli_uses_selected_revision_and_rejects_a_different_receipt(self):
+        cache, pin = self.pack_two()
+        argv = ["portable", "export", "--carrier", str(cache), "--revision", REV,
+                "--destination", str(self.dst), "--trusted-sha256", pin]
+        with patch.object(p.sys, "argv", argv), patch("builtins.print") as output:
+            p.main()
+            report = p.json.loads(output.call_args.args[0])
+            self.assertEqual((report["revision"], report["receipt"]), (REV, pin))
+            argv[-1] = "0" * 64
+            with self.assertRaises(ValueError):
+                p.main()
+            output.assert_called_once()
+
     def test_source_must_match_reviewed_git_tree(self):
         oid = p.hashlib.sha1(b"blob 7\0offline", usedforsecurity=False).hexdigest()
         tree = ("100644 blob " + oid + "\tkit.tar\0").encode()

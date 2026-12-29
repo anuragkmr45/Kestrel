@@ -89,7 +89,7 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "K32 and K33 pending. R05 starter accepted. win-portable-03 verified 188 source and 55 AMD64 media files, Compose CPU checks and SDK output offline at 8b807df. Clean rebuild, restored roles and rollback unresolved."
+    "note": "K32 and K33 pending. R05 starter accepted. win-portable-03 at 8b807df retained. win-export-01 selected one revision from two disposable releases. Clean offline rebuild, role restore and rollback outstanding."
   },
   "R14": {
     "state": "blocked",

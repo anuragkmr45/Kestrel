@@ -68,7 +68,7 @@ class Transfer(unittest.TestCase):
         with self.assertRaises(ValueError):
             v.verify(self.carrier, REV, self.pin)
         file.write_bytes(b"# example")
-        for root in (self.release, self.source / "tests", self.media):
+        for root in (self.carrier, self.release.parent, self.release, self.source / "tests", self.media):
             extra = root / "unexpected"
             extra.mkdir()
             with self.assertRaises(ValueError):
@@ -77,6 +77,35 @@ class Transfer(unittest.TestCase):
         file.unlink()
         with self.assertRaises(ValueError):
             v.verify(self.carrier, REV, self.pin)
+
+    def test_multiple_releases_require_explicit_sender_selection(self):
+        sibling = self.release.with_name("2" * 40)
+        sibling.mkdir()
+        (sibling / "ignored").write_bytes(b"previous release")
+        with self.assertRaises(ValueError):
+            v.verify(self.carrier, REV, self.pin)
+        reviewed = v.verify(self.carrier, REV, self.pin, sender=True)
+        self.assertEqual(reviewed["revision"], REV)
+        for extra in (self.carrier / "unreviewed", self.release.parent / "latest",
+                      self.release.parent / ("3" * 40)):
+            with self.subTest(name=extra.name), self.assertRaises(ValueError):
+                extra.write_bytes(b"unexpected")
+                v.verify(self.carrier, REV, self.pin, sender=True)
+            extra.unlink()
+
+    def test_sidecars_only_allowed_during_copy_without_ambiguity(self):
+        names = {"kit.tar"}
+        file = self.media / "kit.tar"
+        sidecar = self.media / "kit.tar.partial"
+        file.rename(sidecar)
+        v.layout(self.media, names, resuming=True)
+        with self.assertRaises(ValueError):
+            v.layout(self.media, names)
+        with self.assertRaises(ValueError):
+            v.layout(self.media, names | {"kit.tar.partial"}, resuming=True)
+        file.write_bytes(b"kit")
+        with self.assertRaises(ValueError):
+            v.layout(self.media, names, resuming=True)
 
     def test_platform_reserved_names_and_malformed_rows(self):
         for name in ("", ".", "..", "a/../b", "a//b", "/absolute", "a/b.", "x:y", "a\\b", "LPT2.py",
