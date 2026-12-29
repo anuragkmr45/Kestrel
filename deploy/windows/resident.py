@@ -23,7 +23,7 @@ MODEL_PIN = "1f3798743b33857f2a9b4c9b08b42d5e6b87c808c516aa0d33a412459bb41a95"
 NAME = compose.RESIDENT
 LABEL = compose.LABEL
 CID = re.compile("[0-9a-f]{64}")
-MODULES = ("context_limit", "fixture", "guest_memory", "proposal", "runtime_worker", "stage_model",
+MODULES = ("context_limit", "fixture", "guest_isolation", "guest_memory", "proposal", "runtime_worker", "stage_model",
            "token_budget", "worker_health")
 INPUTS = ("examples/agent.json", "contracts/agent.schema.json", "contracts/workflow.json",
           "deploy/windows/runtime.json", "deploy/windows/qwen4b.files.json")

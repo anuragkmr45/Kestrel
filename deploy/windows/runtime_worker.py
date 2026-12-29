@@ -235,15 +235,15 @@ def check_telemetry(env, modules):
 
 
 def load(budget):
+    from . import guest_isolation
+
     check_telemetry(os.environ, sys.modules)
+    guest_isolation.verify()
     require(os.name == "posix" and os.geteuid() == 65534 and Path("/dev/dxg").is_char_device())
     budget.sample()
     cache = Path("/run/kestrel-cache")
-    flags = os.statvfs(cache).f_flag
-    require(cache.stat().st_uid == os.geteuid() and cache.stat().st_mode & 0o777 == 0o700
-            and not flags & os.ST_NOEXEC and flags & os.ST_NOSUID and flags & os.ST_NODEV
-            and os.environ.get("TRITON_CACHE_DIR") == str(cache / "triton")
-            and all(os.statvfs(p).f_flag & os.ST_NOEXEC for p in ("/tmp", "/run/kestrel-data")))
+    require(os.environ.get("TRITON_CACHE_DIR") == str(cache / "triton")
+            and os.environ.get("TORCHINDUCTOR_CACHE_DIR") == str(cache / "torch"))
     require({p.name for p in Path("/sys/class/net").iterdir()} == {"lo"})
     require({p.name for p in MODEL_DIR.iterdir()} == stage_model.EXPECTED)
     for name, spec in stage_model.expected_files().items():

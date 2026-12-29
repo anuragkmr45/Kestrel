@@ -2,8 +2,10 @@
 import asyncio
 from copy import deepcopy
 import json
+import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 from time import monotonic
 from unittest.mock import patch
@@ -14,6 +16,7 @@ from deploy.windows.gpu_kit import require
 
 
 CHILD = r"""
+import errno
 import json
 import os
 from pathlib import Path
@@ -24,7 +27,7 @@ from deploy.windows import guest_memory, worker_health
 
 if (os.geteuid() != 65534 or {p.name for p in Path("/sys/class/net").iterdir()} != {"lo"}
         or any(Path(p).exists() for p in ("/dev/dxg", "/dev/nvidia0", "/var/run/docker.sock",
-                                          "/models/selected", "/work/.git"))
+                                          "/work/.git"))
         or not all(os.statvfs(p).f_flag & os.ST_RDONLY for p in ("/work", "/"))
         or not all(os.statvfs(p).f_flag & os.ST_NOEXEC for p in ("/tmp", "/run/kestrel-data", "/run/kestrel-health"))
         or os.statvfs("/run/kestrel-cache").f_flag & os.ST_NOEXEC
@@ -33,6 +36,25 @@ if (os.geteuid() != 65534 or {p.name for p in Path("/sys/class/net").iterdir()} 
             "OTEL_LOGS_EXPORTER": "none"}):
     raise SystemExit(2)
 signal.alarm(60)
+if sys.argv[1:] == ["--storage"]:
+    from deploy.windows import guest_isolation, runtime_worker
+
+    guest_isolation.verify()
+    runtime_worker.check_telemetry(os.environ, sys.modules)
+    marker = runtime_worker.MODEL_DIR / "offline-control"
+    if list(marker.parent.iterdir()) != [marker] or marker.read_bytes() != b"disposable":
+        raise SystemExit(6)
+    try:
+        with marker.open("r+b"):
+            raise SystemExit(7)
+    except OSError as exc:
+        if exc.errno not in (errno.EROFS, errno.EACCES):
+            raise
+    for directory in ("cache", "data", "health"):
+        with (Path("/run/kestrel-" + directory) / "ephemeral").open("xb") as handle:
+            handle.write(b"local")
+elif sys.argv[1:] or Path("/models/selected").exists():
+    raise SystemExit(8)
 budget = guest_memory.Budget()
 budget.sample()
 with Path("/run/kestrel-cache/ok").open("xb") as out:
@@ -51,9 +73,13 @@ if sys.stdin.buffer.readline() != b"":
 """
 
 
-def setup(folder, name, label, *, protocol=False):
+def setup(folder, name, label, *, protocol=False, storage=False):
+    require(not (protocol and storage), "exclusive_control")
     work = folder / "work"
-    compose.kit.copy_inputs(work, ("deploy/windows/worker_health.py", "deploy/windows/guest_memory.py"))
+    if storage:
+        compose.kit.copy_inputs(work, resident.INPUTS + tuple(f"deploy/windows/{m}.py" for m in resident.MODULES))
+    else:
+        compose.kit.copy_inputs(work, ("deploy/windows/worker_health.py", "deploy/windows/guest_memory.py"))
     if protocol:
         source = Path(__file__).resolve().with_name("sdk_pipe_child.py")
         gpu_kit.regular(source)
@@ -66,14 +92,22 @@ def setup(folder, name, label, *, protocol=False):
     compose.validate(config, work, project.model or folder / "no-model")
     service = config["services"]["resident"]
     del service["deploy"]
-    service["volumes"] = service["volumes"][:1]
+    if storage:
+        control = folder / "disposable"
+        control.mkdir()
+        (control / "offline-control").write_bytes(b"disposable")
+        service["volumes"][1]["source"] = str(control)
+    else:
+        service["volumes"] = service["volumes"][:1]
     # Retain all resident limits. Only the measurement program runs in this CPU-only child.
     service.update(container_name=name, profiles=["test"], entrypoint=["python3", "-B", "/work/control.py"])
+    if storage:
+        service["entrypoint"].append("--storage")
     service["healthcheck"].update(interval="1s", start_period="2s", timeout="1s", retries=1)
     # Build a separate CPU-only test specification. The original remains immutable and gated.
     spec = folder / "control.json"
     spec.write_text(json.dumps({"services": {"control": service}}), encoding="utf8")
-    require("deploy" not in service and len(service["volumes"]) == 1
+    require("deploy" not in service and len(service["volumes"]) == (2 if storage else 1)
             and service["volumes"][0]["target"] == "/work" and service["network_mode"] == "none", "cpu_only")
     return ["docker", "compose", "--project-directory", str(folder), "--project-name", name,
             "-f", str(spec), "--profile", "test", "run", "--rm", "--no-deps", "-T", "--pull", "never",
@@ -97,9 +131,9 @@ async def interact(child, cmd, reply):
     require(await asyncio.wait_for(child.stdout.readline(), 20) == reply + b"\n", "pipe_protocol")
 
 
-async def run_case(folder, forced):
+async def run_case(folder, forced, *, storage=False):
     name, label = "kestrel-pipe-check-" + uuid4().hex, uuid4().hex
-    cmd, env, service = setup(folder, name, label)
+    cmd, env, service = setup(folder, name, label, storage=storage)
     with patch.object(resident, "NAME", name):
         require(not resident.existing(), "name_in_use")
         child = await asyncio.create_subprocess_exec(*cmd, env=env, stdin=asyncio.subprocess.PIPE,
@@ -150,15 +184,22 @@ async def run_case(folder, forced):
                 raise RuntimeError("stdin_eof_timeout") from None
         require(not resident.existing(), "cleanup")
         require(child.returncode != 0 if forced else child.returncode == 0, "exit_status")
+        if storage:
+            marker = folder / "disposable" / "offline-control"
+            require(list(marker.parent.iterdir()) == [marker] and marker.read_bytes() == b"disposable",
+                    "storage_control")
+            print("PASS offline role, effective limits, no IP endpoints, read-only surrogate, ephemeral cache")
         print("PASS Compose CPU", "scoped stop" if forced else "stdin EOF",
               "ready, wrong label refused, readiness withdrawn, no survivor", flush=True)
 
 
 async def main():
+    require(sys.argv[1:] in ([], ["--storage"]), "unknown_control")
+    require((os.name != "nt" or not resident.pending(resident.store())) and not resident.existing(), "slot_busy")
     gpu_kit.inspect_local()
     for forced in (False, True):
         with tempfile.TemporaryDirectory(prefix="kestrel-pipe-") as tmp:
-            await run_case(Path(tmp).resolve(), forced)
+            await run_case(Path(tmp).resolve(), forced, storage=bool(sys.argv[1:]))
 
 
 if __name__ == "__main__":

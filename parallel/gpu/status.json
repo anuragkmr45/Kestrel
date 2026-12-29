@@ -89,7 +89,7 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "K32 and K33 pending. R05 verified. Mac d231e01 recovery reviewed. win-layer-01 matched 50 ordered filesystem layers from the 7fd2964 release to all three installed AMD64 images. Clean host, isolation, roles and qualified K21 still pending."
+    "note": "K32 and K33 pending. R05 verified. Mac d231e01 recovery reviewed. Windows matched 50 filesystem layers at 7fd2964. win-isolation-01 checked two CPU workers, mount denials and effective roles. Need clean host, continuous egress and qualified K21."
   },
   "R14": {
     "state": "blocked",

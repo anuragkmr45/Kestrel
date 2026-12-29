@@ -64,6 +64,14 @@ After an unexpected exit preserve the private open receipt and binding files. A 
 
 The worker environment must exactly match the local immutable image defaults plus its approved Compose overrides. After creation, before releasing the startup frame, the supervisor checks for added, missing, duplicate or changed variables without printing values. Keep secrets outside Docker configuration and service environments. An unexpected variable holds startup. Check the Docker client configuration with OPS, retain the previous verified images and leave admission closed. Do not dump the container environment to logs.
 
+### Inspect the effective Linux worker permissions
+
+Run `python -B -m tests.windows.probe_compose_lifecycle --storage` from the reviewed Windows source while the model slot is empty. This uses two disposable, CPU-only containers in sequence. Each gets the worker modules and a temporary directory containing one control file at the same read-only mount point as a snapshot. Neither the host model directory nor a GPU is attached. The child checks whether it can open that control for writing without changing its contents. The test expects denial. Cache, data and health markers must be new in each container. The host confirms the control file survived unchanged.
+
+The live worker and this test both run `guest_isolation.verify()` before the first device or model inspection in the worker load path. This checks the effective and saved user and group, five empty capability sets, no new privileges, kernel syscall filtering, cgroup CPU and process limits, mounts and temporary storage. Only the compiler cache is executable among the four configured scratch areas. Memory and swap remain under the separate [memory guard](#linux-memory-guard).
+
+The network check is passive and happens before the inference engine creates local coordination sockets. It requires only loopback, no IPv4 routes, only loopback or unreachable IPv6 routes and no TCP, UDP or raw IP endpoints in the observed tables. It makes no connection, DNS query or external request. Combine this point-in-time check with the supervisor's ongoing network isolation and separate egress observations during a clean-host release drill. If these checks fail, hold startup and inspect the runtime configuration. Never relax isolation to make an image start.
+
 ### Check a stalled worker across the real Docker pipe
 
 The isolated Windows SDK tests use the approved image without a device, listening socket in the child or model mount. The only permitted model assets are six verified tokenizer and configuration files. The host uses loopback mTLS with disposable authentication. A test-only startup exchange and synthetic health marker prevent either side from starting a live worker. Run one test at a time with the resident slot empty.
