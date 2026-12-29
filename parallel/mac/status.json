@@ -112,8 +112,8 @@
     "note": "Three PG17 role, revocation and refresh tests. Separate 510000-item catalogue and 9999 joins verified. K22 evidence checks next."
   },
   "K22": {
-    "state": "working",
-    "note": "Mac synthetic retrieval checks passed. Await Windows optional dense decision and joint review."
+    "state": "verified",
+    "note": "Joint MAC-K22-001. Mac 221b5b0 mac-evidence-01 and Windows 29a93ed win-retrieval-01 agree on ten paths and 145 byte units maximum. Dense skipped under D05. R11 still requires K21."
   },
   "R08": {
     "state": "blocked",

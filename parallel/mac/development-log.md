@@ -261,3 +261,7 @@ Python 3.12, PG17.12, Node 24 and Chrome. Ran checks/verify.py, unittest discove
 ## Integrated verification · 275d66b
 
 Independent git archive of 275d66b. Python 3.12, disposable PG17.12, offline npm ci, static export and loopback Chrome. Ran checks/verify.py, capacity self-test, unittest discovery on monitoring and contracts, checks/isolated_pg.py, production web build, web contract, recovery and workspace suites, then KESTREL_WEB_EXPORT=1 npm run build and python -B -m apps.pilot --scenario journey. All 21 monitor, 76 Python contract, 78 database application, nine web contract/recovery and seven browser cases passed. Full synthetic T1–T7 and T1 reload checks passed. See Implementation.mmd for the distinction between running and planned paths. K27 Windows 0508aaa remains blocked pending placement, media and real sessions. K19 still requires the Windows operator.
+
+## K22 joint close
+
+Mac 221b5b0 and GPU 29a93ed paired in handoffs/K22.md. All ten expected paths and the maximum byte envelope matched. Dense skipped with cause. Windows also accepted K20 and the elapsed R10 case. K18 review acknowledged. No device or live service inference accepted.
