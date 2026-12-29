@@ -48,6 +48,7 @@ class Qualification(gateway.Gateway):
         self.baseline = len(backend.stats)
         self._challenge = None
         self._drained = 0
+        self._health_turn = None
 
     @staticmethod
     def _leaf(session):
@@ -92,6 +93,13 @@ class Qualification(gateway.Gateway):
             raise fixture.Rejected("invalid_fields")
         return payload
 
+    async def execute(self, request, reader, deadline):
+        result = await super().execute(request, reader, deadline)
+        if request.route == "GET /health" and self._health_turn is None:
+            # An authenticated health result binds the first turn. Later probes cannot rebind it.
+            self._health_turn = request.key
+        return result
+
     def operation(self, request, payload, deadline):
         return self.backend.prepare(payload)
 
@@ -132,6 +140,7 @@ class Qualification(gateway.Gateway):
                                                  for s in executions), "incomplete_trace")
         sequence = (self._challenge is not None and self._drained == 3 and self.validated
                     and self.gate.dispatched == 1 and evidence["covered"]
+                    and evidence["turns"] == 1 and self._health_turn == self.generation_key
                     and [(r.route, r.span.outcome) for r in self.observations.rows] ==
                     [("unattributed", "denied"), ("health", "ok"), ("execute", "ok")])
         return dict(requests=self.accepted, successes=self.responses, health=ok.count("health"),
@@ -143,6 +152,26 @@ class Qualification(gateway.Gateway):
                     queue_ms=metrics.quantiles(row[0] for row in self.completed_ms),
                     service_ms=metrics.quantiles(row[1] for row in self.completed_ms),
                     engine=metrics.engine(list(self.backend.stats)[self.baseline:]))
+
+
+class PairedTrial(Qualification):
+    """Only the paired K21 listener requires the MAC-K21-003 prefix before generation."""
+
+    def current(self, request):
+        super().current(request)
+        if request.route != "POST /v1/chat/completions":
+            return
+        rows = self.observations.rows
+        # Check before reading the body, before dispatch and before sending the reply.
+        # A concurrent arrival invalidates the experiment. Keep all prior observations.
+        if not (self.accepted == len(rows) == 3 and self._drained == 2
+                and self._challenge is not None and self._health_turn == request.key
+                and rows[2] is request.observation and rows[2].turn == request.key
+                and all(r.valid() for r in rows[:2])
+                and rows[0].turn is None and rows[0].span.outcome == "denied"
+                and rows[1].route == "health" and rows[1].turn == request.key and rows[1].span.outcome == "ok"):
+            self.gate.available(False)
+            raise fixture.Rejected("unavailable", 503)
 
 
 async def monitor(service):
@@ -182,7 +211,7 @@ async def pair(backend, peaks, control, initial, seconds):
     require(current_folder == folder and current_stamps == stamps, "configuration_changed")
     await backend.check()
     window = Window(settings, folder, stamps, monotonic() + seconds)
-    service = Qualification(window, backend, peaks, control)
+    service = PairedTrial(window, backend, peaks, control)
     service.check()
     private_record.runtime(window, backend.run_id)
     async with service._listen(settings.tls, settings.address, settings.port, settings.source):

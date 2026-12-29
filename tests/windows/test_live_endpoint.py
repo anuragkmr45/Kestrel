@@ -30,6 +30,7 @@ class LiveControls(unittest.IsolatedAsyncioTestCase):
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.assertFalse(self.folder.is_relative_to(fixture.ROOT))
         self.token = secrets.token_hex(32)
+        self.turn = str(uuid4())
         self.control = proposal.request(development_cases.exclusion())
         self.enterContext(patch.object(context_limit, "REQUEST_SHA256",
                                        sha256(fixture.encode(self.control) + b"\n").hexdigest()))
@@ -48,9 +49,10 @@ class LiveControls(unittest.IsolatedAsyncioTestCase):
         self.peaks = metrics.ResourcePeaks()
         self.service = live.Qualification(self.window, self.backend, self.peaks, self.control)
 
-    async def send(self, addr, payload=None, *, denied=False):
+    async def send(self, addr, payload=None, *, denied=False, key=None):
         bearer = secrets.token_hex(32) if denied else self.token
-        return await loopback_client.exchange(addr, self.client, bearer, payload)
+        turn = key if key is not None or denied else self.turn
+        return await loopback_client.exchange(addr, self.client, bearer, payload, key=turn)
 
     def test_default_disabled_and_service_material_cannot_enable_model(self):
         path = fixture.ROOT / "deploy/windows/model-endpoint.example.json"
@@ -122,7 +124,7 @@ class LiveControls(unittest.IsolatedAsyncioTestCase):
             async with service.loopback(self.server) as addr:
                 if not late:
                     self.assertEqual((await self.send(addr, denied=True)).status, 401)
-                response = await loopback_client.exchange(addr, self.client, self.token, ready=ready)
+                response = await loopback_client.exchange(addr, self.client, self.token, key=self.turn, ready=ready)
                 self.assertEqual(response.status, 200)
                 if late:
                     self.assertEqual((await self.send(addr, denied=True)).status, 401)
@@ -131,6 +133,102 @@ class LiveControls(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([counts[k] for k in ("denied", "health", "dispatches", "replies")], [1] * 4)
             self.assertTrue(counts["validated"])
             self.assertFalse(counts["control_sequence"])
+
+    async def test_mismatched_turn_does_not_dispatch_or_reopen_the_window(self):
+        for extra in (False, True):
+            with self.subTest(extra_health=extra):
+                engine = Simulated()
+                await engine.backend.start()
+                service = live.PairedTrial(self.window, engine.backend, self.peaks, self.control)
+                second = str(uuid4())
+                async with service.loopback(self.server) as addr:
+                    self.assertEqual((await self.send(addr, denied=True)).status, 401)
+                    self.assertEqual((await self.send(addr)).status, 200)
+                    if extra:
+                        self.assertEqual((await self.send(addr, key=second)).status, 200)
+                    wrong = await self.send(addr, self.control, key=second)
+                    self.assertEqual(wrong.status, 503)
+                    self.assertFalse(service.gate.ready)
+                    self.assertEqual((await self.send(addr, self.control)).status, 503)
+                report = service.report()
+                self.assertFalse(report["control_sequence"])
+                self.assertEqual((report["dispatches"], engine.calls), (0, ["start"]))
+                self.assertNotIn(second, str(report))
+
+    async def test_live_trial_requires_the_confirmed_controls_before_dispatch(self):
+        for mode in ("none", "no_health", "ready", "no_denial", "reversed", "extra", "undrained"):
+            with self.subTest(mode=mode):
+                engine = Simulated()
+                await engine.backend.start()
+                service = live.PairedTrial(self.window, engine.backend, self.peaks, self.control)
+                async with service.loopback(self.server) as addr:
+                    if mode == "reversed":
+                        self.assertEqual((await self.send(addr)).status, 200)
+                    if mode not in {"none", "no_denial"}:
+                        self.assertEqual((await self.send(addr, denied=True)).status, 401)
+                    if mode not in {"none", "no_health", "reversed"}:
+                        reply = await loopback_client.exchange(addr, self.client, self.token,
+                                                               key=self.turn, ready=mode == "ready")
+                        self.assertEqual(reply.status, 200)
+                    if mode == "extra":
+                        self.assertEqual((await self.send(addr)).status, 200)
+                    if mode == "undrained":
+                        service._drained -= 1
+                    self.assertEqual((await self.send(addr, self.control)).status, 503)
+                    self.assertFalse(service.gate.ready)
+                self.assertFalse(service.report()["control_sequence"])
+                self.assertEqual((service.gate.dispatched, engine.calls), (0, ["start"]))
+
+    async def test_post_dispatch_review_cannot_combine_different_turns(self):
+        # Inspect the shared evidence comparison independently of the paired admission guard.
+        async with self.service.loopback(self.server) as addr:
+            self.assertEqual((await self.send(addr, denied=True)).status, 401)
+            self.assertEqual((await self.send(addr)).status, 200)
+            self.assertEqual((await self.send(addr, self.control, key=str(uuid4()))).status, 200)
+        result = self.service.report()
+        self.assertFalse(result["control_sequence"])
+        self.assertEqual((result["dispatches"], result["replies"]), (1, 1))
+        self.assertEqual(self.engine.calls, ["start", "generate"])
+
+    async def test_extra_arrival_during_paired_generation_suppresses_reply_and_retains_dispatch(self):
+        started, finish = asyncio.Event(), asyncio.Event()
+        original = self.backend.exchange
+
+        async def delayed(packet):
+            started.set()
+            await finish.wait()
+            return await original(packet)
+
+        self.backend.exchange = delayed
+        service = live.PairedTrial(self.window, self.backend, self.peaks, self.control)
+        async with service.loopback(self.server) as addr, asyncio.timeout(5):
+            self.assertEqual((await self.send(addr, denied=True)).status, 401)
+            self.assertEqual((await self.send(addr)).status, 200)
+            reply = asyncio.create_task(self.send(addr, self.control))
+            try:
+                await started.wait()
+                self.assertEqual((await self.send(addr)).status, 200)
+            finally:
+                finish.set()
+            self.assertEqual((await reply).status, 503)
+            self.assertFalse(service.gate.ready)
+        result = service.report()
+        self.assertFalse(result["control_sequence"])
+        self.assertEqual((result["dispatches"], result["replies"]), (1, 0))
+        self.assertEqual(self.engine.calls, ["start", "generate"])
+
+    async def test_evidence_loss_after_dispatch_does_not_erase_or_repeat_the_generation(self):
+        async with self.service.loopback(self.server) as addr:
+            self.assertEqual((await self.send(addr, denied=True)).status, 401)
+            self.assertEqual((await self.send(addr)).status, 200)
+            self.assertEqual((await self.send(addr, self.control)).status, 200)
+        self.assertTrue(self.service.report()["control_sequence"])
+        self.service._health_turn = None
+        result = self.service.report()
+        self.assertFalse(result["control_sequence"])
+        self.assertEqual((result["dispatches"], result["replies"]), (1, 1))
+        self.assertEqual(self.engine.calls, ["start", "generate"])
+        self.assertNotIn(self.turn, str(result))
 
     async def test_missing_bearer_receives_same_public_denial_but_is_not_the_negative_control(self):
         async with self.service.loopback(self.server) as addr:
@@ -342,6 +440,7 @@ class LiveControls(unittest.IsolatedAsyncioTestCase):
 
         @asynccontextmanager
         async def local_only(service, tls, addr, port, peer):
+            self.assertIs(type(service), live.PairedTrial)
             self.assertEqual((addr, port, peer), ("127.0.0.1", 0, "127.0.0.1"))
             self.assertEqual([s["input_tokens"] for s in self.backend.stats], [400, 6144])
             async with original(service, tls, addr, port, peer) as target:

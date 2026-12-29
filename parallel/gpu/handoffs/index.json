@@ -21,10 +21,10 @@
     "status": "BLOCKED"
   },
   "K21.md": {
-    "blob": "244474eeed25ad27adcd86cd4b0c899261d4b19e",
-    "reviewed_commit": "a88ba1425cebd2b1481f56278081c0ae46376823",
+    "blob": "283061596752d387b9b01e327e2d9a5cfac32964",
+    "reviewed_commit": "6875e3ef45fe76b396d2545ecff78b49c5193463",
     "task": "K21",
-    "response": "K21-projection-response.md",
+    "response": "K21.md",
     "status": "BLOCKED"
   },
   "K22.md": {

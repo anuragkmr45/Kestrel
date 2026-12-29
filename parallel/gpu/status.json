@@ -21,7 +21,7 @@
   },
   "K21": {
     "state": "blocked",
-    "note": "K19 and R08 pending. win-sequence-01 checks the same client across denial, health and the authorized proposal. Simulated replies only. Existing CPU controls measured 400 and 6144 inputs. No weight load, real proposal or performance claim."
+    "note": "MAC-K21-003 confirmed at 6875e3e. win-turn-01 requires one authenticated turn for health and generation. Nine incorrect sequences held, one overlap kept its dispatch. CPU controls only. R05 verified. Need K19, paired R08 and separate live proof."
   },
   "R08": {
     "state": "blocked",
