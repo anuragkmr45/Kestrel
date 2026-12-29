@@ -1,8 +1,10 @@
 """Compare the K25 transport boundary under disposable, fully authenticated loopback TLS."""
+import asyncio
 from dataclasses import replace
 import json
 import secrets
 import unittest
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 from deploy.windows import (fixture, gateway, loopback_client, observations, positive_review as review,
@@ -57,6 +59,37 @@ class PositiveReceipts(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(bad["transport_complete"])
         self.assertFalse(bad["gateway_covered"])
         self.assertIsNone(bad["without_trusted_arrival"])
+
+    async def test_serial_dependent_turns_cannot_overlap_a_pending_health_reply(self):
+        queued, release = asyncio.Event(), asyncio.Event()
+        original = self.service.send
+
+        async def delayed(*args):
+            if not queued.is_set():
+                queued.set()
+                await release.wait()
+            return await original(*args)
+
+        key = str(uuid4())
+        async with asyncio.timeout(6), self.service.loopback(self.server) as address:
+            with patch.object(self.service, "send", delayed):
+                async with asyncio.TaskGroup() as jobs:
+                    probe = jobs.create_task(self.call(address, key))
+                    await queued.wait()
+                    try:
+                        reply = await self.call(address, key, fixture.request())
+                    finally:
+                        release.set()
+            self.assertEqual((probe.result().status, reply.status), (200, 200))
+            self.rows.extend([review.Receipt(1, 1, "health", "probe", key, self.runtime),
+                              review.Receipt(1, 2, "analysis", "answered", key, self.runtime)])
+            for position in range(2, 11):
+                await self.attempt(address, position)
+        result = self.report()
+        self.assertTrue(result["gateway_covered"])
+        self.assertEqual((result["dispatches"], result["answered"]), (10, 10))
+        self.assertFalse(result["transport_complete"])
+        self.assertEqual(result["transport_prefix"], 0)
 
     async def test_lost_second_reply_retains_cost_and_unattempted_positions(self):
         async with self.service.loopback(self.server) as address:

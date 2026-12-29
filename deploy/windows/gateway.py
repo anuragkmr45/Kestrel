@@ -283,7 +283,8 @@ class Gateway:
         deadline = loop.time() + self.timeout
         key, stage, outcome = str(uuid4()), "execute", "unavailable"
         self.accepted += 1
-        observation = self.observations.begin() if self.observations is not None else None
+        window = self.observations
+        observation = window.begin() if window is not None else None
         started_reply = False
         try:
             session = writer.get_extra_info("ssl_object")
@@ -341,7 +342,7 @@ class Gateway:
             span = trace.Span(key, stage, outcome, elapsed)
             self.traces.emit(span)
             if observation is not None:
-                observation.span = span
+                window.finish(observation, span)
             self.connections.discard(task)
             writer.close()
 

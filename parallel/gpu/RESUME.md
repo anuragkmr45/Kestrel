@@ -4,7 +4,7 @@ Continue the Kestrel synthetic pilot on `dev/gpu`. Windows owns local GPU qualif
 
 ## Current state
 
-- Last verified implementation `ab7efdf`. `3606894` recorded the K36 recovery request. Mac reviewed through `9aa00c0`. [Status](status.json), [log](development-log.md), [case references](cases.csv) and [plan](plan.md) are local to this branch.
+- Last verified implementation `55d5119`. `3606894` recorded the K36 recovery request. Mac reviewed through `9aa00c0`. [Status](status.json), [log](development-log.md), [case references](cases.csv) and [plan](plan.md) are local to this branch.
 - Jointly verified K03, R03, K12, R05, K22, K27, K28, R12, K30 and R13. Mac CPU BI approved for synthetic development. Keep the lexical baseline, frozen cases and the 400, 350, 180 and independent 270 checks.
 - **K19 is blocked on a later clean Windows restart.** The pre-upgrade OCI NVIDIA hook failed before Python. After the driver installation and restart, `win-cuda-before-01` passed once on this same boot. The signed 621.47 driver, WSL2, Linux AMD64 container, CUDA API 13050, runtime 13000 and PyTorch 2.14.0+cu130 passed the exact 512 by 512 BF16 device check. RTX 4000 Ada, 20,475 MiB total and 20,169 MiB idle free. The earlier boot was orderly, before the test. Keep the one original pair and `cuda_smoke.py` intact. No new first probe or driver installation. Retain 536.96 and both driver packages.
 - `ae13f87` added `qualify_cuda --restart-review`. `9ec3180` verified the GPU Compose limits and healthy to withdrawn transition without weights. See [K19](handoffs/K19.md). Neither this nor the two earlier runtime supplements is the after result. Leave the device idle for the actual repeat.
@@ -15,6 +15,10 @@ Continue the Kestrel synthetic pilot on `dev/gpu`. Windows owns local GPU qualif
 ## Independent metadata check
 
 On `ee50e28` plus `deploy/windows/cache_profile.py`, `engine_probe.py` and `tests/windows/test_cache_profile.py`, `win-cache-plan-01` passed. Both backend preferences are required. The SDK accepted 330 MiB hypothetical cache and rejected one byte less. The prior input control still passed at 6,144 tokens plus 2,048 reserved. No weights, engine, live capacity or active service. No reason to repeat on unchanged hardware. Keep the earlier kit separate from the new diagnostic.
+
+## CPU receipt review
+
+K25 and K36 are gated. Continue the isolated Windows transport checks without weights. A ten-position local control previously accepted a fixture arriving before health ended. The changes in `gateway.py`, `observations.py`, `positive_review.py`, `private_endpoint.py` and their Windows tests track the last concurrent arrival in memory. `win-positive-pipe-02` passed the ten-position Compose synthetic family with 170 changed records held and the CPU worker retired. Next prepare overlapping independent owners for K36. Do not use this control as real GPU or two-host acceptance.
 
 ## Next executable action
 
@@ -51,5 +55,5 @@ python -B -m deploy.windows.pilot_gates K19
 ## Runtime and recovery
 
 - At 20:27 UTC on 2026-12-29 no container, model, service listener or pending worker receipt remained. Windows had 20.30 GiB free RAM and 240.86 GiB disk free. WSL2 and Docker Desktop Linux AMD64, Compose 5.3.1. Native Python 3.14 orchestrates the local checks. Application Control still blocks native rpds. Keep enforcement in place and use the isolated Python 3.12.16 checks image.
-- `win-portable-07` found 575 cases. Windows passed 556 and excluded 19 disposable Git cases. Offline Python passed 547 and skipped 28. The 60-task verifier, capacity check, queue and eight transport controls passed. No live qualification. See [deployment commands](../../docs/windows/containerization.md) and [model controls](../../docs/windows/model-service.md). Leave the worker off.
+- After `win-positive-pipe-02` the source had 587 cases. Windows passed 568 and excluded 19 disposable Git cases. Offline Python passed 559 and skipped 28. The 60-task verifier, capacity check, queue and eight transport controls passed. No live qualification. See [deployment commands](../../docs/windows/containerization.md) and [model controls](../../docs/windows/model-service.md). Leave the worker off.
 - [Staging](handoffs/gpu-staging-status.md) retains vLLM 0.33.0 AMD64 (9,738,588,160 bytes) and Qwen3.5-4B BF16 revision `851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a` (14 files, 9,342,907,469 bytes). Do not reacquire. [Sender release](handoffs/portable.md) `0b61642` verified 220 sources and the same 55 media entries. Keep older releases, private receipts and the single `7fd2964` export. Preserve separate recovery media and the original K19 pair. A clean-host image load, end-to-end chat and live recovery are unverified.

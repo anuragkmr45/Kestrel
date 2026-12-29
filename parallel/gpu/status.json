@@ -69,7 +69,7 @@
   },
   "K25": {
     "state": "blocked",
-    "note": "MAC-K25-002 c8b8634 matched ten requests at dfb4fe5. win-positive-pipe-01 verified 20 loopback transports and held 170 ledger changes. No live activation. K18 accepted. K24 and paired comparison pending."
+    "note": "MAC-K25-002 at c8b8634. win-positive-pipe-02 matched 10 sequential CPU positions, retained 10 costs on artificial overlap and held 170 changed ledgers. No live result. K18 verified. Need K24 and paired evaluation."
   },
   "K26": {
     "state": "blocked",

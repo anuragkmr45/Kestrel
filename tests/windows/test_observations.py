@@ -92,7 +92,9 @@ class WindowsObservations(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.call(address)).status, 200)
         self.assertTrue(window.report(self.service)["covered"])
         row = window.rows[0]
-        for field, change in (("arrival", 2), ("settled_ms", None), ("turn", str(uuid4())),
+        for field, change in (("arrival", 2), ("arrival", True), ("last_arrival", None),
+                              ("last_arrival", False), ("last_arrival", 0), ("last_arrival", 3),
+                              ("settled_ms", None), ("turn", str(uuid4())),
                               ("wait_ms", None), ("wait_ms", row.wait_ms + 1),
                               ("service_ms", None), ("service_ms", row.service_ms + 1),
                               ("span", window.rows[1].span)):

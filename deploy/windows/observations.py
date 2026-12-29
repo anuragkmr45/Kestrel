@@ -20,6 +20,9 @@ class Attempt:
     wait_ms: float | None = None
     service_ms: float | None = None
     settled_ms: float | None = None
+    # The most recent arrival seen when this HTTP exchange ended. Local to
+    # one observer, independent of the engine cleanup and the caller's clock.
+    last_arrival: int | None = None
 
     def bind(self, key, route):
         # Only the gateway can bind, after both authentication checks.
@@ -27,6 +30,9 @@ class Attempt:
         self.route = ROUTES[route]
 
     def valid(self):
+        if (type(self.arrival) is not int or type(self.last_arrival) is not int
+                or not 1 <= self.arrival <= self.last_arrival):
+            return False
         if self.span is None or any(type(v) not in (float, int) or not isfinite(v) or v < 0
                                     for v in (self.wait_ms, self.service_ms, self.settled_ms) if v is not None):
             return False
@@ -72,6 +78,10 @@ class Window:
         self.rows.append(item)
         return item
 
+    def finish(self, item, span):
+        item.last_arrival = len(self.rows) + self.dropped
+        item.span = span
+
     def matches(self, turns, *, unattributed=0):
         """Compare an independent local expectation in arrival order per turn, never reply order.
 
@@ -84,7 +94,7 @@ class Window:
         seen = defaultdict(list)
         anonymous = 0
         for index, row in enumerate(self.rows, 1):
-            if row.arrival != index or not row.valid():
+            if row.arrival != index or not row.valid() or row.last_arrival > len(self.rows):
                 return False
             if row.turn is None:
                 anonymous += 1
@@ -107,7 +117,8 @@ class Window:
         idle = not (service.connections or gate.active or gate.depth or gate.running)
         covered = (service.observations is self and idle and not self.dropped and not service.traces.evicted
                    and not gate.timing_drops and 0 < len(terminal) == len(self.rows) == service.accepted - self.offset
-                   and all(row.arrival == i and row.valid() for i, row in enumerate(self.rows, 1))
+                   and all(row.arrival == i and row.valid() and row.last_arrival <= len(self.rows)
+                           for i, row in enumerate(self.rows, 1))
                    and spans == Counter(row.span for row in terminal)
                    and outcome["ok"] == service.responses - self.sent
                    and actual == measured

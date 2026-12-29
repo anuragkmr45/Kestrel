@@ -115,6 +115,34 @@ class Smoke(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((second.result(), report["dispatches"]), (503, 0))
         self.assertTrue(report["withdrawn"])
 
+    async def test_early_arrival_cannot_be_hidden_by_delayed_processing(self):
+        sending, arrived, drained = (asyncio.Event() for _ in range(3))
+        send, execute = self.pair.send, self.pair.execute
+
+        async def pending(writer, status, data, key):
+            if not sending.is_set():
+                sending.set()
+                await arrived.wait()
+            await send(writer, status, data, key)
+
+        async def delayed(request, reader, deadline):
+            if request.route.startswith("POST"):
+                arrived.set()
+                await drained.wait()
+            return await execute(request, reader, deadline)
+
+        async with asyncio.timeout(5), self.pair.loopback(self.server) as address:
+            with patch.object(self.pair, "send", pending), patch.object(self.pair, "execute", delayed):
+                async with asyncio.TaskGroup() as jobs:
+                    health = jobs.create_task(self.call(address))
+                    await sending.wait()
+                    next_call = jobs.create_task(self.call(address, "fixture:t4"))
+                    await health
+                    drained.set()
+        self.assertEqual((health.result(), next_call.result()), (200, 503))
+        self.assertEqual(self.pair.observations.rows[0].last_arrival, 2)
+        self.assertEqual(self.pair.report()["dispatches"], 0)
+
     async def test_unknown_send_cannot_authorize_another_dispatch(self):
         async def fail(*args):
             raise ConnectionAbortedError

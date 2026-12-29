@@ -71,6 +71,8 @@ def compare(service, receipts, runtime_id):
                     or probe.key != answer.key or probe.key in keys
                     or (probe.transport, probe.call_kind) != (1, "health")
                     or (answer.transport, answer.call_kind, answer.status) != (2, "analysis", "answered")
+                    or window.rows[offset].last_arrival != offset + 1
+                    or window.rows[offset + 1].last_arrival != offset + 2
                     or not paired(probe, window.rows[offset]) or not paired(answer, window.rows[offset + 1])):
                 break
             keys.add(probe.key)

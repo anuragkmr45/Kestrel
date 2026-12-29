@@ -263,12 +263,14 @@ class Pairing(gateway.Gateway):
             return False
         # The only allowed prefix before health consists of unattributed denials.
         for row in rows[:self.first - 1]:
-            if row.turn is not None or not row.valid() or row.span.outcome != "denied":
+            if (row.turn is not None or not row.valid() or row.span.outcome != "denied"
+                    or row.last_arrival >= self.first):
                 return False
         prior = rows[self.first - 1:-1]
         return (1 <= len(prior) <= len(fixture.FIXTURES)
                 and all(row.turn == self.turn and row.route == ("execute" if i else "health")
-                        and row.valid() and row.span.outcome == "ok" for i, row in enumerate(prior)))
+                        and row.valid() and row.span.outcome == "ok" and row.last_arrival == row.arrival
+                        for i, row in enumerate(prior)))
 
     def current(self, request):
         super().current(request)
