@@ -1,5 +1,9 @@
 # Only for a fresh, separate QA project. The ordinary API never shares its issuer socket.
 services:
+  mock:
+    environment:
+      KESTREL_QA_PROJECT: ${COMPOSE_PROJECT_NAME}
+      KESTREL_MOCK_FAULT: ${KESTREL_MOCK_FAULT:-none}
   api:
     environment:
       KESTREL_QA_PROJECT: ${COMPOSE_PROJECT_NAME}

@@ -45,6 +45,9 @@ class Runtime:
 class AnalysisClient:
     """A failed or stale probe removes eligibility. No automatic model switch."""
 
+    runtime_type = Runtime
+    health = LIVE_HEALTH
+
     def __init__(self, channel: Client, observe: Callable[[], Runtime], meter: Meter):
         self.channel = channel
         self.observe = observe
@@ -68,7 +71,7 @@ class AnalysisClient:
         self._valid_until = 0.0
         cutoff = min(budget.deadline, monotonic() + 3)
         runtime = self.observe()
-        if not isinstance(runtime, Runtime):
+        if type(runtime) is not self.runtime_type:
             raise Unavailable("unqualified_runtime")
         runtime.verify()
 
@@ -77,7 +80,11 @@ class AnalysisClient:
                 doc = decode(raw, 1024)
             except ValueError:
                 raise Unavailable("invalid_health") from None
-            if doc != LIVE_HEALTH or doc.get("ready") is not True or doc.get("synthetic") is not False:
+            if (
+                doc != self.health
+                or doc.get("ready") is not True
+                or doc.get("synthetic") is not self.health["synthetic"]
+            ):
                 raise Unavailable("invalid_health")
 
         await self.channel._call(budget, None, cutoff, ready)

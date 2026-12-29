@@ -299,14 +299,17 @@ class Client:
             raise Unavailable("incomplete") from None
         raise Unavailable("attempts_exhausted")
 
-    async def _exchange(self, headers, body, cutoff):
-        # The bare transport has no cookie jar, implicit redirects or URL access log.
-        async with httpx.AsyncHTTPTransport(
+    def _transport(self):
+        return httpx.AsyncHTTPTransport(
             verify=self._tls,
             trust_env=False,
             retries=0,
             limits=httpx.Limits(max_connections=1, max_keepalive_connections=0),
-        ) as transport:
+        )
+
+    async def _exchange(self, headers, body, cutoff):
+        # The bare transport has no cookie jar, implicit redirects or URL access log.
+        async with self._transport() as transport:
             generation = body is not None
             path = "/v1/chat/completions" if generation else "/health"
             seconds = remaining(cutoff)

@@ -14,6 +14,7 @@ from psycopg_pool import PoolTimeout, TooManyRequests
 from apps.health import HTTP, PULSE
 from apps.session import operator
 from checks.identities import INDIA, REGIONAL, TENANT, VIEWER
+from src.kestrel.adapters.inference.simulated import SOCKET, SimulatedClient, reserve
 from src.kestrel.control.questions import maintain
 from src.kestrel.control.service import Control
 from src.kestrel.deployment import require_runtime
@@ -21,6 +22,7 @@ from src.kestrel.http.auth import Identity, SyntheticIssuer
 from src.kestrel.http.routes import PRIVATE, create_api
 from src.kestrel.store import DATABASES, service_pool
 from src.kestrel.worker.leases import Leases
+from src.kestrel.worker.model import ModelRoute
 from src.kestrel.worker.pilot import PilotWorker
 from warehouse.sales import Warehouse
 
@@ -30,12 +32,24 @@ OWNERS = tuple((TENANT, key) for key in (INDIA, REGIONAL, VIEWER))
 def mode():
     selected = os.environ.get("INFERENCE_MODE", "mock")
     if selected == "remote":
-        # A private endpoint, qualified runtime, exact tokenizer and operator binding
-        # must arrive together. The synthetic project has no live deployment credentials.
-        raise RuntimeError("Remote route awaits paired qualification")
+        # Retain deterministic service during an outage. Never impersonate a live
+        # model with the simulation or infer qualification from a health response.
+        return "remote-unavailable"
     if selected != "mock":
         raise ValueError("Unknown inference mode")
     return selected
+
+
+class OptionalSimulation(ModelRoute):
+    @staticmethod
+    def eligible(base, request):
+        # Evaluate availability only before dispatch. Once admitted there is no
+        # fallback through a failed probe or an uncertain generation.
+        return SOCKET.is_socket() and ModelRoute.eligible(base, request)
+
+
+def model_route():
+    return OptionalSimulation(SimulatedClient, reserve) if mode() == "mock" else None
 
 
 def connected(*pools):
@@ -114,7 +128,7 @@ async def serve_worker():
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, halt.set)
     with service_pool("k_worker") as control, service_pool("k_executor") as warehouse:
-        worker = PilotWorker(Leases(control, OWNERS), Warehouse(warehouse))
+        worker = PilotWorker(Leases(control, OWNERS), Warehouse(warehouse), model=model_route())
         work = asyncio.create_task(worker.serve(halt))
 
         async def heartbeat():

@@ -14,7 +14,7 @@ from src.kestrel.http.body import body
 from src.kestrel.http.contract import InvalidWire
 
 
-def create_mock(secret: str) -> FastAPI:
+def authorized_app(secret: str, *, require_correlation=False) -> FastAPI:
     if len(secret) < 32 or not secret.isascii() or not secret.isalnum():
         raise ValueError("Provide an isolated alphanumeric development secret of at least 32 characters")
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
@@ -34,7 +34,7 @@ def create_mock(secret: str) -> FastAPI:
             )
         else:
             try:
-                if identifiers and (
+                if (identifiers or require_correlation) and (
                     len(identifiers) != 1 or str(UUID(identifiers[0], version=4)) != identifiers[0]
                 ):
                     raise ValueError
@@ -46,6 +46,12 @@ def create_mock(secret: str) -> FastAPI:
                     response.headers["X-Correlation-ID"] = identifiers[0]
         response.headers["Cache-Control"] = "private, no-store"
         return response
+
+    return app
+
+
+def create_mock(secret: str) -> FastAPI:
+    app = authorized_app(secret)
 
     @app.get("/health")
     async def health():

@@ -121,7 +121,8 @@ def validate(
         or trust.retired is not True
         or trust.empty is not True
         or trust.service_identity_verified is not True
-        or not isinstance(trust.runtime, Runtime)
+        # A synthetic client can participate in a local graph, never retire a GPU run.
+        or type(trust.runtime) is not Runtime
         or trust.runtime.run_id != r.replacement
         or not isinstance(trust.probe_at, datetime)
         or trust.probe_at.utcoffset() != timedelta(0)

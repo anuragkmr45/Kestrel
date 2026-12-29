@@ -106,12 +106,27 @@ services:
     volumes:
       - control-socket:/run/kestrel/control:ro
       - warehouse-socket:/run/kestrel/warehouse:ro
+      - mock-socket:/run/kestrel/mock:ro
     healthcheck:
       test: ["CMD", "python", "-B", "-m", "apps.health", "worker"]
       interval: 10s
       timeout: 3s
       retries: 4
       start_period: 25s
+  mock:
+    <<: *app
+    profiles: [mock]
+    user: "11002:11002"
+    command: ["apps.mock_runtime"]
+    mem_limit: 256m
+    volumes:
+      - mock-socket:/run/kestrel/mock
+    healthcheck:
+      test: ["CMD", "python", "-B", "-m", "apps.mock_runtime", "health"]
+      interval: 20s
+      timeout: 6s
+      retries: 3
+      start_period: 15s
   web:
     <<: *limited
     profiles: [core]
@@ -212,6 +227,7 @@ volumes:
   control-socket:
   warehouse-socket:
   api-socket:
+  mock-socket:
   bi-data:
   bi-socket:
   bi-private:

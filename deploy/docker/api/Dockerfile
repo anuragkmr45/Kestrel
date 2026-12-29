@@ -12,26 +12,27 @@ RUN uv sync --locked --no-dev --no-install-project --no-cache --no-python-downlo
 FROM python AS application
 COPY --from=deps /opt/kestrel/.venv .venv
 ENV PATH=/opt/kestrel/.venv/bin:$PATH
-COPY src/ src/
-COPY warehouse/ warehouse/
-COPY contracts/ contracts/
-COPY examples/agent.json examples/
-COPY apps/*.py apps/
-COPY apps/bi/*.sql apps/bi/
-COPY checks/ checks/
-COPY db/ db/
-COPY analytics/ analytics/
-RUN python -B -c "from src.kestrel.worker.pilot import PilotWorker; from apps.mock_inference import create_mock; from checks.install import MIGRATIONS"
+COPY --chmod=u=rwX,go=rX src/ src/
+COPY --chmod=u=rwX,go=rX warehouse/ warehouse/
+COPY --chmod=u=rwX,go=rX contracts/ contracts/
+COPY --chmod=u=rwX,go=rX examples/agent.json examples/
+COPY --chmod=u=rwX,go=rX apps/*.py apps/
+COPY --chmod=u=rwX,go=rX apps/bi/*.sql apps/bi/
+COPY --chmod=u=rwX,go=rX checks/ checks/
+COPY --chmod=u=rwX,go=rX db/ db/
+COPY --chmod=u=rwX,go=rX analytics/ analytics/
 RUN install -d -m 0755 -o 11001 -g 11001 /run/kestrel/http
 RUN install -d -m 0700 -o 11001 -g 11001 /run/kestrel/qa
+RUN install -d -m 0700 -o 11002 -g 11002 /run/kestrel/mock
 USER 11001:11001
+RUN python -B -c "from src.kestrel.worker.pilot import PilotWorker; from apps.mock_inference import create_mock; from checks.install import MIGRATIONS"
 ENTRYPOINT ["/opt/kestrel/.venv/bin/python","-B","-m"]
 CMD ["apps.runtime","api"]
 
 FROM application AS tests
-COPY checks/journey.py checks/
-COPY eval/sales/v1/critical.json eval/sales/v1/families.json eval/sales/v1/SHA256SUMS eval/sales/v1/
-COPY scripts/validation/compose_core.py scripts/validation/project.py scripts/validation/service.py scripts/validation/
+COPY --chmod=u=rwX,go=rX checks/journey.py checks/
+COPY --chmod=u=rwX,go=rX eval/sales/v1/critical.json eval/sales/v1/families.json eval/sales/v1/SHA256SUMS eval/sales/v1/
+COPY --chmod=u=rwX,go=rX scripts/validation/compose_core.py scripts/validation/project.py scripts/validation/service.py scripts/validation/
 CMD ["scripts.validation.service"]
 
 FROM application AS runtime

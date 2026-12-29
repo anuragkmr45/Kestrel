@@ -72,3 +72,24 @@ With the optional native development dependencies, Chrome and the web test packa
 ```
 
 The browser test checks real result pages, persistence, authorization, event replay, idempotency, a stopped worker and cold restart. The hot reload test modifies a temporary source copy and verifies that Chrome preserved an unsent field. See [Superset checks](bi.md) for the independent CPU reader. No Windows credentials or model files are needed.
+
+## Optional CPU simulation
+
+Use the same built API image. Start the checked projected-response fixture after building the core images. Start the mock only with INFERENCE_MODE set to mock, the default.
+
+```sh
+docker compose --profile core --profile mock up -d --wait
+docker compose --profile core --profile mock ps -a
+```
+
+Start a new analysis with “Show India net revenue in 2025 excluding product F.” Expect INR 350. Then ask “Keep these filters for 2024.” Expect INR 180 with the exclusion preserved. The first operation is deterministic. The second can call the simulator for a period-only structured proposal. Both use verified PostgreSQL results. The CPU fixture measures UTF-8 bytes and never claims model quality or tokenizer equivalence.
+
+A private client directory carries an ephemeral certificate and bearer available only to the simulation and worker. Never back up, distribute or inspect its contents in shared logs. The service has no IP network or database mounts. Once idle with no pending inference, recreate the mock after 20 hours or 4,096 reservations. A stale socket or failed handshake can fail an individual follow-up. Stop the fixture cleanly before switching to plain deterministic mode. Do not equate a restart with a termination receipt.
+
+```sh
+docker compose --profile core --profile mock down --timeout 20
+```
+
+With INFERENCE_MODE=remote, use only the core profile. The private paired route is gated. The readiness response reports remote-unavailable and core keeps deterministic planning. No remote transmission or simulated generation occurs. A live connection requires the independent runtime, transport, reservation and identity checks in the [GPU handoff](../../parallel/mac/handoffs/K24.md).
+
+Use `.venv/bin/python -B -m scripts.validation.compose_mock` for the disposable fault suite. Only its test overlay accepts service fault names. After an ambiguous generation, preserve the original attempt and use the retirement procedure. Ordinary restart, timeout or a replacement worker cannot free the reservation. The fault tests deliberately leave such attempts unsettled in their isolated test projects before scoped cleanup.
