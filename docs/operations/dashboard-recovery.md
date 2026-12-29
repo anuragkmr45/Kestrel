@@ -64,6 +64,12 @@ In the synthetic comparison thread, choose **Create private dashboard** after th
 
 The permanent application path `/bi/dashboard/{dashboard_id}/` returns a private, non-cacheable login shell. The user needs an authorized session even when following a link from a prior revision. A successful v1 dashboard response can include the optional fields `Link` with value `</v1/turns/{turn_id}>; rel="via"` and `Kestrel-Chart-Orientation` with value `horizontal` or `vertical`. No native address, account, model output or secret enters either link. Existing v1 clients may ignore these fields. The viewer requires a single same-origin reference, verifies the committing turn, the typed scope and both ordered source results, then rechecks the revision and both headers before rendering. The preview goes away on hide, sign-out, expiry or failed verification. It hides during each active check at intervals of up to 15 seconds. A browser cannot revoke a copy already seen by a human.
 
+### Inspecting a product
+
+Choose a bar or a product button in the table to see that product's original 2025 rank, both INR values and its change since 2024. Keyboard users can tab to a product and press Enter or Space. Press Escape or choose **Clear selection** to return to the group. The legend keeps the full group totals. **2024 only** hides the current amount and change. A missing comparison is unavailable. A zero is an observed amount.
+
+This selection stays in the open view. It does not rerank the saved cohort, write filters to Superset or send an additional query. An inconsistent ordering across the two series, or a shared order that violates the original revenue and product tie-break, prevents the preview. Reopen through the authorized dashboard after leaving the page.
+
 ## Checking revocation
 
 Use the same prerequisites as the viewer check. Run `.venv/bin/python -B -m scripts.validation.compose_isolation`. The harness owns disposable projects, one at a time. It withdraws a Superset role, changes the application grant, opens two revisions in Chrome, interrupts authorized responses, expires a result and withdraws a warehouse receipt. Expect no stale panel, no private response on refusal and no new writes. Reuse the checks for K32 after live qualification. See [R13 observations](../../parallel/mac/handoffs/R13.md).

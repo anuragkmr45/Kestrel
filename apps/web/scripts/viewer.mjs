@@ -59,7 +59,7 @@ async function login(p, token, status = 200) {
 async function empty(p) {
   await expect(field(p)).toBeVisible({ timeout: 23000 })
   await expect(p.locator("svg,table,article")).toHaveCount(0)
-  await expect(p.locator("body")).not.toContainText(/350\.00|180\.00|Retained products/)
+  await expect(p.locator("body")).not.toContainText(/350\.00|180\.00|Retained products|Rank 3 of 5|Up INR/)
   const storage = await p.evaluate(async () =>
     JSON.stringify([
       localStorage,
@@ -70,12 +70,20 @@ async function empty(p) {
       location.href,
     ]),
   )
-  assert(![owner, viewer, "350.00", "180.00", "product_id"].some((v) => storage.includes(v)))
+  assert(![owner, viewer, "350.00", "180.00", "product_id", "Rank 3 of 5", "Up INR"].some((v) => storage.includes(v)))
 }
 async function visible(p, rev) {
   await expect(panel(p)).toContainText("REVISION " + rev, { timeout: 20000 })
   await expect(panel(p).locator("tbody th")).toHaveText(["A", "B", "C", "D", "E"])
   await expect(panel(p).locator(".legend strong")).toHaveText(["350.00", "180.00"])
+  const detail = panel(p).locator(".product-focus")
+  await expect(detail).toContainText("Select a bar")
+  // Keep the row focused during the actual role withdrawal. Use both the
+  // original vertical chart and edited horizontal copy without modifying BI.
+  await panel(p).locator("svg rect").nth(4).click()
+  await expect(detail).toContainText("Product C · Rank 3 of 5")
+  await expect(detail).toContainText("Up INR 30.00")
+  await expect(button(p, "Inspect product C")).toHaveAttribute("aria-pressed", "true")
 }
 async function cycle(p) {
   await button(p, "Back to conversations").click()

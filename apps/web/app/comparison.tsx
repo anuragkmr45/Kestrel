@@ -125,6 +125,7 @@ export async function loadPreview(
     invalid(fixed, 2024) ||
     ranked.source !== fixed.source ||
     new Set(ranked.rows.map((row) => row[0])).size !== 5 ||
+    !inRankOrder(ranked) ||
     ranked.rows.some((row, i) => row[0] !== fixed.rows[i][0])
   )
     throw new ProtocolError("unmatched_series")
@@ -145,10 +146,33 @@ export async function loadPreview(
   }
 }
 
+// Use the decimal strings checked by loadPreview for all displayed arithmetic.
+// Number is used only to lay out the SVG.
+const paise = (value: string) => BigInt(value.replace(".", ""))
+const money = (value: bigint) => String(value / 100n) + "." + String(value % 100n).padStart(2, "0")
+
+function inRankOrder(page: ResultPage) {
+  // Both series could share an incorrect permutation. Reject it rather than
+  // sorting the retained members or deriving a rank from the comparison year.
+  return page.rows.every(([id, value], i, rows) => {
+    if (value === null) return false
+    if (!i) return true
+    const [previous, higher] = rows[i - 1]
+    const difference = paise(higher!) - paise(value)
+    return difference > 0n || (difference === 0n && previous! < id!)
+  })
+}
+
 function amount(page: ResultPage) {
   if (page.rows.some((row) => row[1] === null)) return "Unavailable"
-  const cents = page.rows.reduce((sum, row) => sum + BigInt(row[1]!.replace(".", "")), BigInt(0))
-  return (cents / BigInt(100)).toString() + "." + (cents % BigInt(100)).toString().padStart(2, "0")
+  return money(page.rows.reduce((sum, row) => sum + paise(row[1]!), 0n))
+}
+
+function change(current: string | null, previous: string | null) {
+  if (current === null || previous === null) return "Change unavailable"
+  const diff = paise(current) - paise(previous)
+  if (diff === 0n) return "No change"
+  return diff > 0n ? "Up INR " + money(diff) : "Down INR " + money(-diff)
 }
 
 type Panel = {
@@ -165,15 +189,26 @@ export function Comparison({ preview, close, revise, busy, open, checking }: Pan
   const horizontal = orientation === "horizontal"
   const [period, setPeriod] = useState<"both" | "prior">("both")
   const [editing, setEditing] = useState(false)
+  // A local index into the authorized five rows. No query, dashboard write,
+  // persistent filter or independent copy of the values.
+  const [selected, select] = useState<number>()
+  const toggle = (index: number) => select((before) => (before === index ? undefined : index))
   if (checking) return <p role="status">Checking private dashboard access…</p>
   const prior = period === "prior"
   const rows = ranked.rows.map(([product, current], i) => [product, current, fixed.rows[i][1]])
+  const focus = selected === undefined ? undefined : rows[selected]
   const high = Math.max(1, ...rows.flatMap((r) => r.slice(1).map(Number)))
   const cap = Math.ceil(high / 20) * 20
   const step = (horizontal ? 220 : 540) / rows.length
   const next = horizontal ? "vertical" : "horizontal"
   return (
-    <section className="results comparison" aria-label="Private comparison">
+    <section
+      className="results comparison"
+      aria-label="Private comparison"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") select(undefined)
+      }}
+    >
       <div className="board-heading">
         <small>
           {fixture ? "PRIVATE TEST DASHBOARD" : "PRIVATE DRAFT"} · REVISION {board.revision}
@@ -236,7 +271,21 @@ export function Comparison({ preview, close, revise, busy, open, checking }: Pan
           )
         })}
         {rows.map(([product, ...values], i) => (
-          <g key={i}>
+          <g
+            key={i}
+            className="product-series"
+            data-selected={selected === i}
+            onClick={() => toggle(i)}
+          >
+            {/* Extend the hit area to the entire band, including zero and
+                missing observations. The row buttons offer keyboard parity. */}
+            <path
+              d={
+                horizontal
+                  ? `M20 ${20 + step * i}h574v${step}H20Z`
+                  : `M${54 + step * i} 20h${step}v250h-${step}Z`
+              }
+            />
             <text
               x={horizontal ? 40 : 54 + step * (i + 0.5)}
               y={horizontal ? 25 + step * (i + 0.5) : 262}
@@ -267,6 +316,29 @@ export function Comparison({ preview, close, revise, busy, open, checking }: Pan
           </g>
         ))}
       </svg>
+      <div className="product-focus">
+        <div aria-live="polite" aria-atomic="true">
+          {focus ? (
+            <>
+              <strong>Product {focus[0]} · Rank {selected! + 1} of 5</strong>
+              <span>
+                {!prior && "2025 · " + focus[1] + "   /   "}
+                2024 · {focus[2] ?? "Unavailable"}
+              </span>
+              {!prior && <b>{change(focus[1], focus[2])}</b>}
+            </>
+          ) : (
+            <span>
+              Select a bar or product below to inspect {prior ? "its 2024 value" : "the change from 2024"}.
+            </span>
+          )}
+        </div>
+        {focus && (
+          <button type="button" onClick={() => select(undefined)}>
+            Clear selection
+          </button>
+        )}
+      </div>
       <table aria-label="Ordered product totals">
         <thead>
           <tr>
@@ -277,8 +349,17 @@ export function Comparison({ preview, close, revise, busy, open, checking }: Pan
         </thead>
         <tbody>
           {rows.map(([product, a, b], i) => (
-            <tr key={i}>
-              <th scope="row">{product}</th>
+            <tr key={i} data-selected={selected === i}>
+              <th scope="row">
+                <button
+                  type="button"
+                  aria-label={"Inspect product " + product}
+                  aria-pressed={selected === i}
+                  onClick={() => toggle(i)}
+                >
+                  {product}
+                </button>
+              </th>
               {!prior && <td>{a ?? "Unavailable"}</td>}
               <td>{b ?? "Unavailable"}</td>
             </tr>

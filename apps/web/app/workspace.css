@@ -334,3 +334,88 @@ a:focus-visible {
     font-size: 20px;
   }
 }
+
+.product-series {
+  cursor: pointer;
+}
+.product-series path {
+  fill: transparent;
+}
+.product-series:hover path {
+  fill: #12584a0c;
+}
+.product-series[data-selected="true"] path {
+  fill: #12584a18;
+  stroke: #276958;
+  stroke-width: 1.5;
+}
+.product-series[data-selected="true"] text {
+  font-weight: 750;
+  fill: #143c32;
+}
+.product-focus {
+  min-height: 74px;
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #eaf3ed;
+  display: flex;
+  align-items: center;
+  gap: 6px 16px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.product-focus [aria-live] {
+  flex: 1 1 260px;
+  display: flex;
+  align-items: baseline;
+  gap: 2px 20px;
+  flex-wrap: wrap;
+}
+.product-focus strong {
+  flex-basis: 100%;
+}
+.product-focus b {
+  color: #145044;
+}
+.product-focus button,
+.comparison tbody button {
+  margin: 0;
+  min-width: 44px;
+  min-height: 40px;
+  padding: 6px 12px;
+}
+.comparison tbody th {
+  padding-block: 5px;
+}
+.comparison tbody button {
+  font-weight: 700;
+  border-color: #a5bdb2;
+}
+.comparison tr[data-selected="true"] {
+  background: #eaf3ed;
+}
+.comparison tbody button[aria-pressed="true"] {
+  background: #12584a;
+  color: white;
+}
+@media (max-width: 700px) {
+  .product-focus {
+    padding: 10px;
+    font-size: 13px;
+  }
+  .product-focus button {
+    margin-top: 4px;
+  }
+}
+@media (forced-colors: active) {
+  .comparison button[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+  .comparison button[aria-pressed="true"]:focus-visible {
+    outline-style: double;
+    outline-width: 4px;
+  }
+}

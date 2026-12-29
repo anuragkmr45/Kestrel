@@ -136,3 +136,24 @@ test("withdrawal and changed evidence never return a private preview", async () 
     )
   }
 })
+
+test("reject an internally aligned but reordered cohort and accept ties only in identifier order", async () => {
+  const swapped = controlled((doc, i) => {
+    if (i === 2 || i === 3) [doc.rows[0], doc.rows[1]] = [doc.rows[1], doc.rows[0]]
+  })
+  await expect(swapped.read()).rejects.toThrow("unmatched_series")
+  for (const reverse of [false, true]) {
+    const tie = controlled((doc, i) => {
+      if (i === 2) doc.rows[0][1] = doc.rows[1][1]
+      if (reverse && (i === 2 || i === 3))
+        [doc.rows[0], doc.rows[1]] = [doc.rows[1], doc.rows[0]]
+    })
+    if (reverse) await expect(tie.read()).rejects.toThrow("unmatched_series")
+    else expect((await tie.read()).ranked.rows[0]).toEqual(["A", "80.00"])
+  }
+  await expect(
+    controlled((doc, i) => {
+      if (i === 2) doc.rows[0][1] = null
+    }).read(),
+  ).rejects.toThrow("unmatched_series")
+})

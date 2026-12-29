@@ -161,7 +161,7 @@
   },
   "K32": {
     "state": "blocked",
-    "note": "15-route CPU replay fa4e473, R13, 125 SVG checks and 6875e3e sign-in control passed. GPU-K32-003 source review received. mac-switch-01 confirmed 20 of 20 new threads. Live K25 replay outstanding."
+    "note": "MAC-K32-006 selected C across two actual CPU BI revisions, withdrawal cleared in 7254 ms in this run. T1–T7 15/15 routes, 125 bars, three controlled browser widths. K25 live remains."
   },
   "K33": {
     "state": "blocked",
