@@ -84,6 +84,10 @@ try {
 }
 ```
 
+For a receiver containing `deploy/windows/image_load.py` the importer validates all archive digests, reconstructs the ordered filesystem chains and compares every already-installed match before attempting a load. It holds open read handles on all three archives. The Windows handles allow other readers and deny conflicting writes or renames. A missing image is read by Docker from the same checked handle at offset zero. The receiver confirms its immutable ID and ordered layers immediately. A changed archive, unknown load outcome or missing layer leaves the import on hold. Inspect the local inventory and keep both the original and candidate releases. A partial multi-image load is possible. Never start a service until the entire check has passed.
+
+Earlier transfer snapshots `7fd2964` and `64cd185` predate this change. Use the newer, separately reviewed receiver for an installation with the same media pins or pack a matching source revision. Preserve the original source for offline comparisons. POSIX file descriptors do not provide Windows share-mode enforcement. Keep the store under exclusive operator control throughout a transfer.
+
 Import rechecks the complete carrier, stages only missing media under `%LOCALAPPDATA%\Kestrel\development` and verifies the installed copy before any image load. Existing matches are reusable. A conflicting checks tag is refused. Missing images use [single-platform load](https://docs.docker.com/reference/cli/docker/image/load/) and must match their exact IDs after import. Never import the ARM64 profile here. Use a separate independent sender receipt on each update.
 
 For rollback stop any newly authorized project work through the [supervisor](model-service.md) and retain both old and new data. Switch back to the previous verified revision and kit. A partial load needs inventory reconciliation before another attempt. No service is started by import. A fresh machine still needs local host approval, device qualification, reviewed branch history and paired operator credentials before live work. Do not transfer the previous machine's runtime receipts or private keys.

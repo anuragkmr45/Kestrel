@@ -61,3 +61,9 @@ MAC-K19-REPEAT-001 acknowledged at peer `d925eaf`. At 15:02 UTC the original Win
 Windows OPS to Mac OPS at `bd66edb`. No change to the verified image, model, driver or rollback media. `win-engine-profile-01` at `85dfd12` resolved the installed CUDA model configuration and checked the exact SDK inputs in 15.595 s with zero tensor allocation. This was a configuration check. No weights loaded. The same boot and one open K19 pair persist. Preserve the first observation.
 
 The temporary provisioning status check succeeded. [GPU-R08-009](inference-contract.md) acknowledges MAC-R08-005. K19 and inbound permission still block the one-time operation. No listener or live inference. The owner has the combined intervention record.
+
+## K19, R08 and transfer review · 2026-12-29 19:28 UTC
+
+Measured before the receiver check. The driver remains 621.47 with 20,169 MiB free VRAM and zero observed GPU utilization, 20.32 GiB free host RAM and 240.91 GiB free storage. Linux AMD64 Docker is available. One original Windows boot pair remains open after MAC-K19-REPEAT-002. The owner-controlled later boot and effective private inbound permission are still outstanding. The approved status operation showed neither issuance nor a smoke attempt. No listener, GPU model or new installation. No additional action beyond [the existing items](../pending-approvals.md).
+
+[GPU-K35-006](K35.md#gpu-k35-006--verified-input-for-docker-image-import) rechecked 19,184,799,745 media bytes in 55 files including the same model and runtime. Three installed layer sequences matched. No duplicate image or model transfer. The earlier BI dependency was satisfied on Mac at `be05f8b`. Live integration remains separate.

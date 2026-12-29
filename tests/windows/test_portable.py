@@ -190,30 +190,60 @@ class Portable(unittest.TestCase):
 
     def test_skip_present_load_only_missing_then_inspect(self):
         self.space.return_value.free = 90 * p.gpu.GIB
-        archive = self.src / "images" / p.gpu.ARCHIVE
-        archive.parent.mkdir()
-        archive.write_bytes(b"sample")
+        rows = self.image_rows()
         missing = ALL - {p.gpu.DIGEST}
-        with (patch.object(p.kit, "docker") as docker, patch.object(p.cpu, "require_engine"),
+        with (patch.object(p.image_load.subprocess, "run") as docker, patch.object(p.cpu, "require_engine"),
+              patch.object(p.layer_check, "measure_image", return_value=({}, ["layer"])),
+              patch.object(p.layer_check, "installed_order", return_value=["layer"]) as order,
+              patch.object(p.kit, "require_local"),
               patch.object(p.gpu, "inspect_local") as inspect, patch.object(p, "local_images") as ids):
-            self.assertEqual(p.import_missing(self.src, ALL), 0)
+            self.assertEqual(p.import_missing(self.src, ALL, rows), 0)
+            self.assertEqual(order.call_count, 3)
             docker.assert_not_called()
             ids.side_effect = [missing, ALL]
-            self.assertEqual(p.import_missing(self.src, missing), 1)
-            docker.assert_called_once_with("image", "load", "--platform=linux/amd64", "--input",
-                                           str(archive), capture=True, timeout=1800)
+            self.assertEqual(p.import_missing(self.src, missing, rows), 1)
+            self.assertEqual(order.call_count, 6)
+            docker.assert_called_once()
+            self.assertEqual(docker.call_args.args[0], ["docker", "image", "load", "--platform=linux/amd64", "--quiet"])
+            self.assertEqual(Path(docker.call_args.kwargs["stdin"].name), self.src / "images" / p.gpu.ARCHIVE)
+            self.assertTrue(docker.call_args.kwargs["stdin"].closed)
             self.assertEqual(inspect.call_count, 2)
             self.space.return_value.free = p.RESERVE
             with self.assertRaisesRegex(ValueError, "docker_storage"):
-                p.import_missing(self.src, missing)
+                p.import_missing(self.src, missing, rows)
+
+    def image_rows(self):
+        (self.src / "images").mkdir()
+        rows = []
+        for _, name in p.IMAGES:
+            blob = name.encode()
+            (self.src / "images" / name).write_bytes(blob)
+            rows.append(p.member("images/" + name, len(blob), sha256(blob).hexdigest()))
+        return sorted(rows, key=lambda row: row["path"])
 
     def test_conflict_or_failed_import_cannot_trigger_retry(self):
-        archive = self.src / "images" / p.gpu.ARCHIVE
-        archive.parent.mkdir()
-        archive.write_bytes(b"sample")
+        rows = self.image_rows()
         self.space.return_value.free = 90 * p.gpu.GIB
         missing = ALL - {p.gpu.DIGEST}
-        with (patch.object(p.kit, "docker") as engine, patch.object(p, "local_images", return_value=missing),
+        with (patch.object(p.image_load.subprocess, "run") as engine,
+              patch.object(p.layer_check, "measure_image", return_value=({}, ["layer"])),
+              patch.object(p.layer_check, "installed_order", return_value=["layer"]),
+              patch.object(p.kit, "require_local"), patch.object(p, "local_images", return_value=missing),
               self.assertRaisesRegex(ValueError, "missing_import")):
-            p.import_missing(self.src, missing)
+            p.import_missing(self.src, missing, rows)
         self.assertEqual(engine.call_count, 1)
+
+    def test_wrong_last_archive_or_installed_chain_blocks_every_missing_image(self):
+        rows = self.image_rows()
+        self.space.return_value.free = 90 * p.gpu.GIB
+        with (patch.object(p.image_load.Archive, "load") as load,
+              patch.object(p.layer_check, "measure_image", return_value=({}, ["expected"])),
+              patch.object(p.layer_check, "installed_order", return_value=["different"]),
+              patch.object(p, "local_images", return_value={p.gpu.DIGEST})):
+            with self.assertRaisesRegex(ValueError, "installed_layer_order"):
+                p.import_missing(self.src, {p.gpu.DIGEST}, rows)
+            path = self.src / "images" / p.gpu.ARCHIVE
+            path.write_bytes(b"!" * path.stat().st_size)
+            with self.assertRaisesRegex(ValueError, "archive_digest"):
+                p.import_missing(self.src, set(), rows)
+            load.assert_not_called()

@@ -9,7 +9,7 @@ import tarfile
 from time import monotonic
 import zlib
 
-from . import checks_image, gpu_kit as gpu, offline_checks as cpu, portable, verify_package
+from . import checks_image, gpu_kit as gpu, offline_checks as cpu, verify_package
 from .gpu_kit import require
 
 COMPRESSED = {"application/vnd.oci.image.layer.v1.tar+gzip",
@@ -56,7 +56,7 @@ def identity(path):
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
 
 
-def inspect_image(path, pin, deadline, *, installed=None):
+def measure_image(path, pin, deadline, *, installed=None):
     """Verify compressed blobs first. Require one independently measured DiffID per layer reference."""
     remaining(deadline)
     before = identity(path)
@@ -90,10 +90,26 @@ def inspect_image(path, pin, deadline, *, installed=None):
             require(measured[name] == expected, "diff_id")
     require(identity(path) == before, "archive_changed")
     remaining(deadline)
-    return dict(references=len(layers), distinct=len(measured), expanded_bytes=size, archive_bytes=before[2])
+    stats = dict(references=len(layers), distinct=len(measured), expanded_bytes=size, archive_bytes=before[2])
+    return stats, ordered
+
+
+def inspect_image(path, pin, deadline, *, installed=None):
+    stats, _ = measure_image(path, pin, deadline, installed=installed)
+    return stats
+
+
+def installed_order(pin):
+    raw = checks_image.docker("image", "inspect", "--format", "{{json .RootFS.Layers}}", pin,
+                              capture=True, timeout=15)
+    local = json.loads(raw)
+    require(type(local) is list and local, "installed_layers_missing")
+    return local
 
 
 def verify(carrier, revision, trusted, *, installed=False, sender=False):
+    from . import portable
+
     require(type(installed) is bool and type(sender) is bool, "mode")
     start = monotonic()
     carrier = cpu.store_root(carrier)
@@ -104,12 +120,7 @@ def verify(carrier, revision, trusted, *, installed=False, sender=False):
         checks_image.require_local()
     result = {}
     for name, (pin, archive) in zip(("python", "checks", "vllm"), portable.IMAGES, strict=True):
-        local = None
-        if installed:
-            raw = checks_image.docker("image", "inspect", "--format", "{{json .RootFS.Layers}}", pin,
-                                      capture=True, timeout=15)
-            local = json.loads(raw)
-            require(type(local) is list and local, "installed_layers_missing")
+        local = installed_order(pin) if installed else None
         result[name] = inspect_image(carrier / "media" / "images" / archive, pin, start + TIMEOUT, installed=local)
     return dict(platform=cpu.PLATFORM, revision=revision, images=result, installed_compared=installed,
                 elapsed_ms=round(1000 * (monotonic() - start)))

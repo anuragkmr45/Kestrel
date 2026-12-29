@@ -13,11 +13,11 @@
   },
   "R05": {
     "state": "verified",
-    "note": "Joint starter at Mac b1e276c. Windows refreshed CPU, 4B, vLLM and Mac BI receipts. win-portable-02 checked 236 files at 9c6426d and rejected a wrong receipt. No replacements. Existing Docker store only. Distribution and K35 still open."
+    "note": "Joint starter at Mac b1e276c. Windows refreshed CPU, 4B, vLLM and Mac BI receipts. win-handle-01 verified 55 media files and 191 source files at 7fd2964. All three installed chains matched. No replacements. Distribution and K35 still open."
   },
   "K19": {
     "state": "blocked",
-    "note": "MAC-K19-REPEAT-001 acknowledged. win-boot-observation-01 still shows same Windows boot from three signals. One original pair, before passed on 621.47. Native vLLM device supplement passed twice at d74d0e8. Need later OS boot then resume. No after record."
+    "note": "MAC-K19-REPEAT-002 acknowledged. win-boot-observation-01 still shows same Windows boot from three signals. One original pair, before passed on 621.47. Native vLLM device supplement passed twice at d74d0e8. Need later OS boot then resume. No after record."
   },
   "K21": {
     "state": "blocked",
@@ -89,7 +89,7 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "K32 and K33 pending. R05 verified. MAC-K35-002 matched 59 inputs, 23 migrations and two separate recovery files. Windows matched 50 layers and two worker roles. CPU source rollback 11879 ms. Need clean host, egress and qualified K21."
+    "note": "K32 and K33 pending. R05 verified. MAC-K35-002 matched 59 inputs, 23 migrations and two recovery files. 50 layer positions matched. CPU source rollback 11879 ms. Existing receiver 137105 ms with no imports. Need clean host, egress and qualified K21."
   },
   "R14": {
     "state": "blocked",

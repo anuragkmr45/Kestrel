@@ -206,16 +206,25 @@ def verify(store, component, trusted_digest):
                 and checks_image.hash_file(path) == record["sha256"], "archive_mismatch")
     require(manifest == {"format": 1, "component": component, "files": inventory(store, component)},
             "media_mismatch")
+    return manifest["files"]
 
 
 def restore(store, trusted_digest):
     """Import only verified, untagged OCI data on this machine. Never pull or start it."""
+    from time import monotonic
+    from . import image_load, layer_check
+
     checks_image.require_local()
     require(shutil.disk_usage(store).free >= 80 * GIB, "restore_space")
-    verify(store, "vllm", trusted_digest)
-    checks_image.docker("image", "load", "--input", str(store / "images" / ARCHIVE),
-                        capture=True, timeout=1800)
-    inspect_local()
+    record, = verify(store, "vllm", trusted_digest)
+    with image_load.prepared(store / "images" / ARCHIVE, DIGEST, record, monotonic() + layer_check.TIMEOUT) as archive:
+        ids = checks_image.docker("image", "ls", "--all", "--no-trunc", "--format", "{{.ID}}",
+                                  capture=True, timeout=15).splitlines()
+        require(all(layer_check.DIGEST.fullmatch(item) for item in ids), "image_list")
+        if DIGEST not in ids:
+            archive.load()
+        inspect_local()
+        archive.compare()
 
 
 def main():

@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from deploy.windows import gpu_kit as kit, stage_model as model
+from deploy.windows import gpu_kit as kit, image_load, stage_model as model
 
 
 def sha(data):
@@ -95,8 +95,14 @@ class OfflineImage(unittest.TestCase):
             docker.assert_not_called()
 
     def test_no_import_until_verified_no_tag_or_execution(self):
+        path = self.root / "images" / kit.ARCHIVE
+        path.parent.mkdir()
+        path.write_bytes(b"synthetic")
+        layer = "sha256:" + sha(b"layer")
         with (patch.object(kit.checks_image, "require_local"),
               patch.object(kit.checks_image, "docker") as docker,
+              patch.object(image_load.subprocess, "run") as load,
+              patch.object(image_load.layer_check, "measure_image", return_value=({}, [layer])) as measure,
               patch.object(kit, "verify") as verify,
               patch.object(kit, "inspect_local") as check,
               patch.object(kit.shutil, "disk_usage") as usage):
@@ -109,11 +115,20 @@ class OfflineImage(unittest.TestCase):
                 kit.restore(self.root, "a" * 64)
             docker.assert_not_called()
             check.assert_not_called()
+            load.assert_not_called()
+            measure.assert_not_called()
             verify.side_effect = None
+            verify.return_value = [dict(path="images/" + kit.ARCHIVE, bytes=9, sha256=sha(b"synthetic"))]
+            docker.side_effect = ["", json.dumps([layer]), kit.DIGEST, json.dumps([layer])]
             kit.restore(self.root, "a" * 64)
-            self.assertEqual(docker.call_count, 1)
-            self.assertEqual(docker.call_args.args[:3], ("image", "load", "--input"))
+            load.assert_called_once()
+            self.assertEqual(load.call_args.args[0], ["docker", "image", "load", "--platform=linux/amd64", "--quiet"])
+            self.assertTrue(load.call_args.kwargs["stdin"].closed)
+            self.assertFalse(load.call_args.kwargs["shell"])
             check.assert_called_once()
+            kit.restore(self.root, "a" * 64)
+            self.assertEqual(check.call_count, 2)
+            load.assert_called_once()
 
 
 class Response(io.BytesIO):

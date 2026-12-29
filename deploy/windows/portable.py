@@ -1,6 +1,6 @@
 """Internal Windows AMD64 carrier. Reuse sealed media, never pull, overwrite, publish or start services."""
 import argparse
-from contextlib import redirect_stdout
+from contextlib import ExitStack, redirect_stdout
 import hashlib
 import io
 import json
@@ -12,9 +12,10 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from time import monotonic
 
 from . import (checks_image as kit, coordination, fixture, gpu_kit as gpu, gpu_transfer,
-               image_inventory, offline_checks as cpu, offline_manifest, qualification_case, resident,
+               image_inventory, image_load, layer_check, offline_checks as cpu, offline_manifest, qualification_case, resident,
                verify_package as check)
 from .gpu_kit import require
 
@@ -256,22 +257,31 @@ def local_images():
     return found
 
 
-def import_missing(root, available):
+def import_missing(root, available, rows):
     """Caller validated the independent media pins, full OCI layers and target first."""
     missing = [(pin, name) for pin, name in IMAGES if pin not in available]
     reserve = (80 if gpu.DIGEST not in available else 41) * gpu.GIB
     require(not missing or shutil.disk_usage(root).free >= reserve, "docker_storage")
     loaded = 0
-    for pin, name in missing:
-        present = local_images()
-        if pin in present:
-            continue
-        archive = root / "images" / name
-        gpu.regular(archive)
-        kit.docker("image", "load", "--platform=linux/amd64", "--input", str(archive),
-                   capture=True, timeout=1800)
-        require(pin in local_images(), "missing_import")
-        loaded += 1
+    deadline = monotonic() + layer_check.TIMEOUT
+    check.check_rows(rows)
+    records = {row["path"]: row for row in rows}
+    with ExitStack() as stack:
+        pending = []
+        # Check all three chains, including existing images, before the first load.
+        for pin, name in IMAGES:
+            row = records["images/" + name]
+            archive = stack.enter_context(image_load.prepared(root / "images" / name, pin, row, deadline))
+            if pin in available:
+                archive.compare()
+            else:
+                pending.append(archive)
+        for archive in pending:
+            if archive.pin not in local_images():
+                archive.load()
+                require(archive.pin in local_images(), "missing_import")
+                loaded += 1
+            archive.compare()
     cpu.require_engine()
     gpu.inspect_local()
     return loaded
@@ -290,7 +300,7 @@ def receive(carrier, revision, pin, destination=None):
         require(verified_media(target) == rows, "destination")
         for name in ("evidence", "handoffs", "drivers"):
             directory(target, name)
-        report["images_loaded"] = import_missing(target, seen)
+        report["images_loaded"] = import_missing(target, seen, rows)
     return report
 
 

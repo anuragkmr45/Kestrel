@@ -10,7 +10,7 @@ from time import monotonic
 import unittest
 from unittest.mock import patch
 
-from deploy.windows import layer_check as check
+from deploy.windows import layer_check as check, portable
 
 A, B = b"first filesystem layer", b"second filesystem layer"
 OCI, DOCKER = sorted(check.COMPRESSED, reverse=True)
@@ -148,7 +148,7 @@ class LayerVerification(unittest.TestCase):
             local.assert_called_once_with()
             self.assertEqual([call.args for call in docker.call_args_list],
                              [("image", "inspect", "--format", "{{json .RootFS.Layers}}", pin)
-                              for pin, _ in check.portable.IMAGES])
+                              for pin, _ in portable.IMAGES])
             self.assertEqual([call.kwargs["installed"] for call in inspect.call_args_list], [ORDER] * 3)
             for bad in ("null", "[]", "{}"):
                 docker.return_value = bad
