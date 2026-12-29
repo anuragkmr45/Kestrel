@@ -118,5 +118,9 @@
   "R08": {
     "state": "blocked",
     "note": "mac-mtls-01. Nine local mTLS tests passed, including all eight agreed cases. Windows K19, paired private endpoint and fault evidence pending. No network activation."
+  },
+  "R11": {
+    "state": "blocked",
+    "note": "mac-fallback-01. K22 joint baseline frozen. 6/6 complete and 4/4 abstentions on PG17. K21 and Windows restart and rollback evidence outstanding."
   }
 }

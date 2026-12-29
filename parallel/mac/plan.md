@@ -125,3 +125,7 @@ The real worker checks the current warehouse market grant before disclosing an a
 ## R08 · Independent client preparation
 
 The Mac worker has a single private mutual TLS endpoint and a rotating bearer. Use the synthetic probe only under MAC-R08-001. Reject URL input, environment proxies, redirects, cookies, duplicate IDs, oversized streams, invalid envelopes and model changes. The slot admits one active generation. Retry only a known pre-connect timeout or unavailable health check within the original deadline. Retry counts cover the whole turn. Keep real inference off and retain the K18 worker. The next independent Mac implementation treats any summaries and all proposals as untrusted, with a deterministic path while waiting for K19 and K21.
+
+## R11 · Fallback before comparison
+
+Use eval/fallback/v1 and the original K04 freeze. Match exact terms first and recheck each surviving match with the original method. Only switch unresolved terms to lexical once. Withdrawn aliases, changed releases and missing joins cannot be repaired by broadening the original scope. No optional encoder, reranker or runtime switch. Keep 4B selection off until paired readiness and distinct live evaluation. The Mac backend will prepare scoped summary storage in the next numbered control migration and validate it with isolated PG17 before any model integration.

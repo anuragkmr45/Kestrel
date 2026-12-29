@@ -63,8 +63,16 @@ def retrieve(
     sk, tk, x, y = SHAPES[domain]
     pinned = [None, None]
     for repair in (0, 1):
+        # Repair only unresolved terms. Recheck existing matches using their
+        # original method so a valid exact alias survives a lexical search.
         groups = [
-            index.search(actor, term, domain=domain, lexical=lexical != bool(repair)) for term in terms
+            index.search(
+                actor,
+                term,
+                domain=domain,
+                lexical=not lexical if repair and pinned[position] is None else lexical,
+            )
+            for position, term in enumerate(terms)
         ]
         if any(len(g) > 1 for g in groups):
             break

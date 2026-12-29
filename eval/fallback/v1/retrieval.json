@@ -1,0 +1,105 @@
+{
+  "revision": "sales-fallback-v1",
+  "reference": "K22",
+  "role": "business_analyst",
+  "scope": "india:v1",
+  "fixture": "synthetic-sales-v1",
+  "paths": {
+    "product": [
+      "net_revenue",
+      5,
+      "certified.daily_sales",
+      1,
+      "product_id",
+      1,
+      "requires",
+      "contains",
+      {},
+      {}
+    ],
+    "time": [
+      "net_revenue",
+      5,
+      "certified.daily_sales",
+      1,
+      "business_day",
+      1,
+      "requires",
+      "contains",
+      {},
+      {}
+    ]
+  },
+  "cases": [
+    [
+      "metric-product",
+      "net_revenue",
+      "product_id",
+      "product",
+      0
+    ],
+    [
+      "exact-alias",
+      "sales amount",
+      "product_id",
+      "product",
+      0
+    ],
+    [
+      "metric-date",
+      "net_revenue",
+      "business_day",
+      "time",
+      0
+    ],
+    [
+      "lexical-both",
+      "eligible deductions",
+      "product identifier",
+      "product",
+      1
+    ],
+    [
+      "lexical-time",
+      "net revenue",
+      "invoice date",
+      "time",
+      1
+    ],
+    [
+      "mixed-alias-time",
+      "sales amount",
+      "invoice date",
+      "time",
+      1
+    ],
+    [
+      "missing-source",
+      "unknown",
+      "product_id",
+      null,
+      1
+    ],
+    [
+      "unlicensed",
+      "regional_sales",
+      "product_id",
+      null,
+      1
+    ],
+    [
+      "unknown-field",
+      "net_revenue",
+      "internal_key",
+      null,
+      1
+    ],
+    [
+      "wrong-kind",
+      "product_id",
+      "business_day",
+      null,
+      1
+    ]
+  ]
+}
