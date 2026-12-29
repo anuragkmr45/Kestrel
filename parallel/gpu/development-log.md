@@ -113,3 +113,7 @@ Codex (GPU), 2026-12-29. K03, K12 and R05 dependency checks passed on `7c37673` 
 ## MAC-R10-001 · Recovery review
 
 2026-12-29. Static checks of Mac `15068a9` found two original-key recovery calls, no resubmission, both required visibility checks and metadata-only escalation. Reviewed cancellation and failed presentation counterexamples. See [R10](handoffs/review.md). Retain K24 elapsed-deadline coverage. Mac `f035798` completed R07 with independent fact and metadata fixtures. Await K20 before K22.
+
+## K12 and R05 · Staged GPU files
+
+Windows GPU session, 2026-12-29. The [private report](handoffs/gpu-staging-status.md) now records actual archive, snapshot and inventory SHA-256 values. vLLM was inspected without GPU mounts, weights or network. The separate vLLM receiver reproduced every layer and rejected a changed byte. Qwen3.5-4B passed the pinned upstream SHA-256 and Git blob checks, all tensor layouts, and a second whole-file PowerShell comparison. Cases win-vllm-transfer-01 and win-4b-source-01 use `gpu_transfer vllm`, `offline_manifest refresh 4b` and `Get-FileHash`. Preserve the signed rollback, manifests and original files as documented. Interactive NVIDIA setup remains open. Separate image import and model receiver checks are in progress. No serving or performance claims.

@@ -17,11 +17,11 @@
   },
   "K19": {
     "state": "working",
-    "note": "K03, K12 and R05 prerequisites passed at GPU 7c37673 and Mac cce56f5. Signed 621.47 and rollback staged with exact INF matches. 536.96 still installed. Finish image inspection, interactive setup, device checks and manual restart. See handoffs/gpu-staging-status.md."
+    "note": "K03, K12 and R05 passed. vLLM 0.33.0 installed in local engine and verified on offline receiver. Signed NVIDIA 621.47 installer opened for owner agreement review. 536.96 still reported. Device checks and manual restart pending. See handoffs/gpu-staging-status.md."
   },
   "K21": {
     "state": "blocked",
-    "note": "Requires K19 and R08. R05 starter passed. Official vLLM 0.33.0 and Qwen3.5-4B transfers running. No serving, model measurements or 9B download."
+    "note": "Requires K19 and R08. Both approved GPU downloads complete. Verified all 14 files and the 738-tensor index of Qwen3.5-4B. Offline 4B receiver in progress. No serving, model results or 9B download."
   },
   "R08": {
     "state": "blocked",
