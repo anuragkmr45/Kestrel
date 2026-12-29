@@ -125,6 +125,10 @@
   },
   "K23": {
     "state": "blocked",
-    "note": "mac-edits-03. Tightened statement grammar after GPU f1e1a28. Multi-exclusion undo requires an explicit plural statement. K21 and R11 open."
+    "note": "11761bb, 3c38352 and mac-memory-01. 100 PG17 turns, 900/900 fields. Undo 280. Mock proposals only. K21, R11, pinned model and paired evidence outstanding."
+  },
+  "R09": {
+    "state": "blocked",
+    "note": "mac-memory-01. Eight PG17 cases. Twelve cited summaries over 100 alternating turns. Delayed, revoked, expired and foreign inputs rejected. Await K23 and live paired replay."
   }
 }

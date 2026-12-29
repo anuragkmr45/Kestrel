@@ -2,11 +2,12 @@
 
 from ..catalogue import Catalogue
 from ..domain.analysis import scripted
-from ..domain.proposal import Binding, History, Meter, Prompt, prepare, validate_reply
+from ..domain.proposal import Binding, Meter, Prompt, prepare, validate_reply
 from ..evidence import retrieve
 from ..http.contract import encode
 from . import deterministic, questions
 from .leases import Fenced, Lease, Leases
+from .memory import Summaries
 from .state import authorize, head, products
 
 
@@ -16,6 +17,7 @@ class ProposalGuard:
         self.warehouse = warehouse
         self.index = Catalogue(jobs.pool)
         self.meter = meter
+        self.summaries = Summaries(jobs, warehouse)
 
     def _catalogue(self, lease):
         release = None
@@ -91,8 +93,9 @@ class ProposalGuard:
             source.scope_version,
         )
 
-    def prompt(self, lease: Lease, history: History = History()) -> Prompt:
-        return prepare(self._binding(lease), self.meter, history)
+    def prompt(self, lease: Lease) -> Prompt:
+        binding = self._binding(lease)
+        return prepare(binding, self.meter, self.summaries.recall(lease))
 
     def check(self, lease: Lease, prompt: Prompt, content: bytes):
         # Validate against the issued shape before repeating database work.

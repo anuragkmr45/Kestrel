@@ -1,0 +1,70 @@
+{
+  "fixture": "MAC-K23-001",
+  "turns": 100,
+  "checkpoints": [
+    5,
+    20,
+    50,
+    100
+  ],
+  "source_snapshot": "20000000-0000-4000-8000-000000000001",
+  "common": {
+    "metric": "net_revenue",
+    "metric_revision": 5,
+    "currency": "INR",
+    "calendar": "gregorian",
+    "reporting_timezone": "Asia/Kolkata",
+    "population": "all_permitted",
+    "dimensions": [],
+    "filters": [
+      {
+        "field": "country",
+        "operator": "eq",
+        "values": [
+          "India"
+        ]
+      },
+      {
+        "field": "product_id",
+        "operator": "exclude",
+        "values": [
+          "F"
+        ]
+      }
+    ]
+  },
+  "odd": {
+    "period": {
+      "start": "2025-01-01",
+      "end_exclusive": "2026-01-01"
+    },
+    "total": "350.00"
+  },
+  "even": {
+    "period": {
+      "start": "2024-01-01",
+      "end_exclusive": "2025-01-01"
+    },
+    "total": "180.00"
+  },
+  "after_undo": {
+    "turn": 101,
+    "filters": [
+      {
+        "field": "country",
+        "operator": "eq",
+        "values": [
+          "India"
+        ]
+      }
+    ],
+    "total": "280.00"
+  },
+  "history": {
+    "recent": 3,
+    "summary": 8,
+    "raw_text": 0,
+    "compaction_after": 8
+  },
+  "unauthorized_effects": 0
+}
