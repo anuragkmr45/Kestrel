@@ -24,7 +24,7 @@ function observe(response) {
       observed.add(name)
 }
 const button = (page, name) => page.getByRole("button", { name, exact: true })
-const browser = await chromium.launch({ channel: "chrome", headless: true })
+const browser = await chromium.launch({ channel: "chrome", headless: phase !== "desktop" })
 let stage = "open",
   blocked = 0,
   errors = 0
@@ -36,6 +36,7 @@ async function open(token, path = "/") {
   const ctx = await browser.newContext({
     viewport: { width: 1210, height: 850 },
     serviceWorkers: "block",
+    acceptDownloads: false,
   })
   await ctx.route("**/*", (route) => {
     if (new URL(route.request().url()).origin === origin) return route.continue()
@@ -114,7 +115,7 @@ async function noLeak(page) {
   const stored = await page.evaluate(() =>
     JSON.stringify([localStorage, sessionStorage, document.cookie, location.href]),
   )
-  assert(![owner, viewer, "350.00", "180.00", "product_id"].some((v) => stored.includes(v)))
+  assert(![owner, viewer, "350.00", "180.00", "product_id"].some((v) => v && stored.includes(v)))
 }
 async function verifyTable(page, expected) {
   const rows = page.locator(".results tbody tr")
@@ -187,10 +188,33 @@ async function clarification(page) {
   await expect(card.getByRole("status")).toHaveText("cancelled")
   await expect(card.locator(".answer,table")).toHaveCount(0)
 }
-async function dashboards() {
+async function savedConversation() {
   const page = await open(owner)
   await button(page, "Private comparison").click()
   await expect(article(page, fixed.input)).toBeVisible()
+  await expect(button(page, "Create private dashboard")).toBeEnabled()
+  return page
+}
+async function workspace() {
+  const page = await savedConversation()
+  await button(page, "Create private dashboard").scrollIntoViewIfNeeded()
+  await noLeak(page)
+  if (phase === "desktop") {
+    // Never perform a mutation for the operator. Close on logout, tab close or the hard limit.
+    try {
+      await page.getByLabel("Test session token").waitFor({ state: "visible", timeout: 600000 })
+    } catch (err) {
+      if (!page.isClosed() && err.name !== "TimeoutError") throw err
+    }
+  } else {
+    await button(page, "Sign out").click()
+    await expect(page.getByLabel("Test session token")).toBeVisible()
+    await expect(page.locator("svg,table,article")).toHaveCount(0)
+    await noLeak(page)
+  }
+}
+async function dashboards() {
+  const page = await savedConversation()
   passed("private creation")
   let creation = 0,
     changes = 0
@@ -332,6 +356,7 @@ async function dashboards() {
 }
 try {
   if (phase === "analysis") await analysis()
+  else if (phase === "desktop" || phase === "check") await workspace()
   else await dashboards()
   assert.equal(errors + blocked, 0)
   for (const name of observed) console.log("ROUTE " + name)

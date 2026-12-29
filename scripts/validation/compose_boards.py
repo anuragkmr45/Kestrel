@@ -82,6 +82,8 @@ async def uncertain(run, api, ticket, step):
 
 
 def totals(run, revisions):
+    # bool_and on an empty relation is NULL. Only a zero-write trial may have no witnesses.
+    verified = "t" if revisions else ""
     require(counts(run) == f"{2 * revisions + 1}|{revisions}|0|2".encode(), "private native counts")
     require(
         sql(
@@ -90,7 +92,7 @@ def totals(run, revisions):
             """SELECT count(*),count(DISTINCT marker),bool_and(private)
         FROM qa_write.witness""",
         )
-        == f"{4 * revisions}|{4 * revisions}|t".encode(),
+        == f"{4 * revisions}|{4 * revisions}|{verified}".encode(),
         "all unique",
     )
     require(
@@ -111,7 +113,7 @@ def totals(run, revisions):
             """SELECT count(*),count(DISTINCT operation_id),bool_and(status='succeeded')
          FROM kestrel.operations WHERE step_key LIKE 'bi.v1.%'""",
         )
-        == f"{6 * revisions}|{6 * revisions}|t".encode(),
+        == f"{6 * revisions}|{6 * revisions}|{verified}".encode(),
         "all settled",
     )
 

@@ -26,3 +26,21 @@ After the setup above, use the production web build and installed local Chrome w
 ```
 
 A fresh QA project runs the normal deterministic worker and two separate PostgreSQL data services. Chrome submits T1 through T4, compares every result and signs out. The runner checks the one authorized root and the four original receipts before starting the disposable BI workflow. A second browser signs in, creates the private dashboard, verifies the retained pair and denial, restores a monthly branch and separately ranks 2024 again. It edits the chart, handles a stale revision, checks a direct link under two identities, and tests clarification, feedback and cancellation. Only normalized operation names and bounded stage verdicts leave the browser process. No full recording or credentials are needed. A successful run reports all 15 operations. [MAC-K32-001](../../parallel/mac/handoffs/K32.md) records the deterministic result. Live model acceptance is separate.
+
+## Explore the disposable workspace
+
+Use the same ARM64 receiver, core images and web test dependencies. The launcher always creates a new isolated Compose project. It cannot attach to a saved project. The check below was exercised in headless Chrome. It verifies the active grants, four committed answers, empty dashboard ledger, login, history and sign-out.
+
+```sh
+.venv/bin/python -B -m scripts.bootstrap.workspace --check
+```
+
+For a manual session use the optional `--open` mode in a private desktop session. This opens a new interactive Chrome window as the synthetic analyst. Leave the terminal open until the window closes. Keep this disposable session supervised. The launcher passes an ephemeral session through a pipe and never prints a bearer or writes a browser profile for reuse.
+
+```sh
+.venv/bin/python -B -m scripts.bootstrap.workspace --open
+```
+
+The **Private comparison** thread contains the four certified synthetic demonstration questions. Scroll to the fixed 2024 answer, choose **Create private dashboard**, and open the private preview. Switch between both years and the prior year. Use **Edit product chart** to save a separate copy. Only the verified demonstration pair is eligible for a dashboard. Other queries and forks are available but cannot register another pair. Nothing is published.
+
+Sign out or close the tab after the final answer. The launcher also ends the window after ten minutes. The runner then stops and cleans up only the resources allocated for this new QA project. No history survives the disposable run. Use the [ordinary core deployment](core.md) for persistent conversations. Keep the baseline BI profile read-only. The headless test does not verify desktop window interaction or the full ten-minute idle cutoff.

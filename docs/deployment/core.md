@@ -93,3 +93,5 @@ docker compose --profile core --profile mock down --timeout 20
 With INFERENCE_MODE=remote, use only the core profile. The private paired route is gated. The readiness response reports remote-unavailable and core keeps deterministic planning. No remote transmission or simulated generation occurs. A live connection requires the independent runtime, transport, reservation and identity checks in the [GPU handoff](../../parallel/mac/handoffs/K24.md).
 
 Use `.venv/bin/python -B -m scripts.validation.compose_mock` for the disposable fault suite. Only its test overlay accepts service fault names. After an ambiguous generation, preserve the original attempt and use the retirement procedure. Ordinary restart, timeout or a replacement worker cannot free the reservation. The fault tests deliberately leave such attempts unsettled in their isolated test projects before scoped cleanup.
+
+For an isolated analyst demonstration with chart creation and copy-on-write editing, see [Explore the disposable workspace](compose-drafts.md#explore-the-disposable-workspace). Its data, approvals and dashboard history never attach to this persistent project.

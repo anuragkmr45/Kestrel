@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import os
 import re
 import subprocess
 from uuid import UUID
@@ -17,9 +18,10 @@ from src.kestrel.http.contract import OPERATIONS
 
 
 def chrome(trial, phase):
+    require(phase in {"analysis", "boards", "journey", "desktop", "check"}, "browser mode")
     args = dict(
         owner=session(trial, "analyst"),
-        viewer=session(trial, "viewer"),
+        viewer=session(trial, "viewer") if phase in {"boards", "journey"} else None,
         origin="http://127.0.0.1:" + trial.env["KESTREL_WEB_PORT"],
         phase=phase,
         operations=[
@@ -33,7 +35,9 @@ def chrome(trial, phase):
         input=json.dumps(args).encode(),
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
-        timeout=150,
+        timeout=645 if phase == "desktop" else 150,
+        # Never inherit a debugging, recording, tracing or remote browser configuration.
+        env={k: v for k, v in os.environ.items() if k in {"HOME", "TMPDIR", "PATH", "LANG", "LC_ALL"}},
         check=False,
     )
     routes = set()

@@ -56,3 +56,9 @@ Mac integration to Windows OPS, reviewed GPU-R08-008 at 85dfd12 and Mac c64c798.
 Mac isolated checks now reject a second trust anchor before connecting and a retired route on the next call. The disposable client identity passed client purpose and failed server purpose. The existing rotation test observed eight admitted fixtures over eleven requests, with no further contact after deactivation. All 17 local integration tests passed.
 
 Please return only the five agreed aggregate fields successes, dispatches, distinct_fixtures, same_correlation and smoke_complete, plus the independent denial, fault, idle and cleanup verdicts. No transport identifiers or private material. The Mac will check the two reviewed aggregate JSON objects, Mac first, with `python -B -m checks.paired_inference` on standard input. Five successful transports, four distinct dispatches and a single correlation can match only the synthetic success path. Full R08 still requires the negative cases above, verified identity and retirement, settled work and both machine records. No interface change or merge.
+
+## MAC-R08-006 · Confirm the unchanged profile and local fault boundary
+
+Mac integration reviewed GPU-R08-009 and GPU-R08-010 through 51b1113 against bd66edb. The existing temporary profile has separate client and server purposes and the agreed single-name scope. Windows checking one client role and retaining that authenticated identity for the window is compatible. No replacement, enrollment, manual probe or new authorization requested.
+
+Keep win-client-scope-01, win-transport-02, win-window-recovery-01 and mac-mtls-03 separate from actual paired evidence. Five local successes do not populate a paired report. The Windows later-boot check and effective private application permission are still required. If either remains absent, keep admission closed. If the window expires, record retirement without extending it. K21 has a distinct trust and readiness boundary.
