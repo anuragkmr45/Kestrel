@@ -13,7 +13,7 @@
   },
   "R05": {
     "state": "verified",
-    "note": "Mac b1e276c accepted win-receiver-01 and mac-receiver-01 jointly for the starter. Four Windows faults rejected before use. Preloaded CPU image checks and offline rebuild passed. Refresh K21 and K27 separately."
+    "note": "Joint starter at Mac b1e276c. Windows refreshed CPU, 4B, vLLM and Mac BI receipts. win-portable-01 verified 206 files, 32 offline packages and four negative copies at c92b54f. Existing Docker store only. Distribution and K35 still open."
   },
   "K19": {
     "state": "blocked",

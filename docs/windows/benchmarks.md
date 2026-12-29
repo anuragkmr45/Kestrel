@@ -30,3 +30,16 @@ K21 verifies a single authenticated request and its recovery path first. K36 nee
 Record the resident engine start and full supervisor startup separately. For a validated model response record input and generated token counts, time to first token, service time, gateway wait and engine queue. Prefill throughput divides prompt tokens by the measured first-token minus scheduling interval. Decode throughput divides tokens after the first by the observed first-to-last interval. Omit missing or zero intervals. Count invalid model output separately. Inspect the trace and both private ledgers after any interruption. Withdraw the service if the host has under 3 GiB of memory available, the GPU has under 2 GiB free or sampling is unreliable. Check the actual pressure and identify the constrained resource before tuning. Restart only after [reconciliation](model-service.md#stop-and-reconcile).
 
 R14 separately needs complete paired chat traces including application, browser and warehouse queues, errors and throughput at each stage. Keep the two-session warehouse limit. D10's simple p95 under 5 seconds and standard p95 under 15 seconds are provisional full-chat targets. Classify complex requests separately. Require full traces for every accepted case before comparing targets. The CPU control above cannot be scored against them.
+
+## Repeated from the Windows transfer
+
+2026-12-29, source `c92b54f`. Ran `python -B -m deploy.windows.compose benchmark` from the verified private copy, twice. This table is the second run. The single active slot handled K05 deterministic fixtures over local mutual TLS. Each stage returned 100 of 100 validated responses and no failures or timeouts. Durations in ms.
+
+| Clients | p50 | p95 | p99 | Queue p95 | Peak waiting |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1.848 | 1.956 | 2.043 | 0.006 | 0 |
+| 5 | 7.757 | 8.460 | 9.513 | 0.504 | 4 |
+| 10 | 14.712 | 16.948 | 17.823 | 1.655 | 9 |
+| 20 | 29.007 | 34.104 | 34.696 | 4.101 | 19 |
+
+Wall time including Compose was 2,508 ms. Each p99 uses only 100 observations. No hardware sampler ran inside this isolated job. No LAN, GPU inference, database, full-chat throughput or service level was measured. Keep the one-generation limit.

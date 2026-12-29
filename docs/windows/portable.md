@@ -62,3 +62,9 @@ try {
 Import rechecks the complete carrier, stages only missing media under `%LOCALAPPDATA%\Kestrel\development` and verifies the installed copy before any image load. Existing matches are reusable. A conflicting checks tag is refused. Missing images use [single-platform load](https://docs.docker.com/reference/cli/docker/image/load/) and must match their exact IDs after import. Never import the ARM64 profile here. Use a separate independent sender receipt on each update.
 
 For rollback stop any newly authorized project work through the [supervisor](model-service.md) and retain both old and new data. Switch back to the previous verified revision and kit. A partial load needs inventory reconciliation before another attempt. No service is started by import. A fresh machine still needs local host approval, device qualification, reviewed branch history and paired operator credentials before live work. Do not transfer the previous machine's runtime receipts or private keys.
+
+## Receiver result
+
+The [sender and receiver record](../../parallel/gpu/handoffs/portable.md) pins the tested snapshot at `c92b54f`. Packing, isolated verification, component verification, the already-installed import path and all commands in the receiver example ran successfully on this machine. The archived source also ran `python -B -m deploy.windows.compose benchmark`. Keep those exact bits and pins together across repeat checks. Updates on `dev/gpu` outside this snapshot require a new source revision and release pin.
+
+The CPU dependency drill used `offline_manifest.receive` on the copied media in the isolated development environment. It copied the approved CPU components into a new temporary directory, exercised four failures on disposable files and rebuilt against the local Python base with networking off. An import into a clean Docker store and restoration of Mac databases or secret material were outside this run.
