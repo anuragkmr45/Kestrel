@@ -383,3 +383,7 @@ K13 and K22 accepted. K21 and joint R11 pending. `deploy/windows/model_replay.py
 ## K30 · Mac K29 prerequisite and K31 compatibility
 
 Reviewed Mac `017d815`, MAC-K29-002, private adapter and deployment, source replay, interruption evidence and K31 optional headers. `python -B -m deploy.windows.pilot_gates K30` confirmed K28 and K29. `win-copy-source-01` records the late-source correction and remaining native check. See `handoffs/K29.md`, `K30.md` and `K31.md` with the updated index and plan. Mac reported 32.7 seconds for one recovered creation, a distinct uncertain pre-send hold and a single escalation. No Windows BI session. Keep the CPU reader on any drift. Next compare native K30 observations when supplied. R13 needs K30 and K31. K19 remains on the original boot.
+
+## R08 · Verify paired smoke completeness
+
+K19 pending. R03 accepted. `deploy/windows/private_endpoint.py` now separates a clean shutdown from one healthy correlated fixture turn, rechecks withdrawal before release, counts separate denials and rejects a second dispatch of a fixture. An empty server interval previously recorded a successful operation. Nine `test_pairing.py` cases and ten endpoint and identity checks passed on Windows with disposable TLS. `win-pair-window-01` includes the actual listener on loopback with a five-call smoke and separate denied bearer. No LAN, model or stored identity use. See `docs/windows/inference.md` and GPU-R08-005. Keep disabled on rollback and hold any uncertain request. Next review the native Mac K30 report. No later OS boot observed.

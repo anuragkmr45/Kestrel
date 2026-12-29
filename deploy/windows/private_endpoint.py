@@ -9,6 +9,7 @@ from pathlib import Path
 import ssl
 import subprocess
 import sys
+from time import monotonic
 
 from . import fixture, gateway, identity_store, pilot_gates, runtime_log
 from .offline_checks import require
@@ -92,23 +93,95 @@ async def serve(seconds):
     require(type(seconds) is int and 1 <= seconds <= 900, "bounded_window")
     settings, folder, expected = configured()
     require(not (folder / "stop").exists(), "operator_stop")
-    service = gateway.Gateway(settings.identity, gateway.Synthetic(), waiting=0)
-    settings.identity.check(settings.identity.epoch)
-    loop = asyncio.get_running_loop()
-    end = loop.time() + seconds
+    service = Pairing(settings, folder, expected, monotonic() + seconds)
+    require(service.open(), "withdrawn")
     async with service._listen(settings.tls, settings.address, settings.port, settings.source):
         print("Authenticated synthetic pairing window open.", flush=True)
-        while loop.time() < end:
-            if (datetime.now(timezone.utc) >= settings.expires_at
-                    or (folder / "stop").exists() or stamp(folder) != expected):
+        while service.open():
+            if service.finished and not service.connections and not service.gate.active:
                 break
-            await asyncio.sleep(min(0.25, max(0.0, end - loop.time())))
-    require(not service.connections and not service.gate.active and not service.gate.depth, "reconcile")
-    rows = service.traces.export()
-    return {"requests": service.accepted, "successes": service.responses, "clean": True,
-            "dispatches": service.gate.dispatched, "cancelled": service.gate.cancelled,
-            "trace_evictions": service.traces.evicted,
-            "successful_spans": sum(span["outcome"] == "ok" for span in rows)}
+            await asyncio.sleep(min(0.1, max(0.0, service.end - monotonic())))
+    return service.report()
+
+
+class Pairing(gateway.Gateway):
+    """One MAC-R08-001 smoke turn. Never infer a complete peer run from a clean shutdown."""
+
+    def __init__(self, settings, folder, expected, end):
+        super().__init__(settings.identity, gateway.Synthetic(), waiting=0)
+        self.folder, self.expected = folder, expected
+        self.end, self.expires = end, settings.expires_at
+        self.epoch = self.identity.epoch
+        self.turn = None
+        self.first = None
+        self.sent = set()
+        self.withdrawn = False
+
+    @property
+    def finished(self):
+        return len(self.sent) == len(fixture.FIXTURES)
+
+    def open(self):
+        try:
+            self.identity.check(self.epoch)
+            require(self.gate.ready and self.accepted < 256 and monotonic() < self.end
+                    and datetime.now(timezone.utc) < self.expires
+                    and not (self.folder / "stop").exists() and stamp(self.folder) == self.expected,
+                    "withdrawn")
+        except (OSError, ValueError):
+            self.withdrawn = True
+            self.gate.available(False)
+        return not self.withdrawn
+
+    def current(self, request):
+        super().current(request)
+        if not self.open():
+            raise fixture.Rejected("unavailable", 503)
+
+    async def execute(self, request, reader, deadline):
+        self.current(request)
+        if request.route == "GET /health" and self.turn is None:
+            self.turn = request.key
+            self.first = self.accepted
+            self.end = min(self.end, monotonic() + 15)
+        if self.turn is not None and (request.key != self.turn or self.accepted - self.first >= 6):
+            self.withdrawn = True
+            self.gate.available(False)
+            raise fixture.Rejected("unavailable", 503)
+        return await super().execute(request, reader, deadline)
+
+    def prepare(self, request, payload, deadline):
+        operation = super().prepare(request, payload, deadline)
+        name = payload["messages"][0]["content"]
+        if request.key != self.turn or name in self.sent:
+            raise fixture.Rejected("unavailable", 503)
+
+        async def once():
+            if name in self.sent:
+                raise fixture.Rejected("unavailable", 503)
+            self.sent.add(name)
+            return await operation()
+
+        return once
+
+    def report(self):
+        rows = self.traces.export()
+        require(not self.connections and not self.gate.active and not self.gate.depth
+                and not self.traces.evicted and len(rows) == self.accepted, "reconcile")
+        ok = [r for r in rows if r["outcome"] == "ok"]
+        require(len(ok) == self.responses, "trace_mismatch")
+        same = bool(ok) and all(r["correlation_id"] == self.turn for r in ok)
+        stages = [r["stage"] for r in ok]
+        complete = (not self.withdrawn and same and self.sent == set(fixture.FIXTURES)
+                    and self.gate.dispatched == len(self.completed_ms) == len(self.sent)
+                    and stages == ["health"] + ["execute"] * len(fixture.FIXTURES)
+                    and all(r["outcome"] == "denied" for r in rows[:-len(ok)])
+                    and rows[-len(ok):] == ok)
+        return dict(requests=self.accepted, successes=self.responses, clean=True, smoke_complete=complete,
+                    dispatches=self.gate.dispatched, cancelled=self.gate.cancelled,
+                    trace_evictions=self.traces.evicted, successful_spans=len(ok),
+                    denied=sum(r["outcome"] == "denied" for r in rows),
+                    distinct_fixtures=len(self.sent), same_correlation=same, withdrawn=self.withdrawn)
 
 
 def main():
@@ -123,7 +196,8 @@ def main():
     elif args.serve_seconds is not None:
         with runtime_log.measure("r08_pair"):
             report = asyncio.run(serve(args.serve_seconds))
-        print(json.dumps(report, sort_keys=True))
+            print(json.dumps(report, sort_keys=True))
+            require(report["smoke_complete"], "incomplete_smoke")
     elif args.check:
         configured()
         print("Private configuration verified. Listener disabled.")

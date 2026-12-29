@@ -1,0 +1,161 @@
+"""Pair the Windows private fixture handler with an isolated MAC-R08-001 sequence on loopback."""
+import asyncio
+from datetime import datetime, timedelta, timezone
+import json
+from pathlib import Path
+import secrets
+import tempfile
+from time import monotonic
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+from deploy.windows import fixture, gateway, loopback_client, private_endpoint as private, r08_probe
+
+
+class Smoke(unittest.IsolatedAsyncioTestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server, cls.client = r08_probe.credentials()
+
+    def setUp(self):
+        self.key = str(uuid4())
+        self.token = secrets.token_hex(32)
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        if self.folder.is_relative_to(fixture.ROOT):
+            self.fail("isolated_temp_required")
+        for name in private.FILES:
+            (self.folder / name).write_bytes(b"synthetic")
+        self.settings = private.Settings("127.0.0.1", "127.0.0.1", 0, gateway.ServiceIdentity(self.token),
+                                         datetime.now(timezone.utc) + timedelta(minutes=5), self.server)
+        self.expected = private.stamp(self.folder)
+        self.pair = private.Pairing(self.settings, self.folder, self.expected, monotonic() + 30)
+
+    async def call(self, target, item=None, *, token=None, key=None, ready=False):
+        data = None if item is None else fixture.request(item)
+        reply = await loopback_client.exchange(target, self.client, token or self.token, data,
+                                               key=key or self.key, ready=ready)
+        if reply.status == 200:
+            self.assertTrue(reply.echoed)
+            if data is not None:
+                fixture.verify(data, reply.body)
+            else:
+                self.assertEqual(fixture.decode(reply.body), gateway.Synthetic().health())
+        return reply.status
+
+    async def valid(self, target):
+        self.assertEqual(await self.call(target), 200)
+        for item in fixture.FIXTURES:
+            self.assertEqual(await self.call(target, item), 200)
+
+    async def test_authenticated_smoke_one_turn_and_denial_no_secret_or_ids(self):
+        async with self.pair.loopback(self.server) as address:
+            self.assertEqual(await self.call(address, token=secrets.token_hex(32)), 401)
+            await self.valid(address)
+        result = self.pair.report()
+        self.assertTrue(result["clean"] and result["smoke_complete"] and result["same_correlation"])
+        self.assertEqual((result["requests"], result["denied"], result["successes"]), (6, 1, 5))
+        self.assertEqual((result["distinct_fixtures"], result["dispatches"]), (4, 4))
+        for private_value in (self.key, self.token, "fixture:", "Authorization", "worker.test", "127.0.0.1"):
+            self.assertNotIn(private_value, json.dumps(result))
+
+    async def test_idle_or_no_health_never_counts_as_peer_evidence(self):
+        self.assertFalse(self.pair.report()["smoke_complete"])
+        async with self.pair.loopback(self.server) as address:
+            self.assertEqual(await self.call(address, ready=True), 200)
+            self.assertEqual(await self.call(address, "fixture:t4"), 503)
+        result = self.pair.report()
+        self.assertTrue(result["clean"])
+        self.assertFalse(result["smoke_complete"])
+        self.assertEqual(result["dispatches"], 0)
+
+    async def test_second_send_of_same_fixture_rejected_before_dispatch(self):
+        async with self.pair.loopback(self.server) as address:
+            self.assertEqual(await self.call(address), 200)
+            self.assertEqual(await self.call(address, "fixture:t4"), 200)
+            self.assertEqual(await self.call(address, "fixture:t4"), 503)
+        result = self.pair.report()
+        self.assertEqual((result["dispatches"], result["distinct_fixtures"]), (1, 1))
+        self.assertFalse(result["smoke_complete"])
+
+    async def test_one_turn_only_no_mixed_echo_or_extended_deadline(self):
+        async with self.pair.loopback(self.server) as address:
+            self.assertEqual(await self.call(address), 200)
+            self.assertLessEqual(self.pair.end, monotonic() + 15)
+            self.assertEqual(await self.call(address, "fixture:t5", key=str(uuid4())), 503)
+            self.assertEqual(await self.call(address, "fixture:t4"), 503)
+        self.assertTrue(self.pair.withdrawn)
+        self.assertEqual(self.pair.report()["dispatches"], 0)
+
+    async def test_window_ends_before_seventh_attempt(self):
+        async with self.pair.loopback(self.server) as address:
+            for _ in range(6):
+                self.assertEqual(await self.call(address), 200)
+            self.assertEqual(await self.call(address, "fixture:t5"), 503)
+        self.assertTrue(self.pair.withdrawn)
+        self.assertEqual(self.pair.report()["dispatches"], 0)
+
+    async def test_withdrawn_store_after_admission_suppresses_visible_response(self):
+        original = self.pair.backend.prepare
+
+        def prepare(payload):
+            operation = original(payload)
+
+            async def change():
+                result = await operation()
+                (self.folder / "stop").touch()
+                return result
+
+            return change
+
+        with patch.object(self.pair.backend, "prepare", prepare):
+            async with self.pair.loopback(self.server) as address:
+                self.assertEqual(await self.call(address), 200)
+                self.assertEqual(await self.call(address, "fixture:t4"), 503)
+                (self.folder / "stop").unlink()
+                self.assertEqual(await self.call(address, "fixture:lookup"), 503)
+        report = self.pair.report()
+        self.assertFalse(report["smoke_complete"])
+        self.assertEqual((report["successes"], report["dispatches"]), (1, 1))
+
+    async def test_credential_change_clock_and_file_drift_withdraw_pending_route(self):
+        self.assertTrue(self.pair.open())
+        self.pair.identity.rotate(secrets.token_hex(32))
+        self.assertFalse(self.pair.open())
+        for item in private.FILES:
+            pair = private.Pairing(self.settings, self.folder, private.stamp(self.folder), monotonic() + 30)
+            self.assertTrue(pair.open())
+            (self.folder / item).write_bytes(b"changed")
+            self.assertFalse(pair.open())
+        expired = private.Pairing(self.settings, self.folder, private.stamp(self.folder), monotonic() - 1)
+        self.assertFalse(expired.open())
+
+    async def test_private_runner_stops_after_complete_smoke_on_loopback(self):
+        listening = asyncio.get_running_loop().create_future()
+        start = asyncio.start_server
+
+        async def local_only(handler, host, port, **kwargs):
+            self.assertEqual((host, port), ("127.0.0.1", 0))
+            server = await start(handler, host, port, **kwargs)
+            listening.set_result(server.sockets[0].getsockname()[:2])
+            return server
+
+        with (patch.object(private.pilot_gates, "check") as gate,
+              patch.object(private, "configured", return_value=(self.settings, self.folder, self.expected)),
+              patch.object(asyncio, "start_server", local_only)):
+            async with asyncio.timeout(4), asyncio.TaskGroup() as group:
+                service = group.create_task(private.serve(30))
+                await self.valid(await listening)
+            result = service.result()
+        gate.assert_called_once_with("R08")
+        self.assertTrue(result["smoke_complete"])
+        self.assertEqual(result["requests"], 5)
+
+    def test_empty_window_held_by_cli_even_after_clean_shutdown(self):
+        with (patch("sys.argv", ["private_endpoint", "--serve-seconds", "1"]),
+              patch.object(private.runtime_log, "measure"),
+              patch.object(private, "serve", return_value=self.pair.report()) as run,
+              patch("builtins.print")):
+            with self.assertRaisesRegex(ValueError, "incomplete_smoke"):
+                private.main()
+            run.assert_awaited_once_with(1)
