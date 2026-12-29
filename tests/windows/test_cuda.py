@@ -104,6 +104,11 @@ class DeviceQualification(unittest.TestCase):
             first = cuda.qualify(store)
             self.assertFalse(first["restart_observed"])
             self.assertEqual(cuda.open_pairs(store), [first["pair"]])
+            status = cuda.restart_status(store)
+            self.assertTrue(status["same_boot"])
+            self.assertFalse(status["later_than_observation"])
+            self.assertEqual(status["next"], "manual_restart_required")
+            self.assertNotIn(first["pair"], json.dumps(status))
             with self.assertRaisesRegex(ValueError, "initial_run_already"):
                 cuda.qualify(store)
             with self.assertRaisesRegex(ValueError, "manual_restart"):
@@ -114,9 +119,15 @@ class DeviceQualification(unittest.TestCase):
             row = cuda.read_record(before)
             row["observed"] = "2026-01-01T00:15:00+00:00"
             before.write_text(json.dumps(row))
+            state["boot_utc"] = "2026-01-01T00:15:00Z"
+            self.assertEqual(cuda.restart_status(store)["next"], "manual_restart_required")
             state["boot_utc"] = "2026-01-01T01:00:00Z"
+            self.assertEqual(cuda.restart_status(store)["next"], "resume_existing_pair")
+            self.assertEqual(run.call_count, 1)
             self.assertTrue(cuda.resume(store)["restart_observed"])
             self.assertEqual(cuda.open_pairs(store), [])
+            with self.assertRaisesRegex(ValueError, "need_one_open_pair"):
+                cuda.restart_status(store)
             with self.assertRaisesRegex(ValueError, "prior_result"):
                 cuda.qualify(store, first["pair"])
             self.assertEqual(run.call_count, 2)

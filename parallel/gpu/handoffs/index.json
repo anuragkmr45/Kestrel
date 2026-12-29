@@ -13,6 +13,13 @@
     "response": "K12.md",
     "status": "COMPLETED"
   },
+  "K19.md": {
+    "blob": "411aa4ebe09e59d151f69ba1b370e89abb64dc0e",
+    "reviewed_commit": "d925eaf50d33f317bc7daf547909144cf8920a27",
+    "task": "K19",
+    "response": "K19.md",
+    "status": "BLOCKED"
+  },
   "K21.md": {
     "blob": "244474eeed25ad27adcd86cd4b0c899261d4b19e",
     "reviewed_commit": "a88ba1425cebd2b1481f56278081c0ae46376823",

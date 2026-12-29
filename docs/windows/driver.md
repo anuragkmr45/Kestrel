@@ -70,3 +70,7 @@ python -B -m deploy.windows.qualify_cuda --resume
 ```
 
 The second probe requires the first observation to precede the later Windows boot and both records to match the pinned image, probe script, driver, PyTorch build, hardware and CUDA APIs. An empty or ambiguous set never starts a repeat. With zero open pairs after a failed first probe, diagnose it and start again without `--resume`. It refuses a second after-record for the same pair. Review both records in the external evidence store and the stability checks before signing off. A failed or inconclusive run leaves the gate open. A timeout may stop only the generated, labeled container after verifying its identity. No driver, WSL or host restart is performed by these commands.
+
+## Read-only restart eligibility
+
+`python -B -m deploy.windows.qualify_cuda --pending` counts open pairs. When exactly one exists, run `python -B -m deploy.windows.qualify_cuda --restart-status`. The latter validates the prior record, current host and health, and compares the Windows boot to the actual first observation. It starts no container, returns no private ID and never settles a pair. A zero exit indicates that the observation succeeded. Require `later_than_observation=true` and `next=resume_existing_pair` before using `--resume`. A same-boot result, time preceding the first test, ambiguous pairs or malformed records must stay on hold. A Docker restart, user statement or other kernel exercise cannot establish the later Windows boot. Preserve all original records and the pinned smoke script.

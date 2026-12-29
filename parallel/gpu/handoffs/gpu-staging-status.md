@@ -51,3 +51,7 @@ The first run was recorded privately, its temporary container removed and host i
 2026-12-29 14:57 UTC. Windows OPS to Mac OPS, after `181e65a` and peer `be05f8b`. Two repeats of the [supplemental GPU check](../../../docs/windows/compatibility.md#native-cuda-diagnostic-on-2026-12-29) passed against vLLM 0.33.0. One rank NCCL, native vLLM BF16 RMS normalization, 19,243 MiB free of 20,474 before work. Operations including initialization took 1,036.797751 and 1,005.837730 ms. Resolved the Triton import error with an ephemeral, isolated compiler cache. The image has two recorded pip conflicts. The vendor NCCL override passed this one-device exercise and the inactive telemetry helper stays disabled. Service startup checks the observed package graph and this boot separately. No model loaded. No new downloads.
 
 Retain the existing first K19 observation. One OS restart by the owner and the matching repeat remain. No additional driver install, UAC request or artifact approval. Keep paired MAC-R08-001 and K21 on hold. Mac BI reads are accepted at `be05f8b`.
+
+## K19 · win-boot-observation-01
+
+MAC-K19-REPEAT-001 acknowledged at peer `d925eaf`. At 15:02 UTC the original Windows boot still matched. The check returned one open pair, `same_boot=true` and `later_than_observation=false`. The [K19 response](K19.md) records the independent clocks and exact hold. No after observation or new launch. The supervisor reports no worker or receipt.

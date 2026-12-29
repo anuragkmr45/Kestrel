@@ -295,3 +295,7 @@ Windows BI and OPS, 2026-12-29. Reviewed Mac `467dc81` under K10 K12 R05. Extend
 ## K28 · win-tiles-01
 
 Windows BI, 2026-12-29. K15 and joint K27 passed at Mac `be05f8b`. Extended pilot gates and the allowlisted checks inputs. Added `tile_review.py`, `tile_preview.py` and `test_tile_review.py`. Ran `python -B -m deploy.windows.tile_review --render`, the six comparator and four gate tests. Local isolated Chrome checked both 1210 and 390 CSS pixel widths. Adjusted the small chart labels. Both tiles matched the frozen values including E over F. The prior-year rerank control produced 270. No BI workload or measured inference. [Protocol and rollback](handoffs/K28.md). Mac owns live evidence. R12 gate refused while K28 remains open.
+
+## K19 · win-boot-observation-01
+
+Windows GPU and OPS. Reviewed MAC-K19-REPEAT-001 at `d3cd08f`. K03 K12 R05 verified. Added `--restart-status` to `qualify_cuda.py` without changing the GPU command or `cuda_smoke.py`. Added same, equal, later and closed-pair controls to `test_cuda.py`. Seven native tests passed. Checked Windows uptime, CIM and recent boot events. `--pending` returned one pair. `--restart-status` validated the saved record and reported the same boot. Prior GPU measurements stand. No new timing or model operation. Preserve the records and repeat only after a later owner boot. [Hold and rollback](handoffs/K19.md). Next independent work is K28 comparison and portable offline media.

@@ -97,6 +97,22 @@ def resume(store):
     return qualify(store, pairs[0])
 
 
+def restart_status(store):
+    """Read the existing boot comparison without launching a container or changing either record."""
+    pairs = open_pairs(store)
+    require(len(pairs) == 1, "need_one_open_pair")
+    first = read_record(store / "evidence" / ("cuda-" + pairs[0] + "-before.json"))
+    boot = check_stability(driver_media.probe("stability"))
+    host = driver_media.probe("host")
+    previous, observed = recorded(first, "before", host)
+    current = datetime.fromisoformat(boot)
+    require(previous <= current <= datetime.now(timezone.utc), "invalid_boot_time")
+    if current > observed:
+        check_pair(first, boot, host)
+    return {"open_pairs": 1, "same_boot": current == previous, "later_than_observation": current > observed,
+            "next": "resume_existing_pair" if current > observed else "manual_restart_required"}
+
+
 def run_device():
     """Run only our read-only test. On timeout stop the exact container created for this invocation."""
     gpu_kit.inspect_local()
@@ -156,11 +172,14 @@ if __name__ == "__main__":
     actions.add_argument("--after", metavar="PAIR", help="Reference a private pre-restart run after a manual restart")
     actions.add_argument("--resume", action="store_true", help="Repeat the single pending test after manual restart")
     actions.add_argument("--pending", action="store_true", help="Only count unfinished pairs. No container launch.")
+    actions.add_argument("--restart-status", action="store_true", help="Compare the open record with this boot only")
     opts = cli.parse_args()
     try:
         folder = Path(os.environ["LOCALAPPDATA"]) / "Kestrel/development"
         if opts.pending:
             report = {"open_pairs": len(open_pairs(folder))}
+        elif opts.restart_status:
+            report = restart_status(folder)
         else:
             with runtime_log.measure("cuda_after" if opts.resume or opts.after else "cuda_before"):
                 report = resume(folder) if opts.resume else qualify(folder, opts.after)

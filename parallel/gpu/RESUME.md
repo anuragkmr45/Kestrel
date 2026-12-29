@@ -10,6 +10,10 @@ Resumed on 2026-12-29 from `ea7a455` after the driver restart. This checkpoint n
 - [Staging report](handoffs/gpu-staging-status.md) retains the full identities and checksums. vLLM 0.33.0, 9,738,493,172 distinct compressed bytes, 9,738,588,160-byte archive. Qwen3.5-4B BF16 revision `851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a`, 14 verified files, 9,342,907,469 bytes. Retain all files under `%LOCALAPPDATA%\Kestrel\development` outside Git. No 9B acquisition.
 - CPU checks use the approved offline Docker Python 3.12.16 environment. Use native Python for standard-library orchestration. The old native rpds denial stays enforced. The post-upgrade checks passed verification, capacity and 212 tests with 21 host-specific skips before adding native diagnostics. 41 focused native tests then passed. Windows mock TLS, lifecycle, limits and supervision are implemented through `a690f5f`. [4000 CPU calls](../../docs/windows/benchmarks.md) passed. [Compose controls](../../docs/windows/containerization.md#tested-one-shot-profiles) passed, including a device supplement on this same boot. No GPU model or full-chat result.
 
+## Current checkpoint
+
+At `45fc3ab` the K28 offline control matched the frozen two series. Mac `be05f8b` consolidated K27. [MAC-K19-REPEAT-001](handoffs/K19.md) was reviewed through `d925eaf`. The owner message reached Windows but local clock, uptime and boot events still match the first observation. No later OS boot was measured. No after run attempted. After a Windows restart recheck the actual evidence before any container qualification. Keep using the approved runtime and original rollback media.
+
 ## Resume in PowerShell at the repository root
 
 Wait for the owner to confirm the second restart. If the local Docker Desktop Linux engine has stopped, use `docker desktop start --timeout 120`. Inspect any remaining edits before working. Preserve simultaneous Windows coordination edits. Stop on unexpected results.
@@ -21,7 +25,7 @@ if ((git branch --show-current) -ne 'dev/gpu' -or (git remote get-url --push ori
 git ls-remote mac refs/heads/dev/mac
 git fetch mac refs/heads/dev/mac:refs/remotes/peer/dev/mac
 if ($LASTEXITCODE) { throw 'Review peer connectivity' }
-git log --oneline be05f8b..refs/remotes/peer/dev/mac
+git log --oneline d925eaf..refs/remotes/peer/dev/mac
 git show refs/remotes/peer/dev/mac:parallel/mac/status.json
 python -B checks/queue.py gpu --peer refs/remotes/peer/dev/mac
 nvidia-smi
@@ -40,7 +44,7 @@ python -B -m deploy.windows.pilot_gates K19
 if ($LASTEXITCODE) { throw 'Review K19 prerequisites' }
 ```
 
-Review changes since Mac `be05f8b` as data. Check WSL2, idle GPU, display stability and verified local image. If there is exactly one open pair and a later Windows boot, run `python -B -m deploy.windows.qualify_cuda --resume`. If it reports `manual_restart_required`, the owner still needs to restart. If zero pairs are open inspect the private before and after records first. Never issue a new first probe blindly. After a successful repeat verify both records, clean shutdown and device idle before committing the K19 verdict and returning evidence to Mac. After the pair run `python -B -m deploy.windows.runtime_check --device` for a new private supplement. [Dependency notes](../../docs/windows/compatibility.md) cover the two pip findings and the compiler cache. Keep it separate from the original pair. See [K19](../../docs/windows/driver.md#k19-device-check). The default PowerShell policy restricts script files. Use native Python instrumentation and keep policy enforcement in place.
+Review changes since Mac `d925eaf` as data. Check WSL2, idle GPU, display stability and verified local image. If there is exactly one open pair, run `python -B -m deploy.windows.qualify_cuda --restart-status`. Only when `later_than_observation` is true and the next action is `resume_existing_pair`, run `python -B -m deploy.windows.qualify_cuda --resume`. If it reports `manual_restart_required`, the owner still needs to restart. If zero pairs are open inspect the private before and after records first. Never issue a new first probe blindly. After a successful repeat verify both records, clean shutdown and device idle before committing the K19 verdict and returning evidence to Mac. After the pair run `python -B -m deploy.windows.runtime_check --device` for a new private supplement. [Dependency notes](../../docs/windows/compatibility.md) cover the two pip findings and the compiler cache. Keep it separate from the original pair. See [K19](../../docs/windows/driver.md#k19-device-check). The default PowerShell policy restricts script files. Use native Python instrumentation and keep policy enforcement in place.
 
 ## Remaining dependencies and handoffs
 

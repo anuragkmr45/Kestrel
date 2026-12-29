@@ -16,8 +16,8 @@
     "note": "Mac b1e276c accepted win-receiver-01 and mac-receiver-01 jointly for the starter. Four Windows faults rejected before use. Preloaded CPU image checks and offline rebuild passed. Refresh K21 and K27 separately."
   },
   "K19": {
-    "state": "working",
-    "note": "621.47, 13050 API and 13000 runtime. win-cuda-before-01 and Compose BF16 passed. win-runtime-device-01 repeated NCCL and native vLLM BF16 with dedicated compiler cache. Two pinned pip findings documented. One pair pending owner boot and repeat."
+    "state": "blocked",
+    "note": "MAC-K19-REPEAT-001 acknowledged. win-boot-observation-01 still shows same Windows boot from three signals. One original pair, before passed on 621.47. Native vLLM device supplement passed twice at d74d0e8. Need later OS boot then resume. No after record."
   },
   "K21": {
     "state": "blocked",
