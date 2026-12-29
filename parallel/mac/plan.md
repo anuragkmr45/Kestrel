@@ -4,9 +4,9 @@ The reviewed 0.3 tracker, contracts and graph stay at the baseline. Work on dev/
 
 ## K01 and D01
 
-[Sales assumptions](scope.synthetic.json) are an unsigned development proposal. PM must supply named participants, languages, expected traffic, peak and a signed decision on the example, service targets and critical errors. The English-only workload, one turn per user per minute and burst mix are synthetic test inputs. The proposed latency thresholds apply at agreed peak. They are unmeasured. Metric changes require DATA review under D02. Ranking uses full-period net descending, then product ID ascending. A retained group keeps its exact order and membership. Missing data is unavailable. A withdrawn member withholds the comparison. No access can be inferred from the example.
+[D01](decisions/D01.md) records the project owner’s approval of the [synthetic sales scope](scope.synthetic.json). The language split, load and traffic mix are provisional. Test administrator and data steward roles have no implicit warehouse access. INR net revenue ranks on the full period, then product ID ascending. Preserve retained membership and order. Missing is unavailable. Withhold a comparison after withdrawal of a member.
 
-A signed K01 unlocks K02 and K04. R01 separately requires owner evidence or a signed synthetic-only restriction before K06 and K10. Revert the K01 commit to remove this proposal and its test without changing the register. Store approvals separately from fixtures. No public release, hardware decision or production scope follows from a development test.
+K02 and K04 may proceed under D01. D02 and R01 govern data readiness separately. Preserve the owner record on rollback. Stop new work and mark K01 blocked if the approval is withdrawn or the scope changes beyond it. No production access, publication, purchasing or deployment is authorized. The live Mac tracker uses the task IDs and decisions in this branch. Its tracked counterpart is the unchanged parallel baseline.
 
 ## K03 · Mac host and transfer agreement
 

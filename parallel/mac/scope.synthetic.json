@@ -1,11 +1,19 @@
 {
-  "id": "K01-sales-synthetic-v1",
+  "id": "K01-sales-synthetic-v2",
   "decision": "D01",
-  "status": "proposed",
-  "participants": [],
-  "approver": null,
+  "status": "Approved for synthetic development",
+  "approver": "Anurag Kumar",
+  "approver_role": "Project Owner / Acting PM",
+  "approved_on": "2026-12-29",
+  "production_approval": "Pending",
+  "real_data_authorized": false,
+  "production_metric_certified": false,
   "data": "synthetic_only",
   "domain": "sales",
+  "scope": ["retail_sales", "revenue", "product_performance", "geography", "period_comparison", "ranking", "cohorts", "dashboard_generation"],
+  "database": {"pilot": "PostgreSQL 17", "future_compatibility": "Oracle", "future_benchmark": "TPC-DS"},
+  "participants": ["Anurag Kumar", "development team", "QA engineers", "simulated business analysts"],
+  "supported_roles": ["administrator", "business_analyst", "restricted_viewer", "data_steward"],
   "metric": {
     "id": "net_revenue@5",
     "unit": "INR",
@@ -17,11 +25,27 @@
   },
   "roles": {
     "india_analyst": ["India"],
-    "regional_analyst": ["India", "Germany"]
+    "regional_analyst": ["India", "Germany"],
+    "india_viewer": ["India"],
+    "administrator": [],
+    "data_steward": []
+  },
+  "test_role_classes": {
+    "india_analyst": "business_analyst",
+    "regional_analyst": "business_analyst",
+    "india_viewer": "restricted_viewer",
+    "administrator": "administrator",
+    "data_steward": "data_steward"
+  },
+  "questions_by_role": {
+    "business_analyst": ["annual_total", "monthly_prior_year", "product_rank", "same_products_prior_year", "private_dashboard"],
+    "restricted_viewer": ["annual_total", "monthly_prior_year"],
+    "administrator": [],
+    "data_steward": []
   },
   "populations": ["all_permitted", "rank", "fixed"],
-  "questions": ["annual_total", "monthly_prior_year", "product_rank", "same_products_prior_year"],
-  "languages_percent": {"en": 100},
+  "languages_percent": {"en": 70, "hinglish": 20, "hi": 10},
+  "workload_status": "provisional",
   "peak": {
     "users": [1, 5, 10, 20],
     "turns_per_user_per_minute": 1,
@@ -32,6 +56,8 @@
     "parallel_generations": 1
   },
   "p95_target_ms_exclusive": {"lookup": 5000, "analysis": 15000},
+  "measure_separately": ["complex", "dashboard"],
+  "minimum_percent": {"business_accuracy": 95, "state_retention": 98, "critical_regressions": 100},
   "example": {
     "role": "india_analyst",
     "question": "annual_total",
@@ -43,14 +69,20 @@
     "amount": "400.00",
     "unit": "INR"
   },
+  "regression_inr": {"T1": "400.00", "T3": "350.00", "T4": "180.00", "fresh_2024": "270.00"},
   "release_blockers": [
     "unapproved_data_or_action",
+    "cross_user_or_cross_tenant_leakage",
     "missing_or_wrong_metric_revision",
     "incorrect_amount_or_time_basis",
     "silent_filter_change",
+    "unauthorized_sql_modification",
     "reranked_fixed_cohort",
     "missing_treated_as_zero",
+    "duplicate_dashboard_publication",
     "duplicate_or_unsettled_effect",
+    "unbounded_memory",
+    "incorrect_recovery",
     "unauthorized_disclosure_or_egress",
     "failed_critical_case"
   ]

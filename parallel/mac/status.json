@@ -1,7 +1,7 @@
 {
   "K01": {
-    "state": "blocked",
-    "note": "D01 open. Named PM must sign scope, roles, language and peak assumptions. Draft scope.synthetic.json, checked by checks/scope.py. Synthetic only."
+    "state": "verified",
+    "note": "Anurag Kumar approved D01 on 2026-12-29 for synthetic development and pilot only. decisions/D01.md, scope.synthetic.json v2, checks/scope.py and 5 scope tests passed. Workload provisional."
   },
   "K03": {
     "state": "verified",
