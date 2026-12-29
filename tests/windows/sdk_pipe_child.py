@@ -21,7 +21,8 @@ async def exercise(wire):
     await asyncio.get_running_loop().connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin.buffer)
     async with asyncio.timeout(45):
         hello = await reader.readline()
-        modes = {"cpu_fixture": 4, "cpu_guard": 6, "cpu_eof": 2, "cpu_stop": 2, "cpu_recovered": 1}
+        modes = {"cpu_fixture": 4, "cpu_guard": 6, "cpu_eof": 2, "cpu_stop": 2, "cpu_recovered": 1,
+                 "cpu_positive": 10}
         accepted = {fixture.encode({"op": mode}) + b"\n": mode for mode in modes}
         require(hello in accepted, "fixture_only")
         mode = accepted[hello]
@@ -71,7 +72,7 @@ async def exercise(wire):
                 self.blocked = key
                 worker_health.publish(False)  # Signal this single test outage through Docker health.
             else:
-                tokens = list(ids)
+                tokens = list(self.echo if mode == "cpu_positive" else ids)
                 if mode == "cpu_fixture" and len(self.counts) == 3:
                     tokens.insert(3, tokenizer.pad_token_id)
                 stream_probe.process(tokenizer, key, prompt, params, queue, tokens + [tokenizer.eos_token_id])
@@ -84,14 +85,36 @@ async def exercise(wire):
                 self.blocked = None
 
     events = Events()
-    stub = worker.Worker(events, tokenizer, budget)
+    if mode == "cpu_positive":
+        from hashlib import sha256
+        from deploy.windows import period_cases, positive_cases, proposal
+
+        digest = sha256()
+
+        class EchoYear(worker.Worker):
+            """Simulate only the year written in the current input. No reference or setup data."""
+            async def generate(self, key, payload, *, boundary=False):
+                require(not boundary, "ordinary_input")
+                digest.update(fixture.encode(payload) + b"\n")
+                current = proposal.servable(payload)
+                year = positive_cases.year(current["request"])
+                output = dict(reference, period=period_cases.calendar(year))
+                self.engine.echo = tokenizer.encode(fixture.encode(output).decode(), add_special_tokens=False)
+                return await super().generate(key, payload)
+
+        stub = EchoYear(events, tokenizer, budget)
+    else:
+        stub = worker.Worker(events, tokenizer, budget)
     await stub.ready()
     worker.send(wire, {"synthetic": True, "op": mode})
     try:
         await budget.supervise(lambda: worker.loop(stub, reader, wire))
     finally:
         worker_health.publish(False)
-    if mode == "cpu_guard":
+    if mode == "cpu_positive":
+        require(tuple(events.counts) == positive_cases.RENDERED and digest.hexdigest() == positive_cases.REQUESTS
+                and not events.aborts, "positive_sequence")
+    elif mode == "cpu_guard":
         require(len(events.counts) == 6 and not events.aborts, "review_counts")
     elif mode == "cpu_fixture":
         # A clean child exit witnesses cancellation inside both the iterator and wrapper.

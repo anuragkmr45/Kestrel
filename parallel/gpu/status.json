@@ -69,7 +69,7 @@
   },
   "K25": {
     "state": "blocked",
-    "note": "K18 verified. MAC-K25-002 c8b8634 matched 10/10 ordered requests on CPU. win-positive-render-01 measured 402 to 477 tokens. K04 remains deterministic. K24, actual state and paired live timing pending."
+    "note": "MAC-K25-002 c8b8634 matched ten requests at dfb4fe5. win-positive-pipe-01 verified 20 loopback transports and held 170 ledger changes. No live activation. K18 accepted. K24 and paired comparison pending."
   },
   "K26": {
     "state": "blocked",
