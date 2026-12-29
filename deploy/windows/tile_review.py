@@ -13,6 +13,9 @@ JOINT = "be05f8b99f5c6fddd5bcfa63f609ddfe5f519a6a"
 SALES = "9bd6662ce164c07396e4245b8127de32e785d9cb62d19a820e20d6782f9c619c"
 AGENT = "d28b9e47c13c046325df20fc90b0ab3012104cbbb3cba18f6b360275e6ce7b49"
 MAX_REPORT = 8192
+MAC_TILES = "50e23203ebd5034e801bf2b6f7e8403a0c2b62c5"
+REPORT_PIN = "31106e754fe4ed7f3fde1ff52122f93462b59ed979d351573371d632c49d2e50"
+HEADER = "| Kestrel tile | 2025 A B C D E | 2024 A B C D E | Totals |"
 
 
 def data(path, pin):
@@ -90,13 +93,43 @@ def review(sha):
     return dict(result, peer=sha, source="reference_control", live_bi=False, effects=0)
 
 
+def compare_tiles(raw, target):
+    """Read the two reported observations directly. Never infer the table from the bar."""
+    require(0 < len(raw) <= MAX_REPORT, "report_size")
+    lines = [s for s in raw.decode("utf8").splitlines() if s.startswith("|")]
+    require(len(lines) == 4 and lines[:2] == [HEADER, "|---|---|---|---|"], "tile_binding")
+    for row, tile, label in zip(lines[2:], target["tiles"], ("Vertical grouped bar", "Table"), strict=True):
+        cells = row.split(" | ")
+        require(len(cells) == 4 and cells[0] == "| " + label and cells[3].endswith(" |"), "tile_type")
+        left, right = [cell.split(" ") for cell in cells[1:3]]
+        totals = cells[3][:-2].split(" and ")
+        require(len(left) == len(right) == 5 and len(totals) == 2
+                and all(re.fullmatch(r"0|[1-9][0-9]{0,2}", n) for n in left + right + totals), "tile_shape")
+        observed = [[p, a + ".00", b + ".00"] for p, a, b in zip("ABCDE", left, right, strict=True)]
+        require(observed == tile["rows"] and [t + ".00" for t in totals] == tile["totals"]
+                and [sum(map(int, amounts)) for amounts in (left, right)] == list(map(int, totals)), "tile_values")
+    return 20
+
+
+def review_mac():
+    pilot_gates.check("K28")
+    bi_review.review()
+    target = frozen(MAC_TILES)
+    raw = coordination.git("cat-file", "blob", MAC_TILES + ":parallel/mac/handoffs/K28.md")
+    require(sha256(raw).hexdigest() == REPORT_PIN, "report_pin")
+    return dict(peer=MAC_TILES, compared_values=compare_tiles(raw, target), totals=target["tiles"][0]["totals"],
+                source="mac-tiles-01", independent_total="270.00", windows_bi_session=False, writes_enabled=False)
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--commit", default=JOINT, help="Full reviewed peer commit with the frozen critical fixture")
+    choice = cli.add_mutually_exclusive_group()
+    choice.add_argument("--commit", default=JOINT, help="Full reviewed peer commit with the frozen critical fixture")
+    choice.add_argument("--mac-tiles", action="store_true", help="Compare the reviewed MAC-K28-002 observations")
     cli.add_argument("--render", action="store_true", help="Write a local reference chart outside the checkout")
     try:
         options = cli.parse_args()
-        report = review(options.commit)
+        report = review_mac() if options.mac_tiles else review(options.commit)
         if options.render:
             from . import tile_preview
             report["preview"] = tile_preview.write()

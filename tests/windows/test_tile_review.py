@@ -10,6 +10,27 @@ from deploy.windows import fixture, tile_preview, tile_review as review
 
 
 class Tiles(unittest.TestCase):
+    def test_each_mac_series_is_compared_independently(self):
+        payload = (review.HEADER + "\n|---|---|---|---|\n"
+                   "| Vertical grouped bar | 90 80 70 60 50 | 50 60 40 20 10 | 350 and 180 |\n"
+                   "| Table | 90 80 70 60 50 | 50 60 40 20 10 | 350 and 180 |\n")
+        target = review.reference()
+        self.assertEqual(review.compare_tiles(payload.encode(), target), 20)
+        for old, new in (("A B C D E", "A B C D F"), ("2025", "2024"), ("Vertical", "Horizontal"),
+                         ("Table | 90 80", "Table | 80 90"), ("50 60", "60 50"), ("20 10", "30"),
+                         ("350 and 180", "350 and 270"), ("90 80", "90.0 80"), ("50 60", "50 NaN")):
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                review.compare_tiles(payload.replace(old, new, 1).encode(), target)
+        for bad in (payload + payload, payload[:-10], "x" * (review.MAX_REPORT + 1)):
+            with self.assertRaises(ValueError):
+                review.compare_tiles(bad.encode(), target)
+
+    def test_pinned_mac_observation_is_required(self):
+        with (patch.object(review.pilot_gates, "check"), patch.object(review.bi_review, "review"),
+              patch.object(review, "frozen"), patch.object(review.coordination, "git", return_value=b"changed"),
+              self.assertRaisesRegex(ValueError, "report_pin")):
+            review.review_mac()
+
     def test_two_series_and_fresh_counterexample(self):
         control = review.reference()
         result = review.check_rows(fixture.encode(control))

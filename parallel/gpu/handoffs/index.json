@@ -55,6 +55,13 @@
     "response": "K27.md",
     "status": "COMPLETED"
   },
+  "K28.md": {
+    "blob": "47084711916c6cf9626d033969d639170bb8ba47",
+    "reviewed_commit": "50e23203ebd5034e801bf2b6f7e8403a0c2b62c5",
+    "task": "K28",
+    "response": "K28.md",
+    "status": "COMPLETED"
+  },
   "R03.md": {
     "blob": "b3e29fe53ed3d19956b2f8ba8f875abf155b5c35",
     "reviewed_commit": "4505a0ef48fa18250ffc420927c9ffc480bb42a6",

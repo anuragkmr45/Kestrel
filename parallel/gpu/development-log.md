@@ -303,3 +303,7 @@ Windows GPU and OPS. Reviewed MAC-K19-REPEAT-001 at `d3cd08f`. K03 K12 R05 verif
 ## R05 and K35 preparation · win-image-inventory-01
 
 Windows OPS, 2026-12-29. Added `inventory_guest.py`, `image_inventory.py` and `test_image_inventory.py`. Read all three pinned local images with `python -B -m deploy.windows.image_inventory` after the K12 and R05 starter. Four tests passed. Identical payloads matched repeat SHA-256 pins. No GPU, service, download or host package installation. [Inventory, notice gaps and rollback](../../docs/windows/offline-manifests.md#image-package-and-notice-inventory). Keep the approved internal kit. K35 requires K32 K33 R05 and a separate release and restore drill. Next verify transfer of the Windows components.
+
+## K28 · win-tiles-02
+
+Windows BI, 2026-12-29. K15 K27 verified. Accepted the bounded Mac `50e2320` comparison. Extended `tile_review.py` and `test_tile_review.py`. `python -B -m deploy.windows.tile_review --mac-tiles --render` matched 20 source values and four sums. Eight data and four gate tests passed. Reviewed the private source checks, two user sessions and Chrome results. [Evidence and limits](handoffs/K28.md). No Windows service or capacity result. Next R12 upon combined K28 acceptance. Persistent writes stay off.
