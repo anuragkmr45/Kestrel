@@ -17,11 +17,11 @@
   },
   "K19": {
     "state": "blocked",
-    "note": "MAC-K19-REPEAT-002 open. 621.47 before and Compose checks passed. win-flash-01 and win-gdn-01 passed native BF16 attention and recurrence. Same boot. Resume only the original pair on a later clean boot."
+    "note": "MAC-K19-REPEAT-002 open. 621.47 before and Compose passed. Native BF16, win-flash-01, win-gdn-01 and win-mask-01 passed without a model. Same boot. Resume only the original pair after a later clean boot."
   },
   "K21": {
     "state": "blocked",
-    "note": "MAC-K21-004 matches win-turn-01. win-denial-01 matched 401, six headers, body and 474 request bytes. 330 MiB hypothetical cache, 6144 plus 2048 input check. No weights or generation. Need K19, R08 and live measurements. R05 verified."
+    "note": "MAC-K21-004 and win-denial-01 matched. win-terminal-01 held padded output. CUDA exclusion passed 66 synthetic steps. 6144 plus 2048 checked, 330 MiB hypothetical cache. R05 verified. Need K19, R08 and live measurements."
   },
   "R08": {
     "state": "blocked",

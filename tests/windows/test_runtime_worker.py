@@ -85,8 +85,8 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
                     schema_probe.run(stream=True, **{field: True})
             inspect.assert_not_called()
         known = dict(fixture_tokens=400, boundary_tokens=6144, completion_tokens=65,
-                     valid=3, invalid=5, protocol_failures=4, cancelled=1,
-                     processed=3, stopped_tokens=66)
+                     valid=3, invalid=6, protocol_failures=4, cancelled=1,
+                     processed=4, stopped_tokens=66)
         self.assertEqual(stream_probe.report(known), known)
         for field in known:
             with self.assertRaisesRegex(ValueError, "stream_report"):

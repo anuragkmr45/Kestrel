@@ -16,7 +16,8 @@ REQUIRED = dict(backend="xgrammar", device="cuda", dtype="bfloat16", text_only=T
                 reference_tokens=400, boundary_tokens=6144, weights=False, engine_started=False)
 
 
-def measure(*, cache=False):
+def measure(*, cache=False, mask=False):
+    worker.require(not (mask and cache))
     from . import runtime_probe
     runtime_probe.check_environment(True)
     names = worker.stage_model.TOKENIZER_FILES
@@ -48,6 +49,7 @@ def measure(*, cache=False):
     processor = InputProcessor(config)
     worker.require(processor.supports_mm_inputs is False)
     tokenizer = worker.token_budget.load_local(folder)
+    worker.require(worker.token_budget.check_stops(processor.tokenizer) == worker.token_budget.check_stops(tokenizer))
     standard = worker.proposal.prepare(tokenizer, control)
     exact, _, _ = worker.context_limit.boundary(tokenizer, control)
     for job, count in ((standard, 400), (exact, 6144)):
@@ -57,7 +59,13 @@ def measure(*, cache=False):
         worker.require(task.prompt_token_ids == job.ids and len(job.ids) == count and task.mm_features is None
                        and sampling.n == 1 and sampling.max_tokens == job.output == 2048
                        and sampling.structured_outputs.json == job.schema)
+        worker.check_exclusion(sampling, tokenizer)
+        if job is standard:
+            reference = task
     worker.check_telemetry(os.environ, sys.modules)
+    if mask:
+        from . import grammar_probe
+        return grammar_probe.measure(config, reference, tokenizer, standard)
     return dict(backend=config.structured_outputs_config.backend, device=config.device_config.device_type,
                 dtype=str(config.model_config.dtype).removeprefix("torch."), text_only=not processor.supports_mm_inputs,
                 processor_cache_gib=int(config.model_config.multimodal_config.mm_processor_cache_gb),
@@ -76,16 +84,19 @@ def validate(row):
     return row
 
 
-def command(name, stage, *, cache=False):
+def command(name, stage, *, cache=False, mask=False):
     from . import checks_image as kit, gpu_kit, runtime_check
+    worker.require(not (mask and cache))
+    receiver = "--mask-receiver" if mask else "--cache-receiver" if cache else "--receiver"
     return [*runtime_check.isolated_run(name, True), kit.mount(stage / "work", "/work"),
             kit.mount(stage / "tokenizer", "/tokenizer"), "--workdir=/work", "--entrypoint=python3",
-            gpu_kit.DIGEST, "-B", "-m", "deploy.windows.engine_probe", "--cache-receiver" if cache else "--receiver"]
+            gpu_kit.DIGEST, "-B", "-m", "deploy.windows.engine_probe", receiver]
 
 
-def run(*, cache=False):
+def run(*, cache=False, mask=False):
     from . import (cache_profile, catalogue_tokens, checks_image as kit, compose, driver_media, gpu_kit,
                    qualification_case, qualify_cuda, resident, runtime_check)
+    worker.require(not (mask and cache))
     host, boot = compose.device_preflight()
     resident.check_machine(host)
     root = resident.store()
@@ -104,20 +115,27 @@ def run(*, cache=False):
         modules = resident.MODULES + ("runtime_probe", "engine_probe")
         if cache:
             modules += ("cache_profile",)
+        if mask:
+            modules += ("grammar_probe",)
         kit.copy_inputs(stage / "work", resident.INPUTS + tuple(f"deploy/windows/{m}.py" for m in modules))
         if not cache:
             (stage / "work" / "control.json").write_bytes(fixture.encode(control) + b"\n")
         catalogue_tokens.copy_checked(model, stage / "tokenizer")
         try:
-            result = subprocess.run(command(name, stage, cache=cache), timeout=150, capture_output=True)
+            result = subprocess.run(command(name, stage, cache=cache, mask=mask), timeout=150, capture_output=True)
         except (subprocess.TimeoutExpired, KeyboardInterrupt):
             runtime_check.stop_own(name)
             raise
         worker.require(result.returncode == 0 and 0 < len(result.stdout) <= 4096)
         raw = fixture.decode(result.stdout.splitlines()[-1], 1024)
-        report = cache_profile.budget(raw, host["gpu"][0], payload) if cache else validate(raw)
+        if mask:
+            from . import grammar_probe
+            report = grammar_probe.validate(raw)
+            runtime_check.validate_bounds(report, host)
+        else:
+            report = cache_profile.budget(raw, host["gpu"][0], payload) if cache else validate(raw)
     worker.require(qualify_cuda.check_stability(driver_media.probe("stability")) == boot)
-    if cache:
+    if cache or mask:
         worker.require(not resident.pending(root) and not resident.existing())
         resident.check_machine(driver_media.probe("host"))
     return report
@@ -127,6 +145,10 @@ if __name__ == "__main__":
     try:
         if sys.argv[1:] == ["--cache-receiver"]:
             result = measure(cache=True)
+        elif sys.argv[1:] == ["--mask-receiver"]:
+            result = measure(mask=True)
+        elif sys.argv[1:] == ["--device-mask"]:
+            result = run(mask=True)
         elif sys.argv[1:] == ["--receiver"]:
             result = validate(measure())
         elif sys.argv[1:] == ["--device-cache"]:
@@ -134,7 +156,7 @@ if __name__ == "__main__":
         elif sys.argv[1:] == ["--device"]:
             result = run()
         else:
-            sys.exit("Use --device or --device-cache on the Windows host. Neither starts a model.")
+            sys.exit("Use --device, --device-mask or --device-cache on Windows. No model is started.")
         print(json.dumps(result, sort_keys=True))
     except (OSError, ValueError, RuntimeError, TypeError, KeyError, AttributeError, IndexError, subprocess.SubprocessError):
         sys.exit("Engine profile check held. Review local device, SDK and offline fixture compatibility.")

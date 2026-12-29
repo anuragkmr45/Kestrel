@@ -7,7 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 from time import monotonic_ns
 
-from deploy.windows import compose, fixture, portable, resident, stream_probe, verify_package as check
+from deploy.windows import compose, fixture, portable, resident, verify_package as check
 from deploy.windows.gpu_kit import require
 
 # Only these Windows snapshots have been reviewed for execution. Nothing on the carrier selects a command.
@@ -19,6 +19,10 @@ JOBS = {
     "transport": ("deploy.windows.compose", "transport"),
     "stream": ("deploy.windows.schema_probe", "--from-kit", "--stream"),
 }
+# Both pinned snapshots predate the new terminal-padding control. Validate
+# exactly their own frozen report, independent of the current worker tests.
+STREAM = dict(fixture_tokens=400, boundary_tokens=6144, completion_tokens=65,
+              valid=3, invalid=5, protocol_failures=4, cancelled=1, processed=3, stopped_tokens=66)
 
 
 def preflight(carrier):
@@ -47,7 +51,10 @@ def job(source, action):
                             capture_output=True, timeout=360)
     require(result.returncode == 0 and not result.stderr and 0 < len(result.stdout) < 65536, "control_failed")
     if action == "stream":
-        return stream_probe.report(fixture.decode(result.stdout, 4096))
+        row = fixture.decode(result.stdout, 4096)
+        require(type(row) is dict and all(type(v) is int for v in row.values()) and row == STREAM,
+                "historical_stream")
+        return row
     cases = compose.transport_report(result.stdout)["cases"]
     return dict(cases=len(cases), **{key: sum(row[key] for row in cases)
                                     for key in ("requests", "dispatches", "finished", "interrupted", "retries")})

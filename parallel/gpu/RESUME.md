@@ -4,7 +4,7 @@ Continue the Kestrel synthetic pilot on `dev/gpu`. Windows owns local GPU qualif
 
 ## Current state
 
-- Last verified implementation `8816ca8`. MAC-K36-002 resolved the original recovery witness request. Mac reviewed through `b60d98b`. [Status](status.json), [log](development-log.md), [case references](cases.csv) and [plan](plan.md) are local to this branch.
+- Last verified implementation `73937ba`. MAC-K36-002 resolved the original recovery witness request. Mac reviewed through `e501a07`. MAC-K32-007 direction and rollback review next. [Status](status.json), [log](development-log.md), [case references](cases.csv) and [plan](plan.md) are local to this branch.
 - Jointly verified K03, R03, K12, R05, K22, K27, K28, R12, K30 and R13. Mac CPU BI approved for synthetic development. Keep the lexical baseline, frozen cases and the 400, 350, 180 and independent 270 checks.
 - **K19 is blocked on a later clean Windows restart.** The pre-upgrade OCI NVIDIA hook failed before Python. After the driver installation and restart, `win-cuda-before-01` passed once on this same boot. The signed 621.47 driver, WSL2, Linux AMD64 container, CUDA API 13050, runtime 13000 and PyTorch 2.14.0+cu130 passed the exact 512 by 512 BF16 device check. RTX 4000 Ada, 20,475 MiB total and 20,169 MiB idle free. The earlier boot was orderly, before the test. Keep the one original pair and `cuda_smoke.py` intact. No new first probe or driver installation. Retain 536.96 and both driver packages.
 - `ae13f87` added `qualify_cuda --restart-review`. `9ec3180` verified the GPU Compose limits and healthy to withdrawn transition without weights. See [K19](handoffs/K19.md). Neither this nor the two earlier runtime supplements is the after result. `5afc5f1` verified native BF16 paged attention in `attention_probe.py` and `runtime_check.py`. `7838247` passed after separating 96 measured tuning cycles from the warm recurrence. The first flat memory check held. 80 focused runtime cases per environment passed. Do not repeat on this unchanged device. Leave the device idle for the actual repeat.
@@ -12,9 +12,11 @@ Continue the Kestrel synthetic pilot on `dev/gpu`. Windows owns local GPU qualif
 - **K21 is held.** `0b61642` added MAC-K21-003 to `deploy/windows/live_endpoint.py` and `tests/windows/test_live_endpoint.py`. The dedicated paired trial requires an unattributed denial followed by authenticated health and one MAC-K21-002 generation on one turn. Nine incorrect sequences held locally. An extra arrival kept one simulated dispatch with no visible model reply. `win-denial-01` matched the MAC-K21-004 denial and projection as data. No live identity, model or generation. K24 recovery needs a different worker and independent reservation.
 - R11, K23, R09, K25, K26, K32, K33, K34, K35, K36 and R14 have preparatory checks only. Recheck all dependencies. No 9B approval. No holdout tuning. `win-positions-01` verified the 216 CPU positions by class. Mac `ff7cbdd` matches the original warehouse result through recovery. MAC-K32-006 product rank control held 119 wrong orderings. `win-mac-overlay-02` reviewed MAC-K35-006. All seven replacement test inputs pinned, await combined media trial. Both hosts still need authenticated live evidence.
 
-## Independent metadata check
+## Independent metadata and CUDA checks
 
 On `ee50e28` plus `deploy/windows/cache_profile.py`, `engine_probe.py` and `tests/windows/test_cache_profile.py`, `win-cache-plan-01` passed. Both backend preferences are required. The SDK accepted 330 MiB hypothetical cache and rejected one byte less. The prior input control still passed at 6,144 tokens plus 2,048 reserved. No weights, engine, live capacity or active service. No reason to repeat on unchanged hardware. Keep the earlier kit separate from the new diagnostic.
+
+`win-mask-01` initially found a second stop at the terminal position. `grammar_probe.py` and `engine_probe.py` passed all 66 steps with the `runtime_worker.py` padding exclusion. `token_budget.py` checks distinct stops. SDK simulation `win-terminal-01` rejected terminal padding. The old rollback report is frozen separately. 68 focused tests per platform passed. No need to rerun on unchanged input.
 
 ## CPU receipt review
 

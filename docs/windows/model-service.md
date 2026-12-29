@@ -189,3 +189,9 @@ The diagnostic passes the resolved CUDA settings and layer descriptions to the p
 | Minimum hypothetical pool | 346,030,080 bytes (330 MiB) |
 
 `win-cache-plan-01` accepted the table above and rejected a pool one byte smaller. The 80% device budget was 16,380 MiB. Subtracting all 9,319,737,856 stored tensor bytes including optional heads and the minimum pool left 7,509,906,944 bytes **unprofiled**. This estimate does not measure usable headroom. A future authorized engine run must measure actual weight residency, context and allocator costs, activations, the allocated pool and concurrent host use. Keep one active generation, one resident model and the existing overload controls.
+
+## Qwen terminal handling
+
+Treat padding and the chat stop as separate identities. Verify that both are special tokens, their IDs differ and padding encodes as a single token. The worker uses a fixed vLLM `bad_words` entry for padding. No request controls this list. The [device control](compatibility.md#k19-device-check-for-structured-output) verifies the effective exclusions with the actual vLLM input path. A terminal padding ID, an internal special token or a second chat stop must still return invalid output even if the displayed JSON looks correct.
+
+Run `python -B -m deploy.windows.schema_probe --stream` for isolated CPU delivery checks. The current report includes four SDK detokenization cases, with hidden and terminal padding both denied. The two older sources in `tests.windows.probe_release_rollback` retain their frozen three-case report. Each suite rejects the other report. Never use historical rollback evidence as certification of the new exclusion.

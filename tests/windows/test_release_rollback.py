@@ -119,7 +119,7 @@ class ReleaseDrill(unittest.TestCase):
                 drill.job(self.home, "device")
             self.assertEqual(run.call_count, 1)
             self.assertEqual(drill.JOBS["transport"], ("deploy.windows.compose", "transport"))
-            for change in (dict(valid=0), dict(unknown=1)):
+            for change in (dict(valid=0), dict(unknown=1), dict(cancelled=True), dict(invalid=6, processed=4)):
                 reply.stdout = drill.fixture.encode(dict(OK, **change))
                 with self.assertRaises(ValueError):
                     drill.job(self.home, "stream")

@@ -9,8 +9,8 @@ from .gpu_kit import require
 
 def report(row):
     expected = dict(fixture_tokens=400, boundary_tokens=6144, completion_tokens=65,
-                    valid=3, invalid=5, protocol_failures=4, cancelled=1,
-                    processed=3, stopped_tokens=66)
+                    valid=3, invalid=6, protocol_failures=4, cancelled=1,
+                    processed=4, stopped_tokens=66)
     require(type(row) is dict and all(type(v) is int for v in row.values()) and row == expected,
             "stream_report")
     return row
@@ -58,6 +58,7 @@ async def measure(tokenizer, control):
     ids = tokenizer.encode(text, add_special_tokens=False)
     eos = [tokenizer.eos_token_id]
     processed = {"sdk_stop": ids + eos, "sdk_malformed": ids[:-1] + eos,
+                 "sdk_pad": ids + [tokenizer.pad_token_id],
                  "sdk_hidden": ids[:3] + [tokenizer.pad_token_id] + ids[3:] + eos}
     key = "b" * 32
 
@@ -93,6 +94,7 @@ async def measure(tokenizer, control):
             require(request_id == key and prompt == tokens_input(job.ids) and prompt["prompt_token_ids"] is not job.ids
                     and options["reasoning_ended"] is True and sampling.n == 1
                     and sampling.output_kind == RequestOutputKind.CUMULATIVE
+                    and sampling.bad_words == [tokenizer.pad_token]
                     and sampling.max_tokens == job.output and sampling.structured_outputs.json == job.schema,
                     "sdk_input")
             collector = RequestOutputCollector(sampling.output_kind, key)
@@ -165,7 +167,7 @@ async def measure(tokenizer, control):
                     proposal.verify(control, reply["completion"])), "stream_validation")
                 results["valid"] += 1
             else:
-                require(mode in ("truncated", "bad_shape", "sdk_malformed", "sdk_hidden", "wrong_tokens")
+                require(mode in ("truncated", "bad_shape", "sdk_malformed", "sdk_hidden", "sdk_pad", "wrong_tokens")
                         and reply["status"] == "invalid_output"
                         and "completion" not in reply, "invalid_visible")
                 results["invalid"] += 1

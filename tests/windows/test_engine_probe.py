@@ -26,6 +26,16 @@ def profile():
 
 
 class Profile(unittest.TestCase):
+    def test_exclude_only_padding_after_sdk_stop_expansion(self):
+        sampling = dict(bad_words_token_ids=[[9]], all_stop_token_ids={8, 9}, eos_token_id=8, ignore_eos=False)
+        with patch.object(worker.token_budget, "check_stops", return_value=(9, 8)):
+            worker.check_exclusion(Row(**sampling), object())
+            for delta in (dict(bad_words_token_ids=None), dict(bad_words_token_ids=[[9, 8]]),
+                          dict(bad_words_token_ids=[[8]]), dict(bad_words_token_ids=[[9], [8]]),
+                          dict(all_stop_token_ids={8, 9, 10}), dict(eos_token_id=9), dict(ignore_eos=True)):
+                with self.subTest(delta=delta), self.assertRaises(RuntimeError):
+                    worker.check_exclusion(Row(**(sampling | delta)), object())
+
     def test_effective_guards_precede_inference(self):
         worker.check_profile(profile(), "bf16")
         for field, value in {

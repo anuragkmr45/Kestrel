@@ -22,6 +22,26 @@ class Counter:
 
 
 class TokenBoundaries(unittest.TestCase):
+    def test_padding_is_distinct_single_special_and_never_the_chat_stop(self):
+        class Stops:
+            pad_token_id, eos_token_id = 9, 8
+            pad_token, eos_token = "<|endoftext|>", "<|im_end|>"
+            all_special_ids = [8, 9]
+            encoded = [9]
+
+            def encode(self, text, *, add_special_tokens):
+                assert text == self.pad_token and not add_special_tokens
+                return self.encoded
+
+        self.assertEqual(budget.check_stops(Stops()), (9, 8))
+        for delta in (dict(pad_token_id=None), dict(pad_token_id=8), dict(eos_token_id=9),
+                      dict(pad_token=""), dict(eos_token=""), dict(encoded=[8]), dict(encoded=[9, 9]),
+                      dict(all_special_ids=[9]), dict(all_special_ids=[8]), dict(pad_token_id=9.0)):
+            fake = Stops()
+            vars(fake).update(delta)
+            with self.subTest(delta=delta), self.assertRaisesRegex(ValueError, "tokenizer_stops"):
+                budget.check_stops(fake)
+
     def test_generated_ids_match_text_without_requiring_canonical_segmentation(self):
         class Pieces:
             eos_token_id = 8
@@ -37,7 +57,7 @@ class TokenBoundaries(unittest.TestCase):
 
         for ids in ([1, 2], [3], [3, 8], [1, 2, 8]):
             budget.check_decoding(Pieces(), "{}", ids)
-        for ids in ([], [8], [1, 2, 8, 8], [1, 9, 2], [8, 3], [3, 99], [2, 1],
+        for ids in ([], [8], [1, 2, 8, 8], [1, 9, 2], [3, 9], [3, 9, 8], [8, 3], [3, 99], [2, 1],
                     [3.0], [True, 2], [-1, 3], [1] * 2049):
             with self.assertRaises(fixture.Rejected):
                 budget.check_decoding(Pieces(), "{}", ids)

@@ -3,6 +3,18 @@ from pathlib import Path
 
 from .fixture import MAX_BODY, PROFILE, Rejected, encode
 
+PAD = "<|endoftext|>"
+
+
+def check_stops(tokenizer):
+    """A hidden padding stop and the chat terminator have different roles."""
+    pair = (tokenizer.pad_token_id, tokenizer.eos_token_id)
+    if (tokenizer.pad_token != PAD or tokenizer.eos_token != "<|im_end|>"
+            or not all(type(i) is int and i >= 0 and i in tokenizer.all_special_ids for i in pair)
+            or pair[0] == pair[1] or tokenizer.encode(PAD, add_special_tokens=False) != [pair[0]]):
+        raise ValueError("tokenizer_stops")
+    return pair
+
 
 def load_local(folder):
     """No inference engine import. The calling process must supply verified local tokenizer files."""
@@ -11,8 +23,8 @@ def load_local(folder):
     folder = Path(folder)
     tokenizer = AutoTokenizer.from_pretrained(str(folder), local_files_only=True, trust_remote_code=False)
     template = (folder / "chat_template.jinja").read_text(encoding="utf8")
-    if (tokenizer.chat_template != template or tokenizer.eos_token != "<|im_end|>"
-            or tokenizer.model_max_length < PROFILE["max_sequence"]):
+    check_stops(tokenizer)
+    if tokenizer.chat_template != template or tokenizer.model_max_length < PROFILE["max_sequence"]:
         raise ValueError("tokenizer_profile")
     return tokenizer
 

@@ -88,9 +88,19 @@ def resolve_profile(args):
 def sampling(job):
     from vllm.sampling_params import RequestOutputKind, SamplingParams, StructuredOutputsParams
 
+    # The pinned text config includes padding as an additional stop. Only the
+    # chat terminator may finish an answer under token_budget.check_decoding.
     return SamplingParams(n=1, temperature=0, max_tokens=job.output, seed=0,
+                          bad_words=[token_budget.PAD],
                           output_kind=RequestOutputKind.CUMULATIVE,
                           structured_outputs=StructuredOutputsParams(json=deepcopy(job.schema)))
+
+
+def check_exclusion(params, tokenizer):
+    """Check processed SDK parameters. Only padding is excluded, never the chat stop."""
+    pad, eos = token_budget.check_stops(tokenizer)
+    require(params.bad_words_token_ids == [[pad]] and params.all_stop_token_ids == {pad, eos}
+            and params.eos_token_id == eos and params.ignore_eos is False)
 
 
 def engine_input(job):
@@ -265,7 +275,9 @@ def load(budget):
     try:
         check_telemetry(os.environ, sys.modules)
         check_profile(engine.vllm_config, torch.bfloat16)
-        require(engine.get_tokenizer().get_vocab() == tokenizer.get_vocab())
+        live = engine.get_tokenizer()
+        require(live.get_vocab() == tokenizer.get_vocab()
+                and token_budget.check_stops(live) == token_budget.check_stops(tokenizer))
         return Worker(engine, tokenizer, budget)
     except BaseException:
         engine.shutdown(timeout=15)
