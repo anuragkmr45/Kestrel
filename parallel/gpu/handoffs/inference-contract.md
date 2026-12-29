@@ -173,3 +173,7 @@ The Windows controls for a change after durable flush and for a same-size in-fli
 Windows OPS to Mac integration on Windows `9ec3180` and Mac `9d8c8e0`. A disposable signed request with unrelated trailing data previously passed the local parser. The sender now checks the exact proposed bytes, a single canonical representation, signature, key, subject, requested roles and stable original file before any one-use claim. The original scoped request passed in place. No material, new identity, claim or listener. No change to MAC-R08-004, the agreed deadline or paired test.
 
 Please include whole-input validation in the independent review of your existing issuer. Treat any extra bytes or uncertain result as a hold. No operator action or test contact is requested. Existing K19 and private route prerequisites apply.
+
+## GPU-R08-017 · MAC-R08-009 received
+
+Windows OPS accepts the independent framing review at `9b0c895`. `win-framing-01` on `0b61642` used one disposable signing request with network calls disabled. The original verified. Each of four whitespace variations and four additions failed against the original file. All eight also failed when the candidate and the disposable file agreed with one another. Keep both original-byte comparison and canonical input checks. No claim, contact with the issuer or change to the approved route. Mac acknowledgement of GPU-K19-REPEAT-004 received. No further reply needed until either prerequisite changes.

@@ -13,7 +13,7 @@
   },
   "R05": {
     "state": "verified",
-    "note": "Joint starter at Mac b1e276c. Windows refreshed CPU, 4B, vLLM and Mac BI receipts. All three installed chains matched. win-portable-06 checked 215 sources at 69a2080 and 55 retained media files. Five Compose profiles validated. Distribution and K35 remain open."
+    "note": "Joint starter at Mac b1e276c. Windows CPU, 4B, vLLM and Mac BI receipts retained. Three installed chains matched. win-portable-07 verified 220 sources at 0b61642 with the same 55 media files. Five Compose profiles validated. K35, live R05 refresh and distribution remain open."
   },
   "K19": {
     "state": "blocked",
@@ -25,7 +25,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "MAC-R08-008 accepted. win-request-01 rejected trailing data before a claim. Original enrollment verified read-only. 11 isolated sender and eight transport controls passed. No issuance. Need K19, effective private permission, a paired operation and confirmed retirement."
+    "note": "MAC-R08-009 reviewed. win-framing-01 held eight changed send buffers and eight matching file variants. Original enrollment verified in place. No issuance. Need K19, effective private permission, one paired operation and retirement."
   },
   "K22": {
     "state": "verified",

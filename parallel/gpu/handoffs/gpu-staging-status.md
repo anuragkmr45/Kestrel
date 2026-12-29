@@ -71,3 +71,7 @@ Measured before the receiver check. The driver remains 621.47 with 20,169 MiB fr
 ## K19 isolated Compose check · 2026-12-29 19:50 UTC
 
 [GPU-K19-REPEAT-004](K19.md#gpu-k19-repeat-004--compose-device-control) finished in 13,513 ms after preflight including rendering, observation, shutdown and return to idle. 42 host samples showed 23.84% peak CPU, 12,616 MiB peak system RAM in use and 464 MiB maximum total minus free VRAM. The two guest readings showed 1,357 MiB maximum charge and 417 MiB working estimate under the 12,288 MiB limit. No pressure signal. The host returned to 20,169 MiB GPU free and 240.88 GiB disk free. These measurements cover device discovery and health controls only. No change to pinned media, the blocked K19 pair or R08 issuance.
+
+## Windows release controls · 2026-12-29 20:07 UTC
+
+Signed driver 621.47, GPU idle with 20,169 MiB free. Linux AMD64 Docker idle, 18.09 GiB Windows RAM free and 240.87 GiB disk free. No new installation, rollback change or outstanding receipt. [GPU-R05-PORTABLE-007](portable.md#gpu-r05-portable-007--ordered-qualification-and-complete-enrollment-inputs) verified the retained 55 media files and 220 sources. No failed downloads. The same boot still predates the first CUDA observation. There is no second record. The effective route is still held and neither one-use operation ran. [Operator items](../pending-approvals.md) unchanged. Mac `9b0c895` confirmed the hold and whole-input review.
