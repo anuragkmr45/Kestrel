@@ -81,7 +81,7 @@
   },
   "K32": {
     "state": "blocked",
-    "note": "MAC-K32-006 reviewed through b60d98b. win-focus-01 matched C at rank 3 and held 119 aligned permutations. Mac reported CPU Chrome 15 routes and 125 bars. K25 and live paired replay remain."
+    "note": "MAC-K32-007 reviewed at e501a07. win-history-01 kept 100 rows over 400 traversals. Old reader can admit row 101. win-focus-01 held 119 permutations. K25, browser upgrade and joint live replay remain."
   },
   "K34": {
     "state": "blocked",
