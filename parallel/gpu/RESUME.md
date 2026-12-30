@@ -24,7 +24,7 @@ K25 and K36 are gated. Continue the isolated Windows transport checks without we
 
 ## Next executable action
 
-GPU-K24-015. First activation closed before issuance on both hosts. Operator timing correction passed. Owner approved one fresh activation with separate UAC, unchanged limits and the same unissued protected request. Confirm actual permission and fresh active handoff before the one-use operator. Keep both sessions and all prior records separate. No retry after a claim or loss. K25 requires separate permission after joint K24.
+GPU-K24-016 requested one fresh activation following separate UAC. Check current permissions, claims and peer receipt first. Arm only the matching active receipt and use the private K24 operator once. On any claim verify both retirements and reconcile before advancing. The first session closed before issuance and must stay closed. Never repeat a claim, activation or lost operation. Keep K25 separate and inactive until joint K24.
 
 ## Resume in PowerShell at the repository root
 
