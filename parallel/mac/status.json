@@ -177,11 +177,11 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "MAC-K35-011. Reopened four answers, 8 accepted connections, 0 TCP active opens and no datagram change. K32 and K33 passed. Need independent clean-host restore and egress through install and rollback."
+    "note": "Owner deferred independent clean-host installation for Mac resource limits. Preserve MAC-K35-009 through 011, release and recovery media. No guest or repeat recovery."
   },
   "K36": {
     "state": "working",
-    "note": "MAC-K36-008. Reviewed normal operator is inactive. Wait for qualified baseline and effective permission. Separate withdrawal grant follows. Preserve earlier CPU breach and interruption."
+    "note": "MAC-K36-009. Both operators passed isolated checks. Defer live windows during human testing. Require idle Mac and effective permission for each trial. No reuse for human inference."
   },
   "R14": {
     "state": "blocked",

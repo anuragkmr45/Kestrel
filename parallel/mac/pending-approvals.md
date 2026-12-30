@@ -10,9 +10,9 @@ Synthetic pilot only. Anurag Kumar has approved D01–D11 development defaults. 
 | K24, Windows OPS | Complete. Both grants retired. | MAC-K24-018 and GPU-K24-017 matched the single interruption, separate health and both independent removals. | Preserve the separate pre-issue abort. No action or replay. |
 | K25, Windows OPS | Complete. Both hosts retired. | MAC-K25-011 and GPU-K25-014 matched ten ordered positions, final custody and removal. | No extension or retry. |
 | K32, Windows OPS | Complete. Both hosts retired. | MAC-K32-015 and GPU-K32-015 matched the single live turn and closing receipts. | No renewal or replay. |
-| K35, OPS | Independent clean-host evidence required. | Same-host restore and rollback verified. | Identify the approved clean ARM64 target or report. Keep current media and stores. |
+| K35, OPS | Deferred by owner for Mac memory and disk headroom. | Preserve existing same-host evidence, media, images and offline inputs. | No guest creation, installation, cache removal or repeat recovery. |
 | K26, Windows only | Separate pinned 9B FP8 comparison approved. | See the Windows decision at 614ed73. | No Mac acquisition, endpoint, automatic promotion or second concurrent model. |
-| K36 and R14 | Two distinct later trials approved under GPU-K36-009. | MAC-K36-005. Only after K32 and independent checks. | Fresh scoped UAC for each. No access carries over. |
+| K36 and R14 | Two distinct trials approved under GPU-K36-009, inactive during human testing. | MAC-K36-009. Wait for idle notice and separately confirmed effective permission. | No competing workload or grant reuse for human inference. |
 | K37 and later | Separate pilot disposition, any production access, deployment, expansion or purchase, and any proposed merge require the owner. | No request to initiate any of these operations. | Preserve synthetic-only use and the separate branches. |
 
 The existing publisher resolved both narrowly scoped template and checksum holds. No action needed. No known Mac administrator, new dependency, paid service, firewall, public listener or licensing action is pending. Existing GitHub synchronization remains subject to exact local security checks. A genuine secret or required security policy change would remain held for owner review.
