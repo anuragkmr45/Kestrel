@@ -257,97 +257,178 @@ CASES = [
 
 
 def ranked_changes(c, governor):
-    """Labels, prior totals and both leader orderings vary independently."""
-    with c.transaction(force_rollback=True):
-        c.execute("SET LOCAL ROLE k_warehouse_owner")
-        c.execute("""INSERT INTO dispatch.bills(seq,unit_name,currency,booked,amount)
-            SELECT (p.id*10+y.n)::int,p.name,'CAD',make_date(2050+y.n,8,1),
-                   CASE WHEN y.n=0 THEN p.old ELSE p.new END
-            FROM (VALUES (1,'Aster',1000,1040),(2,'Bark',100,180),(3,'Cone',35,115),
-                 (4,'Dawn',0,60),(5,'Elm',400,300),(6,'Fern',50,10),(7,'Gold',30,30),
-                 (8,'Hill',null,3000)) AS p(id,name,old,new)
-            CROSS JOIN (VALUES(0),(1)) y(n)""")
-        c.execute("SET LOCAL ROLE k_executor")
-        reference = """WITH amounts AS (
-                  SELECT unit_name,
-                    SUM(CASE WHEN extract(year FROM booked)=2050 THEN amount END) AS old,
-                    SUM(CASE WHEN extract(year FROM booked)=2051 THEN amount END) AS new
-                  FROM dispatch.bills WHERE currency='CAD' GROUP BY unit_name
-             ), changes AS (
-               SELECT *,new-old AS diff, (new-old)*100/nullif(abs(old),0) AS ratio FROM amounts)
-             SELECT unit_name,new,old,round(ratio,6) FROM changes """
-        for phrase, rank, mode, calculation, tail in (
-            (
-                "Which unit name had the biggest increase",
-                "top",
-                "prior_year",
-                "growth",
-                "WHERE diff=(SELECT max(diff) FROM changes) ORDER BY unit_name",
-            ),
-            (
-                "Which unit name had the smallest increase",
-                "bottom",
-                "prior_year",
-                "growth",
-                "WHERE diff=(SELECT min(diff) FROM changes WHERE diff>0) ORDER BY unit_name",
-            ),
-            (
-                "Which unit name had the largest percentage increase",
-                "top",
-                "percent_change",
-                "growth",
-                "WHERE ratio=(SELECT max(ratio) FROM changes) ORDER BY unit_name",
-            ),
-            (
-                "Which unit name had the largest decline",
-                "top",
-                "prior_year",
-                "decline",
-                "WHERE diff=(SELECT min(diff) FROM changes) ORDER BY unit_name",
-            ),
-            (
-                "Which unit name had the largest percentage decrease",
-                "top",
-                "percent_change",
-                "decline",
-                "WHERE ratio=(SELECT min(ratio) FROM changes) ORDER BY unit_name",
-            ),
-            (
-                "Show top one unit name by increase",
-                "top",
-                "prior_year",
-                "growth",
-                "WHERE diff>0 ORDER BY diff DESC,unit_name LIMIT 1",
-            ),
+    """Vary signed amounts independently of their rank, sign, period coverage and currency."""
+    populations = {
+        "original": [
+            (1000, 1040),
+            (100, 180),
+            (35, 115),
+            (0, 60),
+            (400, 300),
+            (50, 10),
+            (30, 30),
+            (None, 3000),
+        ],
+        "only_gains": [(-14, -7), (60, 75), (-6, -3), (0, 80), (9, 9), (None, 4000)],
+        "only_losses": [(-10, -16), (70, 49), (-5, -8), (0, -70), (5, 5), (None, -8000)],
+        "no_direction": [(8, 8), (-9, -9), (0, 0), (None, 999), (-800, None), (None, None)],
+        "close_rates": [(100000000, 110000000), (99999999, 109999999), (100, -5), (-20, -21)],
+    }
+    count = wrong = 0
+    for name, rows in populations.items():
+        with c.transaction(force_rollback=True):
+            c.execute("SET LOCAL ROLE k_warehouse_owner")
+            with c.cursor() as cur:
+                cur.executemany(
+                    """INSERT INTO dispatch.bills(seq,unit_name,currency,booked,amount)
+                    VALUES(%s,%s,'CAD',make_date(%s,8,1),%s)""",
+                    [
+                        (i * 10 + j, f"Site {i}", 2050 + j, value)
+                        for i, pair in enumerate(rows, 1)
+                        for j, value in enumerate(pair)
+                    ],
+                )
+            # Distinguish an absent baseline from a zero and guard against unit mixing.
+            c.execute("""INSERT INTO dispatch.bills(seq,unit_name,currency,booked,amount)
+                VALUES (200,'Late','CAD','2051-01-01',9000),(201,'Absent','CAD','2050-12-31',3000),
+                       (202,'Other','NZD','2050-08-01',5),(203,'Other','NZD','2051-08-01',9000)""")
+            c.execute("SET LOCAL ROLE k_executor")
+            passed, controls = check_ranked_change(c, governor, name)
+            count += passed
+            wrong += controls
+    return count, wrong
+
+
+def check_ranked_change(c, governor, name):
+    reference = """WITH amounts AS (
+              SELECT unit_name,
+                SUM(CASE WHEN extract(year FROM booked)=2050 THEN amount END) AS old,
+                SUM(CASE WHEN extract(year FROM booked)=2051 THEN amount END) AS new
+              FROM dispatch.bills WHERE currency='CAD' GROUP BY unit_name
+         ), changes AS (
+           SELECT *,new-old AS diff, (new-old)*100/nullif(abs(old),0) AS ratio FROM amounts)
+         SELECT unit_name,new,old,round(ratio,6) FROM changes """
+    for phrase, rank, mode, calculation, tail in (
+        (
+            "Which unit name had the biggest increase",
+            "top",
+            "prior_year",
+            "growth",
+            "WHERE diff=(SELECT max(diff) FROM changes WHERE diff>0) ORDER BY unit_name",
+        ),
+        (
+            "Which unit name had the smallest increase",
+            "bottom",
+            "prior_year",
+            "growth",
+            "WHERE diff=(SELECT min(diff) FROM changes WHERE diff>0) ORDER BY unit_name",
+        ),
+        (
+            "Which unit name had the largest percentage increase",
+            "top",
+            "percent_change",
+            "growth",
+            "WHERE ratio=(SELECT max(ratio) FROM changes WHERE ratio>0) ORDER BY unit_name",
+        ),
+        (
+            "Which unit name had the largest decline",
+            "top",
+            "prior_year",
+            "decline",
+            "WHERE diff=(SELECT min(diff) FROM changes WHERE diff<0) ORDER BY unit_name",
+        ),
+        (
+            "Which unit name had the largest percentage decrease",
+            "top",
+            "percent_change",
+            "decline",
+            "WHERE ratio=(SELECT min(ratio) FROM changes WHERE ratio<0) ORDER BY unit_name",
+        ),
+        (
+            "Show top one unit name by increase",
+            "top",
+            "prior_year",
+            "growth",
+            "WHERE diff>0 ORDER BY diff DESC,unit_name LIMIT 1",
+        ),
+    ):
+        text = phrase + " in sum of amount in CAD between 2050 and 2051 from dispatch.bills"
+        compiled = compile_case(
+            c,
+            text,
+            "amount",
+            "sum",
+            groups=["unit_name"],
+            conditions=[("currency", "eq", "CAD")],
+            limit=1,
+            direction=rank,
+            dates=("2051-01-01", "2052-01-01"),
+            comparison=mode,
+            calculation=calculation,
+        )
+        query.inspect(c, compiled, governor, datetime.now(UTC) + timedelta(seconds=3))
+        found = c.execute(compiled.sql, compiled.args).fetchmany(101)
+        expected = c.execute(reference + tail).fetchmany(101)
+        require(found == expected and len(found) <= compiled.row_cap)
+        if (
+            name == "no_direction"
+            or (name == "only_losses" and calculation == "growth")
+            or (name == "only_gains" and calculation == "decline")
         ):
-            text = phrase + " in sum of amount in CAD between 2050 and 2051 from dispatch.bills"
-            compiled = compile_case(
-                c,
-                text,
-                "amount",
-                "sum",
-                groups=["unit_name"],
-                conditions=[("currency", "eq", "CAD")],
-                limit=1,
-                direction=rank,
-                dates=("2051-01-01", "2052-01-01"),
-                comparison=mode,
-                calculation=calculation,
-            )
-            query.inspect(c, compiled, governor, datetime.now(UTC) + timedelta(seconds=3))
-            found = c.execute(compiled.sql, compiled.args).fetchmany(101)
-            expected = c.execute(reference + tail).fetchmany(101)
-            require(found == expected and 0 < len(found) <= 100)
-        maxima = c.execute(reference + "WHERE diff=(SELECT max(diff) FROM changes)").fetchall()
+            require(not found)
+    wrong = 0
+    if name == "original":
+        maxima = c.execute(
+            reference + "WHERE diff=(SELECT max(diff) FROM changes WHERE diff>0)"
+        ).fetchall()
         require(len(maxima) == 2)
+        for bad in ("WHERE diff>0 ORDER BY new DESC LIMIT 1", "WHERE diff>0 ORDER BY diff DESC LIMIT 1"):
+            require(c.execute(reference + bad).fetchall() != maxima)
+            wrong += 1
+    if name in ("only_gains", "only_losses"):
+        positive = name == "only_gains"
+        direction = ">" if positive else "<"
+        opposite = "min" if positive else "max"
+        best = "max" if positive else "min"
+        # Wrong direction, signed denominator and ordering by amount are distinct errors.
+        require(c.execute(reference + f"WHERE diff=(SELECT {opposite}(diff) FROM changes)").fetchall())
+        correct = c.execute(
+            reference
+            + f"WHERE ratio=(SELECT {best}(ratio) FROM changes WHERE ratio{direction}0) ORDER BY unit_name"
+        ).fetchall()
+        require(len(correct) == 2)
+        for bad in (
+            f"WHERE diff/nullif(old,0)=(SELECT {best}(diff/nullif(old,0)) FROM changes WHERE diff{direction}0) ORDER BY unit_name",
+            f"WHERE diff=(SELECT {best}(diff) FROM changes WHERE diff{direction}0) ORDER BY unit_name",
+        ):
+            require(c.execute(reference + bad).fetchall() != correct)
+            wrong += 1
+        wrong += 1
+    if name == "no_direction":
+        for bad in ("WHERE new>coalesce(old,0)", "WHERE coalesce(new,0)<old", "WHERE diff>=0"):
+            require(c.execute(reference + bad).fetchall())
+            wrong += 1
+    if name == "close_rates":
+        # Ranking must not compare rounded display percentages.
         require(
-            c.execute(reference + "WHERE diff>0 ORDER BY new DESC LIMIT 1").fetchall()[0] not in maxima
+            len(
+                c.execute(
+                    reference
+                    + "WHERE round(ratio,6)=(SELECT max(round(ratio,6)) FROM changes WHERE ratio>0)"
+                ).fetchall()
+            )
+            == 2
         )
         require(
-            len(c.execute(reference + "WHERE diff>0 ORDER BY diff DESC LIMIT 1").fetchall())
-            != len(maxima)
+            len(
+                c.execute(
+                    reference + "WHERE ratio=(SELECT max(ratio) FROM changes WHERE ratio>0)"
+                ).fetchall()
+            )
+            == 1
         )
-    return 6, 2
+        wrong += 1
+    return 6, wrong
 
 
 def verify():
