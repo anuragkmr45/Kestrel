@@ -85,6 +85,7 @@ def compile_case(
     conditions=(),
     edge="",
     limit=0,
+    direction="top",
     dates=None,
     comparison="none",
     calculation="none",
@@ -114,7 +115,7 @@ def compile_case(
             "end_exclusive": dates[1] if dates else "",
             "edit": "add" if filters else "inherit",
             "filters": filters,
-            "rank": "top" if limit else "none",
+            "rank": direction if limit else "none",
             "limit": limit,
             "order": "auto",
             "comparison": comparison,
@@ -255,6 +256,100 @@ CASES = [
 ]
 
 
+def ranked_changes(c, governor):
+    """Labels, prior totals and both leader orderings vary independently."""
+    with c.transaction(force_rollback=True):
+        c.execute("SET LOCAL ROLE k_warehouse_owner")
+        c.execute("""INSERT INTO dispatch.bills(seq,unit_name,currency,booked,amount)
+            SELECT (p.id*10+y.n)::int,p.name,'CAD',make_date(2050+y.n,8,1),
+                   CASE WHEN y.n=0 THEN p.old ELSE p.new END
+            FROM (VALUES (1,'Aster',1000,1040),(2,'Bark',100,180),(3,'Cone',35,115),
+                 (4,'Dawn',0,60),(5,'Elm',400,300),(6,'Fern',50,10),(7,'Gold',30,30),
+                 (8,'Hill',null,3000)) AS p(id,name,old,new)
+            CROSS JOIN (VALUES(0),(1)) y(n)""")
+        c.execute("SET LOCAL ROLE k_executor")
+        reference = """WITH amounts AS (
+                  SELECT unit_name,
+                    SUM(CASE WHEN extract(year FROM booked)=2050 THEN amount END) AS old,
+                    SUM(CASE WHEN extract(year FROM booked)=2051 THEN amount END) AS new
+                  FROM dispatch.bills WHERE currency='CAD' GROUP BY unit_name
+             ), changes AS (
+               SELECT *,new-old AS diff, (new-old)*100/nullif(abs(old),0) AS ratio FROM amounts)
+             SELECT unit_name,new,old,round(ratio,6) FROM changes """
+        for phrase, rank, mode, calculation, tail in (
+            (
+                "Which unit name had the biggest increase",
+                "top",
+                "prior_year",
+                "growth",
+                "WHERE diff=(SELECT max(diff) FROM changes) ORDER BY unit_name",
+            ),
+            (
+                "Which unit name had the smallest increase",
+                "bottom",
+                "prior_year",
+                "growth",
+                "WHERE diff=(SELECT min(diff) FROM changes WHERE diff>0) ORDER BY unit_name",
+            ),
+            (
+                "Which unit name had the largest percentage increase",
+                "top",
+                "percent_change",
+                "growth",
+                "WHERE ratio=(SELECT max(ratio) FROM changes) ORDER BY unit_name",
+            ),
+            (
+                "Which unit name had the largest decline",
+                "top",
+                "prior_year",
+                "decline",
+                "WHERE diff=(SELECT min(diff) FROM changes) ORDER BY unit_name",
+            ),
+            (
+                "Which unit name had the largest percentage decrease",
+                "top",
+                "percent_change",
+                "decline",
+                "WHERE ratio=(SELECT min(ratio) FROM changes) ORDER BY unit_name",
+            ),
+            (
+                "Show top one unit name by increase",
+                "top",
+                "prior_year",
+                "growth",
+                "WHERE diff>0 ORDER BY diff DESC,unit_name LIMIT 1",
+            ),
+        ):
+            text = phrase + " in sum of amount in CAD between 2050 and 2051 from dispatch.bills"
+            compiled = compile_case(
+                c,
+                text,
+                "amount",
+                "sum",
+                groups=["unit_name"],
+                conditions=[("currency", "eq", "CAD")],
+                limit=1,
+                direction=rank,
+                dates=("2051-01-01", "2052-01-01"),
+                comparison=mode,
+                calculation=calculation,
+            )
+            query.inspect(c, compiled, governor, datetime.now(UTC) + timedelta(seconds=3))
+            found = c.execute(compiled.sql, compiled.args).fetchmany(101)
+            expected = c.execute(reference + tail).fetchmany(101)
+            require(found == expected and 0 < len(found) <= 100)
+        maxima = c.execute(reference + "WHERE diff=(SELECT max(diff) FROM changes)").fetchall()
+        require(len(maxima) == 2)
+        require(
+            c.execute(reference + "WHERE diff>0 ORDER BY new DESC LIMIT 1").fetchall()[0] not in maxima
+        )
+        require(
+            len(c.execute(reference + "WHERE diff>0 ORDER BY diff DESC LIMIT 1").fetchall())
+            != len(maxima)
+        )
+    return 6, 2
+
+
 def verify():
     require(
         profile() == "local_test" and os.environ["KESTREL_INTERACTIVE"].startswith("kestrel-live-check-")
@@ -269,6 +364,7 @@ def verify():
             c.execute("SET LOCAL statement_timeout='4s'")
             c.execute("SET LOCAL lock_timeout='2s'")
             setup(c)
+            count, wrong = ranked_changes(c, governor)
             for prefix, change in [
                 ("ties", None),
                 (

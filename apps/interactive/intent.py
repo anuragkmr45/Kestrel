@@ -13,6 +13,7 @@ from apps.interactive.language import cues
 from apps.interactive.measure_check import verify_measures
 from apps.interactive.period_check import exact, explicit_dates
 from apps.interactive.query import calendar_shift, check, periods
+from apps.interactive.ranking import verify_ranking
 from apps.interactive.wire import Metric
 
 _AGGREGATION = {
@@ -274,8 +275,7 @@ def verify_intent(ctx, fragment, p, raw):
             "filter",
         )
 
-    for side, count in re.findall(r"\b(top|bottom)\s+(\d{1,4})\b", text):
-        check(p.rank == side and p.limit == int(count), "grouping")
+    verify_ranking(ctx, p, raw)
     verify_date_field(ctx, fragment, p, raw)
     time_evidence(ctx, p, raw, words)
     check_changes(ctx, fragment, p, raw, words)
@@ -283,7 +283,6 @@ def verify_intent(ctx, fragment, p, raw):
 
 def check_changes(ctx, fragment, p, raw, words):
     """Compare concrete requested fields with the proposed grouping and current checkpoint."""
-    prior = ctx.state if raw.follow_up else None
     if ctx.state and not raw.follow_up and not words & {"new", "switch", "reset"}:
         references = {
             "those",
@@ -299,35 +298,6 @@ def check_changes(ctx, fragment, p, raw, words):
         }
         check(not words & references, "ambiguous")
 
-    if raw.rank in ("top", "bottom") and (
-        not prior or raw.rank != prior.rank or raw.limit != prior.limit
-    ):
-        check(
-            words
-            & {
-                "first",
-                "last",
-                "lowest",
-                "highest",
-                "most",
-                "least",
-                "best",
-                "worst",
-                "top",
-                "bottom",
-                "largest",
-                "smallest",
-                "leading",
-                "rank",
-                "ranked",
-                "leaders",
-                "trailing",
-                "greatest",
-                "fewest",
-                "biggest",
-            },
-            "grouping",
-        )
     if words & {"duplicate", "duplicates", "duplicated"}:
         check(p.calculation == "duplicates", "calculation")
     if words & {"running", "cumulative"}:

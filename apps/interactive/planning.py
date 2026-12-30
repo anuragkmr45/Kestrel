@@ -2,13 +2,14 @@
 
 import re
 from dataclasses import dataclass, replace
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 from apps.interactive.catalogue import browse, permit, references, snapshot
 from apps.interactive.constraints import clear_scope, predicate_text
 from apps.interactive.intent import verify_intent
 from apps.interactive.language import cues, folded, literal, noun_forms
 from apps.interactive.query import NUMERIC, Clarify, check, execute
+from apps.interactive.ranking import include_ties
 from apps.interactive.wire import Column, Filter, Metric, Proposal, Table, Value, ordered_links
 from src.kestrel.http.contract import encode
 
@@ -70,7 +71,13 @@ def exclude(ctx, fragment, prior):
         len(prior.dimensions) == 1
         and prior.grain == "none"
         and prior.rank in ("top", "bottom")
-        and saved["rows"],
+        and saved["rows"]
+        and not saved.get("truncated")
+        and not (
+            saved["state"].get("include_ties")
+            and len(saved["rows"]) > 1
+            and saved["rows"][0][1] == saved["rows"][1][1]
+        ),
         "grouping",
     )
     name = prior.dimensions[0]
@@ -294,7 +301,8 @@ def resolve(raw, ctx, fragment):
             and prior.rank in ("top", "bottom")
             and len(prior.dimensions) == 1
             and prior.grain == "none"
-            and fragment.saved["rows"],
+            and fragment.saved["rows"]
+            and not fragment.saved.get("truncated"),
             "grouping",
         )
         # A fixed cohort must preserve membership. Never rerank different data silently.
@@ -340,7 +348,7 @@ def resolve(raw, ctx, fragment):
     if cohort:
         check(refs[cohort[0]].table == source or keep, "filter")
     plan = Proposal.model_validate({**plan.model_dump(), "links": keep}).scoped(ctx, previous=True)
-    return ctx, fragment, plan
+    return ctx, replace(fragment, include_ties=include_ties(ctx, fragment, plan, raw)), plan
 
 
 def verify_paths(ctx, fragment, plan, raw):
@@ -532,9 +540,18 @@ def describe(view):
         return f"{labels[i]} = {shown(row[i], qualifier)}"
 
     def detail(row):
-        return " · ".join(
-            x for x in (group(row), *(fact(row, k) for k in range(count, len(labels)))) if x
-        )
+        parts = [group(row), *(fact(row, k) for k in range(count, len(labels)))]
+        if (
+            view["plan"].get("calculation") in ("growth", "decline")
+            and view["plan"].get("comparison", "none") != "none"
+            and len(row) >= count + 3
+            and all(v is not None for v in row[count : count + 2])
+        ):
+            with localcontext() as calculation:
+                calculation.prec = 96
+                delta = Decimal(row[count]) - Decimal(row[count + 1])
+                parts.append("Change = " + shown(format(delta, "f"), units[count]))
+        return " · ".join(x for x in parts if x)
 
     if len(rows) == 1:
         return detail(rows[0])
@@ -598,6 +615,9 @@ def present(ctx, fragment, plan, data):
     if filters:
         summary += " Active filters on " + ", ".join(f["column"] for f in filters) + "."
     state = fragment.checkpoint(plan)
+    if fragment.include_ties:
+        state["include_ties"] = True
+        summary += " Include tied ranks within the row budget."
     if fragment.cohort:
         state["cohort"] = {"key": fragment.keys[fragment.cohort[0]], "members": fragment.cohort[1]}
     view = {

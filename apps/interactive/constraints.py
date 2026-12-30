@@ -7,6 +7,7 @@ from itertools import pairwise
 from apps.interactive.language import cues, literal, noun_forms
 from apps.interactive.period_check import calendar_numbers
 from apps.interactive.query import NUMERIC, check, typed
+from apps.interactive.ranking import direction
 from apps.interactive.wire import Column, Table, ordered_links
 
 _NEG = r"(?:exclude|excluding|except|without|skip|omit|omitting|leave out|other than|but not|not|remove|drop|apart from|neither|besides)"
@@ -218,6 +219,7 @@ def operator(before, after):
 
 def group_evidence(ctx, fragment, p, prior, text, fields):
     required = set()
+    ranked = any(direction(text))
     allowed = set(prior.dimensions if prior else [])
     active = False
     prev = 0
@@ -236,8 +238,9 @@ def group_evidence(ctx, fragment, p, prior, text, fields):
                 required.add(key)
         if (
             active
+            or ranked
             or re.search(
-                r"\b(?:which|top|bottom|highest|lowest|compare|breakdown|rank)\b",
+                r"\b(?:which|who|what|compare|breakdown|rank|kaun|kis)\b|कौन|किस",
                 text,
             )
             or re.match(r"\s+(?:breakdown|ranking|split|groups?)\b", post)

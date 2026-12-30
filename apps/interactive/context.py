@@ -79,6 +79,7 @@ class Fragment:
     parameters: dict = field(default_factory=dict)
     ambiguous: bool = False
     truncated_links: bool = False
+    include_ties: bool = False
 
     def checkpoint(self, plan):
         refs = [plan.source, *plan.dimensions, *plan.links, plan.date]

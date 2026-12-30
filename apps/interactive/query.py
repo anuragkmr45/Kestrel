@@ -252,6 +252,19 @@ class Compiler:
         self.units.append(unit)
         self.fields.append(field)
 
+    def ranking_key(self, current, prior):
+        """Match the requested ordering, including the sign of a decline."""
+        p = self.plan
+        if p.calculation not in ("growth", "decline") and p.comparison != "percent_change":
+            return current
+        check(prior and len(p.measures) == 1, "calculation")
+        before = f"({prior})::numeric"
+        after = f"({current})::numeric"
+        difference = f"({before} - {after})" if p.calculation == "decline" else f"({after} - {before})"
+        if p.comparison == "percent_change":
+            return f"({difference} / NULLIF(ABS({before}),0))"
+        return difference
+
     def build(self):
         p = self.plan
         valid(p.intent == "query" and p.measures and p.source)
@@ -326,6 +339,7 @@ class Compiler:
                 "grouping",
             )
         selections = groups.copy()
+        first_current = first_prior = ""
         having = ""
         outer = []
         for i, m in enumerate(p.measures):
@@ -338,12 +352,18 @@ class Compiler:
             if op == "sum":
                 value = f"({value})::numeric"
             field = f"a{i}"
-            selections.append(self.aggregate(value, op, conditions, current) + " AS " + field)
+            now = self.aggregate(value, op, conditions, current)
+            if i == 0:
+                first_current = now
+            selections.append(now + " AS " + field)
             self.output(name, dtype, unit, field)
             if prior:
                 check(dtype in NUMERIC, "metric")
                 prev = f"b{i}"
-                selections.append(self.aggregate(value, op, conditions, prior) + " AS " + prev)
+                then = self.aggregate(value, op, conditions, prior)
+                if i == 0:
+                    first_prior = then
+                selections.append(then + " AS " + prev)
                 self.output("Prior · " + name, dtype, unit, prev)
                 ratio = f"ROUND((100::numeric * ({field}::numeric - {prev}::numeric)) / NULLIF(ABS({prev}::numeric),0), 6)"
                 self.output("Change % · " + name, "number", "%", ratio + f" AS r{i}")
@@ -369,6 +389,22 @@ class Compiler:
             having = " HAVING COUNT(*) > 1"
         if p.calculation in ("decline", "growth"):
             outer.append("a0 < b0" if p.calculation == "decline" else "a0 > b0")
+        ordering = None
+        tied = self.fragment.include_ties
+        if p.rank != "none" or p.order != "auto":
+            check(p.rank != "same", "grouping")
+            direction = "DESC" if p.rank == "top" or (p.rank == "none" and p.order == "desc") else "ASC"
+            key = self.ranking_key("a0", "b0" if prior else "")
+            ordering = f"{key} {direction} NULLS LAST"
+            if p.rank != "none":
+                outer.append(key + " IS NOT NULL")
+            if tied:
+                check(p.limit and len(p.measures) == 1, "grouping")
+                value = self.ranking_key(first_current, first_prior)
+                if p.calculation in ("growth", "decline"):
+                    value = f"CASE WHEN {value} > 0 THEN {value} END"
+                selections.append(f"RANK() OVER (ORDER BY {value} {direction} NULLS LAST) AS r9")
+                outer.append("r9 <= " + self.bind(p.limit))
         base = "SELECT " + ", ".join(selections) + " FROM " + relation
         if where:
             base += " WHERE " + " AND ".join(where)
@@ -378,15 +414,13 @@ class Compiler:
         if outer:
             sql += " WHERE " + " AND ".join(outer)
         order = []
-        if p.rank != "none" or p.order != "auto":
-            check(p.rank != "same", "grouping")
-            desc = p.rank == "top" or (p.rank == "none" and p.order == "desc")
-            order.append("a0 " + ("DESC" if desc else "ASC") + " NULLS LAST")
+        if ordering:
+            order.append(ordering)
         order += [f"d{i} ASC NULLS LAST" for i in range(count)]
         if order:
             sql += " ORDER BY " + ", ".join(order)
-        cap = p.limit or self.ctx.budget.rows
-        sql += " LIMIT " + self.bind(cap if p.limit else cap + 1)
+        cap = self.ctx.budget.rows if tied or not p.limit else p.limit
+        sql += " LIMIT " + self.bind(cap + 1 if tied or not p.limit else cap)
         query = Query("interactive", sql, self.args, cap)
         check_sql(query, self.tables, self.used, len(self.fields))
         return Output(
@@ -465,6 +499,7 @@ NODES = frozenset(
         "interval",
         "var",
         "window",
+        "rank",
         "windowspec",
         "withinGroup",
         "withingroup",
