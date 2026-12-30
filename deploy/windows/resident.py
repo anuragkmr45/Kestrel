@@ -240,11 +240,16 @@ async def wait_for_worker(child, run):
 
 
 @asynccontextmanager
-async def resident(watch, *, challenger=False):
+async def resident(watch, *, challenger=False, dynamic=False):
+    require(type(dynamic) is bool and not (challenger and dynamic), "worker_scope")
     require(not watch.held and watch.worker is None, "launch_pressure")
     backend_type = worker_pipe.Backend
     revision = stage_model.PIN["revision"]
     inputs = INPUTS + tuple(f"deploy/windows/{name}.py" for name in MODULES)
+    if dynamic:
+        await asyncio.to_thread(pilot_gates.human)
+        backend_type = worker_pipe.Interactive
+        inputs += ("deploy/windows/dynamic_plan.py",)
     if challenger:
         from . import challenger_backend, challenger_profile
         require(challenger is True, "candidate_scope")
@@ -275,6 +280,8 @@ async def resident(watch, *, challenger=False):
         try:
             cid = await wait_for_worker(child, run)
             await asyncio.to_thread(check_started, root, run, project, cid)
+            if dynamic:
+                await asyncio.to_thread(pilot_gates.human)
             await watch.start(backend)
             require(await asyncio.to_thread(existing) == cid and bound_id(root, run) == cid, "replaced_container")
             await asyncio.to_thread(identity, cid, run)

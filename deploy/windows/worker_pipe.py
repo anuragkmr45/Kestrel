@@ -12,6 +12,8 @@ from .runtime_worker import require
 class Backend:
     """One client for the lifetime of one isolated child. Never reconnect an uncertain request."""
     start_op = "start"
+    request_op = "generate"
+    ready_fields = {}
     model = proposal.MODEL
     revision = runtime_worker.PIN["revision"]
 
@@ -55,7 +57,7 @@ class Backend:
                 wire = await self.exchange({"op": self.start_op})
                 elapsed = wire.pop("load_ns")
                 require(type(elapsed) is int and 0 < elapsed <= 600 * 10**9 and wire == {
-                    "status": "ready", "model": self.model, "revision": self.revision,
+                    **self.ready_fields, "status": "ready", "model": self.model, "revision": self.revision,
                     "vllm": runtime_worker.VERSIONS["vllm"]})
                 self.started, self.load_ns = True, elapsed
                 self.last_ok = monotonic_ns()
@@ -146,6 +148,9 @@ class Backend:
     def validate(self, payload, result):
         return proposal.approved(payload, result) is True
 
+    def validate_metered(self, payload, result, stats):
+        return self.validate(payload, result)
+
     def _record(self, stats, valid):
         if len(self.stats) == self.stats.maxlen:
             self.stats_dropped += 1
@@ -170,7 +175,7 @@ class Backend:
                     key = await self._binding.consume(self.run_id, request, payload)
                     check(request)
                     require(asyncio.get_running_loop().time() < deadline and not self.retired)
-                packet = {"id": key, "op": "boundary" if boundary else "generate", "payload": payload}
+                packet = {"id": key, "op": "boundary" if boundary else self.request_op, "payload": payload}
                 result = await self.exchange(packet)
                 require(result.pop("id", None) == key)
                 status = result.pop("status", None)
@@ -184,7 +189,7 @@ class Backend:
                     if status == "ok":
                         reply = result.pop("completion")
                         require(not result and reply["id"] == "chatcmpl-" + key)
-                        require(self.validate(payload, reply) is True)
+                        require(self.validate_metered(payload, reply, stats) is True)
                         self._record(stats, True)
                         return reply
                     require(type(status) is str and status in runtime_worker.INVALID and not result)
@@ -202,3 +207,44 @@ class Backend:
             else:
                 self.unavailable += 1
             raise fixture.Rejected("unavailable", 503)
+
+class Interactive(Backend):
+    """No trial, repair, benchmark or direct HTTP path into the dynamic worker."""
+    start_op = "dynamic"
+    request_op = "plan"
+
+    @property
+    def ready_fields(self):
+        from . import dynamic_plan
+        return {"mask": dynamic_plan.MASK}
+
+    def prepare(self, payload):
+        from . import dynamic_plan
+        self.health()
+        dynamic_plan.parse(payload)
+        admitted = fixture.encode(payload)
+        used = False
+
+        async def generate():
+            nonlocal used
+            if used or self.lock.locked() or admitted != fixture.encode(payload):
+                raise fixture.Rejected("unavailable", 503)
+            used = True
+            return await self._one(fixture.decode(admitted))
+
+        return generate
+
+    def validate_metered(self, payload, result, stats):
+        from . import dynamic_plan
+        dynamic_plan.verify(payload, result, stats)
+        return True
+
+    def validate(self, payload, result):
+        require(bool(self.stats) and self.stats[-1]["valid"] is True and not self.stats_dropped)
+        return self.validate_metered(payload, result, self.stats[-1])
+
+    def dedicate(self, binding):
+        raise fixture.Rejected("unavailable", 503)
+
+    async def boundary(self, payload):
+        raise fixture.Rejected("unavailable", 503)

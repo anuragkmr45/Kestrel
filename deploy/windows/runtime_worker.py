@@ -149,15 +149,20 @@ def sampler_schema(job):
     return spec
 
 
-def sampling(job):
+def sampling(job, *, dynamic=False):
     from vllm.sampling_params import RequestOutputKind, SamplingParams, StructuredOutputsParams
 
     # The pinned text config includes padding as an additional stop. Only the
     # chat terminator may finish an answer under token_budget.check_decoding.
+    if dynamic:
+        from . import dynamic_plan
+        spec = dynamic_plan.sampler(job)
+    else:
+        spec = sampler_schema(job)
     return SamplingParams(n=1, temperature=0, max_tokens=job.output, seed=0,
                           bad_words=[token_budget.PAD],
                           output_kind=RequestOutputKind.CUMULATIVE,
-                          structured_outputs=StructuredOutputsParams(json=sampler_schema(job)))
+                          structured_outputs=StructuredOutputsParams(json=spec))
 
 
 def check_exclusion(params, tokenizer):
@@ -300,18 +305,23 @@ class Worker:
         return dict(id=key, status="interrupted", input_tokens=len(job.ids),
                     first_ns=first - start, settled_ns=monotonic_ns() - start)
 
-    async def generate(self, key, payload, *, boundary=False):
+    async def generate(self, key, payload, *, boundary=False, dynamic=False):
         require(not self.active and type(key) is str and IDENTIFIER.fullmatch(key))
+        require(not (dynamic and boundary))
         await self.ready()
         try:
-            proposal.servable(payload)
-            if boundary:
-                job, _, _ = context_limit.boundary(self.tokenizer, payload)
+            if dynamic:
+                from . import dynamic_plan
+                job = dynamic_plan.prepare(self.tokenizer, payload)
             else:
-                job = proposal.prepare(self.tokenizer, payload)
+                proposal.servable(payload)
+                if boundary:
+                    job, _, _ = context_limit.boundary(self.tokenizer, payload)
+                else:
+                    job = proposal.prepare(self.tokenizer, payload)
         except fixture.Rejected as error:
             return {"id": key, "status": "unsupported" if error.status == 503 else "invalid_input"}
-        params = sampling(job)
+        params = sampling(job, dynamic=True) if dynamic else sampling(job)
         self.active = True
         try:
             start = monotonic_ns()
@@ -328,6 +338,12 @@ class Worker:
         await self.ready()
         try:
             token_budget.check_decoding(self.tokenizer, output.text, output.token_ids)
+            if dynamic:
+                value = dynamic_plan.validate_output(job, self.tokenizer, output.text,
+                                                     len(output.token_ids), output.finish_reason)
+                response = dynamic_plan.completion(key, value, stats)
+                dynamic_plan.verify(payload, response, stats)
+                return {"id": key, "status": "ok", "stats": stats, "completion": response}
             try:
                 value = proposal.validate_output(job, self.tokenizer, output.text,
                                                  len(output.token_ids), output.finish_reason)
@@ -403,8 +419,9 @@ def send(wire, value):
     wire.flush()
 
 
-async def loop(worker, reader, wire, *, trial=None):
+async def loop(worker, reader, wire, *, trial=None, dynamic=False):
     """EOF during generation or a second concurrent command cancels and retires the worker."""
+    require(not dynamic or trial is None)
     revision = PIN["revision"] if trial is None else trial.REVISION
     series = None if trial is None else trial.Series()
     incoming = asyncio.create_task(reader.readline())
@@ -423,7 +440,10 @@ async def loop(worker, reader, wire, *, trial=None):
             require(set(packet) == {"op", "id", "payload"})
             if series is not None:
                 series.claim(packet["op"], packet["payload"])
-            if packet["op"] == "interrupt":
+            if dynamic:
+                require(packet["op"] == "plan")
+                job = asyncio.create_task(worker.generate(key, packet["payload"], dynamic=True))
+            elif packet["op"] == "interrupt":
                 job = asyncio.create_task(worker.interrupt(key, packet["payload"]))
             else:
                 require(packet["op"] in ("generate", "boundary"))
@@ -458,7 +478,12 @@ async def main(wire):
     async with asyncio.timeout(60):
         command = await reader.readline()
     trial = None
-    if command == b'{"op":"k26"}\n':
+    dynamic = command == b'{"op":"dynamic"}\n'
+    require(dynamic == Path(__file__).with_name("dynamic_plan.py").is_file())
+    if dynamic:
+        from . import dynamic_plan
+        require(sha256(fixture.encode(dynamic_plan.grammar())).hexdigest() == dynamic_plan.MASK)
+    elif command == b'{"op":"k26"}\n':
         # Only the gated offline benchmark stages this module and the separate file pins.
         from . import challenger_profile as trial
     else:
@@ -467,10 +492,11 @@ async def main(wire):
     worker = load(Budget(), challenger=True) if trial else load(Budget())
     try:
         await worker.ready()
-        send(wire, {"status": "ready", "model": trial.NAME if trial else proposal.MODEL,
+        send(wire, {**({"mask": dynamic_plan.MASK} if dynamic else {}),
+                    "status": "ready", "model": trial.NAME if trial else proposal.MODEL,
                     "revision": trial.REVISION if trial else PIN["revision"],
                     "vllm": version("vllm"), "load_ns": monotonic_ns() - start})
-        await worker.budget.supervise(lambda: loop(worker, reader, wire, trial=trial))
+        await worker.budget.supervise(lambda: loop(worker, reader, wire, trial=trial, dynamic=dynamic))
     finally:
         try:
             if os.environ.get("KESTREL_HEALTH") == "1":
