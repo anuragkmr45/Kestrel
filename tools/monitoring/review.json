@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "aa3fe29637be892bf51631e7f3a54c532de4b8fa",
+  "peer": "51fda73eb77a33a7f9ebd8bf584fb31186f51902",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -163,29 +163,26 @@
       "mac": "mac-period-joint-01",
       "gpu": "win-live-period-02",
       "joint": "bb754d9 parallel/mac/handoffs/K23.md"
+    },
+    "R09": {
+      "mac": "mac-memory-joint-01",
+      "gpu": "win-live-delay-01",
+      "joint": "5ec38ff parallel/mac/handoffs/R09.md"
     }
   },
   "holds": {
-    "R09": {
-      "owner": "mac/gpu",
-      "severity": "P2",
-      "problem": "Summary protection",
-      "cause": "K23 passed. The Mac fork and scope tests await the delayed 4B evidence.",
-      "action": "Compare all five Windows deliveries and the two reload refusals against MAC-R09-003 and 004.",
-      "intervention": false
-    },
     "K24": {
       "owner": "mac",
       "severity": "P2",
       "problem": "Graph recovery",
-      "cause": "R09 and the independent supervised interruption remain open.",
-      "action": "Retain the dropped COMMIT recovery. Review operator evidence, interrupt once and check the replacement only after prerequisites.",
+      "cause": "Joint R09 passed. Both operators must confirm readiness and the independent observed interruption.",
+      "action": "Confirm the dedicated key and supervised Windows route. Once authorized, compare the original loss and the distinct probe before settling.",
       "intervention": false
     }
   },
   "environment": {
-    "gpu": "K19 and R08 verified. K21 4B BF16 paired application turn verified with 17,031 MiB peak device use. R11 verified on two separate cold starts. Both grants retired.",
+    "gpu": "K19, R08, K21, R11, K23 and R09 verified. Current model is Qwen3.5-4B BF16. Hold both conditional trial permissions until their separate gates.",
     "mac": "ARM64 CPU synthetic dashboard and recovery tests. Preserve 20 GiB free and two warehouse sessions."
   },
-  "mac": "bb754d99c519da5bca4eddf6081ce201af6e5909"
+  "mac": "5ec38ff982a452135d55d9c8f6eb50fa9b6e7768"
 }

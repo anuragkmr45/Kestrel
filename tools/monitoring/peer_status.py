@@ -21,10 +21,10 @@ INDEPENDENT_REVIEWS = {
         "win-binding-01",
         "abc0dc33eae33697c4263755579ae1cf13b04aadab30b715c9bfcbd18ad0010c",
     ),
-    # GPU-K24-008/010 are two preflights for a Mac-owned operation, never settlement.
+    # Probe, SDK and isolated store checks through 09f5b92 confer no K24 credit.
     ("gpu", "K24"): (
-        "win-interrupt-sdk-01",
-        "44b2c599d57b9ee2bbb384ae05beb075de9f6ab3783201f0564bd3c05838e7d3",
+        "win-trial-store-01",
+        "9346e6f3115b3bebe1d365bac1d7397a338526a2e89a9a4a6a05cce515373978",
     ),
     # GPU-K21-021 confirmed the pre-turn hold and the separately completed Mac trial.
     ("mac", "K21"): (
