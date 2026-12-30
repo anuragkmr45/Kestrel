@@ -354,6 +354,12 @@ function response(item,edit) {
   const body=el("p",message)
   body.dataset.testid="answer"
   card.append(body)
+  if(item.hold_code && ["clarify","unsupported"].includes(item.phase)){
+    const source=item.hold_code.startsWith("model_")?"AI planner":"Analysis checks"
+    const note=el("div",source+" · Support code "+item.hold_code,"meta")
+    note.dataset.testid="hold-code"
+    card.append(note)
+  }
   // A rejected proposal has no analytical response to review. Keep its card inert.
   if(!edit && item.command && ["answered","clarify","unsupported"].includes(item.phase)){
     const holder=el("div",undefined,"report")
@@ -385,6 +391,48 @@ function response(item,edit) {
   }
   return card
 }
+// Undo is an explicit branch, never an edit of the original conversation.
+// Only consecutive verified analyses on the latest page are eligible.
+function priorAnalysis(page){
+  if(page.locked || page.items.at(-1)?.position!==page.version)return null
+  let current=null
+  for(let n=page.items.length-1;n>=0;n--){
+    const item=page.items[n]
+    if(item.phase!=="answered"||!item.command)return null
+    if(!item.result?.plan||item.result.inspection)continue
+    if(current)return {current,previous:item.command}
+    current=item.command
+  }
+  return null
+}
+async function undoChange(pair,from,expected){
+  if(pending||busy||uncertain||pendingEdit||thread?.thread_id!==from||version!==expected)return
+  const serial=op, session=epoch
+  busy=true
+  updateControls()
+  try{
+    const page=await api("history",{thread:from,before:0})
+    if(serial!==op||thread?.thread_id!==from||!credential||screen!=="chat")return
+    const fresh=priorAnalysis(page)
+    if(page.version!==expected||fresh?.current!==pair.current||fresh?.previous!==pair.previous){
+      await history()
+      notice("The conversation changed. Review its latest results before undoing a change.")
+      return
+    }
+    const item=page.items.find(row=>row.command===fresh.previous)
+    const draft=$("question").value
+    busy=false
+    reset(item.command)
+    $("question").value=draft
+    $("log").prepend(el("p","Restored in a new branch · "+item.question,"meta"))
+    notice("Your next question will use the previous analysis. The original conversation is unchanged.")
+  }finally{
+    if(session===epoch){
+      busy=false
+      updateControls()
+    }
+  }
+}
 async function history(before=0) {
   if(!thread) return
   const serial=op, key=thread.thread_id
@@ -393,9 +441,15 @@ async function history(before=0) {
   const log=$("log")
   const list=document.createDocumentFragment()
   if(data.before)list.append(button("Show older messages",run(()=>history(data.before)),"older"))
+  const undo=before||pendingEdit ? null : priorAnalysis(data)
   for(const item of data.items){
     if(item.question)list.append(el("div",item.question,"ask"))
-    list.append(response({...item,locked:!!data.locked}))
+    const card=response({...item,locked:!!data.locked})
+    if(undo && item.command===undo.current){
+      const actions=card.querySelector(".actions")
+      if(actions)actions.append(button("Undo last change",run(()=>undoChange(undo,key,data.version))))
+    }
+    list.append(card)
   }
   if(before){
     const height=log.scrollHeight

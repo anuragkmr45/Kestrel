@@ -218,7 +218,7 @@ def history(c, actor, source, data):
         cursor.execute(
             """SELECT position,command_id,question,
               CASE WHEN model_rejected THEN 'rejected' ELSE phase END,cancel_requested,
-              result,message,input_tokens,output_tokens,model_ms,mode,
+              result,message,input_tokens,output_tokens,model_ms,mode,hold_code,
               expires_at>clock_timestamp() AND policy_revision=%s AND scope_version=%s
               AND catalogue_id=%s,
               (SELECT jsonb_build_object('categories', f.categories,
@@ -246,6 +246,7 @@ def history(c, actor, source, data):
             out,
             elapsed,
             mode,
+            hold_code,
             valid,
             report,
         ) in cursor:
@@ -265,6 +266,8 @@ def history(c, actor, source, data):
                     "latency": elapsed,
                     "mode": mode,
                 }
+                if hold_code is not None:
+                    item["hold_code"] = hold_code
                 if report:
                     item["feedback"] = feedback.projection(report)
             size = len(encode(item, 45000))

@@ -315,7 +315,7 @@ def group_evidence(ctx, fragment, p, prior, text, fields):
         ):
             allowed.update(group)
     # Reject a grouping invented in lieu of a requested predicate.
-    check(required <= set(p.dimensions), "grouping")
+    check(required <= set(p.dimensions), "grouping_missing")
     if required and re.search(r"\b(?:instead|replace|rather than)\b", text):
         check(set(p.dimensions) == required, "grouping")
     for key in p.dimensions:
@@ -325,7 +325,7 @@ def group_evidence(ctx, fragment, p, prior, text, fields):
             check(
                 re.search(literal(table), text)
                 and re.search(r"\b(?:by|per|each|which|top|bottom|rank)\b", text),
-                "grouping",
+                "grouping_extra",
             )
 
 
@@ -877,8 +877,8 @@ def verify_predicates(ctx, fragment, p, raw):
         expected.add((key, op, label))
         prev = end
         last = (key, op)
-    check(expected <= actual | fixed, "filter")
-    check(actual <= expected | old or raw.edit == "exclude_first" and not raw.filters, "filter")
+    check(expected <= actual | fixed, "filter_missing")
+    check(actual <= expected | old or raw.edit == "exclude_first" and not raw.filters, "filter_extra")
     if old and raw.edit == "replace":
         for key, op, value in old - actual:
             # Replacing an equality with a different explicit value is unambiguous.

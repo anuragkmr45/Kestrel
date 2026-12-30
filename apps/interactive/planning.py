@@ -18,6 +18,16 @@ from src.kestrel.http.contract import encode
 
 QUESTIONS = {
     "metric": "Which certified metric or explicit operation on a column should I use?",
+    "metric_subject": "Which field or certified measure should the calculation use? Choose a name from the catalogue.",
+    "metric_ambiguous": "More than one calculation fits that name. Specify the source and measure.",
+    "metric_operator": "That operation could not be matched to a single eligible field. Specify the field and aggregation.",
+    "metric_certified": "The proposed metric has a different definition. Use its certified name or specify an operation on a column.",
+    "metric_missing": "The proposed calculation did not cover every measure you requested. Name each measure and its operation.",
+    "metric_extra": "The proposal added a calculation I could not verify. State only the measures you want to see.",
+    "filter_missing": "A requested condition is missing or reversed. State which values to include or exclude.",
+    "filter_extra": "The proposal added an unrequested filter. Confirm which conditions should apply.",
+    "grouping_missing": "The proposal omitted a requested grouping. Name the fields to group by.",
+    "grouping_extra": "The proposal introduced an unexpected grouping. Confirm the grouping and filters separately.",
     "operand_missing": "The proposed filter did not match your selection. Specify the field and value to keep or exclude.",
     "operand_conflict": "This edit would also change another condition. Name the field and the exact replacement.",
     "edit_measure": "The proposed change would alter the previous measure. Confirm which calculation to keep.",
@@ -39,12 +49,18 @@ class Answer:
     phase: str
     message: str
     result: dict | None = None
+    hold_code: str | None = None
 
 
-def clarification(reason):
+def clarification(reason, *, model=False):
+    # Classify at the decision point. Never copy an exception message, a
+    # measurement or an arbitrary model string into a diagnostic field.
+    code = reason if type(reason) is str and reason in QUESTIONS else "ambiguous"
+    phase = "unsupported" if code == "unavailable" else "clarify"
     return Answer(
-        "unsupported" if reason == "unavailable" else "clarify",
-        QUESTIONS.get(reason, QUESTIONS["ambiguous"]),
+        phase,
+        QUESTIONS[code],
+        hold_code="model_" + phase if model else code,
     )
 
 
@@ -490,7 +506,7 @@ def semantic_check(ctx, fragment, plan, raw):
             "count",
             "only",
         }
-        check(any(form in words for t in evidence for form in noun_forms(t)), "metric")
+        check(any(form in words for t in evidence for form in noun_forms(t)), "metric_subject")
 
     used_tables = {plan.source}
     for _, target, _ in ordered_links(plan.source, plan.links, refs):
@@ -526,7 +542,7 @@ def semantic_check(ctx, fragment, plan, raw):
     for m in plan.measures:
         if m.ref in fragment.metrics:
             accounted.update(v.casefold() for v in fragment.metrics[m.ref].get("where", {}).values())
-    check(mentioned <= accounted, "filter")
+    check(mentioned <= accounted, "filter_missing")
     verify_intent(ctx, fragment, plan, raw)
 
 
@@ -790,9 +806,9 @@ def answer(proposal, request, fragment, warehouse, actor, *, scope, cancel):
     try:
         p = proposal.scoped(request)
         if p.intent == "unsupported":
-            return clarification("unavailable")
+            return clarification("unavailable", model=True)
         if p.intent == "clarify":
-            return clarification("interrupted" if fragment.interrupted else p.reason)
+            return clarification("interrupted" if fragment.interrupted else p.reason, model=True)
         if p.intent == "schema":
             return schema(p, request, fragment, warehouse, actor)
         if p.intent in ("visualize", "explain", "sql", "dashboard"):

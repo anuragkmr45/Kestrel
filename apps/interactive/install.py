@@ -93,6 +93,7 @@ def install(c):
         extension(c, "feedback")
         extension(c, "feedbackscope")
         extension(c, "cardmeasure")
+        extension(c, "holds")
         return c.execute("SELECT tenant_id,owner_id,scope_ref FROM kestrel.live_operator").fetchone()
 
 

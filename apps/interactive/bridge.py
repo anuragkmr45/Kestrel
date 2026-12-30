@@ -208,13 +208,14 @@ class Bridge:
         with scoped(self.pool, self.actor, "createTurn") as c:
             self.beat(c, available=self.room())
             ok = c.execute(
-                """UPDATE kestrel.live_requests SET phase=%s,message=%s,result=%s,
+                """UPDATE kestrel.live_requests SET phase=%s,message=%s,result=%s,hold_code=%s,
               finished_at=clock_timestamp() WHERE command_id=%s AND runtime_id=%s AND phase='executing'
               AND accounted AND NOT cancel_requested AND deadline>clock_timestamp()""",
                 (
                     result.phase,
                     result.message,
                     Jsonb(result.result) if result.result else None,
+                    result.hold_code,
                     key,
                     self.runtime,
                 ),

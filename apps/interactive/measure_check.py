@@ -104,7 +104,7 @@ def verify_measures(ctx, fragment, p, raw, text):
         if metric_keys:
             # A certified name or approved synonym is a stronger declaration
             # than a coincidental word in the description of an input column.
-            check(len(metric_keys) == len(keys) == 1, "ambiguous")
+            check(len(metric_keys) == len(keys) == 1, "metric_ambiguous")
             key = next(iter(metric_keys))
             known_metrics.add(key)
             required.add((key, fragment.metrics[key]["operation"]))
@@ -133,7 +133,7 @@ def verify_measures(ctx, fragment, p, raw, text):
                         choices.add((key, action))
                 elif fragment.metrics[key]["operation"] == action:
                     choices.add((key, action))
-            check(len(choices) == 1, "metric")
+            check(len(choices) == 1, "metric_operator")
             required.update(choices)
     for m in p.measures:
         if (
@@ -153,15 +153,15 @@ def verify_measures(ctx, fragment, p, raw, text):
                 required.remove(bound)
                 required.add((m.ref, d["operation"]))
                 continue
-        check(False, "metric")
+        check(False, "metric_certified")
     if required:
-        check(required <= set(actual), "metric")
+        check(required <= set(actual), "metric_missing")
         # A model may not append an unrelated calculation to a fully bound list.
         if not previous or raw.measures:
             inherited = set(normalized_measures(ctx, fragment, previous)) if previous else set()
-            check(set(actual) <= required | inherited, "metric")
+            check(set(actual) <= required | inherited, "metric_extra")
     elif len(actual) > 1:
         # Without an independently bound list, a grouping label can accidentally
         # become a second aggregate. Only an unchanged saved list may carry over.
-        check(previous and p.measures == previous.measures, "metric")
+        check(previous and p.measures == previous.measures, "metric_extra")
     return bool(required)
