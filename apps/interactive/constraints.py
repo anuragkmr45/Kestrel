@@ -5,7 +5,7 @@ from collections import defaultdict
 from itertools import pairwise
 
 from apps.interactive.entities import mask_literal_operators, projected_matches
-from apps.interactive.language import cues, literal, noun_forms
+from apps.interactive.language import cues, literal, noun_forms, word_tokens
 from apps.interactive.period_check import calendar_mentions, calendar_numbers, period_offset
 from apps.interactive.query import NUMERIC, Clarify, check, typed
 from apps.interactive.ranking import direction
@@ -56,7 +56,7 @@ def selection_words(text, ctx, fragment):
             "edit_measure",
         )
         text = re.sub(r"\b(those|these|same)\s+totals\b", r"\1 results", text)
-    return set(re.findall(r"[\w\u0900-\u097f]+", text))
+    return set(word_tokens(text))
 
 
 def verify_currency_request(ctx, fragment, plan):
@@ -241,7 +241,7 @@ def clear_scope(ctx, fragment, raw):
     old = ctx.state
     check(raw.edit == "clear" and raw.follow_up and old and old.filters and not raw.filters, "filter")
     text = cues(ctx.question).strip(" ?.!।")
-    words = re.findall(r"[\w\u0900-\u097f]+", text)
+    words = word_tokens(text)
     check(set(words) & {"remove", "clear", "reset", "drop", "forget"}, "filter")
     anchors = {
         "filter",
@@ -273,7 +273,7 @@ def clear_scope(ctx, fragment, raw):
     if raw.start:
         for date_hint in calendar_mentions(text):
             removal[date_hint.start() : date_hint.end()] = " " * (date_hint.end() - date_hint.start())
-    rest = set(re.findall(r"[\w\u0900-\u097f]+", "".join(removal)))
+    rest = set(word_tokens("".join(removal)))
     if selected and rest & {"all", "every"}:
         rest -= {"show", "display", "list", "in", "during", "year"}
     check(

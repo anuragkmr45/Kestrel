@@ -6,7 +6,14 @@ from datetime import datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from apps.interactive.language import folded, noun_forms, operator_term, quoted_strings
+from apps.interactive.language import (
+    WORD_CHAR,
+    folded,
+    noun_forms,
+    operator_term,
+    quoted_strings,
+    word_tokens,
+)
 from apps.interactive.wire import clean, valid
 from src.kestrel.http.contract import encode
 
@@ -68,9 +75,8 @@ def annotation(text, cap=120):
 
 
 def terms(text):
-    return list(
-        dict.fromkeys(re.findall(r"[\w]+", text.lower()) + re.findall(r"[^\W_]+", text.lower()))
-    )[:32]
+    lower = text.lower()
+    return list(dict.fromkeys(word_tokens(lower) + word_tokens(lower.replace("_", " "))))[:32]
 
 
 # Suppress low-information operation words in free text only. Exact authorized
@@ -156,14 +162,14 @@ _GLUE = frozenset(
 def identifiers(text):
     """Keep literal identifiers, then look up short multi-word names such as order_date."""
     raw = terms(text)
-    words = re.findall(r"[^\W_]+", text.casefold())[:48]
+    words = word_tokens(text.casefold().replace("_", " "))[:48]
     phrases = ["_".join(words[i : i + n]) for n in (2, 3) for i in range(len(words) - n + 1)]
     return list(dict.fromkeys(raw + phrases))[:96]
 
 
 def requested_names(text):
     """Bounded hints for fields and aliases. Exact spellings stay first."""
-    words = re.findall(r"[\w\u0900-\u097f]+", folded(text))[:48]
+    words = word_tokens(folded(text))[:48]
     base = identifiers(text)
     phrases = [" ".join(words[i : i + n]) for n in (1, 2, 3, 4) for i in range(len(words) - n + 1)]
     variants = [form for term in phrases for form in noun_forms(term) if form != term]
@@ -171,17 +177,21 @@ def requested_names(text):
 
 
 def query_keys(text):
-    return [k for k in terms(text) if (len(k) > 1 or k.isdecimal()) and k.isalnum() and k not in _GLUE][
-        :24
-    ]
+    # Only tokens from WORD_CHAR can reach to_tsquery. Drop standalone
+    # combining marks and identifier separators, keeping intact words.
+    return [
+        k
+        for k in terms(text)
+        if (len(k) > 1 or k.isdecimal()) and k[0].isalnum() and "_" not in k and k not in _GLUE
+    ][:24]
 
 
 # A schema-qualified identifier limits binding to the named relation. Treat ambiguous
 # case-foldings as suggestions until the user selects a result in the catalogue.
+_IDENTIFIER = rf"[^\W\d]{WORD_CHAR}{{0,62}}"
 _QUALIFIED = re.compile(
-    r"(?<![\w.])(?P<scope>[^\W\d]\w{0,62})\.(?P<relation>[^\W\d]\w{0,62})"
-    r"(?:\.(?P<field>[^\W\d]\w{0,62}))?(?!\w)",
-    re.UNICODE,
+    rf"(?<!{WORD_CHAR})(?<!\.)(?P<scope>{_IDENTIFIER})\.(?P<relation>{_IDENTIFIER})"
+    rf"(?:\.(?P<field>{_IDENTIFIER}))?(?!{WORD_CHAR})"
 )
 
 
@@ -319,7 +329,7 @@ def member_hints(text):
     """Exact normalized phrases only. Inflection and fuzzy guesses cannot add a join."""
     normalized = folded(text)
     quoted = set(quoted_strings(normalized))
-    words = re.findall(r"[\w\u0900-\u097f]+(?:[-'’][\w\u0900-\u097f]+)*", normalized)[:48]
+    words = re.findall(rf"{WORD_CHAR}+(?:[-'’]{WORD_CHAR}+)*", normalized)[:48]
     hints = dict.fromkeys(
         phrase
         for width in range(1, 6)

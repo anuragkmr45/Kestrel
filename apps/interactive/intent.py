@@ -10,7 +10,7 @@ from datetime import date, timedelta
 
 from apps.interactive.constraints import find_fields, names_for, verify_predicates
 from apps.interactive.entities import mask_literal_operators
-from apps.interactive.language import cues
+from apps.interactive.language import cues, word_tokens
 from apps.interactive.measure_check import verify_measures
 from apps.interactive.period_check import exact, explicit_dates, period_offset, verify_offset
 from apps.interactive.query import calendar_shift, check, periods
@@ -215,7 +215,7 @@ def previous_reference(text):
     # An independently validated numeric comparator has no historical
     # referent. Other uses, including "those above 5", still need a checkpoint.
     rest = re.sub(r"\babove(?=\s+-?\d+(?:\.\d+)?\b)", " ", text)
-    return set(re.findall(r"[\w\u0900-\u097f]+", rest)) & {
+    return set(word_tokens(rest)) & {
         "that",
         "those",
         "them",
@@ -241,7 +241,7 @@ def previous_reference(text):
 def verify_intent(ctx, fragment, p, raw):
     verify_predicates(ctx, fragment, p, raw)
     text = mask_literal_operators(cues(ctx.question), ctx, fragment, p.filters)
-    words = set(re.findall(r"[\w\u0900-\u097f]+", text))
+    words = set(word_tokens(text))
     refs = ctx.refs()
     missing = words & _MISSING
     bound = verify_measures(ctx, fragment, p, raw, text)

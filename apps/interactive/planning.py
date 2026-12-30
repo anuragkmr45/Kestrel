@@ -10,7 +10,7 @@ from apps.interactive.constraints import clear_scope, predicate_text, verify_cur
 from apps.interactive.entities import projected_matches, vocabulary
 from apps.interactive.inspection import verify_inspection
 from apps.interactive.intent import verify_intent
-from apps.interactive.language import cues, folded, literal, noun_forms
+from apps.interactive.language import cues, folded, literal, noun_forms, word_tokens
 from apps.interactive.period_check import calendar_mentions
 from apps.interactive.query import NUMERIC, Clarify, check, execute
 from apps.interactive.ranking import include_ties
@@ -187,7 +187,7 @@ def filter_change(p, request, fragment):
         rule = fragment.columns[key]["rules"]
         for label in (refs[key].name, *rule.get("aliases", [])):
             text = re.sub(literal(cues(label)), " ", text)
-    words = set(re.findall(r"[\w\u0900-\u097f]+", text))
+    words = set(word_tokens(text))
     actions = frozenset(
         [
             "keep",
@@ -469,7 +469,7 @@ def semantic_check(ctx, fragment, plan, raw):
     refs = ctx.refs()
     verify_paths(ctx, fragment, plan, raw)
     verify_currency_request(ctx, fragment, plan)
-    words = set(re.findall(r"[\w\u0900-\u097f]+", folded(ctx.question)))
+    words = set(word_tokens(folded(ctx.question)))
     for item in plan.measures:
         ref = refs[item.ref]
         if isinstance(ref, Table):
@@ -489,7 +489,7 @@ def semantic_check(ctx, fragment, plan, raw):
             sources.append(ref.description)
         else:
             sources.append(info["description"])
-        evidence = set(re.findall(r"[\w\u0900-\u097f]+", folded(" ".join(sources)))) - {
+        evidence = set(word_tokens(folded(" ".join(sources)))) - {
             "of",
             "to",
             "for",

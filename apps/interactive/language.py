@@ -37,9 +37,17 @@ def noun_forms(label):
         yield name + "s"
 
 
+# Python's \w omits Devanagari combining marks. Keep them with the
+# consonant, but leave punctuation such as danda outside the identifier.
+WORD_CHAR = r"[\w\u0900-\u0903\u093a-\u094f\u0951-\u0957\u0962\u0963]"
+
+
+def word_tokens(text):
+    return re.findall(WORD_CHAR + "+", text)
+
+
 def literal(value):
-    # Devanagari vowel marks must stay attached to the base consonant.
-    return r"(?<![\w\u0900-\u097f])" + re.escape(folded(value)) + r"(?![\w\u0900-\u097f])"
+    return rf"(?<!{WORD_CHAR})" + re.escape(folded(value)) + rf"(?!{WORD_CHAR})"
 
 
 COUNT_WORDS = {}

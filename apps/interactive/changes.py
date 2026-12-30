@@ -16,7 +16,7 @@ from apps.interactive.constraints import (
     selection_words,
 )
 from apps.interactive.entities import projected_matches
-from apps.interactive.language import cues, literal
+from apps.interactive.language import cues, literal, word_tokens
 from apps.interactive.period_check import calendar_mentions, period_offset
 from apps.interactive.query import check
 from apps.interactive.ranking import direction, requested_limit
@@ -67,7 +67,7 @@ def all_periods(ctx):
 
 def direct_aggregate(text):
     """A reference-free aggregate edit has only one legal operand, the previous one."""
-    words = set(re.findall(r"[\w\u0900-\u097f]+", text))
+    words = set(word_tokens(text))
     requested = {_AGGREGATIONS[word] for word in words if word in _AGGREGATIONS}
     if len(requested) == 1 and words <= _GLUE | set(_AGGREGATIONS):
         return next(iter(requested))
@@ -183,7 +183,7 @@ def checkpoint_change(p, ctx, fragment):
     for f in prior.filters:
         if f.value:
             remaining = re.sub(literal(cues(ctx.refs()[f.value].label)), " ", remaining)
-    words = set(re.findall(r"[\w\u0900-\u097f]+", remaining))
+    words = set(word_tokens(remaining))
     period = bool(shift or dates or _RELATIVE.search(text) or words & _PERIOD or all_periods(ctx))
     compare = bool(words & _COMPARISON)
     grouping = bool(targets and words & _GROUP)
@@ -199,7 +199,7 @@ def checkpoint_change(p, ctx, fragment):
         # Numeric cardinality is verified again against the resolved rank.
         if requested_limit(text) is not None:
             remaining = re.sub(r"\b(?:top|bottom|which|first)\s+[\w\u0900-\u097f]+\b", " ", remaining)
-        words = set(re.findall(r"[\w\u0900-\u097f]+", remaining))
+        words = set(word_tokens(remaining))
         allowed = allowed | {
             "top",
             "bottom",
