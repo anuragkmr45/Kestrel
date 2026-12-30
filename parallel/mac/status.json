@@ -125,7 +125,7 @@
   },
   "K23": {
     "state": "blocked",
-    "note": "c6f10cc and f9dbc63. MAC-K23-006 and GPU-K23-007 matched 109 protected development inputs, 10 Docker language cases. K21, R11 and live Windows tests pending."
+    "note": "MAC-K23-007 and GPU-K23-007. 109 frozen projections, 436 legal variants, 545 refusals, 900/900 fields. Ten Docker language cases. K21, R11 and live Windows tests pending."
   },
   "R09": {
     "state": "blocked",
