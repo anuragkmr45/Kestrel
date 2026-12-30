@@ -213,11 +213,13 @@ def verify_intent(ctx, fragment, p, raw):
             "metric",
         )
     if raw.edit == "clear":
+        from apps.interactive.constraints import clear_scope
+
+        removed = clear_scope(ctx, fragment, raw)
         check(
-            words & {"clear", "remove", "reset", "drop"}
-            and words & {"all", "everything", "filters", "conditions", "constraints"},
-            "filter",
+            p.filters == [f for f in previous.filters if removed and f.column not in removed], "filter"
         )
+
     if raw.edit == "exclude_first":
         check(
             words

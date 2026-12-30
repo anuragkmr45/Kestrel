@@ -77,6 +77,104 @@ def find_fields(text, names):
     return sorted(hits)
 
 
+def clear_scope(ctx, fragment, raw):
+    """A clear proposal never silently drops unrelated fields or a saved cohort."""
+    old = ctx.state
+    check(raw.edit == "clear" and raw.follow_up and old and old.filters and not raw.filters, "filter")
+    text = cues(ctx.question).strip(" ?.!।")
+    words = re.findall(r"[\w\u0900-\u097f]+", text)
+    check(set(words) & {"remove", "clear", "reset", "drop", "forget"}, "filter")
+    anchors = {
+        "filter",
+        "filters",
+        "condition",
+        "conditions",
+        "constraint",
+        "constraints",
+        "restriction",
+        "restrictions",
+        "फ़िल्टर",
+        "फिल्टर",
+        "shart",
+        "शर्त",
+    }
+    check(set(words) & (anchors | {"everything"}), "filter")
+    # Certify the requested target by visible, whole names. A novel qualifier
+    # must never be interpreted as permission to clear the whole result.
+    fields = names_for(ctx, fragment, {c.table for c in ctx.columns})
+    found = find_fields(text, fields)
+    selected = set()
+    removal = list(text)
+    for a, b, keys in found:
+        check(len(keys) == 1, "ambiguous")
+        key = next(iter(keys))
+        check(key in {f.column for f in old.filters}, "filter")
+        selected.add(key)
+        removal[a:b] = " " * (b - a)
+    rest = set(re.findall(r"[\w\u0900-\u097f]+", "".join(removal)))
+    check(
+        rest
+        <= anchors
+        | {
+            "please",
+            "just",
+            "now",
+            "the",
+            "those",
+            "current",
+            "applied",
+            "remove",
+            "clear",
+            "reset",
+            "drop",
+            "forget",
+            "on",
+            "from",
+            "for",
+            "these",
+            "this",
+            "only",
+            "and",
+            "all",
+            "every",
+            "everything",
+            "ka",
+            "ki",
+            "ke",
+            "ko",
+            "का",
+            "की",
+            "के",
+            "को",
+            "से",
+            "सभी",
+            "sab",
+            "aur",
+            "और",
+        },
+        "filter",
+    )
+    if selected:
+        check(not rest & {"everything"}, "filter")
+    else:
+        check(
+            rest
+            & {
+                "all",
+                "everything",
+                "every",
+                "filters",
+                "conditions",
+                "constraints",
+                "restrictions",
+                "सभी",
+                "sab",
+            },
+            "filter",
+        )
+    return selected
+
+
 def nearest(fields, start, end, eligible, *, default=False):
     distance = []
     for left, right, keys in fields:
@@ -230,8 +328,57 @@ def null_evidence(ctx, fragment, p, prior, text, fields, scope):
                 )
 
 
-def verify_predicates(ctx, fragment, p, raw):
+def predicate_text(ctx, fragment, raw):
+    """Only the old operand of a proven, directional replacement is historical."""
     text = cues(ctx.question)
+    if raw.edit != "replace" or not raw.follow_up or not ctx.state:
+        return text
+    refs = ctx.refs()
+
+    def positions(f):
+        names = [refs[f.value].label, *fragment.mentions.get(f.value, ())]
+        return {
+            match.span() for name in names if name for match in re.finditer(literal(cues(name)), text)
+        }
+
+    replacements = []
+    for new in raw.filters:
+        if new.op != "eq" or refs[new.column].type != "text":
+            continue
+        previous = [f for f in ctx.state.filters if f.column == new.column]
+        if len(previous) != 1 or previous[0].op != "eq" or previous[0].value == new.value:
+            continue
+        old = previous[0]
+        for a, b in positions(old):
+            for c, d in positions(new):
+                if b < c:
+                    hint = text[:a]
+                    between = text[b:c].strip()
+                    bound = re.search(
+                        r"\b(?:replace|substitute|switch|change|move|swap|shift|from)\s+(?:[\w-]+\s+){0,2}$",
+                        hint,
+                    )
+                    if (bound and between in ("with", "to", "for", "by")) or between == "instead":
+                        replacements.append((a, b))
+                elif d < a and text[d:a].strip() in ("instead of", "rather than", "in place of"):
+                    replacements.append((a, b))
+    if not replacements:
+        return text
+    check(
+        not re.search(
+            r"\b(?:never|not|without|except|exclude|excluding|ignore|unless|नहीं|मत|nahi|mat|don['’]t)\b",
+            text,
+        ),
+        "filter",
+    )
+    chars = list(text)
+    for a, b in set(replacements):
+        chars[a:b] = " " * (b - a)
+    return "".join(chars)
+
+
+def verify_predicates(ctx, fragment, p, raw):
+    text = predicate_text(ctx, fragment, raw)
     refs = ctx.refs()
     prior = ctx.state if raw.follow_up else None
     scope = {p.source, *(t for _, t, _ in ordered_links(p.source, p.links, refs))}

@@ -140,7 +140,10 @@ function inspection(result) {
   const list = el("dl")
   const entries = [
     ["Measures",p.measures.join(", ")], ["Tables",p.tables.join(", ")], ["Grouped by",p.group.join(", ")],
-    ["Period",p.dates], ["Filters",p.filters.map((f) => [f.column,f.op,f.value].join(" ")).join(", ")],
+    ["Period",p.dates], ["Filters",p.filters.map((f) => {
+      const op=({eq:"=",ne:"≠",lt:"<",le:"≤",gt:">",ge:"≥",is_null:"is missing",not_null:"is present"})[f.op]||f.op
+      return [f.column,op,f.value,f.op==="ne"?"(missing values also excluded)":null].filter(x=>x!=null).join(" ")
+    }).join(", ")],
     ["Ranking",p.rank==="none" ? "" : p.rank+" "+p.limit],
     ["Comparison",p.comparison], ["Calculation",p.calculation], ["Definitions",p.definitions.join("\n")],
     ["Catalogue",p.snapshot.slice(0,12)],

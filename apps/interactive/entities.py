@@ -65,12 +65,38 @@ def vocabulary(rule):
         yield name, value, [name, *(clean(s, 80) for s in member.get("aliases", []))]
 
 
+_OPERAND = re.compile(
+    r"(?<![\w\u0900-\u097f])(?:in|from|except|without|exclude|excluding|only|for|omit|is|equals|"
+    r"including|से|के लिए|का|की|के|सिर्फ|केवल|ke liye|sirf)\s+"
+)
+_QUOTED = re.compile(r"""(?<!\w)(?:"([^"]{1,80})"|“([^”]{1,80})”|‘([^’]{1,80})’|'([^']{1,80})')(?!\w)""")
+
+
+def phrases(text, quoted, labels):
+    """At most 36 bounded operands. Never enumerate a fact column."""
+    widths = {len(x.split()) for x in labels if len(x) >= 5}
+    candidates = dict.fromkeys(folded(x) for x in quoted)
+    for match in _OPERAND.finditer(text):
+        tail = re.split(r"[,;?!\n\"“‘]", text[match.end() : match.end() + 82], maxsplit=1)[0]
+        chunks = tail.split()[:5]
+        for n in sorted(widths, reverse=True):
+            if 1 <= n <= len(chunks):
+                operand = " ".join(chunks[:n]).rstrip(".")
+                if 5 <= len(operand) <= 80 and all(
+                    ch.isalpha() or ch in " -’'" or "\u0900" <= ch <= "\u097f" for ch in operand
+                ):
+                    candidates[operand] = None
+        if len(candidates) >= 36:
+            break
+    return list(candidates)[:36]
+
+
 def value_candidates(question, saved, columns, public, cap):
     result = Choices(cap)
     text = folded(question)
     normalized = cues(question)
-    tokens = list(dict.fromkeys(re.findall(r"[^\W\d_]{5,40}", text)))[:36]
-    quoted = re.findall(r"""["“‘']([^"”’']{1,80})["”’']""", question)
+    quoted = [next(part for part in m.groups() if part) for m in _QUOTED.finditer(question)]
+
     calendar_numbers = set(
         re.findall(r"\b(?:in|during|year|until|since|through|from|fy)\s+(\d{4})\b", normalized)
     )
@@ -115,22 +141,34 @@ def value_candidates(question, saved, columns, public, cap):
     # Never turn a misspelled operation or metadata label into a filter. Fuzzy matching
     # is limited to explicitly referenced fields, quotes and strongly marked operands.
     reserved = {folded(n) for labels in names.values() for n in labels}
-    for token in tokens:
-        if token in aliases or token in reserved or not token.isalpha():
+    for token in phrases(text, quoted, aliases):
+        if token in aliases or token in reserved:
             continue
-        explicit = token in {folded(q) for q in quoted} or re.search(
-            r"\b(?:in|from|except|without|exclude|excluding|only|for|omit|is|equals)\s+"
-            + literal(token),
-            text,
-        )
-        if not explicit:
+        hits = [
+            hit
+            for hit in re.finditer(literal(token), text)
+            if not any(start < hit.end() and end > hit.start() for start, end in occupied)
+        ]
+        if not hits:
             continue
         matches = {
             entry for alias, entries in aliases.items() if near(token, alias) for entry in entries
         }
         if matches:
+            occupied.extend(hit.span() for hit in hits)
             for key, label, param in sorted(matches):
                 result.put(key, label, param, (token,))
+    # A quoted operand on a closed vocabulary must never disappear from the plan.
+    # Catalogue names can also be quoted. Open text fields still bind exact parameters.
+    for label in quoted:
+        word = folded(label)
+        if (
+            word not in reserved
+            and not any(word in names for names in result.mentions.values())
+            and all(by_key[k] for k in names if columns[k]["type"] == "text")
+        ):
+            result.ambiguous = True
+
     for item in public:
         if item.id not in names:
             continue

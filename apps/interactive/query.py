@@ -166,11 +166,11 @@ class Compiler:
             return unit
         attr = self.available.get(currency)
         check(attr and self.refs[attr].type == "text", "units")
-        fixed = [
-            self.refs[f.value].label for f in self.plan.filters if f.column == attr and f.op == "eq"
-        ]
+        fixed = [f.value for f in self.plan.filters if f.column == attr and f.op == "eq"]
         if len(fixed) == 1:
-            return fixed[0]
+            label = self.refs[fixed[0]].label
+            check(bool(self.fragment.parameters.get(fixed[0], label).strip()), "units")
+            return label
         check(attr in self.plan.dimensions, "units")
         self.currencies.add(attr)
         return "by " + self.refs[attr].name
@@ -603,6 +603,8 @@ def execute(warehouse, actor, ctx, fragment, plan, *, cancel):
                     truncated = True
                     break
                 values = [scalar(v, t) for v, t in zip(row, output.types, strict=True)]
+                # A single blank bucket can contain amounts with unrelated units.
+                check(all(values[i] and values[i].strip() for i in output.currency_groups), "units")
                 size += len(encode(values, 4096)) + 1
                 check(size <= 19000, "grouping")
                 rows.append(values)

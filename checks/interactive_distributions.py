@@ -1,0 +1,341 @@
+"""E07/E17. Check compiled plans and deliberately wrong alternatives on private QA data.
+
+Run only in the interactive check project's publisher transaction. The outer
+transaction always rolls back. The reader is k_executor with an explicit grant.
+Application read-only enforcement is checked separately in the browser exercise.
+"""
+
+import os
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+
+from apps import migrate
+from apps.interactive import query
+from apps.interactive.catalogue import snapshot
+from apps.interactive.context import project
+from apps.interactive.install import profile, sync
+from apps.interactive.planning import validated_plan
+from apps.interactive.wire import Proposal
+from warehouse.compiler import Budget
+from warehouse.sales import Measurements
+
+
+def require(ok):
+    if not ok:
+        raise AssertionError("independent distribution check")
+
+
+def setup(c):
+    c.execute("""
+    CREATE SCHEMA dispatch;
+    CREATE TABLE dispatch.bills (
+        seq integer PRIMARY KEY, amount numeric, currency text NOT NULL, booked date NOT NULL,
+        unit_name text, agent text, private_note text
+    );
+    CREATE TABLE dispatch.lines (
+        seq integer PRIMARY KEY, bill integer REFERENCES dispatch.bills(seq), weight numeric,
+        alt integer REFERENCES dispatch.bills(seq)
+    );
+    GRANT USAGE ON SCHEMA dispatch TO k_executor;
+    GRANT SELECT(seq,amount,currency,booked,unit_name,agent) ON dispatch.bills TO k_executor;
+    GRANT SELECT(seq,bill,weight,alt) ON dispatch.lines TO k_executor;
+    INSERT INTO insight.domain(namespace,label,classification)
+        VALUES('dispatch'::regnamespace,'Dispatch','synthetic');
+    INSERT INTO insight.field VALUES
+        ('dispatch.bills'::regclass,2,'{"aggregates":["sum","min","avg","count","count_distinct"],"currency":"currency"}'),
+        ('dispatch.bills'::regclass,3,'{"roles":["group","filter"],"values":["CAD","NZD"]}'),
+        ('dispatch.bills'::regclass,4,'{"roles":["date","group","filter"]}'),
+        ('dispatch.bills'::regclass,5,'{"roles":["group","filter"],"values":["Elm","Oak","Pine"]}'),
+        ('dispatch.bills'::regclass,6,'{"roles":["group","filter"],"aggregates":["count","count_distinct"],
+          "members":[{"name":"Empty text","value":"","aliases":["empty","blank"]},{"name":"Unknown","value":"~","aliases":["placeholder"]},{"name":"Kira","value":"K"}]}'),
+        ('dispatch.lines'::regclass,3,'{"unit":"kg","aggregates":["sum","count"]}');
+    INSERT INTO insight.relationship VALUES
+        ('dispatch.bills'::regclass,1,'dispatch.lines'::regclass,2,true);
+    INSERT INTO dispatch.bills VALUES
+        (1,40,'CAD','2044-01-01','Oak','K'),
+        (2,40,'CAD','2044-12-31','Elm','K'),
+        (3,180,'NZD','2045-01-01','Pine',NULL),
+        (4,NULL,'CAD','2043-12-31','Oak',''),
+        (5,20,'CAD','2044-02-29','Pine','~');
+    INSERT INTO dispatch.lines VALUES
+        (1,1,3,2),(2,1,2,2),(3,2,1,3),(4,3,7,4),(5,NULL,11,NULL);
+    """)
+    sync(c)
+    c.execute("""SELECT set_config('kestrel.tenant_id',tenant::text,true),
+                      set_config('kestrel.principal_id',principal::text,true),
+                      set_config('kestrel.scope_ref',scope,true) FROM insight.subject""")
+    c.execute("SET LOCAL ROLE k_executor")
+
+
+def pick(alias, ctx):
+    if alias in ("bills", "lines"):
+        return next(t.id for t in ctx.tables if t.name == "dispatch." + alias)
+    return next(c.id for c in ctx.columns if c.name == alias)
+
+
+def compile_case(
+    c,
+    question,
+    measure,
+    agg,
+    *,
+    sources=("bills",),
+    groups=(),
+    conditions=(),
+    edge="",
+    limit=0,
+    dates=None,
+    calculation="none",
+):
+    ctx, fragment = project(c, snapshot(c), question=question, today="2045-03-14")
+    require(all(item.name != "private_note" for item in ctx.columns))
+    ids = lambda name: pick(name, ctx)
+    aliases = [ids(n) for n in sources]
+    links = [j.id for j in ctx.links if ctx.refs()[j.left].name == edge] if edge else []
+    if edge:
+        require(len(links) == 1)
+    filters = []
+    for name, op, value in conditions:
+        col = ids(name)
+        ref = next(v.id for v in ctx.values if (v.column, v.label) == (col, value)) if value else ""
+        filters.append({"column": col, "op": op, "value": ref})
+    raw = Proposal.model_validate(
+        {
+            "intent": "query",
+            "source": aliases[0],
+            "measures": [{"ref": ids(measure), "aggregate": agg}],
+            "dimensions": list(map(ids, groups)),
+            "links": links,
+            "date": ids("booked") if dates else "",
+            "grain": "none",
+            "start": dates[0] if dates else "",
+            "end_exclusive": dates[1] if dates else "",
+            "edit": "add" if filters else "inherit",
+            "filters": filters,
+            "rank": "top" if limit else "none",
+            "limit": limit,
+            "order": "auto",
+            "comparison": "none",
+            "calculation": calculation,
+            "chart": "auto",
+            "follow_up": False,
+            "reason": "none",
+        }
+    )
+    return query.compile_query(*validated_plan(raw, ctx, fragment)).query
+
+
+# Each reference is independently authored. Never use a model or the compiler to create expected rows.
+CASES = [
+    (
+        "Minimum amount in CAD from dispatch.bills",
+        "amount",
+        "min",
+        "SELECT min(amount) FROM dispatch.bills WHERE currency='CAD'",
+        {"conditions": [("currency", "eq", "CAD")]},
+    ),
+    (
+        "Sum amount by currency in dispatch.bills",
+        "amount",
+        "sum",
+        "SELECT currency,sum(amount) FROM dispatch.bills GROUP BY currency ORDER BY currency",
+        {"groups": ["currency"]},
+    ),
+    ("Count rows in dispatch.bills", "bills", "count", "SELECT count(1) FROM dispatch.bills", {}),
+    (
+        "Count non-null agent values in dispatch.bills",
+        "agent",
+        "count",
+        "SELECT count(*) FROM dispatch.bills WHERE agent IS NOT NULL",
+        {},
+    ),
+    (
+        "Count distinct agent values in dispatch.bills",
+        "agent",
+        "count_distinct",
+        "SELECT count(*) FROM (SELECT agent FROM dispatch.bills WHERE agent IS NOT NULL GROUP BY agent) AS people",
+        {},
+    ),
+    (
+        "Count rows in dispatch.bills with missing agent",
+        "bills",
+        "count",
+        "SELECT count(*) FROM dispatch.bills WHERE agent IS NULL",
+        {"conditions": [("agent", "is_null", "")]},
+    ),
+    (
+        "Count rows in dispatch.bills with blank agent",
+        "bills",
+        "count",
+        "SELECT count(*) FROM dispatch.bills WHERE length(agent)=0",
+        {"conditions": [("agent", "eq", "Empty text")]},
+    ),
+    (
+        "Count rows in dispatch.bills for agent placeholder",
+        "bills",
+        "count",
+        "SELECT count(1) FROM dispatch.bills WHERE agent='~'",
+        {"conditions": [("agent", "eq", "Unknown")]},
+    ),
+    (
+        "Count rows in dispatch.bills excluding agent Kira",
+        "bills",
+        "count",
+        "SELECT count(1) FROM dispatch.bills WHERE agent IS NOT NULL AND NOT agent='K'",
+        {"conditions": [("agent", "ne", "Kira")]},
+    ),
+    (
+        "Top 2 unit_name by sum of amount in CAD from dispatch.bills",
+        "amount",
+        "sum",
+        "SELECT unit_name,sum(amount) AS total FROM dispatch.bills WHERE currency='CAD' GROUP BY unit_name ORDER BY total DESC NULLS LAST,unit_name FETCH FIRST 2 ROWS ONLY",
+        {"groups": ["unit_name"], "conditions": [("currency", "eq", "CAD")], "limit": 2},
+    ),
+    (
+        "Sum amount in CAD for 2044 from dispatch.bills",
+        "amount",
+        "sum",
+        "SELECT sum(amount) FROM dispatch.bills WHERE currency='CAD' AND extract(year FROM booked)=2044",
+        {"conditions": [("currency", "eq", "CAD")], "dates": ("2044-01-01", "2045-01-01")},
+    ),
+    (
+        "Sum weight from dispatch.lines by unit_name from dispatch.bills using bill",
+        "weight",
+        "sum",
+        "SELECT (SELECT unit_name FROM dispatch.bills b WHERE b.seq=l.bill),sum(weight) FROM dispatch.lines l GROUP BY 1 ORDER BY 1",
+        {"sources": ["lines", "bills"], "groups": ["unit_name"], "edge": "bill"},
+    ),
+    (
+        "Sum weight from dispatch.lines by unit_name from dispatch.bills using alt",
+        "weight",
+        "sum",
+        "SELECT b.unit_name,sum(l.weight) FROM dispatch.bills b RIGHT JOIN dispatch.lines l ON l.alt=b.seq GROUP BY b.unit_name ORDER BY b.unit_name",
+        {"sources": ["lines", "bills"], "groups": ["unit_name"], "edge": "alt"},
+    ),
+]
+
+
+def verify():
+    require(
+        profile() == "local_test" and os.environ["KESTREL_INTERACTIVE"].startswith("kestrel-live-check-")
+    )
+    governor = SimpleNamespace(budget=Budget(), stats=Measurements())
+    count = wrong = 0
+    with migrate.admin("warehouse", migrate.WAREHOUSE) as c:
+        original = c.execute("SELECT revision FROM insight.epoch WHERE NOT dirty").fetchone()
+        with c.transaction(force_rollback=True):
+            c.execute("SET LOCAL ROLE k_warehouse_owner")
+            c.execute("SET LOCAL search_path=pg_catalog")
+            c.execute("SET LOCAL statement_timeout='4s'")
+            c.execute("SET LOCAL lock_timeout='2s'")
+            setup(c)
+            for prefix, change in [
+                ("ties", None),
+                (
+                    "skew",
+                    "UPDATE dispatch.bills SET amount=amount*seq,agent=CASE WHEN seq=3 THEN NULL ELSE 'K' END",
+                ),
+                ("currency", "UPDATE dispatch.bills SET amount=1 WHERE currency='NZD'"),
+                ("zero", "UPDATE dispatch.bills SET amount=0 WHERE currency='CAD'"),
+                ("empty", "DELETE FROM dispatch.lines; DELETE FROM dispatch.bills"),
+            ]:
+                if change:
+                    c.execute("SET LOCAL ROLE k_warehouse_owner")
+                    c.execute(change)
+                    c.execute("SET LOCAL ROLE k_executor")
+                require(c.execute("SELECT current_user").fetchone() == ("k_executor",))
+                for number, (q, ref, op, statement, extra) in enumerate(CASES, 1):
+                    try:
+                        compiled = compile_case(c, q, ref, op, **extra)
+                        query.inspect(c, compiled, governor, datetime.now(UTC) + timedelta(seconds=3))
+                        found = c.execute(compiled.sql, compiled.args).fetchmany(101)
+                        target = c.execute(statement).fetchmany(101)
+                        require(found == target and len(target) <= 100)
+                    except Exception as exc:
+                        raise AssertionError(f"distribution {prefix} position {number}") from exc
+                    count += 1
+                if prefix in ("currency", "zero"):
+                    minimum = c.execute(CASES[0][3]).fetchone()
+                    broader = c.execute("SELECT min(amount) FROM dispatch.bills").fetchone()
+                    require((minimum == broader) == (prefix == "zero"))
+                    wrong += int(minimum != broader)
+                if prefix == "ties":
+                    require(c.execute(CASES[-1][3]).fetchall() != c.execute(CASES[-2][3]).fetchall())
+                    wrong += 1
+                    for wording in (CASES[-1][0], CASES[-1][0].rsplit(" using", 1)[0]):
+                        try:
+                            compile_case(c, wording, "weight", "sum", **CASES[-2][4])
+                        except query.Clarify as exc:
+                            require(str(exc) == "path")
+                        else:
+                            raise AssertionError("unverified parallel relationship")
+                    oracle = c.execute(
+                        "SELECT sum(amount) FROM dispatch.bills WHERE currency='CAD'"
+                    ).fetchone()
+                    for mutated in (
+                        "SELECT sum(DISTINCT amount) FROM dispatch.bills WHERE currency='CAD'",
+                        "SELECT sum(amount) FROM dispatch.bills JOIN dispatch.lines ON bill=bills.seq WHERE currency='CAD'",
+                        "SELECT sum(amount) FROM dispatch.bills",
+                    ):
+                        require(c.execute(mutated).fetchone() != oracle)
+                        wrong += 1
+                    require(
+                        c.execute(
+                            "SELECT count(agent) FROM dispatch.bills WHERE agent IS NULL"
+                        ).fetchone()
+                        != c.execute(
+                            "SELECT count(*) FROM dispatch.bills WHERE agent IS NULL"
+                        ).fetchone()
+                    )
+                    wrong += 1
+            for text, fields in [
+                ("Sum amount from dispatch.bills", {}),
+                (
+                    "Sum amount in CAD from dispatch.bills by weight from dispatch.lines",
+                    {
+                        "conditions": [("currency", "eq", "CAD")],
+                        "groups": ["weight"],
+                        "edge": "bill",
+                        "sources": ["bills", "lines"],
+                    },
+                ),
+            ]:
+                try:
+                    compile_case(c, text, "amount", "sum", **fields)
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError("mixed unit or reverse aggregate")
+            stale = snapshot(c)
+            c.execute("SET LOCAL ROLE k_warehouse_owner")
+            c.execute("REVOKE SELECT(amount) ON dispatch.bills FROM k_executor")
+            c.execute("ALTER TABLE dispatch.bills RENAME COLUMN unit_name TO lab")
+            sync(c)
+            c.execute("SET LOCAL ROLE k_executor")
+            try:
+                snapshot(c, stale)
+            except PermissionError:
+                pass
+            else:
+                raise AssertionError("stale projection")
+            require(
+                c.execute("""SELECT count(*) FROM insight.document WHERE relation='dispatch.bills'::regclass
+                      AND label IN ('unit_name','amount','private_note')""").fetchone()
+                == (0,)
+            )
+        require(
+            original
+            and original == c.execute("SELECT revision FROM insight.epoch WHERE NOT dirty").fetchone()
+        )
+        require(c.execute("SELECT to_regnamespace('dispatch')").fetchone() == (None,))
+    print(
+        "PASS",
+        count,
+        "independent comparisons and",
+        wrong,
+        "wrong alternatives, RLS scope, drift, rollback",
+    )
+
+
+if __name__ == "__main__":
+    verify()

@@ -5,7 +5,8 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 
-from apps.interactive.catalogue import browse, permit, snapshot, terms
+from apps.interactive.catalogue import browse, permit, references, snapshot, terms
+from apps.interactive.constraints import clear_scope, predicate_text
 from apps.interactive.intent import verify_intent
 from apps.interactive.language import cues, literal
 from apps.interactive.query import NUMERIC, Clarify, check, execute
@@ -19,6 +20,7 @@ QUESTIONS = {
     "filter": "Which field and value should I filter on? You can choose a value from the active analysis.",
     "units": "These units cannot be combined. Select a single currency or group by its currency field.",
     "scope": "Choose the dataset or the authorized relationship you want to analyze.",
+    "path": "Which relationship should connect these sources? Choose a linking field from Explore data.",
     "calculation": "Please specify the calculation and its grouping. This combination cannot be verified.",
     "ambiguous": "Which dataset, measure or period did you mean? Your previous analysis is unchanged.",
     "unavailable": "I could not find an authorized definition or a safe way to do that. Explore the catalogue for available fields and metrics.",
@@ -97,6 +99,9 @@ def filter_change(p, request, fragment):
     The usual predicate, scope, semantic and SQL checks still follow this step.
     """
     prior = request.state
+    if p.edit == "clear":
+        clear_scope(request, fragment, p)
+        return inherit_fields(p, request, fragment)
     if not prior or not fragment.saved or p.edit not in ("add", "replace") or not p.filters:
         return p
     text = cues(request.question)
@@ -189,7 +194,12 @@ def filter_change(p, request, fragment):
 
     if not words & actions or words - actions - glue:
         return p
-    check(not fragment.ambiguous, "ambiguous")
+    return inherit_fields(p, request, fragment)
+
+
+def inherit_fields(p, request, fragment):
+    prior = request.state
+    check(prior and fragment.saved and not fragment.ambiguous, "ambiguous")
     check(not p.source or p.source == prior.source, "scope")
     check(not p.measures or p.measures == prior.measures, "metric")
     check(not p.dimensions or p.dimensions == prior.dimensions, "grouping")
@@ -231,12 +241,14 @@ def resolve(raw, ctx, fragment):
     else:
         check(fragment.matches and fragment.tables[p.source]["id"] in fragment.matches, "scope")
     filters = list(prior.filters) if prior else []
+    clear_all = False
     if p.edit == "exclude_first":
         ctx, fragment, f = exclude(ctx, fragment, prior)
         filters.append(f)
     elif p.edit == "clear":
-        check(prior and filters, "filter")
-        filters = []
+        removed = clear_scope(ctx, fragment, p)
+        clear_all = not removed
+        filters = [f for f in filters if removed and f.column not in removed]
     elif p.edit in ("add", "replace"):
         if p.edit == "replace":
             # Replacing an attribute never removes a constraint on another attribute.
@@ -294,7 +306,7 @@ def resolve(raw, ctx, fragment):
         rank, limit = "none", 0
     else:
         cohort = None
-        if prior and p.edit != "clear" and (saved_cohort := fragment.saved["state"].get("cohort")):
+        if prior and not clear_all and (saved_cohort := fragment.saved["state"].get("cohort")):
             name = next((k for k, v in fragment.keys.items() if v == saved_cohort["key"]), None)
             check(name and name in ctx.role("filter"), "filter")
             cohort = (name, saved_cohort["members"])
@@ -332,9 +344,46 @@ def resolve(raw, ctx, fragment):
     return ctx, fragment, plan
 
 
+def verify_paths(ctx, fragment, plan, raw):
+    """Unique target keys protect the grain. Parallel foreign keys also need the right meaning."""
+    if not plan.links:
+        return
+    check(not fragment.truncated_links, "path")
+    refs = ctx.refs()
+    wording = cues(ctx.question)
+    for left, target, right in ordered_links(plan.source, plan.links, refs):
+        origin = refs[left].table
+        candidates = {}
+        for edge in ctx.links:
+            a, b = edge.left, edge.right
+            if refs[a].table == target and edge.kind == "one_one":
+                a, b = b, a
+            if refs[a].table == origin and refs[b].table == target:
+                candidates[(a, b)] = edge.id
+        chosen = (left, right)
+        check(chosen in candidates, "path")
+        if len(candidates) == 1:
+            continue
+        # A shared key such as the target primary key is not a discriminator.
+        labels = {}
+        for path in candidates:
+            for column in path:
+                for label in (refs[column].name, *fragment.columns[column]["rules"].get("aliases", ())):
+                    labels.setdefault(cues(label), set()).add(path)
+        evidence = [
+            paths
+            for name, paths in labels.items()
+            if len(paths) < len(candidates) and name and re.search(literal(name), wording)
+        ]
+        if not evidence and raw.follow_up and ctx.state and candidates[chosen] in ctx.state.links:
+            continue
+        check(evidence and set.intersection(*evidence) == {chosen}, "path")
+
+
 def semantic_check(ctx, fragment, plan, raw):
     """Reject an omitted concrete constraint or an ungrounded metric, without a question script."""
     refs = ctx.refs()
+    verify_paths(ctx, fragment, plan, raw)
     question = ctx.question.casefold()
     words = set(terms(question))
     for item in plan.measures:
@@ -380,12 +429,32 @@ def semantic_check(ctx, fragment, plan, raw):
     used_tables = {plan.source}
     for _, target, _ in ordered_links(plan.source, plan.links, refs):
         used_tables.add(target)
+    # Every explicitly named relation must contribute to the verified query. A
+    # nearby name, a current selection or an older grant cannot substitute for it.
+    used_refs = {
+        plan.date,
+        *plan.dimensions,
+        *(m.ref for m in plan.measures),
+        *(f.column for f in plan.filters),
+    }
+    for label, field in references(ctx.question):
+        candidates = [t.id for t in ctx.tables if t.name == label]
+        if not candidates:
+            candidates = [t.id for t in ctx.tables if t.name.casefold() == label.casefold()]
+        check(len(candidates) == 1 and candidates[0] in used_tables, "scope")
+        if field:
+            visible = [c for c in (*ctx.columns, *ctx.metrics) if c.table == candidates[0]]
+            targets = [c.id for c in visible if c.name == field] or [
+                c.id for c in visible if c.name.casefold() == field.casefold()
+            ]
+            check(len(targets) == 1 and targets[0] in used_refs, "scope")
+    conditions = predicate_text(ctx, fragment, raw)
     mentioned = {
         v.label.casefold()
         for v in ctx.values
         if refs[v.column].table in used_tables
         and refs[v.column].type == "text"
-        and re.search(r"(?<!\w)" + re.escape(v.label.casefold()) + r"(?!\w)", question)
+        and re.search(literal(cues(v.label)), conditions)
     }
     accounted = {refs[f.value].label.casefold() for f in plan.filters if f.value}
     for m in plan.measures:
