@@ -67,6 +67,20 @@ async def stalled(run):
                 raise
 
 
+class Channel:
+    def __init__(self):
+        self.incoming = asyncio.Queue()
+        self.outgoing = asyncio.Queue()
+        self.address = None
+
+    def emit(self, raw):
+        self.outgoing.put_nowait(fixture.decode(raw, 2048))
+
+    async def receive(self, fields, limit):
+        async with asyncio.timeout_at(limit):
+            return await self.incoming.get()
+
+
 class BindingControls(unittest.IsolatedAsyncioTestCase):
     @classmethod
     def setUpClass(cls):
@@ -120,6 +134,106 @@ class BindingControls(unittest.IsolatedAsyncioTestCase):
 
     def request_bytes(self, **changes):
         return fixture.encode(drill.asdict(self.res) | changes)
+
+    def supervised(self, channel, backend, previous=None):
+        from deploy.windows import interruption_trial as trial
+        initial = self.window.settings, self.folder, self.window.expected
+        backend.startup_ns = 30000
+        self.peaks.samples = 2
+
+        @asynccontextmanager
+        async def watch(*args, **kwargs):
+            yield self.peaks
+
+        @asynccontextmanager
+        async def worker(observer):
+            observer.worker = backend
+            try:
+                yield backend
+            finally:
+                backend.withdraw()
+
+        listen = gateway.Gateway._listen
+
+        @asynccontextmanager
+        async def listening(service, *args):
+            async with listen(service, *args) as address:
+                channel.address = address
+                yield address
+
+        async def invoke():
+            with (patch.object(trial, "settings", return_value=initial),
+                  patch.object(trial.qualification_case, "read", return_value=self.control),
+                  patch.object(metrics, "monitor", watch), patch.object(trial.resident, "resident", worker),
+                  patch.object(gateway.Gateway, "_listen", listening)):
+                return await trial.run(channel, previous=previous)
+
+        return asyncio.create_task(invoke())
+
+    async def test_controlled_original_closes_and_distinct_replacement_never_generates(self):
+        from deploy.windows import termination_record as wire
+        channel = Channel()
+
+        async def pipe(packet):
+            if packet["op"] == "health":
+                return await self.worker.exchange(packet)
+            self.assertEqual(packet["op"], "interrupt")
+            return dict(id=packet["id"], status="interrupted", input_tokens=400, first_ns=1, settled_ns=2)
+
+        self.backend.exchange = pipe
+        async with asyncio.timeout(6):
+            original = self.supervised(channel, self.backend)
+            self.assertTrue((await channel.outgoing.get())["ready"])
+            self.assertEqual((await self.send(channel.address, probe=True)).status, 200)
+            channel.incoming.put_nowait(self.request_bytes() + b"\n")
+            approval = await channel.outgoing.get()
+            self.assertEqual(approval["binding"], approval["reserved"])
+            channel.incoming.put_nowait(wire.frame(dict(command=approval["command"])))
+            self.assertEqual(await channel.outgoing.get(), {"confirmed": True})
+            with self.assertRaisesRegex(loopback_client.Discard, "partial|transport"):
+                await self.send(channel.address)
+            result = await original
+            self.assertTrue(result["retired"] and self.backend.retired)
+            row = await channel.outgoing.get()
+            self.assertEqual((row["command"], row["active"], row["queued"]), (approval["command"], 0, 0))
+            self.assertEqual(fixture.decode(self.record("span").read_bytes())["outcome"], "cancelled")
+            self.assertEqual((result["admissions"], result["replies"], result["cancelled"]), (1, 0, 1))
+
+            witness = Channel()
+            other = await self.simulation()
+            other.backend.run_id = uuid4().hex
+            prior = (self.res.worker, self.res.correlation, self.res.attempt, row["command"])
+            replacement = self.supervised(witness, other.backend, prior)
+            ready = await witness.outgoing.get()
+            self.assertTrue(ready["ready"])
+            key = str(uuid4())
+            self.assertEqual((await self.send(witness.address, probe=True, key=key)).status, 200)
+            peer = await witness.outgoing.get()
+            self.assertEqual(peer["correlation"], key)
+            self.assertEqual(peer["dispatches"], 0)
+            self.assertEqual(peer["replacement"], ready["run_id"])
+            witness.incoming.put_nowait(wire.frame(dict(closed=True)))
+            outcome = await replacement
+            self.assertTrue(outcome["retired"])
+            self.assertEqual(outcome["admissions"], 0)
+            self.assertNotIn("generate", other.calls)
+            self.assertNotIn("interrupt", other.calls)
+
+    async def test_foreign_or_omitted_confirm_never_releases_supervised_generation(self):
+        from deploy.windows import termination_record as wire
+        channel = Channel()
+        async with asyncio.timeout(5):
+            original = self.supervised(channel, self.backend)
+            self.assertTrue((await channel.outgoing.get())["ready"])
+            self.assertEqual((await self.send(channel.address, probe=True)).status, 200)
+            channel.incoming.put_nowait(self.request_bytes() + b"\n")
+            await channel.outgoing.get()
+            channel.incoming.put_nowait(wire.frame(dict(command=str(uuid4()))))
+            with self.assertRaisesRegex(ValueError, "wrong_command"):
+                await original
+        self.assertTrue(self.backend.retired)
+        self.assertFalse(list(self.folder.glob("dispatch-*.json")))
+        self.assertEqual(self.worker.calls, ["start", "health"])
 
     async def test_probe_then_operator_then_single_dispatch(self):
         service = self.staged()
