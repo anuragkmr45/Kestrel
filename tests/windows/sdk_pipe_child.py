@@ -22,11 +22,11 @@ async def exercise(wire):
     async with asyncio.timeout(45):
         hello = await reader.readline()
         modes = {"cpu_fixture": 4, "cpu_guard": 6, "cpu_eof": 2, "cpu_stop": 2, "cpu_recovered": 1,
-                 "cpu_positive": 10, "cpu_wave": 36, "cpu_series": 800}
+                 "cpu_positive": 10, "cpu_wave": 36, "cpu_series": 800, "cpu_interrupted": 1}
         accepted = {fixture.encode({"op": mode}) + b"\n": mode for mode in modes}
         require(hello in accepted, "fixture_only")
         mode = accepted[hello]
-        stalled = mode in ("cpu_eof", "cpu_stop", "cpu_fixture")
+        stalled = mode in ("cpu_eof", "cpu_stop", "cpu_fixture", "cpu_interrupted")
         if mode == "cpu_stop":
             # This disposable PID 1 must exit on the targeted Docker stop. An OOM kill is not evidence.
             signal.signal(signal.SIGTERM, lambda number, _: os._exit(128 + number))
@@ -114,6 +114,10 @@ async def exercise(wire):
     if mode == "cpu_positive":
         require(tuple(events.counts) == positive_cases.RENDERED and digest.hexdigest() == positive_cases.REQUESTS
                 and not events.aborts, "positive_sequence")
+    elif mode == "cpu_interrupted":
+        from deploy.windows import positive_cases
+        require(events.counts == [positive_cases.RENDERED[0]] and events.aborts == [True, False],
+                "first_position_abort")
     elif mode == "cpu_guard":
         require(len(events.counts) == 6 and not events.aborts, "review_counts")
     elif mode == "cpu_fixture":

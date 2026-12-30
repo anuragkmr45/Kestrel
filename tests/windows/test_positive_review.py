@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
-from deploy.windows import (fixture, gateway, loopback_client, observations, positive_review as review,
+from deploy.windows import (admission, fixture, gateway, loopback_client, observations, positive_review as review,
                             r08_probe)
 from tests.windows import probe_positive
 
@@ -103,6 +103,61 @@ class PositiveReceipts(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(value["service_ms"]["n"], 2)
         self.assertTrue(value["requires_review"])
         self.assertEqual(value["without_trusted_arrival"], 0)
+
+    async def test_interrupted_first_position_needs_both_records_and_settled_work(self):
+        class Interrupted(r08_probe.Controlled):
+            def prepare(self, payload):
+                work = super().prepare(payload)
+
+                async def run():
+                    try:
+                        return await work()
+                    except asyncio.CancelledError:
+                        raise admission.Uncertain("lost_worker") from None
+
+                return run
+
+        backend = self.service.backend = Interrupted()
+        key = str(uuid4())
+        probe = review.Receipt(1, 1, "health", "probe", key, self.runtime)
+        generation = review.Receipt(1, 2, "analysis", "unknown", key, self.runtime)
+
+        def report(*rows):
+            return probe_positive.interrupted_report(self.service, list(rows), self.runtime)
+
+        with self.assertRaisesRegex(admission.Uncertain, "unconfirmed_shutdown"):
+            async with asyncio.timeout(6), self.service.loopback(self.server) as address:
+                self.assertEqual((await self.call(address, key)).status, 200)
+                request = asyncio.create_task(self.call(address, key, fixture.request()))
+                try:
+                    await backend.admitted.wait()
+                    with self.assertRaisesRegex(ValueError, "unsettled"):
+                        report(probe, generation)
+                finally:
+                    request.cancel()
+                    await asyncio.gather(request, return_exceptions=True)
+                self.assertTrue(request.cancelled())
+                while self.service.gate.active or self.service.connections:
+                    await asyncio.sleep(0.01)
+        self.assertEqual((backend.interrupted, backend.finished), (1, 1))
+        result = report(probe, generation)
+        self.assertEqual((result["unresolved"], result["omitted"], result["answered"]), (1, 9, 0))
+        self.assertIsNone(result["p95_client_ms"])
+        self.assertTrue(result["requires_review"])
+        self.assertNotIn(key, json.dumps(result))
+        for rows in ((probe,), (generation,), (generation, probe), (probe, generation, generation),
+                     (probe, replace(generation, status="answered")), (probe, replace(generation, status="issued")),
+                     (probe, replace(generation, key=str(uuid4()))), (probe, replace(generation, transport=3)),
+                     (probe, replace(generation, runtime_id=uuid4())), (probe, replace(generation, position=2))):
+            with self.assertRaises(ValueError):
+                report(*rows)
+        self.assertEqual(self.service.gate.dispatched, 1)
+
+    async def test_missing_caller_reply_alone_does_not_prove_worker_interruption(self):
+        async with self.service.loopback(self.server) as address:
+            await self.attempt(address, 1, status="unknown")
+        with self.assertRaisesRegex(ValueError, "interrupted_sequence"):
+            probe_positive.interrupted_report(self.service, self.rows, self.runtime)
 
     async def test_omitted_dispatch_is_never_a_zero_sample(self):
         async with self.service.loopback(self.server) as address:

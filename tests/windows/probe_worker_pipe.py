@@ -110,14 +110,14 @@ async def exercise(backend, control, cid, contexts, *, deadline):
 @asynccontextmanager
 async def fixture_worker(folder, opcode):
     require(opcode in ("cpu_fixture", "cpu_guard", "cpu_eof", "cpu_stop", "cpu_recovered", "cpu_positive",
-                       "cpu_wave", "cpu_series"),
+                       "cpu_wave", "cpu_series", "cpu_interrupted"),
             "fixture_mode")
     require(not resident.pending(resident.store()) and not resident.existing(), "slot_busy")
     require(not folder.is_relative_to(fixture.ROOT), "external_scratch")
     name, label = "kestrel-sdk-check-" + uuid4().hex, uuid4().hex
     work = folder / "work"
     modules = resident.MODULES + ("checks_image", "gpu_kit", "qualification_case", "readiness", "stream_probe")
-    if opcode == "cpu_positive":
+    if opcode in ("cpu_positive", "cpu_interrupted"):
         modules += ("positive_cases", "period_cases", "history_budget", "development_cases", "template_probe")
     inputs = resident.INPUTS + ("deploy/windows/Dockerfile.checks", "deploy/windows/checks.lock")
     compose.kit.copy_inputs(work, inputs + tuple(f"deploy/windows/{m}.py" for m in modules))

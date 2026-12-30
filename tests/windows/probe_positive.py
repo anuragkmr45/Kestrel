@@ -1,4 +1,5 @@
 """K25 CPU simulation. No live handshake, weights, warehouse, answer file or shared endpoint."""
+import argparse
 import asyncio
 from dataclasses import replace
 import json
@@ -7,10 +8,10 @@ import secrets
 import tempfile
 from uuid import uuid4
 
-from deploy.windows import (fixture, gateway, gpu_kit, loopback_client, model_service, observations, period_cases,
-                            positive_cases as cases, positive_review as review, proposal, r08_probe)
+from deploy.windows import (admission, fixture, gateway, gpu_kit, loopback_client, model_service, observations,
+                            period_cases, positive_cases as cases, positive_review as review, proposal, r08_probe)
 from deploy.windows.gpu_kit import require
-from tests.windows.probe_worker_pipe import FixturePipe, fixture_worker
+from tests.windows.probe_worker_pipe import FixturePipe, fixture_worker, lifecycle
 
 
 def controls(service, rows, runtime):
@@ -87,19 +88,85 @@ async def exercise(backend, packets, contexts):
                 settled=result["settlement_ms"]["n"], caller_mutations_held=rejected)
 
 
-async def run():
+def interrupted_report(service, rows, runtime):
+    """A cancelled SDK operation does not resolve the caller's unknown receipt."""
+    result = review.compare(service, rows, runtime)
+    require(len(rows) == 2 and result["active_runtime"] and result["gateway_covered"]
+            and not result["transport_complete"] and result["requires_review"]
+            and result["transport_prefix"] == result["answered"] == 0
+            and result["omitted"] == cases.COUNT - 1 and result["generation_outcomes"] == {"unknown": 1},
+            "held_position")
+    probe, generation = rows
+    require(probe.key == generation.key and probe.position == generation.position == 1
+            and (probe.call_kind, probe.transport, generation.call_kind, generation.transport)
+            == ("health", 1, "analysis", 2)
+            and service.observations.matches({probe.key: [("health", "ok"), ("execute", "cancelled")]})
+            and [r.last_arrival for r in service.observations.rows] == [1, 2], "interrupted_sequence")
+    require(service.gate.uncertain and result["failed_dispatch"] == result["dispatches"] == 1
+            and all(result[k]["n"] == 1 for k in ("queue_ms", "service_ms", "failed_service_ms", "settlement_ms")),
+            "interrupted_settlement")
+    return {k: result[k] for k in ("arrivals", "probes", "dispatches", "unresolved", "omitted",
+                                   "answered", "transport_prefix", "requires_review")} | dict(
+        synthetic=True, paired=False, model_loaded=False, queue_intervals=result["queue_ms"]["n"],
+        service_intervals=result["service_ms"]["n"], settled=result["settlement_ms"]["n"],
+        p95_client_ms=None)
+
+
+async def interrupt(backend, cid, packet, contexts):
+    """MAC-K25-003. Drop the caller only after this disposable guest sees the first dispatch."""
+    require(type(backend) is FixturePipe and backend.opcode == "cpu_interrupted" and not backend.stats,
+            "interruption_fixture")
+    token, key, runtime = secrets.token_hex(32), str(uuid4()), uuid4()
+    service = gateway.Gateway(gateway.ServiceIdentity(token), backend, waiting=0, timeout_ms=20_000)
+    observations.Window(service, 2)
+    server, tls = contexts
+    rows = [review.Receipt(1, 1, "health", "probe", key, runtime)]
+    try:
+        async with service.loopback(server) as address:
+            probe = await loopback_client.exchange(address, tls, token, key=key)
+            require(probe.status == 200 and probe.echoed and fixture.decode(probe.body) == backend.health()
+                    and backend.health()["ready"] is True and service.gate.dispatched == 0, "initial_health")
+            rows.append(review.Receipt(1, 2, "analysis", "issued", key, runtime))
+            call = asyncio.create_task(loopback_client.exchange(address, tls, token, packet, key=key, remaining=22))
+            try:
+                await lifecycle.observe(cid, "unhealthy")
+                require(service.gate.active and backend.lock.locked() and not call.done(), "missing_dispatch")
+            finally:
+                call.cancel()
+                await asyncio.gather(call, return_exceptions=True)
+            require(call.cancelled(), "ambiguous_response")
+            rows[-1] = replace(rows[-1], status="unknown")
+            async with asyncio.timeout(5):
+                while service.gate.active or service.connections:
+                    await asyncio.sleep(0.01)
+            require(backend.retired and backend.unavailable == 1 and not backend.stats, "missing_retirement")
+    except admission.Uncertain as exc:
+        require(str(exc) == "unconfirmed_shutdown" and exc.__context__ is None, "shutdown")
+    else:
+        raise ValueError("missing_retirement_hold")
+    return interrupted_report(service, rows, runtime)
+
+
+async def run(*, interrupted=False):
     packets = cases.packets(cases.read())
     gpu_kit.inspect_local()
     contexts = r08_probe.credentials()
     with tempfile.TemporaryDirectory(prefix="kestrel-family-") as folder:
-        async with fixture_worker(Path(folder).resolve(), "cpu_positive") as (backend, _, _):
+        mode = "cpu_interrupted" if interrupted else "cpu_positive"
+        async with fixture_worker(Path(folder).resolve(), mode) as (backend, cid, _):
             async with asyncio.timeout(90):
-                result = await exercise(backend, packets, contexts)
+                if interrupted:
+                    result = await interrupt(backend, cid, packets[0], contexts)
+                else:
+                    result = await exercise(backend, packets, contexts)
     return dict(result, retired=True)
 
 
 if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--interrupt", action="store_true", help="Cancel the first dispatched CPU position")
+    args = cli.parse_args()
     try:
-        print(json.dumps(asyncio.run(run()), sort_keys=True))
+        print(json.dumps(asyncio.run(run(interrupted=args.interrupt)), sort_keys=True))
     except (Exception, KeyboardInterrupt):
         raise SystemExit("CPU comparison held. Check reviewed family, isolated worker and receipts.") from None

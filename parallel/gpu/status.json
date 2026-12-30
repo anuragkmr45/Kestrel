@@ -69,7 +69,7 @@
   },
   "K25": {
     "state": "blocked",
-    "note": "MAC-K25-002 at c8b8634. win-positive-pipe-02 matched 10 sequential CPU positions, retained 10 costs on artificial overlap and held 170 changed ledgers. No live result. K18 verified. Need K24 and paired evaluation."
+    "note": "MAC-K25-003 reviewed. win-positive-stop-01 settled one interrupted CPU dispatch with one unknown, nine omitted and no retry or p95. Need K24 and a paired live comparison."
   },
   "K26": {
     "state": "blocked",
@@ -81,7 +81,7 @@
   },
   "K32": {
     "state": "blocked",
-    "note": "MAC-K32-009 closed reader findings. MAC-K29-003 replay counts agree. GPU-K29-003 requests position binding. K25 and paired live replay pending."
+    "note": "MAC-K32-010 resolved GPU-K29-003. Independent position check rejected 39 changes. Mac reported two settled revisions. Need K25 and joint browser replay."
   },
   "K34": {
     "state": "blocked",

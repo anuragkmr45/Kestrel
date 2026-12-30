@@ -865,3 +865,7 @@ Windows QA and OPS on `626dece`. Reviewed the three incoming handoffs without ex
 ## K35 · win-reader-03 · 2026-12-30 UTC
 
 Windows QA on `3c9eacd`. Added `--admission` to tests/windows/probe_reader_release.py and test_reader_release.py. GPU-K35-012 reviews the seven-image selection and same-host results separately from Windows. Eleven tests per environment and the offline verifier passed. Ten changed image, source and overlay selections held. Keep the earlier probes and sources for rollback. K32 and K33 remain open. Resume the interrupted sealed recipient control on `1cb3003` without changing the carrier or importing an image.
+
+## K25 and K32 · win-positive-stop-01 and win-receipt-04 · 2026-12-30 UTC
+
+Windows QA on `6d09884`. Reviewed the Mac receipts at `3b1835b` and `2c8e6b3`. Added `--interrupt` to tests/windows/probe_positive.py using probe_worker_pipe.py and sdk_pipe_child.py. Eleven native tests in test_positive_review.py passed. The standalone interrupt command in [model service](../../docs/windows/model-service.md) settled the single CPU dispatch and retired the guest with no retry. The Docker Compose test job passed the repository checks and 613 tests with 28 skips. Revert the isolated test mode to roll back. Keep the hold on uncertain generations. Independent K32 comparisons rejected 39 changes. See GPU-K25-007, GPU-K29-004 and GPU-K32-010. Next live step remains the orderly K19 repeat.
