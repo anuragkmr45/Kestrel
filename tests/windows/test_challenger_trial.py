@@ -214,6 +214,7 @@ class Trial(unittest.IsolatedAsyncioTestCase):
             await self.exercise()
         report = trial.stopped(self.worker, self.observations, self.peaks)
         self.assertEqual((report["held_positions"], report["omitted"], report["boundary_attempted"]), (1, 9, False))
+        self.assertEqual((report["recorded_stats"], report["unavailable"]), (0, 1))
         self.assertNotIn("retired", report)
         self.assertNotIn("payload", str(report))
         self.assertEqual(trial.stopped(None, [], None)["omitted"], 10)
@@ -227,9 +228,18 @@ class Trial(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("generate", self.sim.calls)
         self.peaks.pressure = False
         self.mode = "count"
-        with self.assertRaisesRegex(ValueError, "candidate_measurement"):
+        with self.assertRaisesRegex(ValueError, "candidate_input_count") as held:
             await self.exercise()
+        self.assertEqual(trial.hold_category(held.exception), "candidate_input_count")
+        report = trial.stopped(self.worker, self.observations, self.peaks)
+        self.assertEqual((report["recorded_stats"], report["unavailable"]), (1, 0))
         self.assertEqual(self.sim.calls.count("generate"), 1)
+
+    def test_hold_category_cannot_export_worker_or_host_details(self):
+        self.assertEqual(trial.hold_category(Uncertain("detail")), "uncertain_exchange")
+        for reason in (ValueError("candidate_timing detail"), ValueError("candidate_timing", "detail"),
+                       ValueError(["detail"]), OSError("candidate_timing")):
+            self.assertEqual(trial.hold_category(reason), "unclassified")
 
     def test_only_selected_candidate_path_uses_k26(self):
         from deploy.windows import compose

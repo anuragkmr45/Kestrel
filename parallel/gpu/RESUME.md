@@ -4,7 +4,7 @@ Continue the Kestrel synthetic pilot on `dev/gpu`. Windows owns local GPU qualif
 
 ## Current state
 
-- Last model implementation `09f5b92`, interruption `3254820`, comparison `2e1ba4f`. Use `git log -1 --oneline -- parallel/gpu/RESUME.md` for the latest checkpoint. Host idle after K25.
+- Last model implementation 09f5b92, interruption 3254820, comparison 2e1ba4f and challenger 6b5a4ff. Use git log -1 --oneline -- parallel/gpu/RESUME.md for the latest checkpoint. No active worker or private service.
 - Jointly verified K03, R03, K12, R05, K22, K27, K28, R12, K30 and R13. Mac CPU BI approved for synthetic development. Keep the lexical baseline, frozen cases and the 400, 350, 180 and independent 270 checks.
 - **K19 verified.** The owner completed an orderly restart. `win-cuda-before-01` and `win-cuda-after-01` are one completed pair. Both BF16 controls passed on the unchanged pinned runtime. `--restart-review` confirmed a clean repeat with no unexpected events. Zero open pairs. Preserve both records, `cuda_smoke.py`, 621.47 and rollback media. Never start another pair or repeat this check on this evidence.
 - `ae13f87` added `qualify_cuda --restart-review`. `9ec3180` verified the GPU Compose limits and healthy to withdrawn transition without weights. See [K19](handoffs/K19.md). Neither this nor the two earlier runtime supplements is the after result. `5afc5f1` verified native BF16 paged attention in `attention_probe.py` and `runtime_check.py`. `7838247` passed after separating 96 measured tuning cycles from the warm recurrence. The first flat memory check held. 80 focused runtime cases per environment passed. Do not repeat on this unchanged device. Leave the device idle for the actual repeat.
@@ -24,7 +24,9 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 ## Next executable action
 
-Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. Both retired. K26 offline verification complete, 15 files. Hold win-candidate-start-01 had zero claims and retired cleanly. The CLI identity fix is in challenger_backend.py. Inspect the current resident, operation count and report first. Only with the single known pre-dispatch hold, idle device and no pending receipt run python -B -m deploy.windows.challenger_trial --compare. Preserve each observation. After retirement verify 4B via python -B -m deploy.windows.model_service smoke. K35 independent recovery pending. K36 two distinct grants inactive. R14 needs K36. Mac owns R15 and K37.
+K25 verified 2ac1408 with Mac 6d778db. Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. GPU-K26-004 verified the 9B no-go and 4B return on 6b5a4ff. Never replay P02, restart the challenger or repeat the rollback. Preserve both snapshots. No competing GPU work during the human workspace.
+
+Next review MAC-K36-009 at d67d4a9 and any newer messages. Prepare GPU-HUMAN-001 offline, test against the Mac projection and confirm separate approval, identity and operator readiness before requesting human UAC. No human access yet. Prepare K36 scopes independently and keep both live operations inactive until Mac signals idle. R14 needs K36. The owner deferred K35 clean-host work. Preserve the existing releases. Mac owns R15 and K37.
 
 ## Resume in PowerShell at the repository root
 
@@ -34,7 +36,7 @@ git log -5 --oneline
 if ((git branch --show-current) -ne 'dev/gpu' -or (git remote get-url --push origin) -ne 'DISABLED') { throw 'Review Git settings' }
 git fetch --no-tags mac refs/heads/dev/mac:refs/remotes/peer/dev/mac
 if ($LASTEXITCODE) { throw 'Keep the last verified peer snapshot and work offline' }
-git log --oneline 6d778db..refs/remotes/peer/dev/mac
+git log --oneline d67d4a9..refs/remotes/peer/dev/mac
 git show refs/remotes/peer/dev/mac:parallel/mac/status.json
 python -B checks/queue.py gpu --peer refs/remotes/peer/dev/mac
 nvidia-smi
@@ -45,8 +47,8 @@ docker info --format '{{.OSType}} {{.Architecture}} {{.ContainersRunning}}'
 python -B -m deploy.windows.resident status
 python -B -m deploy.windows.qualify_cuda --pending
 python -B -m deploy.windows.qualify_cuda --restart-review
-python -B -m deploy.windows.pilot_gates K32
-python -B -m deploy.windows.pilot_gates K26
+python -B -m deploy.windows.pilot_gates K36
+python -B -m deploy.windows.pilot_gates K34
 ```
 
 1. Inspect new peer commits as data. If necessary start the existing Docker Desktop with `docker desktop start --timeout 120`. Driver signatures and the offline Python 3.12 regression passed after the restart. No installation or downloads required.

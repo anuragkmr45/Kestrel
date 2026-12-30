@@ -10,7 +10,9 @@ Review on return. Anurag Kumar owns the project decisions. Windows OPS and the M
 | K24 | Both hosts retired. No further permission. | One interruption, one distinct replacement probe, matching close and independent removal confirmed. | Do not repeat. Mac owns K24 acceptance. |
 | K25 | Closed on both hosts. | Ten frozen pairs matched and retired. | Preserve the original records. Never repeat the comparison. |
 | K32 | One approved session closed. | Both sides retired and matched one follow-up. | No further action. Never reactivate. |
-| K26 | Only the pinned official 9B snapshot and isolated comparison approved. | Fit and performance pending. | Keep 4B available and verify it after any switch. |
-| K36 and R14 | Two bounded 15-minute grants approved after K32 and joint checks. | GPU-K36-009. Load series and separate interruption inactive. | Each needs its own scoped UAC at readiness. No automatic retry or activation. |
+| K26 | Closed. No further action. | 9B no-go and 4B restored. | No replay or further acquisition. |
+| Human testing | New dedicated 4B session needs separate authority and UAC after readiness. | GPU-HUMAN-001. Prepare restricted year corrections, no activation. | Continue deterministic testing independently. |
+| K35 | Independent clean-host installation deferred by owner. | Preserve existing media and results. | No repeat drill. |
+| K36 and R14 | Two bounded 15-minute grants approved after K32 and joint checks. | MAC-K36-009. Both inactive until a fresh idle notice. | Separate UAC for each at readiness. No reuse or automatic retry. |
 
 The authorized restricted peer repair passed. No further action on Git access, downloads, installations or policies. Mac owns publication. Windows pushes remain disabled. Operator notified of the clean restart and conditional temporary route elevation together on 2026-12-30.

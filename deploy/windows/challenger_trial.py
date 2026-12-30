@@ -7,6 +7,7 @@ from time import monotonic_ns
 from . import (challenger_profile as profile, context_limit, fixture, gpu_kit, metrics, model_service,
                period_cases, pilot_gates, positive_cases as cases, proposal, qualification_case, resident,
                runtime_log)
+from .admission import Uncertain
 from .challenger_backend import Candidate, review
 from .gpu_kit import require
 
@@ -48,8 +49,8 @@ async def measure(backend, peaks, payload, count, expected, *, boundary=False):
             and not backend.invalid_inputs and not backend.retired, "candidate_uncertain")
     stat = backend.stats[-1]
     metrics.engine([stat])
-    require(stat["input_tokens"] == expected and stat["total_ns"] <= elapsed <= model_service.TIMEOUT * 10**9,
-            "candidate_measurement")
+    require(stat["input_tokens"] == expected, "candidate_input_count")
+    require(stat["total_ns"] <= elapsed <= model_service.TIMEOUT * 10**9, "candidate_timing")
     return dict(input_tokens=stat["input_tokens"], output_tokens=stat["output_tokens"],
                 valid=stat["valid"], match=matched, first_us=round(stat["first_ns"] / 1000),
                 sdk_us=round(stat["total_ns"] / 1000), host_us=round(elapsed / 1000))
@@ -82,12 +83,28 @@ async def evaluate(backend, peaks, raw, control, observations):
                 model_revision=profile.REVISION, engine_image=gpu_kit.DIGEST)
 
 
+def hold_category(error):
+    """A fixed diagnostic only. Never print the worker's message or infer a result from a hold."""
+    if isinstance(error, Uncertain):
+        return "uncertain_exchange"
+    if type(error) is ValueError and len(error.args) == 1 and type(error.args[0]) is str:
+        for name in ("candidate_health", "candidate_fresh", "candidate_uncertain", "candidate_input_count",
+                     "candidate_timing", "candidate_retirement", "missing_or_unsafe_measurements"):
+            if error.args[0] == name:
+                return name
+    return "unclassified"
+
+
 def stopped(backend, observations, peaks):
     """A missing row is never a zero-latency success. Do not infer retirement from pipe closure."""
     count = len(observations)
     attempted = 0 if backend is None else backend.series.position
     require(0 <= count <= min(attempted, cases.COUNT) and attempted <= cases.COUNT + 1, "candidate_count")
     return dict(held=True, measured_prefix=observations, omitted=cases.COUNT - min(attempted, cases.COUNT),
+                recorded_stats=len(backend.stats) if backend else 0,
+                invalid_inputs=backend.invalid_inputs if backend else 0,
+                invalid_outputs=backend.invalid_outputs if backend else 0,
+                unavailable=backend.unavailable if backend else 0,
                 held_positions=min(attempted, cases.COUNT) - count, boundary_attempted=attempted > cases.COUNT,
                 worker_ready=bool(backend and backend.load_ns), resources=peaks.public() if peaks else None)
 
@@ -127,5 +144,6 @@ if __name__ == "__main__":
         with runtime_log.measure("model_compare"):
             print(json.dumps(asyncio.run(run(rows, progress)), allow_nan=False, sort_keys=True))
     except (Exception, KeyboardInterrupt) as error:
-        print(json.dumps(dict(progress, held=True, outcome=runtime_log.outcome(error))))
+        print(json.dumps(dict(progress, held=True, outcome=runtime_log.outcome(error),
+                              category=hold_category(error))))
         raise SystemExit("K26 held. Reconcile the worker before restoring the primary. Do not replay.") from None
