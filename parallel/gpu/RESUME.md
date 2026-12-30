@@ -26,7 +26,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 K25 verified 2ac1408 with Mac 6d778db. Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. GPU-K26-004 verified the 9B no-go and 4B return on 6b5a4ff. Never replay P02, restart the challenger or repeat the rollback. Preserve both snapshots. No competing GPU work during the human workspace.
 
-I03/I05/I06 · GPU-RELIABILITY-005. Reviewed Mac through 9a10384, matching both application trees and the opener. Windows 66c395d and 3e4f3bd remain inactive. 894 tests passed, 28 skipped. Preserve four personal, 50 automated and two proof exchanges separately. The earlier unresolved attempt stays closed. Await direct confirmation for separate QA-only authority before any agreed withdrawal by Mac OPS. Verify both retirements and new preflights before any activation. Only side QA runs the reserved assessment. K35 deferred. No load grant active.
+I03/I05/I06 · GPU-RELIABILITY-006. Owner approved one replacement for automated QA only. Mac OPS asked to drain GUARDED. Check both retirement receipts before preparing RELIABILITY. Source pins efd7e3d Mac and 66c395d with 3e4f3bd Windows. Independent review through 99f5738. Only side QA runs the reserved 70 cases. No load grant active. K35 deferred.
 
 ## Resume in PowerShell at the repository root
 
