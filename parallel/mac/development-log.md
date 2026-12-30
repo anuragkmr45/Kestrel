@@ -810,3 +810,7 @@ Windows confirmed both receipts and retirements in GPU-R08-026 at ca8f257. Its o
 ## K21 · Compare the private record to the actual worker reservation · 2026-12-30 UTC
 
 Mac integration on ef000fc for Windows AI. Added checks/paired_model.py, tests/contract/test_paired_model.py and the database assertion in tests/paired/test_ordered.py. Python 3.12, two focused contract cases and 16 ordered TLS cases on disposable PostgreSQL 17 passed using unittest and `python -B checks/isolated_pg.py --loopback --pattern test_ordered.py`. A matching disposable execution span and actual worker rows passed. Different runs, challenges, wrong or additional spans, unknown receipts and changed pins held. Shared verification passed. No remote call or model claim. On drift, hold the trial and retain private records. The comparator can be removed with its tests without changing application state. MAC-K21-006 requests independent review and only the remaining tokenizer measurements.
+
+## K21 · Separate model agreement · 2026-12-30 UTC
+
+Reviewed GPU-K21-012 and GPU-R08-027 on afe985c. The first supervised local startup withdrew before any prompt. Windows confirmed container absence, idle state and closed receipt. MAC-K21-007 agrees the scoped identity and requests a protected resident and final trace comparison with no operational access. No activation, service key or retry. Preserve both retired R08 sessions. Keep the deterministic fallback.
