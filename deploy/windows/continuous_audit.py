@@ -1,9 +1,13 @@
 """I06/E09 read-only inspection of operator-protected records after the route has retired."""
 from collections import Counter, defaultdict
 from hashlib import sha256
+from itertools import islice
+import os
 import re
+import stat
 
 from . import continuous_control as control, fixture, metrics, private_record, runtime_worker, trace
+from . import enrollment, identity_store as store, private_endpoint, windows_probe
 from .gpu_kit import require
 
 KINDS = {
@@ -197,3 +201,67 @@ def inspect(run, entries):
                        committed=end["committed"], pressure=end["pressure"], fault=end["fault"],
                        samples=end["samples"], peak_vram_mib=end["peak_vram_mib"])
     return summary, personal.hexdigest()
+
+
+# Read only closed operator stores. The process receives no certificate, key,
+# content or filename in its command line. It returns one named ACL per entry.
+_ACLS = """
+$ErrorActionPreference = 'Stop'
+foreach ($n in $env:KESTREL_AUDIT_NAMES.Split(',')) {
+    $path = Join-Path -Path $env:KESTREL_AUDIT_PARENT -ChildPath $n
+    $n + ' ' + (Get-Acl -LiteralPath $path -ErrorAction Stop).Sddl
+}
+"""
+_BATCH = 64
+
+
+def _snapshot(folder):
+    stamps = {}
+    for path in folder.iterdir():
+        if path.name in (store.MODEL_FILES[0], enrollment.MODEL_KEY, enrollment.MODEL_REQUEST):
+            continue
+        kind, _, suffix = path.name.partition("-")
+        require((kind in KINDS or kind == "cend") and re.fullmatch(r"[0-9a-f]{32}\.json", suffix),
+                "unexpected_journal_file")
+        info = path.lstat()
+        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and 0 < info.st_size <= 2048
+                and not getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                and path.resolve(strict=True) == path, "journal_file")
+        stamps[path.name] = info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+    return stamps
+
+
+def _checked_rows(folder, owner, stamps):
+    names = iter(stamps)
+    while batch := tuple(islice(names, _BATCH)):
+        env = os.environ | {"KESTREL_AUDIT_PARENT": str(folder), "KESTREL_AUDIT_NAMES": ",".join(batch)}
+        output = windows_probe.run("WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-NonInteractive",
+                                   "-Command", _ACLS, env=env, timeout=15)
+        rows = output.splitlines()
+        require(len(rows) == len(batch), "acl_count")
+        for expected, row in zip(batch, rows, strict=True):
+            name, _, sddl = row.partition(" ")
+            require(name == expected, "acl_order")
+            store.check_sddl(sddl, owner, directory=False)
+        for name in batch:
+            stamp, data = private_endpoint._read(folder / name)
+            require(stamp.metadata == stamps[name], "journal_changed")
+            kind, key = name[:-5].split("-")
+            yield kind, key, data
+
+
+def inspect_retired(trial, run):
+    """Operator supplies the independently verified worker after route and process cleanup.
+
+    Require a disabled service and stable protected entries. Return the same
+    aggregate and private comparison digest as inspect, including partial evidence.
+    """
+    require(trial in ("CONTINUOUS", "RENEWED", "GUARDED", "RELIABILITY"), "resident_trial")
+    private_record.external_id(run)
+    folder, owner = store.directory(model=True, trial=trial)
+    enrollment.retired_model(folder, owner)
+    stamps = _snapshot(folder)
+    result = inspect(run, _checked_rows(folder, owner, stamps))
+    require(_snapshot(folder) == stamps, "journal_changed")
+    enrollment.retired_model(folder, owner)
+    return result

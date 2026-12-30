@@ -1,9 +1,14 @@
 """Offline post-retirement diagnostics. No access to live service files or the network."""
 from hashlib import sha256
-from unittest import TestCase
+import os
+from pathlib import Path
+import tempfile
+from unittest import TestCase, skipUnless
+from unittest.mock import patch
 from uuid import uuid4
 
 from deploy.windows import continuous_audit, continuous_control, fixture, private_record
+from tests.windows.test_identity_store import SDDL, USER
 from tests.windows.test_resident import wire_reply
 
 
@@ -35,6 +40,93 @@ def records(count):
         dispatches=count, successes=count, errors=0, denied=0, peak_waiting=0, pressure=False, fault=False,
         peak_vram_mib=200, samples=20000, pairs_sha256=all_pairs.hexdigest(), utc=end))))
     return run, rows
+
+
+class ClosedStore(TestCase):
+    def setUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.run_id, self.entries = records(12)
+        self.paths = []
+        for kind, internal, raw in self.entries:
+            path = self.folder / f"{kind}-{internal}.json"
+            path.write_bytes(raw)
+            self.paths.append(path)
+        self.enterContext(patch.object(continuous_audit.store, "directory", return_value=(self.folder, USER)))
+        self.retired = self.enterContext(patch.object(continuous_audit.enrollment, "retired_model"))
+
+    def read(self):
+        return continuous_audit.inspect_retired("GUARDED", self.run_id)
+
+    def query(self, *args, env, timeout):
+        self.assertEqual(Path(env["KESTREL_AUDIT_PARENT"]), self.folder)
+        names = env["KESTREL_AUDIT_NAMES"].split(",")
+        self.assertLessEqual(len(names), 64)
+        self.assertLessEqual(timeout, 15)
+        self.assertFalse(any(name in str(args) for name in names))
+        return "\n".join(name + " " + SDDL for name in names)
+
+    def test_batches_match_private_result_and_keep_partial_evidence(self):
+        expected = continuous_audit.inspect(self.run_id, self.entries)
+        with patch.object(continuous_audit.windows_probe, "run", side_effect=self.query) as launched:
+            self.assertEqual(self.read(), expected)
+            self.assertEqual(launched.call_count, 2)
+            self.assertEqual(self.retired.call_count, 2)
+            self.paths[-1].unlink()
+            partial, _ = self.read()
+            self.assertFalse(partial["closed"] or partial["reconciled"])
+            self.assertEqual(partial["measured"], 12)
+
+    def test_reject_live_store_wrong_trial_or_record_without_reading_body(self):
+        with patch.object(continuous_audit.windows_probe, "run") as launched:
+            with self.assertRaises(ValueError):
+                continuous_audit.inspect_retired("K25", self.run_id)
+            self.retired.side_effect = ValueError("active")
+            with self.assertRaises(ValueError):
+                self.read()
+            self.retired.side_effect = None
+            (self.folder / "unexpected.json").write_bytes(b"{}")
+            with self.assertRaises(ValueError):
+                self.read()
+            launched.assert_not_called()
+
+    def test_check_every_acl_before_accepting_batch(self):
+        for fault in (lambda s: s.splitlines()[0], lambda s: "\n".join(reversed(s.splitlines())),
+                      lambda s: s + "(A;ID;FR;;;WD)"):
+            def wrong(*args, **kwargs):
+                return fault(self.query(*args, **kwargs))
+            with patch.object(continuous_audit.windows_probe, "run", side_effect=wrong), \
+                    patch.object(continuous_audit.private_endpoint, "_read") as opened:
+                with self.assertRaises(ValueError):
+                    self.read()
+                opened.assert_not_called()
+
+    def test_replaced_record_and_changed_membership_are_rejected(self):
+        for replace in (False, True):
+            def change(*args, **kwargs):
+                if replace:
+                    self.paths[0].write_bytes(b"{}")
+                else:
+                    self.extra.write_bytes(b"{}")
+                return self.query(*args, **kwargs)
+
+            self.extra = self.folder / ("cprobe-" + uuid4().hex + ".json")
+            with patch.object(continuous_audit.windows_probe, "run", side_effect=change):
+                with self.assertRaisesRegex(ValueError, "journal_changed"):
+                    self.read()
+            if not replace:
+                self.extra.unlink()
+
+    @skipUnless(os.name == "nt", "native Windows ACL provider")
+    def test_windows_batch_matches_individual_acl_queries(self):
+        # Compare descriptors on disposable synthetic files without changing their grants.
+        original = continuous_audit.store
+        pair = self.paths[:2]
+        expected = [original.query(original.ACL, path) for path in pair]
+        stamps = continuous_audit._snapshot(self.folder)
+        with patch.object(original, "check_sddl") as checked:
+            entries = list(continuous_audit._checked_rows(self.folder, USER, {p.name: stamps[p.name] for p in pair}))
+        self.assertEqual(entries, self.entries[:2])
+        self.assertTrue([call.args[0] for call in checked.call_args_list] == expected, "descriptor mismatch")
 
 
 class Audit(TestCase):
