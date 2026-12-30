@@ -74,10 +74,11 @@ def measure(tokenizer, compiler):
                 "dynamic_sampler")
         validate_xgrammar_grammar(params)
         match = xgr.GrammarMatcher(compiled, terminate_without_stop_token=True)
-        text = fixture.encode(answer).decode()
+        text = fixture.encode({k: answer[k] for k in plan.DECODE_ORDER}).decode()
         tokens = tokenizer.encode(text, add_special_tokens=False)
         require(all(match.accept_token(i) for i in tokens) and match.is_terminated(), "dynamic_grammar")
-        require(plan.validate_output(job, tokenizer, text, len(tokens), "stop") == answer, "dynamic_plan")
+        verified = plan.validate_output(job, tokenizer, text, len(tokens), "stop")
+        require(verified == answer and tuple(verified) == plan.ORDER, "dynamic_plan")
         rows.append([len(job.ids), len(tokens)])
     for body, count, finish in ((vector(limit=0), 100, "stop"), (vector(dimensions=["c9"]), 100, "stop"),
                                 (vector(start="2030-02-30"), 100, "stop"), (vector(), 2049, "stop"),

@@ -113,6 +113,16 @@ def accept(packet):
 
 
 class ScopeTests(TestCase):
+    def test_generation_order_and_public_plan_have_identical_fields(self):
+        self.assertEqual(tuple(plan.DEFAULTS), plan.ORDER)
+        self.assertCountEqual(plan.DECODE_ORDER, plan.ORDER)
+        self.assertLess(plan.DECODE_ORDER.index("filters"), plan.DECODE_ORDER.index("dimensions"))
+        for state in (None, vector()):
+            spec = plan.grammar(metadata() | {"state": state})
+            for alternative in spec["anyOf"]:
+                self.assertEqual(tuple(alternative["properties"]), plan.DECODE_ORDER)
+                self.assertEqual(tuple(alternative["required"]), plan.DECODE_ORDER)
+
     def test_grants_and_roles_are_request_scoped(self):
         data = metadata()
         for edit in (dict(columns=[]), dict(metrics=[dict(data["metrics"][0], dimensions=["c1"])]),
