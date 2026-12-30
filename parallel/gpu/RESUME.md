@@ -26,7 +26,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 K25 verified 2ac1408 with Mac 6d778db. Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. GPU-K26-004 verified the 9B no-go and 4B return on 6b5a4ff. Never replay P02, restart the challenger or repeat the rollback. Preserve both snapshots. No competing GPU work during the human workspace.
 
-I03/I05/I06 in progress. See [interactive operations](../../docs/windows/interactive.md), GPU-HUMAN-006/010 and MAC-HUMAN-007 (8fd855e). First browser policy locked to 6245ee7. Real local 4B exclusion succeeded. Missing-value count and one join failed. No Mac browser proof yet. Next recheck OPS readiness and current authorization, then scoped UAC only on explicit inactive readiness. Existing service request prepared, no credential issued or route. Never recreate it. No active worker. Separate personal identity after verified browser proof. K35 deferred and K36 paused.
+I03/I05/I06 · Windows browser proof handoff GPU-HUMAN-011 after MAC-HUMAN-008 at 75dc27ac. The temporary supervisor has a hard deadline. No duplicate activation, issuance, generation or replay. Check live operator, protected evidence, exact peer handoff and retirement first. Use the existing one-use scope only. Both sides must reconcile and close before any separate personal interval. K35 deferred, K36 paused. Policy 6245ee7 and personal isolation 7e20c8e.
 
 ## Resume in PowerShell at the repository root
 
