@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 from hashlib import sha256
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from psycopg.pq import TransactionStatus
 
@@ -46,14 +46,23 @@ class Binding(GraphPeerCase):
         self.record = encode(fields | {"command": str(self.command_id)})
         return self.record, self.record
 
-    def register(self, gate, r):
+    def witnessed_probe(self):
+        (probe,) = self.peer.calls
+        self.assertEqual(probe[0], "GET /health HTTP/1.1")
+        return UUID(probe[1])
+
+    def register(self, gate):
         return gate.once(
-            self.operator, r, exchange=self.exchange, observed_command=lambda: self.command_id
+            self.operator,
+            probe_correlation=self.witnessed_probe(),
+            exchange=self.exchange,
+            observed_command=lambda: self.command_id,
         )
 
     def reserve(self, r):
         self.route.reserve(r)
-        self.bound = self.register(self.gate, r)
+        self.bound = self.register(self.gate)
+        self.assertTrue(self.bound.reservation == r)
         return True
 
     async def refused(self, expected=1):
@@ -64,7 +73,7 @@ class Binding(GraphPeerCase):
         self.assertEqual((len(self.peer.calls), self.peer.admitted), (1, 0))
         self.no_effect()
         with self.assertRaises(Unavailable):
-            self.register(self.gate, self.peer.challenges[0])
+            self.register(self.gate)
         self.assertEqual(self.exchanges, expected)
 
     async def test_different_reserved_record_holds_before_generation(self):
@@ -135,6 +144,15 @@ class Binding(GraphPeerCase):
         self.gate = replace(self.gate, turn=uuid4())
         await self.refused(0)
 
+    async def test_different_observed_probe_does_not_export_a_reservation(self):
+        self.witnessed_probe = uuid4
+        await self.refused(0)
+
+    async def test_different_original_worker_does_not_export_a_reservation(self):
+        grant = replace(self.gate.grant, runtime=replace(self.runtime, run_id=uuid4()))
+        self.gate = replace(self.gate, grant=grant)
+        await self.refused(0)
+
     async def test_non_owner_cannot_export_an_attempt(self):
         self.operator.execute("RESET ROLE")
         await self.refused(0)
@@ -149,7 +167,12 @@ class Binding(GraphPeerCase):
         # uncertain row before any exchange. A dispatch marker settles nothing.
         for gate in (self.gate, replace(self.gate)):
             with self.assertRaises(Unavailable):
-                self.register(gate, r)
+                gate.once(
+                    self.operator,
+                    probe_correlation=r.correlation,
+                    exchange=self.exchange,
+                    observed_command=lambda: self.command_id,
+                )
         self.assertEqual(self.exchanges, 1)
         doc, view = evidence(
             challenge=r.challenge, correlation=r.correlation, original=r.run_id, ordinal=2

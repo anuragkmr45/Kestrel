@@ -133,7 +133,7 @@
   },
   "K24": {
     "state": "blocked",
-    "note": "MAC-K24-006. PG17 prebinding and command comparison passed nine cases, with no duplicate or unconfirmed dispatch. Keep the earlier worker recovery. Need K23, R09, real interruption and independent operator evidence."
+    "note": "MAC-K24-006/007. Independent PG17 probe binding, process death and replacement passed. No effects or repeat. Need K23, R09, separate operator authority and a live interruption."
   },
   "K28": {
     "state": "verified",

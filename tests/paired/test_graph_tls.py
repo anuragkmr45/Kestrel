@@ -6,12 +6,15 @@ import signal
 import sys
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
 from checks.catalogue import refresh
 from checks.identities import INDIA, TENANT
 from checks.install import CONTROL, connect
+from checks.ordered import TrialGrant
+from checks.paired_command import Prebind
 from src.kestrel.adapters.inference.analysis import BASELINE, AnalysisClient, Runtime
 from src.kestrel.adapters.inference.projection import LIVE_HEALTH
 from src.kestrel.control.termination import retire
@@ -20,7 +23,7 @@ from src.kestrel.domain.proposal import BYTE_FIXTURE
 from src.kestrel.http.contract import ROOT, decode, encode
 from src.kestrel.worker import review
 from src.kestrel.worker.leases import Leases
-from src.kestrel.worker.model import ModelRoute, Reservation
+from src.kestrel.worker.model import ModelRoute
 from src.kestrel.worker.pilot import PilotWorker
 from tests.contract.test_projection import completion, unpack
 from tests.contract.test_termination import ISSUER, evidence
@@ -149,7 +152,7 @@ class GraphPeerCase(PilotCase):
             (self.turn,),
         )
 
-    async def recover(self, status):
+    async def recover(self, status, *, prebound=None):
         self.expire()
         worker = PilotWorker(
             Leases(self.workers, self.worker.jobs.owners), self.warehouse, model=self.route
@@ -165,6 +168,14 @@ class GraphPeerCase(PilotCase):
             original=old.run_id,
             ordinal=old.transport,
         )
+        if prebound is not None:
+            bound, marker = prebound
+            self.assertTrue(bound.reservation == old)
+            doc["command"] = str(bound.command)
+            view = bound.witness(
+                marker,
+                replace(view, command=bound.command, receipt_sha256=sha256(encode(doc)).digest()),
+            )
         with connect(CONTROL) as op:
             op.execute("SET ROLE k_control_owner")
             retire(op, TENANT, self.turn, encode(doc), issuer=ISSUER, observe=lambda _: view)
@@ -421,13 +432,27 @@ class Integrated(GraphPeerCase):
         issuing = await self.child("issue")
         try:
             self.assertEqual(await asyncio.wait_for(issuing.stdout.readline(), 15), b"reserved\n")
-            saved = self.admin.execute(
-                """SELECT attempt_id,correlation_id,runtime_id,transport FROM kestrel.inference_attempts
-                   WHERE turn_id=%s AND status='issued'""",
-                (self.turn,),
-            ).fetchone()
-            self.assertIsNotNone(saved)
-            self.peer.challenges.append(Reservation(*saved, BASELINE[0]))
+            (probe,) = self.peer.calls
+            self.assertEqual(probe[0], "GET /health HTTP/1.1")
+            command = uuid4()
+            records = []
+
+            def exchange(raw):
+                self.assertFalse(records)
+                record = encode(decode(raw, 512) | {"command": str(command)})
+                records.append(record)
+                return record, record
+
+            gate = Prebind(self.turn, TrialGrant(self.peer.endpoint, self.runtime, lambda: self.allowed))
+            with connect(CONTROL) as op:
+                op.execute("SET ROLE k_control_owner")
+                bound = gate.once(
+                    op,
+                    probe_correlation=UUID(probe[1]),
+                    exchange=exchange,
+                    observed_command=lambda: command,
+                )
+            self.peer.challenges.append(bound.reservation)
             issuing.stdin.write(b"ok\n")
             await issuing.stdin.drain()
             await asyncio.wait_for(self.peer.entered.wait(), 2)
@@ -442,4 +467,5 @@ class Integrated(GraphPeerCase):
         self.assertEqual(await asyncio.wait_for(fresh.wait(), 5), 0)
         self.assertEqual(self.peer.admitted, 1)
         self.no_effect()
-        await self.recover("failed")
+        (marker,) = records
+        await self.recover("failed", prebound=(bound, marker))

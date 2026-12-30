@@ -69,23 +69,18 @@ class Prebind:
     # the worker before acknowledging. Never retry on loss of this process.
     _used: Lock = field(default_factory=Lock, init=False, compare=False)
 
-    def _issued(self, owner, r):
+    def _issued(self, owner, correlation):
         require(type(self.grant) is TrialGrant)
         runtime = self.grant.check()
         require(
-            type(r) is Reservation
-            and _distinct(self.turn, r.challenge, r.correlation, r.run_id)
-            and type(r.transport) is int
-            and r.transport == 2
-            and r.run_id == runtime.run_id
-            and r.model_revision == runtime.model_revision
+            _distinct(self.turn, correlation, runtime.run_id)
             and owner.autocommit
             and owner.info.transaction_status == TransactionStatus.IDLE
         )
         rows = owner.execute(
             """SELECT a.attempt_id,a.runtime_id,a.correlation_id,a.transport,a.call_kind,a.status,
                       a.lease_attempt=t.attempt AND a.call_attempt=1,
-                      t.attempt,t.lease_token,t.catalogue_id
+                      t.attempt,t.lease_token,t.catalogue_id,t.checkpoint->>'proposal_ref'
                FROM kestrel.turns t JOIN kestrel.threads h USING (tenant_id,thread_id)
                JOIN kestrel.inference_attempts a ON (a.tenant_id,a.turn_id)=(t.tenant_id,t.turn_id)
                JOIN kestrel.principals p ON (p.tenant_id,p.principal_id)=(t.tenant_id,h.owner_id)
@@ -99,17 +94,19 @@ class Prebind:
                  AND c.domain='sales' AND c.status='active' AND c.source_revision='synthetic-sales-v2'
                  AND t.status='running' AND t.stage='plan' AND t.cancel_requested_at IS NULL
                  AND t.lease_until>clock_timestamp() AND t.deadline_at>clock_timestamp()
-                 AND t.checkpoint->>'proposal_ref'=%s AND t.checkpoint#>'{attempts,transport}'='2'::jsonb
+                 AND t.checkpoint#>'{attempts,transport}'='2'::jsonb
                  AND NOT EXISTS (SELECT FROM kestrel.operations o
                      WHERE (o.tenant_id,o.turn_id)=(t.tenant_id,t.turn_id))
                ORDER BY a.transport LIMIT 3""",
-            (TENANT, self.turn, INDIA, r.correlation, str(r.challenge)),
+            (TENANT, self.turn, INDIA, correlation),
         ).fetchall()
         require(len(rows) == 2)
         probe = rows[0][0]
+        r = Reservation(rows[1][0], correlation, runtime.run_id, 2, runtime.model_revision)
         require(
             _distinct(probe, self.turn, r.challenge, r.correlation, r.run_id)
             and all(rows[0][7:])
+            and rows[0][-1] == str(r.challenge)
             and [row[:7] for row in rows]
             == [
                 (probe, r.run_id, r.correlation, 1, "health", "probe", True),
@@ -117,20 +114,23 @@ class Prebind:
             ]
         )
         self.grant.check()
-        return probe, rows[0][7:]
+        return r, probe, rows[0][7:]
 
     def once(
         self,
         owner: Connection,
-        reservation: Reservation,
         *,
+        probe_correlation: UUID,
         exchange: Callable[[bytes], tuple[bytes, bytes]],
         observed_command: Callable[[], UUID],
     ) -> Bound:
-        """Compare both exclusive records to an independent command observation."""
+        """Use an independently witnessed probe and the owner's committed rows.
+
+        A separate worker need only signal readiness. Its signal cannot supply
+        the challenge, correlation, run, transport or revision to this process.
+        """
         require(self._used.acquire(blocking=False))
-        r = reservation
-        probe, original = self._issued(owner, r)
+        r, probe, original = self._issued(owner, probe_correlation)
         # No database lock or transaction spans the operator exchange.
         try:
             pair = exchange(encode(_fields(r), 512))
@@ -143,5 +143,5 @@ class Prebind:
         require(_distinct(command, probe, self.turn, r.challenge, r.correlation, r.run_id))
         bound = Bound(r, command)
         require(all(bound._matches(record) for record in pair))
-        require(self._issued(owner, r) == (probe, original))
+        require(self._issued(owner, probe_correlation) == (r, probe, original))
         return bound
