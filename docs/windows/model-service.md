@@ -257,3 +257,7 @@ Use `python -B -m deploy.windows.positive_meter` on a reviewed Windows checkout 
 ### Local delayed delivery for R09
 
 Only after `python -B -m deploy.windows.pilot_gates R09` succeeds, use `python -B -m deploy.windows.delayed_history --local-delay` with the 4B worker idle. Keep the external route off. This synthetic recipient uses a loopback TLS gateway. It pauses after real output validation and before delivery, then changes the recipient's version or grant. The original branch may receive a still-current answer across a fork. A regrant, superseding version or lost receipt must hold a stale answer. An independent fresh control has no optional history. Two invalid metadata controls must fail before dispatch. On error stop, reconcile and preserve receipts. This does not exercise PostgreSQL or confer live application authority. Compare separately to MAC-R09-004.
+
+### Probe-first interruption control
+
+The MAC-K24-007 test must use `interruption.ProbeFirst` when the caller reserves the generation after health. The older `OneCommand` covers prebound unit cases only. See [the ordered control](../../parallel/gpu/handoffs/K24.md#gpu-k24-008--probe-before-reservation-for-mac-k24-006007). `prebind` and `confirm` are operator methods without any listener or transport of their own. The cutoff must already account for the lease, deadline and clock uncertainty. No HTTP input can bind or acknowledge. Do not infer settlement from an idle GPU or marker. An uncertain exchange must retain the original claims and must never be automatically repeated.

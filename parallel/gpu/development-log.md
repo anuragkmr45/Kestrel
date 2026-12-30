@@ -965,3 +965,7 @@ Windows AI prepared `delayed_history.py`, the operation name and tests on `384f7
 ## K23 · win-refusal-probe-01 · 2026-12-30 UTC
 
 Windows AI at `6307588` plus the worker, pipe, operation name, replay and one-position probe. Preserve the exact generation request, template, grammar and validators. Only classify rejected structured fields using a finite set inside the isolated worker. An initial hidden-error regression exposed an overly broad classification. Restrict it to recognized field validation errors. All 89 affected tests then passed on Windows and Docker Python 3.12, including hidden and unknown-status denials. The new probe and 60 focused native tests passed with simulated outputs. Keep every external refusal generic. Next measure only the failed development position on an idle 4B worker through local mutual TLS. No external enrollment or automatic retry.
+
+## K24 · win-probe-order-01 · 2026-12-30 UTC
+
+Windows AI and OPS at `f1dcd2b` with the interruption adapter and tests. MAC-K24-006/007 resolved locally by authenticating the probe before operator reservation. Reviewed MAC-K24-008 as independent lost-commit evidence. 49 Windows tests passed, including the actual CPU child interrupted after command observation. Offline Docker verifier and 74 targeted tests passed. No external route or GPU trial. Preserve the slot on uncertainty and disable the listener pending K23, R09, separate authentication, operator authority and live proof.

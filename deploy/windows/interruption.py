@@ -2,6 +2,7 @@
 import asyncio
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from time import monotonic
 from uuid import UUID, uuid4
 
 from . import (context_limit, fixture, gateway, live_endpoint, private_endpoint, private_record, stage_model,
@@ -18,6 +19,16 @@ class Reservation:
     ordinal: int
     worker: str
     revision: str
+
+    @classmethod
+    def from_operator(cls, raw):
+        require(type(raw) is bytes and 0 < len(raw) <= 512, "reservation_size")
+        data = fixture.decode(raw, 512)
+        require(set(data) == {"attempt", "correlation", "ordinal", "worker", "revision"}
+                and type(data["ordinal"]) is int and data["ordinal"] == 2, "reservation_shape")
+        reservation = cls(**data)
+        require(fixture.encode(asdict(reservation)) == raw, "reservation_order")
+        return reservation
 
     def bind(self, current_run, command):
         for key in (self.attempt, self.correlation, self.worker):
@@ -42,14 +53,16 @@ class Binding:
         binding = cls(folder, reservation, uuid4().hex)
         backend.dedicate(binding)
         try:
-            run = backend.run_id
-            rec = reservation.bind(run, binding.command)
-            private_record.record(folder, "binding", UUID(reservation.attempt).hex, rec)
-            private_record.record(folder, "reserved", run, rec)
+            binding.persist(backend.run_id)
         except BaseException:
             backend.withdraw()
             raise
         return binding
+
+    def persist(self, run):
+        rec = self.reservation.bind(run, self.command)
+        private_record.record(self.folder, "binding", UUID(self.reservation.attempt).hex, rec)
+        private_record.record(self.folder, "reserved", run, rec)
 
     def match(self, run, request, payload):
         context_limit.control(payload)
@@ -58,17 +71,20 @@ class Binding:
                 or request.key != self.reservation.correlation or external_id(run) != self.reservation.worker):
             raise fixture.Rejected("unavailable", 503)
 
-    def records(self, run, raw, *, dispatched=False):
+    def observations(self, run, raw, *, dispatched=False):
         names = [("binding", UUID(self.reservation.attempt).hex), ("reserved", run)]
         if dispatched:
             names.append(("dispatch", run))
-        stamps = []
+        observations = []
         for kind, key in names:
             path = self.folder / (kind + "-" + key + ".json")
             stamp, observed = private_endpoint._read(path)
             require(observed == raw, "binding_changed")
-            stamps.append(stamp)
-        return stamps
+            observations.append((stamp, observed))
+        return observations
+
+    def records(self, run, raw, *, dispatched=False):
+        return [stamp for stamp, _ in self.observations(run, raw, dispatched=dispatched)]
 
     def commit(self, run):
         record = self.reservation.bind(run, self.command)
@@ -100,6 +116,106 @@ class OneCommand(live_endpoint.Qualification):
 
     def operation(self, request, payload, deadline):
         return self.backend.bound(self.binding, payload, request, deadline, self.current)
+
+
+class ProbeFirst(live_endpoint.Qualification):
+    """MAC-K24-007. Only the operator can bind and confirm after the original health exchange."""
+    def __init__(self, window, backend, peaks, control):
+        context_limit.control(control)
+        super().__init__(window, backend, peaks, control)
+        self.run = backend.run_id
+        external_id(self.run)
+        self.binding = self.stamps = self.cutoff = None
+        self.claimed = self.confirmed = False
+        backend.dedicate(self)  # Disable every unbound command before listening.
+
+    def _probe(self):
+        self.check()
+        if self.client_scope is not None:
+            self.client_scope.check()
+        rows = self.observations.rows
+        require(self.accepted == self._drained == self.responses == len(rows) == 1 and not self.connections
+                and not self.gate.active and not self.gate.dispatched and not self.consumed
+                and self.backend.run_id == self.run and rows[0].valid()
+                and rows[0].route == "health" and rows[0].span.outcome == "ok"
+                and rows[0].turn == self._health_turn, "probe_required")
+        return trace.correlation(self._health_turn)
+
+    def _held(self):
+        self.confirmed = False
+        self.gate.available(False)
+        self.backend.withdraw()
+
+    def _claims(self):
+        require(self.binding is not None and self.backend.run_id == self.run
+                and monotonic() < self.cutoff, "reservation_expired")
+        raw = fixture.encode(self.binding.reservation.bind(self.run, self.binding.command))
+        observed = self.binding.observations(self.run, raw)
+        stamps = [stamp for stamp, _ in observed]
+        if self.stamps is None:
+            self.stamps = stamps
+        require(self.stamps == stamps, "binding_replaced")
+        return tuple(data for _, data in observed)
+
+    async def prebind(self, raw, cutoff):
+        """Operator call only. Return both exact observations. A lost result keeps all claims."""
+        try:
+            require(not self.claimed, "already_claimed")
+            self.claimed = True
+            turn = self._probe()
+            require(type(cutoff) in (float, int) and monotonic() < cutoff <= self.window.end, "bad_deadline")
+            self.cutoff = cutoff
+            reservation = Reservation.from_operator(raw)
+            require(reservation.correlation == turn, "probe_changed")
+            self.binding = Binding(self.window.folder, reservation, uuid4().hex)
+            await asyncio.to_thread(self.binding.persist, self.run)
+            self._probe()
+            return self._claims()
+        except BaseException:
+            self._held()
+            raise
+
+    def confirm(self, witnessed):
+        """A separate authenticated operator must compare both records and recheck the original lease first."""
+        try:
+            self._probe()
+            require(not self.confirmed and self.stamps is not None, "confirmation")
+            self._claims()
+            require(trace.correlation(witnessed) == external_id(self.binding.command), "wrong_command")
+            self.confirmed = True
+        except BaseException:
+            self._held()
+            raise
+
+    def current(self, request):
+        super().current(request)
+        if self.accepted == 1 and request.route == "GET /health" and not self.claimed:
+            return
+        if (self.confirmed and self.accepted == 2 and self._drained == 1
+                and request.route == "POST /v1/chat/completions" and request.key == self._health_turn
+                and self.backend.run_id == self.run and monotonic() < self.cutoff):
+            return
+        self.gate.available(False)
+        raise fixture.Rejected("unavailable", 503)
+
+    def operation(self, request, payload, deadline):
+        return self.backend.bound(self, payload, request, min(deadline, self.cutoff), self.current)
+
+    def match(self, run, request, payload):
+        try:
+            self.current(request)
+            require(self.confirmed and run == self.run, "unconfirmed_command")
+            self._claims()
+            self.binding.match(run, request, payload)
+        except (OSError, ValueError):
+            self._held()
+            raise fixture.Rejected("unavailable", 503) from None
+
+    async def consume(self, run, request, payload):
+        self.match(run, request, payload)
+        command = await self.binding.consume(run, request, payload)
+        self.match(run, request, payload)
+        return command
 
 
 class ProbeOnly(live_endpoint.Qualification):

@@ -115,6 +115,142 @@ class BindingControls(unittest.IsolatedAsyncioTestCase):
         record, = self.folder.glob(kind + "-*.json")
         return record
 
+    def staged(self):
+        return drill.ProbeFirst(self.window, self.backend, self.peaks, self.control)
+
+    def request_bytes(self, **changes):
+        return fixture.encode(drill.asdict(self.res) | changes)
+
+    async def test_probe_then_operator_then_single_dispatch(self):
+        service = self.staged()
+        original = self.backend.exchange
+        commands = []
+
+        async def pipe(packet):
+            if packet["op"] == "generate":
+                commands.append(packet["id"])
+                self.assertEqual(self.record("dispatch").read_bytes(), self.record("reserved").read_bytes())
+            return await original(packet)
+
+        self.backend.exchange = pipe
+        with self.assertRaises(fixture.Rejected):
+            self.backend.prepare(self.control)
+        async with service.loopback(self.server) as addr:
+            self.assertEqual((await self.send(addr, probe=True)).status, 200)
+            records = await service.prebind(self.request_bytes(), monotonic() + 8)
+            self.assertEqual(records, (self.record("binding").read_bytes(), self.record("reserved").read_bytes()))
+            self.assertEqual(records[0], fixture.encode(self.res.bind(self.run, service.binding.command)))
+            self.assertEqual(records[0], records[1])
+            self.assertFalse(service.confirmed)
+            self.assertFalse(commands)
+            service.confirm(drill.external_id(service.binding.command))
+            self.assertEqual((await self.send(addr)).status, 200)
+            self.assertEqual((await self.send(addr)).status, 503)
+        self.assertEqual(commands, [service.binding.command])
+        self.assertEqual(service.gate.dispatched, 1)
+        self.assertTrue(service.validated)
+
+    async def test_operator_cannot_prebind_before_probe(self):
+        service = self.staged()
+        with self.assertRaisesRegex(ValueError, "probe_required"):
+            await service.prebind(self.request_bytes(), monotonic() + 8)
+        self.assertTrue(self.backend.retired)
+        self.assertFalse(list(self.folder.glob("binding-*.json")))
+
+    async def test_probe_cannot_grant_admission_without_independent_confirmation(self):
+        service = self.staged()
+        async with service.loopback(self.server) as addr:
+            self.assertEqual((await self.send(addr, probe=True)).status, 200)
+            await service.prebind(self.request_bytes(), monotonic() + 8)
+            self.assertEqual((await self.send(addr)).status, 503)
+            with self.assertRaises(ValueError):
+                service.confirm(drill.external_id(service.binding.command))
+        self.assertTrue(self.record("binding").exists())
+        self.assertFalse(list(self.folder.glob("dispatch-*.json")))
+        self.assertNotIn("generate", self.worker.calls)
+
+    async def test_operator_requires_the_original_probe_and_exact_five_fields(self):
+        service = self.staged()
+        for body in (self.request_bytes(ordinal=1), self.request_bytes(ordinal=True), self.request_bytes(extra=True),
+                     self.request_bytes() + b" ", b"x" * 513,
+                     fixture.encode(dict(reversed(list(drill.asdict(self.res).items()))))):
+            with self.assertRaises(ValueError):
+                drill.Reservation.from_operator(body)
+        async with service.loopback(self.server) as addr:
+            self.assertEqual((await self.send(addr, probe=True)).status, 200)
+            with self.assertRaisesRegex(ValueError, "probe_changed"):
+                await service.prebind(self.request_bytes(correlation=str(uuid4())), monotonic() + 8)
+        self.assertFalse(list(self.folder.glob("reserved-*.json")))
+        self.assertTrue(self.backend.retired)
+
+    async def test_independent_command_mismatch_blocks_post(self):
+        service = self.staged()
+        async with service.loopback(self.server) as addr:
+            self.assertEqual((await self.send(addr, probe=True)).status, 200)
+            await service.prebind(self.request_bytes(), monotonic() + 8)
+            with self.assertRaisesRegex(ValueError, "wrong_command"):
+                service.confirm(str(uuid4()))
+        self.assertTrue(self.backend.retired)
+        self.assertTrue(self.record("reserved").exists())
+        self.assertNotIn("generate", self.worker.calls)
+
+    async def test_expired_operator_ack_is_a_hold_not_an_implicit_extension(self):
+        service = self.staged()
+        async with service.loopback(self.server) as addr:
+            self.assertEqual((await self.send(addr, probe=True)).status, 200)
+            await service.prebind(self.request_bytes(), monotonic() + 8)
+            with patch.object(drill, "monotonic", return_value=service.cutoff), self.assertRaises(ValueError):
+                service.confirm(drill.external_id(service.binding.command))
+        self.assertTrue(self.backend.retired)
+        self.assertNotIn("generate", self.worker.calls)
+
+    async def test_premature_post_permanently_holds_the_original(self):
+        service = self.staged()
+        async with service.loopback(self.server) as addr:
+            self.assertEqual((await self.send(addr)).status, 503)
+            with self.assertRaises(ValueError):
+                await service.prebind(self.request_bytes(), monotonic() + 8)
+        self.assertFalse(list(self.folder.glob("binding-*.json")))
+        self.assertTrue(self.backend.retired)
+        self.assertNotIn("generate", self.worker.calls)
+
+    async def test_post_confirmation_tamper_withdraws_before_dispatch(self):
+        service = self.staged()
+        async with service.loopback(self.server) as addr:
+            self.assertEqual((await self.send(addr, probe=True)).status, 200)
+            await service.prebind(self.request_bytes(), monotonic() + 8)
+            service.confirm(drill.external_id(service.binding.command))
+            self.record("binding").write_bytes(b"{}")
+            self.assertEqual((await self.send(addr)).status, 503)
+        self.assertTrue(self.backend.retired)
+        self.assertFalse(list(self.folder.glob("dispatch-*.json")))
+        self.assertNotIn("generate", self.worker.calls)
+
+    async def test_duplicate_operator_exchange_preserves_original_records_and_withdraws(self):
+        service = self.staged()
+        async with service.loopback(self.server) as addr:
+            self.assertEqual((await self.send(addr, probe=True)).status, 200)
+            originals = await service.prebind(self.request_bytes(), monotonic() + 8)
+            with self.assertRaisesRegex(ValueError, "already_claimed"):
+                await service.prebind(self.request_bytes(), monotonic() + 8)
+        self.assertTrue(self.backend.retired)
+        self.assertEqual(originals, (self.record("binding").read_bytes(), self.record("reserved").read_bytes()))
+        self.assertNotIn("generate", self.worker.calls)
+
+    async def test_replaced_reservation_cannot_be_acknowledged(self):
+        service = self.staged()
+        async with service.loopback(self.server) as addr:
+            self.assertEqual((await self.send(addr, probe=True)).status, 200)
+            await service.prebind(self.request_bytes(), monotonic() + 8)
+            path = self.record("reserved")
+            alternate = self.folder / "replacement"
+            alternate.write_bytes(path.read_bytes())
+            alternate.replace(path)
+            with self.assertRaisesRegex(ValueError, "binding_replaced"):
+                service.confirm(drill.external_id(service.binding.command))
+        self.assertTrue(self.backend.retired)
+        self.assertNotIn("generate", self.worker.calls)
+
     async def test_durable_binding_before_send_and_no_admission_for_wrong_identity_or_key(self):
         binding = self.reserve(self.backend)
         expected = self.res.bind(self.run, binding.command)
@@ -272,12 +408,26 @@ class BindingControls(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(list(self.folder.glob("dispatch-*.json")))
 
     async def test_disconnect_retires_actual_child_and_replacement_has_probes_only(self):
+        await self.interrupted(False)
+
+    async def test_probe_then_commit_then_disconnect_retires_child_and_blocks_replacement(self):
+        await self.interrupted(True)
+
+    async def interrupted(self, probe_first):
         async with asyncio.timeout(10), stalled(self.run) as backend:
-            binding = self.reserve(backend)
-            service = self.gateway(backend, binding)
+            if probe_first:
+                service = drill.ProbeFirst(self.window, backend, self.peaks, self.control)
+            else:
+                binding = self.reserve(backend)
+                service = self.gateway(backend, binding)
             with self.assertRaises(admission.Uncertain):
                 async with service.loopback(self.server) as addr:
                     self.assertEqual((await self.send(addr, probe=True)).status, 200)
+                    if probe_first:
+                        records = await service.prebind(self.request_bytes(), monotonic() + 8)
+                        binding = service.binding
+                        self.assertEqual(records[0], records[1])
+                        service.confirm(drill.external_id(binding.command))
                     request = asyncio.create_task(self.send(addr))
                     try:
                         packet = await asyncio.wait_for(backend.process.stderr.readline(), 3)
