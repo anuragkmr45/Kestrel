@@ -13,12 +13,12 @@ import httpx
 
 from checks.identities import INDIA, TENANT
 from checks.install import CONTROL, connect
+from checks.model_meter import FROZEN
 from checks.ordered import OrderedClient, TrialGrant, require
 from checks.paired_model import match_delivery
 from src.kestrel.adapters.inference.analysis import AnalysisClient
 from src.kestrel.adapters.inference.private import Credential
 from src.kestrel.control.service import Control
-from src.kestrel.domain.proposal import BYTE_FIXTURE, Meter
 from src.kestrel.http.auth import Identity, SyntheticIssuer
 from src.kestrel.http.generated.client import KestrelClient
 from src.kestrel.http.routes import create_api
@@ -53,13 +53,10 @@ def _attempts(admin, turn):
 async def run(
     grant: TrialGrant,
     identity: Callable[[], Credential],
-    meter: Meter,
 ) -> Delivery:
     """A match still requires a separate protected Windows span after the response."""
-    require(type(grant) is TrialGrant and type(meter) is Meter)
+    require(type(grant) is TrialGrant)
     runtime = grant.check()
-    if grant.endpoint.address != "127.0.0.1":
-        require(meter != BYTE_FIXTURE)
     with (
         connect(CONTROL) as admin,
         service_pool("k_api") as api_pool,
@@ -132,7 +129,7 @@ async def run(
 
             await channel.challenge()
             require(not spans and not _attempts(admin, turn))
-            worker.model = ModelRoute(lambda: AnalysisClient(channel, grant.check, meter), reserve)
+            worker.model = ModelRoute(lambda: AnalysisClient(channel, grant.check, FROZEN), reserve)
             require(await worker.once() == "succeeded")
             require(channel.answered and len(reserved) == 1 and len(spans) == 2)
             result = await api.getTurn(turn_id=str(turn))

@@ -40,7 +40,16 @@ class MeasuredControl(unittest.TestCase):
         ]
         data = encode(path)
         self.assertEqual(FROZEN.units(data), 25)
-        for other in (data + b"\n", data.replace(b"5", b"4"), b"", b" " * 2049):
+        path[4] = "business_day"
+        day = encode(path)
+        self.assertEqual((len(day), FROZEN.units(day)), (88, 25))
+        for other in (
+            data + b"\n",
+            day.replace(b"day", b"tax"),
+            data.replace(b"5", b"4"),
+            b"",
+            b" " * 2049,
+        ):
             with self.assertRaisesRegex(ValueError, "unmeasured"):
                 FROZEN.units(other)
         with self.assertRaisesRegex(ValueError, "unmeasured"):

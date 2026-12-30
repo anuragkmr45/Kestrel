@@ -13,6 +13,8 @@ from src.kestrel.domain.proposal import Meter
 _SECTIONS = {
     # win-k22-tokens-01. Local authorized sales evidence is also metered.
     "1e59e1cfeaae9cab7eaff9a001d1d490b63be7532fa4a604b4b65861408c0f41": 25,
+    # win-day-path-01. The same metric also requires the business day.
+    "707df90272375456914bd6a26bed4c9c20147be805e2d45139fbe39409f15b6f": 25,
     # win-turn-two-01. Local protected core, aliases with schema, prior topics.
     "7b38853aa68604da9841b08918a3794af7400b14381fbf939b8c62ae53695752": 164,
     "e10cae0cbe8cae5e8e590c488a594cf937d2d5abb160984f5299d828821d157a": 297,

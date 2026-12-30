@@ -822,3 +822,7 @@ Mac ef000fc plus the agreement in 66fc133. Reused the ordered client and PG17 ha
 ## K21 · Bound the fixed trial to measured tokens · 2026-12-30 UTC
 
 Reviewed GPU-K21-013 and win-k22-tokens-01 on Mac 52fda3c. Added checks/model_meter.py with only reviewed input digests and measured counts. Two focused contract tests in test_model_meter.py passed for the two templates and four validated response shapes, including rejections for drift and wrong measurement role. A PG17 rehearsal with measurement enforcement held at catalogue lookup. A separate disposable diagnostic identified the two local path encodings. One 88-byte path remains per MAC-K21-009. Keep the client inactive and remove the diagnostic meter on rollback. No peer model request.
+
+## K21 · Complete the measured application path · 2026-12-30 UTC
+
+On Mac 2963213 reviewed win-day-path-01 and win-local-4b-01 from ce1334a. The 88-byte day path measured 25. checks/model_turn.py now always uses the exact checks/model_meter.py fixture. Using Python 3.12, the two focused test_model_meter.py contracts rejected byte drift and wrong scope. `python -B checks/isolated_pg.py --loopback --pattern test_model_turn.py` passed the previously held PG17 application path, receipt comparison and repeat denial. Changed-file lint and `python -B checks/verify.py` passed. Real proposals are Windows-local so far. Preserve the load hold, leave the service inactive and retain the deterministic application on rollback. Request Windows AI review before the single private turn.

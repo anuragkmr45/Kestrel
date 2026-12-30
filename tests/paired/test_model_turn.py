@@ -9,7 +9,6 @@ from checks.model_turn import run
 from checks.ordered import TrialGrant
 from src.kestrel.adapters.inference.analysis import BASELINE, Runtime
 from src.kestrel.adapters.inference.private import Unavailable
-from src.kestrel.domain.proposal import BYTE_FIXTURE
 from src.kestrel.telemetry import span_line
 from src.kestrel.worker.model import Reservation
 from tests.paired.test_ordered import OrderedPeer
@@ -49,10 +48,10 @@ class ApplicationTrial(unittest.IsolatedAsyncioTestCase):
         permitted = False
         grant = TrialGrant(peer.endpoint, runtime, lambda: permitted)
         with self.assertRaises(Unavailable):
-            await run(grant, lambda: peer.current, BYTE_FIXTURE)
+            await run(grant, lambda: peer.current)
         self.assertEqual(peer.arrived, 0)
         permitted = True
-        receipt = await run(grant, lambda: peer.current, BYTE_FIXTURE)
+        receipt = await run(grant, lambda: peer.current)
         self.assertEqual((peer.arrived, peer.admitted), (3, 1))
         self.assertEqual([UUID(v) for _, v in peer.calls], [receipt.reserved.correlation] * 2)
         span = span_line(
@@ -61,5 +60,5 @@ class ApplicationTrial(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(receipt.matches(peer.run, span))
         self.assertFalse(receipt.matches(uuid4(), span))
         with self.assertRaises(Unavailable):
-            await run(grant, lambda: peer.current, BYTE_FIXTURE)
+            await run(grant, lambda: peer.current)
         self.assertEqual((peer.arrived, peer.admitted), (3, 1))
