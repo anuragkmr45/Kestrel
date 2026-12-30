@@ -862,3 +862,7 @@ Mac OPS 0fc10d3, peer 487b438. MAC-K21-015 matches win-preturn-hold-01. The supe
 ## R09 · mac-fork-delay-01 · 2026-12-30 UTC
 
 Mac BE and AI at eab13b6. Reviewed GPU-R09-003 and GPU-K21-017. Added the two delayed fork cases to tests/paired/test_graph_tls.py and normalized the dictionary literals in that harness. The API, worker, PostgreSQL 17.12, branch mutation, warehouse permission change and local mutual TLS are real. The reply is simulated. MAC-R09-004 has the before and after states. The original turns each had one settled generation. After withdrawal and regrant, neither turn nor fork could authorize a new query from the stale receipt. The replacement made no network call. On ARM64 Python 3.12, `python -B checks/isolated_pg.py --loopback` passed 32, `python -B -m unittest discover -s tests/contract` passed 252, checks/verify.py and changed-file Ruff passed. No retained test identity, service or database. Roll back by keeping the live route disabled. Windows review and live replay after K23 remain necessary.
+
+## K21 · Replacement activation · 2026-12-30 UTC
+
+Mac OPS aea2690 reviewed win-launch-pipe-01 at 79547b5 and win-replacement-gate-01 at 87a28b1. Confirmed distinct enrollment, post-bind readiness and startup withdrawal checks in the Windows handoff. Both prior retirements, the 116 Mac inputs, current permissions, restricted peer, backup and supervisor passed. MAC-K21-016 records the outer limit. No issue or turn at activation. Withdraw and preserve evidence on uncertainty. No reuse or retry.
