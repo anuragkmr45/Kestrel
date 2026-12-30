@@ -82,6 +82,13 @@ def verify_file(file, spec):
 
 
 def fetch_one(output, spec, opener):
+    return transfer(output, spec, opener, f"{BASE}/resolve/{PIN['revision']}/{output.name}")
+
+
+def transfer(output, spec, opener, url):
+    """Shared bounded streaming. The caller selects a pinned file from its own snapshot."""
+    if not permitted(url) or not url.endswith("/" + output.name):
+        raise ValueError("unexpected_origin")
     part = output.with_name(output.name + ".part")
     if (part.is_symlink() or output.is_symlink() or (part.exists() and
             (not part.is_file() or part.stat().st_nlink != 1 or output.exists()))):
@@ -89,7 +96,6 @@ def fetch_one(output, spec, opener):
     size = spec["bytes"]
     if output.exists():
         return verify_file(output, spec)
-    url = f"{BASE}/resolve/{PIN['revision']}/{output.name}"
     for attempt in range(5):
         offset = part.stat().st_size if part.exists() else 0
         if offset >= size:
@@ -131,6 +137,11 @@ def fetch_one(output, spec, opener):
 
 def tensor_bytes(path, expected):
     """Check an indexed shard's layout without importing a model or loading any tensor."""
+    return tensor_layout(path, expected)[1]
+
+
+def tensor_layout(path, expected, *, fp8=False):
+    widths = {"BF16": 2, "F8_E4M3": 1} if fp8 else {"BF16": 2, "F32": 4}
     with path.open("rb") as stream:
         size = int.from_bytes(stream.read(8), "little")
         if not 1 <= size <= 4 * CHUNK:
@@ -142,7 +153,7 @@ def tensor_bytes(path, expected):
     cursor = 0
     for item in sorted(header.values(), key=lambda value: value["data_offsets"]):
         start, end = item["data_offsets"]
-        width = {"BF16": 2, "F32": 4}.get(item["dtype"])
+        width = widths.get(item["dtype"])
         dims = item["shape"]
         if (not width or len(dims) > 8 or any(type(n) is not int or not 0 < n < 2**31 for n in dims)
                 or type(start) is not int or type(end) is not int or start != cursor
@@ -151,7 +162,7 @@ def tensor_bytes(path, expected):
         cursor = end
     if path.stat().st_size != 8 + size + cursor:
         raise ValueError("shard_length")
-    return cursor
+    return header, cursor
 
 
 def validate_snapshot(target):

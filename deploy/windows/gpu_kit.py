@@ -165,6 +165,9 @@ def inventory(store, component):
         return [LABELS | {"path": "images/" + path.name, "version": RUNTIME["vllm"], "origin": IMAGE,
                           "license": "Apache-2.0 (vLLM), NVIDIA and dependency notices retained in image",
                           "bytes": path.stat().st_size, "sha256": checks_image.hash_file(path)}]
+    if component == "9b":
+        from . import challenger_media
+        return challenger_media.stage(store)
     require(component == "4b", "unsupported_component")
     hashes = stage_model.stage(store)
     pin = stage_model.PIN

@@ -60,3 +60,20 @@ python -B -m deploy.windows.gpu_transfer 4b --trusted-sha256 $modelManifest
 ```
 
 The receiver checks the master before use. It needs room for one additional component plus 40 GiB free. A disposable external directory receives only independently selected paths. The negative case flips one byte in that copy, verifies rejection, restores the byte and checks all files in an isolated non-root Python 3.12 container. Only the transferred files and small verification modules are mounted read-only. Networking, image pulls, Docker sockets, GPUs and inference stay disabled. The rehearsal disposes of the temporary copy on exit. Clean-engine import and device qualification are separate checks.
+
+## K26 isolated candidate
+
+The owner authorized only the [official Red Hat AI snapshot](https://huggingface.co/RedHatAI/Qwen3.5-9B-FP8-dynamic/tree/b7b02b9b0e128b5961be3226ce85d71cd52a94a7) in `qwen9b.files.json`. The [published card](https://huggingface.co/RedHatAI/Qwen3.5-9B-FP8-dynamic) identifies Apache-2.0. Keep the card and license notices with any approved transfer. The receiver checks the actual [compressed-tensors configuration](https://huggingface.co/RedHatAI/Qwen3.5-9B-FP8-dynamic/blob/b7b02b9b0e128b5961be3226ce85d71cd52a94a7/config.json), including static per-channel weights and dynamic per-token activations. The native SM89 control in R11 establishes arithmetic eligibility only.
+
+The uncompressed snapshot is 14,029,792,302 bytes including the auxiliary prediction file. Speculative decoding stays disabled. Keep at least 40 GiB free beyond the remaining media. The downloader copies eight already verified byte-identical primary files into distinct files and streams the other seven into their own directory. No second full output or archive is required. Preserve all partial files. A corrupt prefix or changed completed file needs separate inspection. Never start a second writer.
+
+Run the following only in sequence, once K26 is eligible. The download command is for the authorized staging host, including a confirmed interrupted transfer. Use the seal operation after download. Verify the resulting manifest digest on an independent offline check before use.
+
+```powershell
+python -B -m deploy.windows.pilot_gates K26
+python -B -m deploy.windows.challenger_media --download
+python -B -m deploy.windows.challenger_media --seal
+python -B -m deploy.windows.challenger_media --verify $TrustedCandidateDigest
+```
+
+Stop after any nonzero exit. The verifier reads each pinned digest, both safetensors headers, 903 exact index entries and 128 scale pairs. The index total includes headers in this release. Preserve the 4B pins. Candidate presence does not qualify a service or add this experiment to the offline baseline. Keep the candidate disconnected and restore the verified primary on a failed check.
