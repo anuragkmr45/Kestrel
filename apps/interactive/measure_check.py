@@ -6,6 +6,7 @@ a measure. A matching verb somewhere else in the question is insufficient.
 
 import re
 
+from apps.interactive.changes import direct_aggregate
 from apps.interactive.constraints import find_fields, names_for
 from apps.interactive.language import cues
 from apps.interactive.query import check
@@ -26,7 +27,7 @@ _GLUE = re.compile(
     r"(?:\s|[-(),:]|\b(?:of|the|all|a|an|for|those|these|ka|ki|ke|non[- ]null)\b|का|की|के)*"
 )
 _LIST = re.compile(r"\s*(?:,\s*and\b|,|and\b|&|plus\b|as well as\b)\s*(?:the\s+)?")
-_POST = re.compile(r"^\s+(?:(?:का|की|के|ka|ki|ke)\s+)?")
+_POST = re.compile(r"^(?:\s+|\s*,\s*)(?:(?:का|की|के|ka|ki|ke)\s+)?")
 _COUNT_NOUN = re.compile(r"\b(?:of\s+)?(?:the\s+)?number of\s*(?:the\s+)?$")
 _ROWS = re.compile(r"\bcount\s*\(\s*\*\s*\)")
 _ALTERNATIVE = re.compile(r"\b(?:either|or)\b(?!\s+(?:equal to|more|less)\b)")
@@ -41,7 +42,7 @@ _NEXT_CLAUSE = re.compile(
     r"(?:for|during|from|in|where|with|except|without|exclude|excluding|omit|keep|"
     r"include|including|filter|before|after|between|until|since|only|by|per|each|"
     r"group|grouped|sort|sorted|rank|ranked|order|ordered|show|display|compare|"
-    r"as|using|over|across|then|break|split|plot|chart|top|bottom)\b"
+    r"as|using|over|across|then|break|broken down|split|plot|chart|top|bottom)\b"
 )
 
 
@@ -82,7 +83,7 @@ def evidence(text, start, end, keys, refs, accounted):
     if not operations and (post := _POST.match(text[end:])):
         hit = _ACTION.match(text, end + post.end())
         if hit and re.match(
-            r"\s*(?:$|[,.?!;)]|\b(?:and|by|per|from|for|in|each|over|chahiye|dikhao)\b|दिखाओ)",
+            r"\s*(?:$|[,.?!;)।॥]|\b(?:and|by|per|from|for|in|each|over|chahiye|dikhao|batao)\b|दिखाओ|बताओ)",
             text[hit.end() :],
         ):
             op = hit.lastgroup
@@ -90,7 +91,33 @@ def evidence(text, start, end, keys, refs, accounted):
                 op = "count_distinct"
             operations.append(op)
             accounted.add(hit.start())
-    return operations
+            return operations, True
+    return operations, False
+
+
+def field_operations(text, fields, refs, accounted):
+    """Bind an operation after a list to every named field in the list."""
+    groups = [evidence(text, a, b, keys, refs, accounted) for a, b, keys in fields]
+    for i, (operations, trailing) in enumerate(groups):
+        if not trailing:
+            continue
+        # In "x and y ka yog", y cannot stand in for x. A preceding
+        # calculation or a separate clause ends this shared list.
+        left = i
+        while left and _LIST.fullmatch(text[fields[left - 1][1] : fields[left][0]]):
+            if groups[left - 1][0]:
+                break
+            groups[left - 1] = operations, False
+            left -= 1
+        prefix = text[: fields[left][0]]
+        if connector := re.search(r"(?:\band|\bplus|&)\s+(?:the )?$", prefix):
+            head = prefix[: connector.start()].rstrip(" ,")
+            named = left > 0 and fields[left - 1][1] == len(head)
+            complete = any(
+                m.start() in accounted and m.end() == len(head) for m in _ACTION.finditer(head)
+            )
+            check(named or complete, "metric_missing")
+    return [ops for ops, _ in groups]
 
 
 def check_list(text, end, fields):
@@ -107,21 +134,31 @@ def check_list(text, end, fields):
     )
 
 
-def check_operations(text, fields, accounted, required, previous, p):
-    """Every explicit count and every verb in a measure list must bind."""
+def check_operations(text, fields, accounted, actual, previous, p):
+    """Every explicit aggregate must bind to its own subject or a validated edit."""
     for verb in _ACTION.finditer(text):
         if verb.start() in accounted or any(a <= verb.start() < b for a, b, _ in fields):
             continue
         if p.calculation in ("running_total", "percent_of_total") and verb.group() == "total":
             continue
-        if previous and len(previous.measures) == 1 and previous.measures[0].ref == p.measures[0].ref:
-            from apps.interactive.changes import direct_aggregate
-
-            if direct_aggregate(text) == verb.lastgroup == p.measures[0].aggregate:
-                continue
-        # Preserve the single descriptive-column path for arithmetic. The
-        # subject and operation are independently checked by the caller.
-        check(not required and not verb.lastgroup.startswith("count"), "metric_subject")
+        if (
+            previous
+            and len(previous.measures) == 1
+            and previous.measures[0].ref == p.measures[0].ref
+            and direct_aggregate(text) == verb.lastgroup == p.measures[0].aggregate
+        ):
+            continue
+        # "Those totals" can refer back to a saved list of sums. An arbitrary
+        # noun between an operation and a column may name a different metric.
+        # A word in a description or a later filter cannot supply that subject.
+        check(
+            previous
+            and p.measures == previous.measures
+            and all(op == "sum" for _, op in actual)
+            and verb.group() == "totals"
+            and re.search(r"\b(?:those|these|same)\s+$", text[: verb.start()]),
+            "metric_subject",
+        )
 
 
 def measure_names(ctx, fragment, source):
@@ -167,7 +204,18 @@ def verify_measures(ctx, fragment, p, raw, text):
     known_metrics = set()
     prior_end = 0
     last = []
-    for start, end, keys in fields:
+    operations = field_operations(text, fields, refs, accounted)
+    for (start, end, keys), actions in zip(fields, operations, strict=True):
+        if last and text[prior_end:start].isspace():
+            # Adjacent arithmetic labels might name a longer unknown measure.
+            # Exact registered phrases were already matched as a single span.
+            check(
+                not any(
+                    isinstance(refs[k], Column) and set(last) & set(refs[k].aggregates) for k in keys
+                )
+                or any(f.column in keys for f in p.filters),
+                "metric_ambiguous",
+            )
         metric_keys = {k for k in keys if isinstance(refs[k], Metric)}
         if metric_keys:
             # A certified name or approved synonym is a stronger declaration
@@ -176,7 +224,6 @@ def verify_measures(ctx, fragment, p, raw, text):
             key = next(iter(metric_keys))
             known_metrics.add(key)
             required.add((key, fragment.metrics[key]["operation"]))
-        actions = evidence(text, start, end, keys, refs, accounted)
         if (
             not actions
             and last
@@ -228,7 +275,7 @@ def verify_measures(ctx, fragment, p, raw, text):
                     choices.add((key, action))
             check(len(choices) == 1, "metric_operator")
             required.update(choices)
-    check_operations(text, fields, accounted, required, previous, p)
+    check_operations(text, fields, accounted, actual, previous, p)
     for m in p.measures:
         if (
             m.ref not in fragment.metrics
@@ -270,4 +317,15 @@ def verify_measures(ctx, fragment, p, raw, text):
         )
         prior = previous and p.measures == previous.measures and not _ACTION.search(text)
         check(prior or missing or p.calculation == "duplicates", "metric_subject")
+    elif isinstance(refs[p.measures[0].ref], Column):
+        # The presence of a numeric field alone is not a definition. Do not
+        # let the planner choose between SUM, AVG, MIN and MAX on its own.
+        inherited = previous and p.measures == previous.measures
+        edit = (
+            previous
+            and len(previous.measures) == 1
+            and previous.measures[0].ref == p.measures[0].ref
+            and direct_aggregate(text) == p.measures[0].aggregate
+        )
+        check(inherited or edit or p.calculation in {"nulls", "duplicates"}, "metric_operator")
     return bool(required)
