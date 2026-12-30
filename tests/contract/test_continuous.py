@@ -6,7 +6,7 @@ from hashlib import sha256
 from uuid import uuid4
 
 from apps.interactive.wire import MASK
-from checks.continuous import Control, Window
+from checks.continuous import RESIDENT_POLICY, Control, Window
 from src.kestrel.adapters.inference.analysis import BASELINE
 from src.kestrel.adapters.inference.private import Unavailable
 from src.kestrel.http.contract import decode, encode
@@ -72,7 +72,7 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
             "run_id": run,
             "csr": "development",
             "utc": self.now.isoformat(),
-            "sampler_sha256": MASK,
+            "sampler_sha256": RESIDENT_POLICY,
             "runtime": {
                 "run_id": run,
                 **dict(
@@ -125,6 +125,7 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
     async def test_identity_loss_and_digest(self):
         for patch in (
             {"sampler_sha256": "0" * 64},
+            {"sampler_sha256": MASK},
             {"run_id": str(uuid4())},
             {"extra": True},
             {"utc": (self.now - timedelta(minutes=1)).isoformat()},
