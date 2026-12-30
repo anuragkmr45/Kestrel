@@ -1,0 +1,83 @@
+// Desktop Chrome contract exercise. Never target a personal workspace or the GPU proof.
+import assert from "node:assert/strict"
+import {openAnalyst} from "./interactive.mjs"
+
+let stage="opening"
+try {
+  const port=Number(process.argv[2])
+  assert(port!==3080 && port!==3180)
+  await openAnalyst(port,async(page)=>{
+    const at = (id)=>page.locator("#"+id)
+    assert((await at("mode").innerText()).startsWith("SIMULATION"))
+    const result=page.locator("article.response").last()
+    const ask=async(question,phase)=>{
+      const label=stage
+      stage=label+" input"
+      await at("question").fill(question)
+      await at("send").click()
+      stage=label+" echo"
+      await page.locator(".ask").filter({hasText:question}).last().waitFor()
+      await page.locator('article.response[data-phase="'+phase+'"]').last().waitFor()
+      stage=label+" settle"
+      await page.waitForFunction((expected)=>{
+        const latest=[...document.querySelectorAll("article.response")].at(-1)
+        return latest?.dataset.phase===expected && !document.getElementById("question").disabled
+      },phase)
+      stage=label+" usage"
+      assert(await result.getByTestId("usage").isVisible())
+      stage=label+" result"
+    }
+    stage="grouped"
+    await ask("Total the units across inventory movements for each SKU.","answered")
+    const asRows=async()=>{
+      await result.getByRole("button",{name:"table",exact:true}).click()
+      return result.locator("tbody tr").evaluateAll(rows=>rows.map(r=>Array.from(r.cells,c=>c.textContent)))
+    }
+    assert.deepEqual(await asRows(),[["Cable","47"],["Panel","35"],["Valve","74"]])
+    stage="lineage"
+    await result.locator("summary").click()
+    assert((await result.getByTestId("statement").innerText()).includes('FROM "logistics"."movements"'))
+    await result.getByRole("button",{name:"bar",exact:true}).click()
+    assert(await result.locator(".plot").isVisible())
+    stage="dashboard"
+    await result.getByText("Save to dashboard").click()
+    await at("board").fill("Shipment overview")
+    await at("save").locator("button.primary").click()
+    await at("cards").locator("h2").filter({hasText:"Shipment overview"}).first().waitFor()
+    await at("cards").getByText("Edit card").first().click()
+    await at("chart").selectOption("table")
+    await at("save").locator("button.primary").click()
+    await at("cards").locator("table").first().waitFor()
+    stage="follow-up"
+    await page.locator('button[data-screen="chat"]').click()
+    await ask("Keep only Valve in those totals.","answered")
+    assert.deepEqual(await asRows(),[["Valve","74"]])
+    stage="follow-up statement"
+    await result.locator("summary").click()
+    const details=await result.getByTestId("statement").innerText()
+    assert(details.includes("WHERE") && details.includes("Valve") && !details.split("\n")[0].includes("Valve"))
+    stage="unsupported"
+    await ask("Can you estimate the fuel tax from this?","unsupported")
+    assert(!await result.locator("table").count())
+    stage="history"
+    await at("new").click()
+    await at("threads").locator("button").first().click()
+    await page.locator(".response[data-phase=unsupported]").waitFor()
+    assert(await page.locator(".response").count()===3)
+    stage="branch"
+    await page.getByText("Branch from here").last().click()
+    await ask("Count those movements instead.","answered")
+    const row=await asRows()
+    assert.deepEqual(row,[["Valve","3"]])
+    stage="reopen"
+    await page.locator('button[data-screen="boards"]').click()
+    await at("cards").locator("table").first().waitFor()
+    await at("logout").click()
+    await at("signin").waitFor()
+    assert(!(await at("cards").textContent()))
+  })
+  console.log("PASS browser, SQL, filter, dashboard, history, branch, sign-out")
+} catch (error) {
+  console.error("Browser contract held at "+stage+" ("+error.name+")")
+  process.exitCode=1
+}

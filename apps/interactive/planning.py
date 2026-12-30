@@ -1,0 +1,467 @@
+"""Interpret the measured plan. The model never selects a connection or supplies SQL."""
+
+import re
+from dataclasses import dataclass, replace
+from datetime import date, timedelta
+
+from apps.interactive.catalogue import browse, permit, snapshot, terms
+from apps.interactive.query import NUMERIC, Clarify, check, execute
+from apps.interactive.wire import Column, Filter, Metric, Proposal, Table, Value, ordered_links
+from src.kestrel.http.contract import encode
+
+QUESTIONS = {
+    "metric": "Which certified metric or explicit operation on a column should I use?",
+    "date": "Which date field and complete reporting period should I use?",
+    "grouping": "Which authorized field should define each group?",
+    "filter": "Which field and value should I filter on? You can choose a value from the active analysis.",
+    "units": "These units cannot be combined. Select a single currency or group by its currency field.",
+    "scope": "Choose the dataset or the authorized relationship you want to analyze.",
+    "calculation": "Please specify the calculation and its grouping. This combination cannot be verified.",
+    "ambiguous": "Which dataset, measure or period did you mean? Your previous analysis is unchanged.",
+    "unavailable": "I could not find an authorized definition or a safe way to do that. Explore the catalogue for available fields and metrics.",
+}
+
+
+@dataclass(frozen=True)
+class Answer:
+    phase: str
+    message: str
+    result: dict | None = None
+
+
+def clarification(reason):
+    return Answer(
+        "unsupported" if reason == "unavailable" else "clarify",
+        QUESTIONS.get(reason, QUESTIONS["ambiguous"]),
+    )
+
+
+def previous(ctx, fragment):
+    check(ctx.state and fragment.saved, "scope")
+    return ctx.state, fragment.saved
+
+
+def retain_links(plan, ctx):
+    refs = ctx.refs()
+    needed = {
+        refs[k].table
+        for k in (
+            plan.dimensions + [f.column for f in plan.filters] + ([plan.date] if plan.date else [])
+        )
+    }
+    keep = []
+    for left, target, right in reversed(list(ordered_links(plan.source, plan.links, refs))):
+        if target in needed:
+            needed.add(refs[left].table)
+            link = next(
+                e.id for e in ctx.links if e.id in plan.links and {e.left, e.right} == {left, right}
+            )
+            keep.append(link)
+    return keep[::-1]
+
+
+def exclude(ctx, fragment, prior):
+    saved = fragment.saved
+    check(
+        len(prior.dimensions) == 1
+        and prior.grain == "none"
+        and prior.rank in ("top", "bottom")
+        and saved["rows"],
+        "grouping",
+    )
+    name = prior.dimensions[0]
+    label = saved["rows"][0][0]
+    check(label and name in ctx.role("filter"), "filter")
+    existing = next((x for x in ctx.values if x.column == name and x.label == label), None)
+    if not existing:
+        check(len(ctx.values) < 20, "filter")
+        existing = Value(id=f"v{len(ctx.values) + 1}", column=name, label=label)
+        ctx = context_copy(ctx, values=[*ctx.values, existing])
+        keys = {**fragment.keys, existing.id: ["v", *fragment.keys[name][1:], label]}
+        fragment = replace(fragment, keys=keys)
+    return ctx, fragment, Filter(column=name, op="ne", value=existing.id)
+
+
+def context_copy(ctx, **changes):
+    return type(ctx).model_validate({**ctx.model_dump(), **changes})
+
+
+def resolve(raw, ctx, fragment):
+    p = Proposal.model_validate(raw.model_dump()).scoped(ctx)
+    check(p.intent == "query", "scope")
+    prior = ctx.state if p.follow_up else None
+    if p.follow_up:
+        previous(ctx, fragment)
+    else:
+        check(fragment.matches and fragment.tables[p.source]["id"] in fragment.matches, "scope")
+    filters = list(prior.filters) if prior else []
+    if p.edit == "exclude_first":
+        ctx, fragment, f = exclude(ctx, fragment, prior)
+        filters.append(f)
+    elif p.edit == "clear":
+        check(prior and filters, "filter")
+        filters = []
+    elif p.edit in ("add", "replace"):
+        if p.edit == "replace":
+            # Replacing an attribute never removes a constraint on another attribute.
+            changed = {x.column for x in p.filters}
+            filters = [f for f in filters if f.column not in changed]
+        filters = list(dict.fromkeys(filters + p.filters))
+    check(len(filters) <= 6, "filter")
+    for col in {f.column for f in filters}:
+        eq = {f.value for f in filters if f.column == col and f.op == "eq"}
+        ne = {f.value for f in filters if f.column == col and f.op == "ne"}
+        check(len(eq) <= 1 and not eq & ne, "filter")
+    refs = ctx.refs()
+    measures = p.measures or (prior.measures if prior else [])
+    dims = p.dimensions or (prior.dimensions if prior and p.grain == "none" else [])
+    if p.calculation == "drill":
+        check(prior and p.dimensions, "grouping")
+        dims = list(dict.fromkeys(prior.dimensions + p.dimensions))
+    source = p.source or prior.source
+    start, end = p.start, p.end_exclusive
+    when, grain = p.date, p.grain
+    if prior:
+        if not start:
+            start, end = prior.start, prior.end_exclusive
+        when = when or prior.date
+        if grain == "none" and not p.dimensions:
+            grain = prior.grain
+    # Never infer a business date from the first timestamp in an unrelated relation.
+    if not when and (start or grain != "none"):
+        dates = {refs[m.ref].date for m in measures if isinstance(refs[m.ref], Metric)}
+        if not dates:
+            dates = {k for k in ctx.role("date") if refs[k].table == source}
+        check(len(dates) == 1 and all(dates), "date")
+        when = next(iter(dates))
+    if grain != "none":
+        dims = [c for c in dims if c != when]
+    compare = p.comparison
+    if prior and compare == "none" and prior.comparison != "none" and not p.start:
+        compare = prior.comparison
+    check(compare == "none" or start, "date")
+    rank, limit = p.rank, p.limit
+    if rank == "same":
+        check(
+            prior
+            and prior.rank in ("top", "bottom")
+            and len(prior.dimensions) == 1
+            and prior.grain == "none"
+            and fragment.saved["rows"],
+            "grouping",
+        )
+        # A fixed cohort must preserve membership. Never rerank different data silently.
+        key = prior.dimensions[0]
+        members = [r[0] for r in fragment.saved["rows"]]
+        check(key in ctx.role("filter") and all(m is not None for m in members), "filter")
+        cohort = (key, members)
+        rank, limit = "none", 0
+    else:
+        cohort = None
+        if prior and p.edit != "clear" and (saved_cohort := fragment.saved["state"].get("cohort")):
+            name = next((k for k, v in fragment.keys.items() if v == saved_cohort["key"]), None)
+            check(name and name in ctx.role("filter"), "filter")
+            cohort = (name, saved_cohort["members"])
+    if cohort:
+        fragment = replace(fragment, cohort=cohort)
+    if prior and p.edit == "exclude_first" and rank == "none" and dims == prior.dimensions:
+        rank, limit = prior.rank, prior.limit
+    links = p.links or (prior.links if prior else [])
+    if prior:
+        links = list(dict.fromkeys(links + prior.links))
+    changes = {
+        "source": source,
+        "measures": measures,
+        "dimensions": dims,
+        "date": when,
+        "grain": grain,
+        "start": start,
+        "end_exclusive": end,
+        "comparison": compare,
+        "rank": rank,
+        "limit": limit,
+        "filters": filters,
+        "links": links,
+        "edit": "replace" if filters else "inherit",
+        "follow_up": False,
+        "reason": "none",
+    }
+    plan = Proposal.model_validate({**p.model_dump(), **changes}).scoped(ctx, previous=True)
+    keep = retain_links(plan, ctx)
+    if not prior:
+        check(set(keep) == set(plan.links), "scope")
+    if cohort:
+        check(refs[cohort[0]].table == source or keep, "filter")
+    plan = Proposal.model_validate({**plan.model_dump(), "links": keep}).scoped(ctx, previous=True)
+    return ctx, fragment, plan
+
+
+def semantic_check(ctx, fragment, plan, raw):
+    """Reject an omitted concrete constraint or an ungrounded metric, without a question script."""
+    refs = ctx.refs()
+    question = ctx.question.casefold()
+    words = set(terms(question))
+    for item in plan.measures:
+        ref = refs[item.ref]
+        if isinstance(ref, Table):
+            continue
+        if raw.follow_up and ctx.state and item in ctx.state.measures:
+            continue
+        info = fragment.metrics[ref.id] if isinstance(ref, Metric) else fragment.columns[ref.id]["rules"]
+        sources = [ref.name, *info.get("aliases", [])]
+        if isinstance(ref, Column):
+            sources.append(ref.description)
+        else:
+            sources.append(info["description"])
+        evidence = set(terms(" ".join(sources))) - {
+            "of",
+            "to",
+            "for",
+            "per",
+            "in",
+            "and",
+            "by",
+            "the",
+            "a",
+            "on",
+            "with",
+            "at",
+            "sum",
+            "total",
+            "avg",
+            "average",
+            "count",
+            "only",
+        }
+        check(any(t in words or t + "s" in words or t.rstrip("s") in words for t in evidence), "metric")
+    year_tokens = {int(n) for n in re.findall(r"(?<![\d.])([1-9]\d{3})(?![\d.])", question)}
+    if plan.start and year_tokens:
+        low, high = (
+            date.fromisoformat(plan.start),
+            date.fromisoformat(plan.end_exclusive) - timedelta(days=1),
+        )
+        check(any(low.year <= n <= high.year for n in year_tokens), "date")
+    used_tables = {plan.source}
+    for _, target, _ in ordered_links(plan.source, plan.links, refs):
+        used_tables.add(target)
+    mentioned = {
+        v.label.casefold()
+        for v in ctx.values
+        if refs[v.column].table in used_tables
+        and refs[v.column].type == "text"
+        and re.search(r"(?<!\w)" + re.escape(v.label.casefold()) + r"(?!\w)", question)
+    }
+    accounted = {refs[f.value].label.casefold() for f in plan.filters if f.value}
+    for m in plan.measures:
+        if m.ref in fragment.metrics:
+            accounted.update(v.casefold() for v in fragment.metrics[m.ref].get("where", {}).values())
+    check(mentioned <= accounted, "filter")
+
+
+def charts(result):
+    if result.get("kind") != "query" or not result.get("rows"):
+        return []
+    count = result["dimensions"]
+    possible = ["table"]
+    types = result["types"]
+    if count == 0 and len(result["rows"]) == 1 and len(types) == 1:
+        possible.append("kpi")
+    if count and types[count] in NUMERIC and 1 <= len(result["rows"]) <= 60:
+        possible.append("bar")
+        if count == 1 and types[0] in ("date", "timestamp", "number", "integer"):
+            possible.append("line")
+        if count == 2 and len({r[1] for r in result["rows"]}) <= 8:
+            possible.append("stacked")
+        if count == 1 and types[0] in NUMERIC:
+            possible.append("histogram")
+    return possible
+
+
+def chart(result, requested):
+    allowed = charts(result)
+    if requested != "auto":
+        check(requested == "table" or requested in allowed, "grouping")
+        return requested
+    return next((x for x in ("kpi", "line", "stacked", "bar") if x in allowed), "table")
+
+
+def shown(value, unit=""):
+    if value is None:
+        return "no value"
+    return f"{value} {unit}".strip()
+
+
+def present(ctx, fragment, plan, data):
+    out = data.output
+    refs = ctx.refs()
+    groups = out.labels[: out.dimensions]
+    measures = out.labels[out.dimensions :]
+    source = refs[plan.source].name
+    filters = [
+        {"column": refs[f.column].name, "op": f.op, "value": refs[f.value].label if f.value else None}
+        for f in plan.filters
+    ]
+    if fragment.cohort:
+        filters.append(
+            {
+                "column": refs[fragment.cohort[0]].name,
+                "op": "in prior selection",
+                "value": str(len(fragment.cohort[1])),
+            }
+        )
+    period = (
+        (plan.start + " to " + plan.end_exclusive + " exclusive")
+        if plan.start
+        else "All available dates"
+    )
+    summary = f"{source}. {', '.join(measures)}. {period}."
+    if groups:
+        summary += " Grouped by " + ", ".join(groups) + "."
+    if filters:
+        summary += " Active filters on " + ", ".join(f["column"] for f in filters) + "."
+    state = fragment.checkpoint(plan)
+    if fragment.cohort:
+        state["cohort"] = {"key": fragment.keys[fragment.cohort[0]], "members": fragment.cohort[1]}
+    view = {
+        "kind": "query",
+        "columns": out.labels,
+        "types": out.types,
+        "units": out.units,
+        "dimensions": out.dimensions,
+        "rows": data.rows,
+        "truncated": data.truncated,
+        "elapsed": data.elapsed,
+        "state": state,
+        "summary": summary[:420],
+        "plan": {
+            "source": source,
+            "measures": measures,
+            "group": groups,
+            "dates": period,
+            "filters": filters,
+            "rank": plan.rank,
+            "limit": plan.limit,
+            "order": plan.order,
+            "calculation": plan.calculation,
+            "comparison": plan.comparison,
+            "tables": [schema + "." + name for schema, name, _ in out.relations],
+            "definitions": out.definitions,
+            "snapshot": ctx.snapshot,
+        },
+    }
+    if fragment.access.inspect:
+        view["sql"] = out.query.sql
+        view["parameters"] = {k: str(v) for k, v in out.query.args.items()}
+    view["charts"] = charts(view)
+    view["chart"] = chart(view, plan.chart)
+    encode(view, 28500)
+    if not data.rows:
+        message = "No groups matched the selected filters and period."
+    else:
+        row = data.rows[0]
+        prefix = " · ".join(shown(x) for x in row[: out.dimensions])
+        pairs = [
+            f"{out.labels[i]} = {shown(row[i], out.units[i])}" for i in range(out.dimensions, len(row))
+        ]
+        facts = " · ".join(pairs)
+        if prefix:
+            facts = prefix + " — " + facts
+        message = facts if len(data.rows) == 1 else f"{len(data.rows)} groups. First row — {facts}"
+        if data.truncated:
+            message = "Showing the first page only. " + message
+    return Answer("answered", message[:735], view)
+
+
+def schema(p, ctx, fragment, warehouse, actor):
+    refs = ctx.refs()
+    names = fragment.tables
+    key = p.source or (ctx.state.source if ctx.state and p.follow_up else "")
+    if p.reason in ("columns", "relationships", "metric") and not key:
+        if len(fragment.matches) == 1:
+            key = next((k for k, r in names.items() if r["id"] == fragment.matches[0]), "")
+        if not key and p.reason != "metric":
+            raise Clarify("scope")
+    if p.reason == "columns":
+        fields = ["Column", "Data type", "Description", "Operations"]
+        with warehouse.session(actor) as db:
+            snapshot(db, fragment.access)
+            page = browse(db, query="", domain="", after="", table=names[key]["id"], category="column")
+        rows = [
+            [r["name"], r["type"], r["description"], ", ".join(r["aggregates"])] for r in page["items"]
+        ]
+    elif p.reason == "relationships":
+        fields = ["Source", "Target", "Cardinality"]
+        rows = [
+            [
+                refs[refs[e.left].table].name + "." + refs[e.left].name,
+                refs[refs[e.right].table].name + "." + refs[e.right].name,
+                e.kind,
+            ]
+            for e in ctx.links
+            if key in (refs[e.left].table, refs[e.right].table)
+        ]
+    elif p.reason == "metric":
+        fields = ["Metric", "Source", "Certified definition", "Unit"]
+        rows = [
+            [m.name, refs[m.table].name, m.definition, m.unit]
+            for m in ctx.metrics
+            if not key or m.table == key
+        ]
+    else:
+        fields = ["Object", "Type", "Description"]
+        if fragment.matches:
+            rows = [
+                [t.name, t.kind, t.description]
+                for t in ctx.tables
+                if names[t.id]["id"] in fragment.matches
+            ]
+        else:
+            with warehouse.session(actor) as db:
+                snapshot(db, fragment.access)
+                page = browse(db, query="", domain="", after="", table=0, category="table")
+            rows = [[r["name"], r["kind"], r["description"]] for r in page["items"]]
+    if not rows:
+        return clarification("unavailable")
+    return Answer(
+        "answered",
+        "From your authorized catalogue. Explore data for further pages.",
+        {"kind": "schema", "columns": fields, "chart": "table", "charts": [], "rows": rows},
+    )
+
+
+def answer(proposal, request, fragment, warehouse, actor, *, scope, cancel):
+    permit(scope == fragment.access.scope_version)
+    try:
+        p = proposal.scoped(request)
+        if p.intent == "unsupported":
+            return clarification("unavailable")
+        if p.intent == "clarify":
+            return clarification(p.reason)
+        if p.intent == "schema":
+            return schema(p, request, fragment, warehouse, actor)
+        if p.intent in ("visualize", "explain", "sql", "dashboard"):
+            _, saved = previous(request, fragment)
+            result = saved.copy()
+            if p.intent == "sql":
+                permit(fragment.access.inspect and result.get("sql"))
+            if p.intent in ("visualize", "dashboard"):
+                result["chart"] = chart(result, p.chart)
+            result["inspection"] = p.intent
+            return Answer(
+                "answered",
+                {
+                    "visualize": "Here is the same verified result in the selected view.",
+                    "explain": result["summary"] + " " + " ".join(result["plan"]["definitions"]),
+                    "dashboard": "Choose a name and save this verified result to a private dashboard.",
+                    "sql": "Here is the validated, parameterized SQL used for your previous result.",
+                }[p.intent][:740],
+                result,
+            )
+        ctx, fragment, plan = resolve(p, request, fragment)
+        semantic_check(ctx, fragment, plan, p)
+        data = execute(warehouse, actor, ctx, fragment, plan, cancel=cancel)
+        return present(ctx, fragment, plan, data)
+    except Clarify as exc:
+        return clarification(str(exc))
+    except (KeyError, ValueError, OverflowError):
+        return clarification("calculation")

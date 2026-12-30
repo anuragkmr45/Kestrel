@@ -1,0 +1,268 @@
+"""One foreground, supervised interactive attachment. No credential provisioning or CLI."""
+
+import asyncio
+import re
+import select
+import subprocess
+from dataclasses import replace
+from hashlib import sha256
+from time import monotonic, time
+from uuid import UUID, uuid4
+
+from apps.interactive.wire import Completion, Context
+from checks.one_turn import SingleTurn
+from checks.ordered import TrialGrant, require
+from checks.positive_delivery import Delivery, Receipt
+from src.kestrel.adapters.inference.private import TurnBudget, Unavailable
+from src.kestrel.adapters.inference.projection import LIVE_HEALTH
+from src.kestrel.http.contract import decode, encode
+
+
+class VariableDelivery(Delivery):
+    """Explicit clean end can be any positive prefix. A held prefix is never a clean end."""
+
+    __slots__ = ()
+
+    @property
+    def positions(self):
+        return max(1, (len(self.receipts) + 1) // 2)
+
+    def _array(self):
+        require(type(self.matched) is bool and len(self.receipts) <= 20)
+        rows = Delivery(self.run, self.receipts, False)._array()
+        if self.matched:
+            require(0 < len(rows) == 2 * self.positions and self.receipts[-1].status == "answered")
+        return rows
+
+
+class Pipe:
+    """A short, synchronous, bounded command per boundary. Never run a remote shell."""
+
+    def __init__(self, project):
+        require(re.fullmatch(r"kestrel-live(?:-(?:check|proof)-[a-f0-9]{12})?", project))
+        self.mode = "local_test" if project.startswith("kestrel-live-check-") else "live"
+        self.project = project
+        self.process = None
+
+    def __enter__(self):
+        require(self.process is None)
+        self.process = subprocess.Popen(
+            [
+                "docker",
+                "exec",
+                "-i",
+                self.project + "-worker-1",
+                "python",
+                "-B",
+                "-m",
+                "apps.interactive.bridge",
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            bufsize=0,
+        )
+        return self
+
+    def __exit__(self, *exc):
+        p = self.process
+        p.stdin.close()
+        try:
+            p.wait(timeout=8)
+        except subprocess.TimeoutExpired:
+            p.terminate()
+            p.wait(timeout=5)
+            raise
+        finally:
+            p.stdout.close()
+        if not exc[0]:
+            require(p.returncode == 0)
+
+    def call(self, action, **data):
+        p = self.process
+        packet = encode({"action": action, **data}, 65535) + b"\n"
+        require(p.poll() is None and p.stdin.write(packet) == len(packet))
+        require(select.select([p.stdout], [], [], 10)[0])
+        raw = p.stdout.readline(65537)
+        require(0 < len(raw) <= 65536 and raw.endswith(b"\n"))
+        value = decode(raw)
+        require(type(value) is dict and type(value.get("event")) is str)
+        return value
+
+    def attach(self, run, until, maximum):
+        require(type(run) is UUID and run.version == 4)
+        require(
+            self.call("attach", runtime=str(run), until=until, maximum=maximum, mode=self.mode)
+            == {"event": "attached"}
+        )
+
+
+class Channel(SingleTurn):
+    def _received(self, raw):
+        return raw
+
+
+class Journal:
+    """Fence one analysis before the request leaves the host. No repair, no automatic retries."""
+
+    def __init__(self, pipe, receipts, run, correlation):
+        self.pipe = pipe
+        self.receipts = receipts
+        self.run = run
+        self.correlation = correlation
+        self.index = len(receipts)
+        require(
+            self.index % 2 == 0
+            and self.index < 20
+            and not any(r.correlation == correlation for r in receipts)
+        )
+
+    def begin(self, generation):
+        require(len(self.receipts) == self.index + int(generation))
+        attempt = uuid4()
+        if generation:
+            ready = self.pipe.call("dispatch", correlation=str(self.correlation))
+            require(ready["event"] == "reserved")
+            attempt = UUID(ready["attempt"])
+        record = Receipt(
+            self.index // 2 + 1,
+            1 + int(generation),
+            "analysis" if generation else "health",
+            "issued" if generation else "probe",
+            self.correlation,
+            self.run,
+            attempt,
+        )
+        record.private()
+        self.receipts.append(record)
+        return attempt
+
+    def finish(self, key, status):
+        require(
+            len(self.receipts) == self.index + 2
+            and self.receipts[-1].attempt == key
+            and self.receipts[-1].status == "issued"
+        )
+        self.receipts[-1] = replace(self.receipts[-1], status=status)
+        self.receipts[-1].private()
+
+
+def healthy(raw):
+    doc = decode(raw, 1024)
+    require(doc == LIVE_HEALTH and doc["ready"] is True and doc["synthetic"] is False)
+
+
+async def exchange(pipe, grant, identity, frame, receipts, stop):
+    require(
+        set(frame) == {"event", "correlation", "payload"}
+        and frame["event"] == "request"
+        and type(grant) is TrialGrant
+        and pipe.mode == "live"
+    )
+    run = grant.check().run_id
+    key = UUID(frame["correlation"])
+    body = frame["payload"].encode("utf-8")
+    ctx = Context.read(body)
+    require(monotonic() + 21 < stop)
+    channel = Channel(grant, identity, key, request_digest=sha256(body + b"\n").digest())
+    journal = Journal(pipe, receipts, run, key)
+    budget = TurnBudget(key, min(monotonic() + 21, stop), journal=journal)
+    await channel._call(budget, None, monotonic() + 3, healthy)
+    require(
+        channel.phase == "healthy"
+        and grant.check().run_id == run
+        and channel.observed(("resolve", "ok"))
+    )
+
+    def parse(raw):
+        try:
+            _, usage = Completion.read(raw, ctx)
+            return decode(raw, 16384), usage
+        except ValueError:
+            raise Unavailable("invalid_completion") from None
+
+    start = monotonic()
+    async with asyncio.TaskGroup() as tasks:
+        delivery = tasks.create_task(
+            channel._call(budget, body, min(start + 15, budget.deadline), parse)
+        )
+        while not delivery.done():
+            pending = await asyncio.wait([delivery], timeout=0.45)
+            if not pending[0]:
+                require(grant.check().run_id == run)
+                require(pipe.call("status", correlation=str(key)) == {"event": "active"})
+    reply, usage = delivery.result()
+    elapsed = int((monotonic() - start) * 1000)
+    require(
+        channel.phase == "complete"
+        and channel.returned
+        and not channel.unsettled
+        and not budget.uncertain
+        and budget.attempts == 2
+        and budget.answered == receipts[-1].attempt
+        and channel.observed(("resolve", "ok"), ("execute", "ok"))
+        and grant.check().run_id == run
+    )
+    result = pipe.call("commit", correlation=str(key), elapsed_ms=elapsed, reply=reply)
+    require(
+        result["event"] == "done"
+        and result["phase"] in ("answered", "clarify", "unsupported")
+        and result["input"] == usage.prompt_tokens
+        and result["output"] == usage.completion_tokens
+    )
+    require(grant.check().run_id == run)
+    return [
+        str(key),
+        str(budget.answered),
+        result["phase"],
+        True,
+        result["input"],
+        result["output"],
+    ], elapsed
+
+
+async def supervise(
+    project,
+    grant,
+    identity,
+    *,
+    input_stop,
+    deadline,
+    finished,
+    attached,
+    receipts,
+    observations,
+    maximum=10,
+):
+    """The operator supplies an independently reviewed grant and an explicit end event."""
+    require(
+        type(grant) is TrialGrant
+        and not receipts
+        and not observations
+        and type(maximum) is int
+        and 1 <= maximum <= 10
+        and 0 < input_stop - monotonic() <= 360
+        and input_stop + 25 <= deadline
+        and deadline - monotonic() <= 420
+    )
+    runtime = grant.check()
+    expected = []
+    with Pipe(project) as worker:
+        require(worker.mode == "live")
+        until = min(int(runtime.expires_at.timestamp()), int(time() + deadline - monotonic()))
+        worker.attach(runtime.run_id, until, maximum)
+        attached()
+        while len(expected) < maximum and not finished():
+            require(monotonic() < input_stop and grant.check() == runtime)
+            frame = worker.call("next")
+            if frame == {"event": "idle"}:
+                await asyncio.sleep(0.22)
+                continue
+            row, elapsed = await exchange(worker, grant, identity, frame, receipts, deadline)
+            expected.append(row)
+            observations.append((row[2], row[4], row[5], elapsed))
+        require(worker.call("close") == {"event": "retired", "receipts": expected})
+    require(expected and monotonic() < deadline and grant.check() == runtime)
+    delivery = VariableDelivery(runtime.run_id, tuple(receipts), True)
+    delivery.packet()
+    return delivery

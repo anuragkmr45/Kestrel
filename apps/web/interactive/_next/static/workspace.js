@@ -1,0 +1,457 @@
+import { button, el, table, visual } from "./view.js"
+
+const $ = (id) => document.getElementById(id)
+const uuid = () => crypto.randomUUID()
+const done = new Set(["answered","clarify","unsupported","withdrawn","failed","unknown","cancelled"])
+const progress = {
+  queued: "Waiting for the worker…", preparing:"Checking access and retrieving schema…",
+  probing:"Verifying the private model connection…", generating:"Planning your analysis…",
+  executing:"Checking the plan and executing read-only SQL…",
+}
+const errors = {
+  model_offline:"The inference service is offline. Your draft has not been sent.",
+  denied:"This account cannot use interactive analytics.", access_changed:"Access or the catalogue changed. Sign in again.",
+  invalid_input:"Check the request. Use plain text without SQL, connection details or secrets.",
+  busy:"One analysis is in progress. Check its status before submitting another question.",
+  session_ending:"Your session is ending. Reopen the workspace to renew access.",
+  stale_history:"This conversation changed. Open it again to reconcile the latest result.",
+  store_unavailable:"The database could not be verified. Check the latest conversation before taking another action.",
+  already_pinned:"This result is already saved on that dashboard.",
+  stale_dashboard:"This card has changed. Reopen the dashboard before editing.",
+  result_unavailable:"This result is no longer available.",board_full:"Your private dashboard limit has been reached.",
+  unauthenticated:"Your private session expired or was not accepted. Reopen with the Mac launcher.",
+  uncertain:"The response was interrupted. Open the conversation to check its status. Do not resubmit.",
+}
+let credential = "", epoch = 0, status, thread, parent, version=0, selection, pending, screen="chat"
+let busy=false, refreshing=false, op=0, lastTick=0, uncertain=false
+let boards = new Set(), choices = new Map(), pendingEdit
+function notice(message="") {
+  const node=$(credential && !$("workspace").hidden ? "notice":"login-error")
+  node.textContent=message
+  node.hidden=!message
+}
+function fail(err) {
+  if (!err?.obsolete) notice(errors[err?.code] || "This operation could not be completed safely. Check the connection and current access.")
+}
+function run(action) {
+  return (...args) => Promise.resolve().then(()=>action(...args)).catch(fail)
+}
+function leave(message="") {
+  epoch++
+  op++
+  credential=""
+  status=thread=selection=parent=pending=pendingEdit=null
+  busy=false
+  uncertain=false
+  boards.clear()
+  choices.clear()
+  $("workspace").hidden=true
+  $("signin").hidden=false
+  $("pin").close()
+  for (const id of ["log","objects","cards","threads","names","chart","notice","model","database","mode","title"]) $(id).replaceChildren()
+  for (const id of ["ask","login","search","save"]) $(id).reset()
+  $("key").value=""
+  $("focus").replaceChildren(new Option("Automatic selection","0"))
+  $("domain").replaceChildren(new Option("All domains",""))
+  notice(message)
+}
+async function request(path, data, method=data?"POST":"GET") {
+  const id = epoch
+  const headers = {"Authorization":"Bearer "+credential,"Accept":"application/json"}
+  if (data) Object.assign(headers,{"Content-Type":"application/json","Idempotency-Key":uuid()})
+  let response, value
+  try {
+    response=await fetch("/v1/"+path,{method,headers,body:data?JSON.stringify(data):undefined,
+      credentials:"omit",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(9500)})
+    if (epoch!==id) throw {obsolete:true}
+    value=await response.json()
+  } catch {
+    if (epoch!==id) throw {obsolete:true}
+    if (data && !["interactive/status","interactive/history","interactive/cards","interactive/browse"].includes(path)) {
+      uncertain=true
+      updateControls()
+    }
+    throw {code:"uncertain"}
+  }
+  if(epoch!==id) throw {obsolete:true}
+  if(!response.ok){
+    const code = value.code || (response.status===401?"unauthenticated":"denied")
+    if ([401,403].includes(response.status)) {leave(errors[code]||errors.denied); throw {obsolete:true}}
+    throw {code}
+  }
+  return value
+}
+const api = (action, data={}) => request("interactive/"+action,data)
+
+function updateControls() {
+  if(!status) return
+  const active=!!pending
+  $("send").disabled=busy || active || uncertain || !status.ready || !$("question").value.trim()
+  $("question").disabled=active || busy || uncertain
+  $("focus").disabled=active || busy
+  $("new").disabled=busy || active
+  $("cancel").hidden=!active
+  $("cancel").disabled=!!pending?.cancelling
+  $("progress").textContent=uncertain ? errors.uncertain : active ?
+    (pending.cancelling ? "Cancellation requested. Checking the outcome…" : progress[pending.phase] || "Waiting…") :
+    !status.ready ? "Model unavailable. You can browse data and inspect previous results." :
+    "Enter to ask · Shift + Enter for a new line · Synthetic data only"
+}
+async function checkStatus() {
+  const next=await api("status")
+  if(status && status.revision!==next.revision){
+    leave("The catalogue changed. Reopen the workspace to load current permissions.")
+    return
+  }
+  status=next
+  lastTick=Date.now()
+  const live=status.mode==="live"
+  $("mode").textContent=live?(status.ready?"LIVE AI":"LIVE AI · OFFLINE"):"SIMULATION · QA"
+  $("mode").classList.toggle("on",live && next.ready)
+  $("model").textContent=next.model ? next.model+" · Windows GPU" : live?"No active GPU session":"Isolated contract test"
+  $("database").textContent=next.database+" · PostgreSQL connected"
+  updateControls()
+}
+function navigate(target) {
+  screen=target
+  $("rail").classList.remove("open")
+  for(const name of ["chat","catalogue","boards"]) $(name).hidden=target!==name
+  for(const btn of document.querySelectorAll("nav button")) btn.classList.toggle("active",btn.dataset.screen===target)
+  $("title").textContent=target==="catalogue"?"Catalogue":target==="boards"?"Dashboards":
+    thread?.title || (parent?"Branched analysis":"New conversation")
+  updateControls()
+}
+function empty(){
+  const box=el("div",undefined,"empty")
+  box.append(el("div",parent?"Branch from a verified result":"Conversational analytics","eyebrow"),
+    el("h1",parent?"Where would you like to take this analysis?":"What would you like to explore?"),
+    el("p",parent?"Start a separate conversation with the selected filters and analytical state.":
+      "Ask in your own words. Explore an authorized source, choose a measure or compare periods."))
+  const domains=el("div",undefined,"suggestions")
+  for(const name of status.domains) domains.append(button(name,run(async()=>{
+    $("domain").value=name
+    $("query").value=""
+    navigate("catalogue")
+    await explore()
+  })))
+  box.append(domains)
+  $("log").replaceChildren(box)
+}
+function reset(from=null) {
+  if(pending || busy) return
+  op++
+  thread=null
+  parent=from
+  uncertain=false
+  pendingEdit=null
+  version=0
+  $("focus").value="0"
+  $("question").value=""
+  notice()
+  navigate("chat")
+  empty()
+  $("question").focus()
+  for(const b of $("threads").children) b.classList.remove("active")
+}
+async function threads(cursor=""){
+  const data=await request("threads?limit=20"+(cursor?"&cursor="+encodeURIComponent(cursor):""))
+  const container=$("threads")
+  if(!cursor)container.replaceChildren()
+  else container.querySelector(".older")?.remove()
+  for(const row of data.items){
+    const b=button(row.title,run(async()=>{
+      if(busy || pending) return
+      op++
+      thread=row
+      parent=pendingEdit=null
+      $("question").value=""
+      $("focus").value="0"
+      uncertain=false
+      navigate("chat")
+      notice()
+      await history()
+      for(const node of container.children)node.classList.toggle("active",node===b)
+    }))
+    b.title=row.title
+    b.classList.toggle("active",row.thread_id===thread?.thread_id)
+    container.append(b)
+  }
+  if(data.next_cursor)container.append(button("Older conversations",run(()=>threads(data.next_cursor)),"older"))
+}
+function formatExpiry() {
+  const end = new Date(status.expires*1000)
+  const clock = (d) => d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"})
+  $("expiry").textContent = "Sign-in until "+clock(end)+(status.model_until?" · Model until "+clock(new Date(status.model_until*1000)):"")
+}
+function saveDialog(item,kind,edit){
+  selection={item,edit}
+  $("names").replaceChildren(...Array.from(boards,v=>new Option(v,v)))
+  $("board").value=edit?.board || Array.from(boards)[0] || ""
+  $("pin-title").textContent=edit?"Edit private card":"Save to dashboard"
+  $("chart").replaceChildren(...item.result.charts.map(c=>new Option(c,c)))
+  $("chart").value=kind
+  $("pin").showModal()
+}
+function response(item,edit) {
+  const card=el("article",undefined,"response")
+  card.dataset.phase=item.phase
+  card.dataset.position=item.position??""
+  if(!["answered","generating","probing","preparing","executing","queued"].includes(item.phase)) card.classList.add("held")
+  const head=el("div",undefined,"head")
+  const label=item.phase==="withdrawn"?"Access changed":item.mode==="live"?"LIVE AI":"SIMULATION · QA"
+  head.append(el("span",label,"tag"))
+  if(item.input && item.output) {
+    const usage=el("span",item.input+" in · "+item.output+" out · "+item.latency+" ms","meta")
+    usage.dataset.testid="usage"
+    head.append(usage)
+  }
+  card.append(head)
+  const message=item.phase==="withdrawn"?"This result is no longer authorized for the current catalogue.":
+      item.message || progress[item.phase] || "No confirmed result."
+  const body=el("p",message)
+  body.dataset.testid="answer"
+  card.append(body)
+  const result=item.result
+  if(!result) return card
+  let kind=edit?.chart || result.chart
+  card.append(visual(result,kind,(choice)=>{kind=choice}))
+  if(result.plan){
+    const meta=el("div",result.rows.length+" rows · "+result.elapsed+" ms SQL · "+result.plan.source,"meta")
+    card.append(meta)
+    const actions=el("div",undefined,"actions")
+    actions.append(button(edit?"Change filters or grouping":"Branch from here",()=>{
+      if(busy||pending)return
+      reset(item.command)
+      if(edit)pendingEdit=edit
+    }))
+    if(status.edit_dashboard && result.charts.length)actions.append(button(edit?"Edit card":pendingEdit?"Update card":"Save to dashboard",
+      ()=>saveDialog(item,kind,edit||pendingEdit)))
+    card.append(actions)
+  }
+  return card
+}
+async function history(before=0) {
+  if(!thread) return
+  const serial=op, key=thread.thread_id
+  const data=await api("history",{thread:key,before})
+  if(op!==serial||thread?.thread_id!==key)return
+  const log=$("log")
+  const list=document.createDocumentFragment()
+  if(data.before)list.append(button("Show older messages",run(()=>history(data.before)),"older"))
+  for(const item of data.items){
+    if(item.question)list.append(el("div",item.question,"ask"))
+    list.append(response(item))
+  }
+  if(before){
+    const height=log.scrollHeight
+    log.querySelector(".older")?.remove()
+    log.prepend(list)
+    log.scrollTop+=log.scrollHeight-height
+  }else{
+    version=data.version
+    const latest=data.items.at(-1)
+    pending=latest && !done.has(latest.phase) ? latest : null
+    uncertain=latest?.phase==="unknown"
+    log.replaceChildren(list)
+    if(!latest)empty()
+    log.scrollTop=log.scrollHeight
+    updateControls()
+  }
+}
+async function submit() {
+  const question=$("question").value.trim().replace(/[\r\n]+/g," ")
+  if(!question || busy || pending || uncertain || !status?.ready)return
+  busy=true
+  updateControls()
+  notice()
+  try{
+    if(!thread){
+      thread=await request("threads",{title:question.slice(0,110)})
+      navigate("chat")
+      await threads()
+    }
+    const command=uuid()
+    await api("ask",{thread:thread.thread_id,command,question,version,focus:Number($("focus").value),parent})
+    parent=null
+    pending={command,phase:"queued"}
+    $("question").value=""
+    await history()
+  }finally{
+    busy=false
+    updateControls()
+  }
+}
+async function objects(query,domain,after=""){
+  const page=await api("browse",{query,domain,after,table:0,category:"table"})
+  for(const row of page.items) {
+    if(!choices.has(row.id) && choices.size<60) {
+      choices.set(row.id,row.name)
+      $("focus").add(new Option(row.name,String(row.id)))
+    }
+  }
+  return page
+}
+async function detail(row,body,category,after=""){
+  const page=await api("browse",{query:"",domain:"",table:row.id,category,after})
+  if(!after) body.replaceChildren()
+  body.querySelector(".more")?.remove()
+  if(category==="column"){
+    body.append(table(["Column","Type","Use","Description"],page.items.map((c)=>[
+      c.name,c.type+(c.nullable?" · nullable":""),[...c.roles,...c.aggregates].join(", "),
+      [c.description,c.unit].filter(Boolean).join(" · ")])))
+    if(!after && page.indexes.length) body.append(el("p",page.indexes.map((i)=>(i.primary?"Primary key":i.unique?"Unique":"Index")+" ("+i.fields.join(", ")+")").join(" · "),"small"))
+    if(!after && page.relationships.length) {
+      body.append(el("h3","Approved relationships"))
+      for(const [left,col,right,key,kind,origin] of page.relationships)
+        body.append(el("p",left+"."+col+" → "+right+"."+key+" · "+kind.replace("_"," to ")+" · "+origin,"small"))
+    }
+  }else{
+    if(!page.items.length)body.append(el("p","No certified metrics for this object. Check the permitted column operations.","small"))
+    else body.append(table(["Metric","Definition","Grain","Unit"],page.items.map((m)=>[
+      m.name+" · v"+m.version,m.definition,m.grain,m.unit])))
+  }
+  if(page.after)body.append(button("More fields",run(()=>detail(row,body,category,page.after)),"more"))
+}
+async function explore(after="") {
+  const id=++op
+  const data=await objects($("query").value.trim(),$("domain").value,after)
+  if(id!==op || screen!=="catalogue")return
+  const div=$("objects")
+  if(!after)div.replaceChildren()
+  div.querySelector(":scope > .more")?.remove()
+  if(!data.items.length)div.append(el("p","No authorized objects matched. Try a different identifier or domain."))
+  for(const row of data.items){
+    const box=el("section",undefined,"object")
+    const head=el("div",undefined,"head")
+    head.append(el("h3",row.name),el("span",row.domain+" · "+row.kind,"tag"))
+    box.append(head,el("p",row.description||"No published description","subtle"))
+    const actions=el("div",undefined,"actions")
+    const details=el("div")
+    actions.append(button("Structure",run(()=>detail(row,details,"column"))),
+      button("Metrics",run(()=>detail(row,details,"metric"))),
+      button("Use in conversation",()=>{
+        if(busy||pending)return
+        if(!choices.has(row.id)) {
+          $("focus").remove(1)
+          $("focus").add(new Option(row.name,String(row.id)))
+        }
+        $("focus").value=String(row.id)
+        navigate("chat")
+        $("question").focus()
+      },"primary"))
+    box.append(actions,details)
+    div.append(box)
+  }
+  if(data.after)div.append(button("More objects",run(()=>explore(data.after)),"more"))
+}
+async function dashboards(){
+  const div=$("cards")
+  div.replaceChildren()
+  const groups=new Map()
+  let offset=0
+  while(offset<20) {
+    const data=await api("cards",{offset})
+    if(screen!=="boards") return
+    for(const item of data.items) {
+      boards.add(item.board)
+      if(!groups.has(item.board))groups.set(item.board,[])
+      groups.get(item.board).push(item)
+      offset++
+    }
+    if(!data.more || !data.items.length)break
+  }
+  for(const [board,items] of groups){
+    div.append(el("h2",board))
+    for(const item of items) {
+      const card=response({...item,phase:"answered"},item)
+      card.prepend(el("h3",item.question))
+      div.append(card)
+    }
+  }
+  if(!groups.size)div.append(el("p","No private cards yet. Save a result from your conversation."))
+}
+$("login").onsubmit=runLogin
+function runLogin(event){
+  event.preventDefault()
+  if(credential)return
+  credential=$("key").value.trim()
+  $("key").value=""
+  if(!credential)return
+  run(async()=>{
+    try {
+      await checkStatus()
+      if(!credential) return
+      for(const name of status.domains)$("domain").add(new Option(name,name))
+      await threads()
+      await objects("","")
+      $("signin").hidden=true
+      $("workspace").hidden=false
+      reset()
+      formatExpiry()
+    }catch(err){
+      if(!err.obsolete)leave(errors[err.code]||"Sign-in is unavailable. Check the database connection.")
+    }
+  })()
+}
+$("logout").onclick=()=>leave()
+$("new").onclick=()=>reset()
+$("menu").onclick=()=>$("rail").classList.toggle("open")
+$("question").oninput=updateControls
+$("question").onkeydown=(e)=>{
+  if(!e.isComposing && e.key==="Enter" && !e.shiftKey){
+    e.preventDefault()
+    run(submit)()
+  }
+}
+$("ask").onsubmit=(event)=>{event.preventDefault();run(submit)()}
+$("cancel").onclick=run(async()=>{
+  if(!pending || pending.cancelling)return
+  $("cancel").disabled=true
+  await api("cancel",{command:pending.command})
+  await history()
+})
+$("search").onsubmit=(event)=>{event.preventDefault();run(()=>explore())()}
+$("dismiss").onclick=()=>$("pin").close()
+$("save").onsubmit=(event)=>{
+  event.preventDefault()
+  if(!selection)return
+  const {item,edit}=selection
+  selection=null
+  $("pin").close()
+  const board=$("board").value.trim()
+  if(!board)return
+  run(async()=>{
+    const payload={board,command:item.command,card:edit?.card||uuid(),chart:$("chart").value}
+    if(edit)payload.revision=edit.revision
+    await api(edit?"revise":"pin",payload)
+    pendingEdit=null
+    notice()
+    navigate("boards")
+    await dashboards()
+  })()
+}
+for(const b of document.querySelectorAll("nav button"))b.onclick=run(async()=>{
+  if(busy || pending) return
+  notice()
+  const page=b.dataset.screen
+  navigate(page)
+  if(page==="catalogue")await explore()
+  if(page==="boards")await dashboards()
+})
+$("inspect").onclick=()=>document.querySelector('[data-screen="catalogue"]').click()
+document.addEventListener("keydown",(e)=>{if(e.key==="Escape")$("rail").classList.remove("open")})
+document.querySelector("main").addEventListener("click",(e)=>{
+  if(!e.target.closest("#menu"))$("rail").classList.remove("open")
+})
+window.addEventListener("pagehide",()=>leave())
+setInterval(async()=>{
+  if(!credential||!status||refreshing||$("workspace").hidden)return
+  if(Date.now()>=status.expires*1000)return leave(errors.unauthenticated)
+  refreshing=true
+  try{
+    if(Date.now()-lastTick>=5500){await checkStatus();if(status)formatExpiry()}
+    if(pending&&!busy)await history()
+  }catch(err){
+    if(!err.obsolete && credential)leave("Verification interrupted. Reopen to check your conversation. Do not repeat an unresolved request.")
+  }finally{refreshing=false}
+},550)
