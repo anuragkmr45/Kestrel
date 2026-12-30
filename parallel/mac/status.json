@@ -120,12 +120,12 @@
     "note": "MAC-R08-018 and GPU-R08-025. Joint receipts matched after one authenticated exchange. Five transports, four distinct settled dispatches, same correlation. Negative cases passed. Both sides retired access and confirmed removal."
   },
   "R11": {
-    "state": "blocked",
-    "note": "mac-fallback-02. Frozen K22 paths on PG17, 6/6 complete, 4/4 abstentions and seven repairs. Both paths measured 25 tokens. K21 and Windows restart and rollback evidence pending."
+    "state": "verified",
+    "note": "MAC-R11-003 and GPU-R11-003. Six paths, four abstentions, both 4B starts and rollback, authenticated measurement, two native FP8 controls without weights. No optional model."
   },
   "K23": {
     "state": "blocked",
-    "note": "MAC-K23-007/008. 109 frozen projections, 436 legal variants, 545 refusals, 900/900 fields. Six separate adverse inputs matched and held. R11 and live evidence pending."
+    "note": "MAC-K23-007/008. 109 frozen projections, 436 legal variants, 545 refusals, 900/900 fields. Need Windows R11 acknowledgment and live replay including six separate controls."
   },
   "R09": {
     "state": "blocked",
@@ -165,7 +165,7 @@
   },
   "K33": {
     "state": "blocked",
-    "note": "mac-observe-01. Isolated queue alert, admission, durable interruption, CPU graph, private BI and denial checks passed. K24 and a paired R03 turn with GPU outage and resource evidence are outstanding."
+    "note": "MAC-K33-003 and GPU-K21-020. Real turn linked to the original admission, PG17 and GPU with 839 host samples. Keep CPU alert and BI evidence. Need K24 and live outage review."
   },
   "K25": {
     "state": "blocked",
