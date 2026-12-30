@@ -153,18 +153,56 @@ AGGREGATION = {
 }
 
 
+COUNT = r"count|number of|how many|kitni|kitne|gino|sankhya|गिनती|कितने|कितनी|संख्या|गिनें"
+DISTINCT = r"distinct|unique|different|alag(?:[ -]alag)?|भिन्न|अलग(?:-अलग)?"
+MEASURE_LIST = r"\s*(?:,\s*)?(?:and|&|plus|as well as|aur|और)\s+(?:the\s+)?"
+
+
+def measure_hits(text, scope, hits, metrics):
+    """Merge literal table names and fields. Prefer fully qualified labels over their parts."""
+    exact = {(a, b): list(keys) for a, b, keys, short in hits if not short}
+    names = {}
+    for key, table in scope.tables.items():
+        for term in {folded(table["name"]), *table_terms(table)}:
+            if term:
+                names.setdefault(term, []).append(key)
+    for a, b, keys in named_hits(text, names):
+        if any(i <= a and b <= j for i, j, _ in metrics):
+            continue
+        if any(i <= a and b <= j and (a, b) != (i, j) for i, j in exact):
+            continue
+        exact.setdefault((a, b), []).extend(keys)
+    for (a, b), keys in sorted(exact.items()):
+        yield a, b, keys
+
+
+def operator_hits(prefix):
+    basic = [(m.start(), m.end(), op) for op, pattern in AGGREGATION.items()
+             for m in re.finditer(phrase(pattern), prefix)]
+    for m in re.finditer(phrase(COUNT), prefix):
+        # In "maximum number of …" the noun is part of the direct arithmetic.
+        if m.group() == "number of" and any(not prefix[j:m.start()].strip()
+                                             for _, j, _ in basic if j <= m.start()):
+            continue
+        distinct = re.match(rf"\s*(?:\(\s*)?(?:of )?(?:the )?" + phrase(DISTINCT), prefix[m.end():])
+        first = re.search(phrase(DISTINCT) + r"\s*$", prefix[:m.start()])
+        basic.append((first.start() if first else m.start(), m.end() + (distinct.end() if distinct else 0),
+                      "count_distinct" if first or distinct else "count"))
+    return sorted(basic)
+
+
 def operations(prefix, suffix):
     """Bind adjacent, explicit operations. Do not expand a metric definition into arithmetic."""
-    found = sorted((m.start(), m.end(), op) for op, pattern in AGGREGATION.items()
-                   for m in re.finditer(phrase(pattern), prefix))
+    found = operator_hits(prefix)
     if found:
         start, end, op = found[-1]
         if op == "sum" and before(r"(?:share|percent|percentage) of(?: the)?", prefix[:start]):
             return ()
-        if re.fullmatch(r"(?:of )?(?:the )?(?:number of )?", prefix[end:].lstrip()):
+        if re.fullmatch(r"(?:\(\s*)?(?:of )?(?:the )?(?:number of )?", prefix[end:].lstrip()):
             selected = [op]
             for left, right, more in reversed(found[:-1]):
-                if not re.fullmatch(LIST, prefix[right:start]):
+                between = prefix[right:start]
+                if not (re.fullmatch(LIST, between) or re.fullmatch(MEASURE_LIST, between)):
                     break
                 selected.append(more)
                 start = left
@@ -179,11 +217,11 @@ def operations(prefix, suffix):
 def selection(scope, text, hits, metrics, grouped):
     """Explicit measure pairs only. Leave unresolved wording to the model and independent verifier."""
     selected, previous_ops, previous_end = [], (), 0
-    for a, b, keys, shorthand in hits:
-        if shorthand:
-            continue
+    allowed = scope.measures()
+    for a, b, keys in measure_hits(text, scope, hits, metrics):
         ops = operations(text[:a], text[b:])
-        if (not ops and previous_ops and re.fullmatch(LIST, text[previous_end:a])
+        between = text[previous_end:a]
+        if (not ops and previous_ops and (re.fullmatch(LIST, between) or re.fullmatch(MEASURE_LIST, between))
                 and not re.match(r"\s*(?:[<>!=]|(?:is|equals?|below|under|above|over|between|from|in|with)\b)",
                                  text[b:])):
             ops = previous_ops
@@ -193,16 +231,16 @@ def selection(scope, text, hits, metrics, grouped):
         if len(keys) != 1:
             return (), True
         ref, = keys
-        if ref in grouped:
+        if any((a, b) == (start, end) for start, end, _ in metrics):
+            return (), True  # Same wording names both a metric and an operand.
+        if ref in grouped and not all(op in ("count", "count_distinct") for op in ops):
             continue
         if (ops == ("sum",) and before("total number of", text[:a])
-                and "sum" not in scope.columns[ref]["aggregates"]):
-            continue
-        if any(op not in scope.columns[ref]["aggregates"] for op in ops):
+                and "sum" not in allowed.get(ref, ())):
+            ops = ("count",)
+        if any(op not in allowed.get(ref, ()) for op in ops):
             # A description cannot turn an unauthorized column into an additive measure.
-            if not any((a, b) == (start, end) for start, end, _ in metrics):
-                return (), True
-            continue
+            return (), True
         selected.extend((a, ref, op) for op in ops)
         previous_ops = ops
     for a, _, keys in metrics:
@@ -210,10 +248,19 @@ def selection(scope, text, hits, metrics, grouped):
             return (), True
         if not any(at == a for at, _, _ in selected):
             selected.append((a, keys[0], "metric"))
+    sources = {k if k in scope.tables else (scope.metrics.get(k) or scope.columns[k])["table"]
+               for _, k, _ in selected}
+    if len(sources) > 1:
+        return (), True
+    if sources:
+        # A row count beside a named measure belongs to the same fact grain.
+        row = rf"(?:{COUNT}) (?:(?:of|all|the) )*(?:rows?|records?)"
+        for m in re.finditer(phrase(row) + r"|\bcount\s*\(\s*\*\s*\)", text):
+            if not any((i <= m.start() and m.end() <= j) for i, j, _ in metrics):
+                selected.append((m.start(), next(iter(sources)), "count"))
     selected.sort(key=lambda entry: entry[0])
     pairs = tuple(dict.fromkeys((key, op) for _, key, op in selected))
-    tables = {(scope.metrics.get(k) or scope.columns[k])["table"] for k, _ in pairs}
-    return pairs, len(pairs) > 3 or len(tables) > 1
+    return pairs, len(pairs) > 3 or (len(pairs) > 1 and has(r"or|either|ya|या|अथवा", text))
 
 
 def comparison(prefix, suffix):

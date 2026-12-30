@@ -127,6 +127,136 @@ class Contrasts(TestCase):
                          "Batch size <= 13 and above 13"):
             self.hold(fragment(question))
 
+    def test_unknown_measure_wording_cannot_invent_a_second_count_from_grouping(self):
+        ctx = fragment("Count maintained vehicles by area")
+        subject = measure("c3", "count")
+        extra = measure("c4", "count")
+        self.verify(ctx, query(subject, dimensions=["c4"]), dict(measures=[subject, extra]),
+                    dict(measures=[extra, subject]), dict(measures=[subject, subject]))
+        unknown = fragment("Show activity per area")
+        self.verify(unknown, query(measure("c8", "max"), dimensions=["c4"]),
+                    dict(measures=[measure("c8", "max"), extra]))
+        # A saved pair is allowed to pass through a scope edit unchanged.
+        state = query(subject, extra, dimensions=["c4"])
+        self.verify(fragment("Just Nimbus", prior=state), planner.DEFAULTS | dict(
+            follow_up=True, edit="add", filters=[predicate("c3", "eq", "v1")]),
+            dict(measures=[subject]), dict(measures=[extra]))
+
+    def test_count_lists_preserve_individual_targets_and_distinctness(self):
+        for text, operations in (
+                ("Count vehicles and areas by area", ["count", "count"]),
+                ("Count distinct vehicles and areas by area", ["count_distinct", "count_distinct"]),
+                ("Count distinct vehicles and count areas by area", ["count_distinct", "count"]),
+                ("Count vehicles, plus count of distinct areas by area", ["count", "count_distinct"]),
+                ("Count vehicles and count distinct areas by area", ["count", "count_distinct"])):
+            wanted = [measure(key, op) for key, op in zip(("c3", "c4"), operations)]
+            with self.subTest(operations=operations):
+                self.verify(fragment(text), query(*wanted, dimensions=["c4"]),
+                            dict(measures=wanted[:1]), dict(measures=wanted[::-1]),
+                            dict(measures=wanted + [measure("t1", "count")]))
+        ctx = fragment("Count unique vehicles and areas")
+        ctx["columns"][3]["aggregates"].remove("count_distinct")
+        self.hold(ctx)
+
+    def test_grouping_is_not_an_operand_unless_independently_named(self):
+        for text in ("Count vehicles by area", "Count(vehicles) per area", "Number of vehicles by area"):
+            self.verify(fragment(text), query(measure("c3", "count"), dimensions=["c4"]),
+                        dict(measures=[measure("c4", "count")]), dict(measures=[measure("t1", "count")]))
+        ctx = fragment("Count vehicles where area is missing")
+        self.verify(ctx, query(measure("c3", "count"), edit="add", filters=[predicate("c4", "is_null")]),
+                    dict(measures=[measure("t1", "count")]))
+        self.hold(fragment("Count vehicle where vehicle is null"))
+
+    def test_direct_counts_and_an_exact_certified_metric_can_share_a_projection(self):
+        wanted = [measure("c8", "avg"), measure("c3", "count"), measure("m1", "metric")]
+        ctx = fragment("Average batch size, count vehicles and certified cycle per area")
+        self.verify(ctx, query(*wanted, dimensions=["c4"]), dict(measures=wanted[::2]),
+                    dict(measures=wanted[:2]), dict(measures=wanted[1:]))
+        ambiguous = fragment("Sum of batch size per vehicle")
+        ambiguous["metrics"][0]["name"] = "batch size"
+        self.hold(ambiguous)
+        self.hold(fragment("Count vehicles and certified cycle and maximum batch size and sum transit hours"))
+
+    def test_exact_relation_count_and_scoped_join_paths(self):
+        for alternate, fact, dimension, joined in ((False, "trips", "vehicle", "carrier name"),
+                                                    (True, "sprays", "nozzle", "area name")):
+            ctx = fragment("How many " + fact + " per " + joined, alternate=alternate)
+            self.verify(ctx, query(measure("t1", "count"), dimensions=["c7"], links=["j1"]),
+                        dict(measures=[measure("t2", "count")]), dict(measures=[measure("c3", "count")]),
+                        dict(links=[]))
+            ctx = fragment("Count " + fact + " by " + dimension, alternate=alternate)
+            self.verify(ctx, query(measure("t1", "count"), dimensions=["c3"]),
+                        dict(measures=[measure("c3", "count")]))
+            ctx["tables"][1]["name"] = "r." + fact
+            self.hold(ctx)
+
+    def test_shared_aggregates_distinguish_lists_from_operand_conditions(self):
+        for text in ("Average of the transit hours and the batch size", "Mean transit hours plus batch size",
+                     "Average of transit hours as well as batch size", "Average transit hours, batch size"):
+            pair = [measure("c2", "avg"), measure("c8", "avg")]
+            self.verify(fragment(text), query(*pair), dict(measures=pair[:1]), dict(measures=pair[1:]))
+        ctx = fragment("Mean transit hours and the batch size is above 13")
+        self.verify(ctx, query(measure("c2", "avg"), edit="add", filters=[predicate("c8", "gt", "v4")]),
+                    dict(measures=[measure("c2", "avg"), measure("c8", "avg")]))
+
+    def test_count_and_arithmetic_on_the_same_attribute_are_independent(self):
+        for q, ops in (("Minimum and count batch size", ["min", "count"]),
+                       ("Count and average batch size", ["count", "avg"]),
+                       ("Sum and count of batch size", ["sum", "count"]),
+                       ("Average, minimum and count of batch size", ["avg", "min", "count"])):
+            pair = [measure("c8", op) for op in ops]
+            self.verify(fragment(q), query(*pair), dict(measures=pair[:1]), dict(measures=pair[1:]))
+        self.hold(fragment("Count batch size or average batch size"))
+        self.hold(fragment("Count missing vehicles and areas"))
+
+    def test_population_in_a_mixed_list_is_bound_to_the_same_fact_grain(self):
+        for q in ("Average batch size and count rows", "Average batch size and count(*)",
+                  "Average batch size and number of all records"):
+            pair = [measure("c8", "avg"), measure("t1", "count")]
+            self.verify(fragment(q), query(*pair), dict(measures=pair[:1]),
+                        dict(measures=[pair[0], measure("c8", "count")]))
+        self.verify(fragment("Count trips and vehicles"), query(measure("t1", "count"), measure("c3", "count")),
+                    dict(measures=[measure("c3", "count")]), dict(measures=[measure("t1", "count")]))
+        self.hold(fragment("Count carriers and vehicles"))
+        self.hold(fragment("Count distinct trips"))
+        self.hold(fragment("Count batch size and trips and average batch size and sum of transit hours"))
+
+    def test_a_group_is_not_permission_to_use_an_unrelated_operation(self):
+        for text, op, wrong in (("Count calibrated batches by area", "count", "sum"),
+                                ("Average processed batch size per area", "avg", "max"),
+                                ("Mean of these batch sizes per area", "avg", "count")):
+            # No trusted synonym for the adjective or business term is assumed.
+            ctx = fragment(text)
+            self.verify(ctx, query(measure("c8", op), dimensions=["c4"]),
+                        dict(measures=[measure("c8", wrong)]), dict(measures=[measure("m1", "metric")]))
+            scope = planner.Scope(ctx)
+            for shape in planner.query_shapes(scope):
+                if shape["source"]["enum"] == ["t1"]:
+                    self.assertEqual(shape["measures"]["maxItems"], 1)
+
+    def test_metric_dimension_rights_are_enforced_before_decoding(self):
+        ctx = fragment("Certified cycle per area")
+        metric = ctx["metrics"][0]
+        metric["dimensions"].remove("c4")
+        self.hold(ctx)
+        ctx["question"] = "Certified cycle by vehicle"
+        self.verify(ctx, query(measure("m1", "metric"), dimensions=["c3"]),
+                    dict(dimensions=["c4"]))
+        ctx["question"] = "Show certified cycle"
+        self.verify(ctx, query(measure("m1", "metric")), dict(dimensions=["c4"]))
+
+    def test_duplicates_have_safe_dispositions_without_exposing_the_identifier(self):
+        scope = planner.Scope(fragment("Show activity"))
+        for field, items, reason in (
+                ("measures", [measure("c8", "sum")], "invalid_plan_metric"),
+                ("dimensions", ["c4"], "invalid_plan_edit"), ("links", ["j1"], "invalid_plan_link"),
+                ("filters", [predicate("c3", "eq", "v1")], "invalid_plan_edit")):
+            row = query(measure("c8", "sum"))
+            row[field] = items * 2
+            with self.subTest(field=field), self.assertRaises(fixture.Rejected) as error:
+                planner.validate(row, scope)
+            self.assertEqual(error.exception.code, reason)
+
     def test_projection_descriptions_cannot_select_a_measure(self):
         base = fragment("Average transit hours by area")
         untrusted = deepcopy(base)

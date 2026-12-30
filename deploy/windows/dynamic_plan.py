@@ -90,7 +90,7 @@ def projections(scope):
     return paths
 
 
-def base_fields(scope, base, connected, edges):
+def base_fields(scope, base, connected, edges, cue):
     """Bind measures to a single grain. A dimension-side field cannot become a fact."""
     def aliases(role):
         return [key for key in scope.role(role) if scope.columns[key]["table"] in connected]
@@ -100,11 +100,22 @@ def base_fields(scope, base, connected, edges):
             return key == base
         return (scope.metrics.get(key) or scope.columns[key])["table"] == base
 
-    refs = [shape({"ref": options([key]), "aggregate": options(aggs)})
-            for key, aggs in scope.measures().items() if belongs(key)]
+    demanded = set(cue.grouped)
+    refs = []
+    for key, aggs in scope.measures().items():
+        if not belongs(key) or (cue.aggregate and cue.aggregate not in aggs):
+            continue
+        if key in scope.metrics and not demanded <= set(scope.metrics[key]["dimensions"]):
+            continue
+        refs.append(shape({"ref": options([key]), "aggregate": options([cue.aggregate] if cue.aggregate else aggs)}))
     dims = aliases("group") if "group" in scope.grants else []
+    for ref, _ in cue.measures:
+        if ref in scope.metrics:
+            dims = [d for d in dims if d in scope.metrics[ref]["dimensions"]]
+    if not refs or not demanded <= set(dims):
+        return None, None
     dates = aliases("date") if "date" in scope.grants else []
-    available = dict(source=options([base]), measures=dict(array(refs, 3), minItems=1),
+    available = dict(source=options([base]), measures=dict(array(refs, 1), minItems=1),
                      dimensions=array([options(dims)] if dims else [], 4),
                      links=edges, date=options(["", *dates]))
     for field in ("start", "end_exclusive"):
@@ -142,7 +153,9 @@ def query_shapes(scope):
     for base, connected, edges in projections(scope):
         if any(scope.columns[c]["table"] not in connected for c in columns):
             continue
-        available, filters = base_fields(scope, base, connected, edges)
+        available, filters = base_fields(scope, base, connected, edges, cue)
+        if available is None:
+            continue
         if cue.period:
             date, first, end, relation = cue.period
             available.update(date=options([date]), start=options([first]), end_exclusive=options([end]),
@@ -161,7 +174,8 @@ def query_shapes(scope):
             available["measures"] = {"const": [{"ref": key or base, "aggregate": aggregate}]}
             available["calculation"] = options(op for op in choices(scope)["calculation"] if op != "nulls")
         if cue.measures:
-            if any((scope.metrics.get(k) or scope.columns[k])["table"] != base for k, _ in cue.measures):
+            if any((k if k in scope.tables else (scope.metrics.get(k) or scope.columns[k])["table"]) != base
+                   for k, _ in cue.measures):
                 continue
             available["measures"] = {"const": [{"ref": key, "aggregate": op} for key, op in cue.measures]}
         if cue.plain:
@@ -195,8 +209,10 @@ def query_shapes(scope):
                 projection["source"] = options(["", base])
                 if cue.keep_measure:
                     projection["measures"] = {"const": []}
-                elif not cue.count and not cue.measures:
-                    projection["measures"] = dict(available["measures"], minItems=0)
+                elif not (cue.count or cue.measures or cue.aggregate):
+                    single = dict(available["measures"], minItems=0)
+                    projection["measures"] = ({"anyOf": [single, {"const": state["measures"]}]}
+                                              if len(state["measures"]) > 1 else single)
             unchanged = ["inherit"]
             if cue.exclude_first:
                 unchanged = ["exclude_first"]
@@ -284,6 +300,12 @@ def sampler(job):
     return deepcopy(job.schema)
 
 
+def identifiers(values, allowed, limit, duplicate):
+    unique = {member(value, allowed) for value in items(values, limit)}
+    require(len(unique) == len(values), duplicate)
+    return unique
+
+
 def validate(plan, scope, *, previous=False):
     """Independently enforce field types, operation and reference scope at both boundaries."""
     require(type(plan) is dict and set(plan) == set(ORDER))
@@ -299,10 +321,10 @@ def validate(plan, scope, *, previous=False):
         record(measure, "ref aggregate")
         ref = member(measure["ref"], aggregates)
         agg = member(measure["aggregate"], aggregates[ref])
-        require((ref, agg) not in selected)
+        require((ref, agg) not in selected, "invalid_plan_metric")
         selected.add((ref, agg))
-    dims = proposal.subset(plan["dimensions"], scope.role("group"), 4)
-    links = proposal.subset(plan["links"], scope.links, 5)
+    dims = identifiers(plan["dimensions"], scope.role("group"), 4, "invalid_plan_edit")
+    links = identifiers(plan["links"], scope.links, 5, "invalid_plan_link")
     when = member(plan["date"], ["", *scope.role("date")])
     start, end = plan["start"], plan["end_exclusive"]
     if start != "" or end != "":
@@ -321,7 +343,7 @@ def validate(plan, scope, *, previous=False):
             require(value == "")
         else:
             require(scope.values[member(value, scope.values)]["column"] == column)
-        require((column, op, value) not in filtered)
+        require((column, op, value) not in filtered, "invalid_plan_edit")
         filtered.add((column, op, value))
     for used, grant in ((dims, "group"), (links, "join"), (filters, "filter"), (when or start, "date")):
         require(not used or grant in scope.grants)

@@ -6,8 +6,9 @@ resolve new entities, grant an operation, execute SQL or write accepted state.
 from dataclasses import dataclass
 import re
 
-from .plan_labels import (INTERVAL, LIST, OPERATOR, SUFFIX_INCLUDE, SUFFIX_NEGATIVE, after, before, cohort,
-                          comparison, fields, folded, group_fields, has, mentions, phrase,
+from .plan_labels import (COUNT, DISTINCT, INTERVAL, LIST, OPERATOR, SUFFIX_INCLUDE, SUFFIX_NEGATIVE,
+                          after, before, cohort, comparison, fields, folded, group_fields, has, mentions,
+                          operator_hits, phrase,
                           ranked_change, ranking as requested_ranking, selection)
 from .plan_periods import POINT, calendar_window, calendar_years, time_signal
 from .proposal import require
@@ -20,8 +21,6 @@ REFERENCE = (r"same|those|them|that|these|it|previous (?:analysis|result|filters
 ACTION = (r"add|remove|omit|exclude|restrict|filter|narrow|change|swap|replace|only|limit|"
           r"sirf|keval|hatao|hata|badlo|rakho|सिर्फ|केवल|हटाएँ|हटाओ|रखें|बदलें|छोड़कर")
 MISSING = r"missing|lacks?|absent|unknown|null|unrecorded|bina|gayab|darj nahi|गायब|अनुपलब्ध|मान नहीं|दर्ज नहीं"
-COUNT = r"count|number of|how many|kitni|kitne|gino|sankhya|गिनती|कितने|कितनी|संख्या|गिनें"
-DISTINCT = r"distinct|unique|different|alag(?:[ -]alag)?|भिन्न|अलग(?:-अलग)?"
 PRESENT = r"populated|present|recorded|non[ -]?null|not null|maujood|दर्ज|भरे हुए|उपलब्ध"
 DISJUNCTION = r"or|either|ya|या|अथवा"
 SORT = r"sort|sorted|order|ordered|ascending|descending|क्रम|chhote se|bade se"
@@ -280,6 +279,7 @@ class Evidence:
     change: str | None
     exclude_first: bool
     value_edit: bool
+    aggregate: str | None
 
     def describe(self):
         result = {}
@@ -295,6 +295,8 @@ class Evidence:
             result["measure_pairs"] = self.measures
         elif self.keep_measure:
             result["keep_prior_measure"] = True
+        if self.aggregate:
+            result["aggregate"] = self.aggregate
         if self.period:
             result["calendar_bounds"] = self.period
         if self.ranking:
@@ -368,6 +370,11 @@ class Evidence:
         if self.measures:
             require(tuple((m["ref"], m["aggregate"]) for m in plan["measures"]) == self.measures,
                     "invalid_plan_metric")
+        elif self.aggregate:
+            require(len(plan["measures"]) == 1 and plan["measures"][0]["aggregate"] == self.aggregate,
+                    "invalid_plan_metric")
+        elif len(plan["measures"]) > 1:
+            require(prior and plan["measures"] == prior["measures"], "invalid_plan_metric")
         if self.count:
             col, op = self.count
             require(plan["measures"] == [{"ref": col or base, "aggregate": op}] and plan["calculation"] != "nulls",
@@ -522,6 +529,11 @@ def inspect(scope):
     measures, unclear = selection(scope, text, hits, metrics, grouped)
     count, nulls, unknown_count = counting(scope, text, hits, targets, names, metrics or measures, values)
     values += nulls
+    unclear |= any(op in ("count", "count_distinct") and (k, "is_null", "") in nulls for k, op in measures)
+    if len(nulls) == 1 and has(COUNT, text):
+        for (_, b, left, _), (a, _, right, _) in zip(hits, hits[1:]):
+            if re.fullmatch(LIST, text[b:a]) and nulls[0][0] in [*left, *right]:
+                unclear = True
     blocked = bool(ambiguous or invalid_rank or len(values) > 6 or len(set(grouped)) > 4 or (replacing and not follow)
                    or (ranking and ("rank" not in scope.grants or ranking[1] > scope.budget["rows"]))
                    or (period and ("date" not in scope.grants or
@@ -576,7 +588,17 @@ def inspect(scope):
     plain = bool(not change and (rank_edit or exclude_first or
                  (state is None and (count or measures) and not has(calculations, text)
                   and "%" not in text)))
+    aggregate = None
+    if not (measures or count or keep or change or has(calculations, text)):
+        # The named operation can be certain even when the model must resolve
+        # the operand. Do not read an operator out of a value or field label.
+        verbs = {op for a, b, op in operator_hits(text)
+                 if not any(i <= a and b <= j for i, j, *_ in (*hits, *metrics, *names))}
+        if len(verbs) == 1:
+            aggregate, = verbs
+        elif verbs:
+            blocked = True
     return Evidence(follow, values, grouped, count, blocked, exact,
                     simple, keep, period, ranking, simple and not has(SORT, text), period_edit, untimed, required_edit,
                     measures, exact_groups, grain, group_edit, drill, retain, rank_edit, plain, change, exclude_first,
-                    bool(operand))
+                    bool(operand), aggregate)
