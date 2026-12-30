@@ -12,9 +12,20 @@ GPU = ("parallel/gpu/", "docs/windows/", "deploy/windows/", "tests/windows/")
 
 
 # These exact independent reviews confer no ownership or task credit.
-GPU_REVIEWS = {
-    "K06": ("win-pg-source-01", "a7d3634835ae01f8d40a86365809cb0a2089431732f8776fb74f9747d760631c"),
-    "R15": ("win-binding-01", "abc0dc33eae33697c4263755579ae1cf13b04aadab30b715c9bfcbd18ad0010c"),
+INDEPENDENT_REVIEWS = {
+    ("gpu", "K06"): (
+        "win-pg-source-01",
+        "a7d3634835ae01f8d40a86365809cb0a2089431732f8776fb74f9747d760631c",
+    ),
+    ("gpu", "R15"): (
+        "win-binding-01",
+        "abc0dc33eae33697c4263755579ae1cf13b04aadab30b715c9bfcbd18ad0010c",
+    ),
+    # GPU-K21-021 confirmed the pre-turn hold and the separately completed Mac trial.
+    ("mac", "K21"): (
+        "mac-model-turn-01",
+        "c1374334377e4337c0e2e55a8d066debc3bdbc9354e09073e2829fd3844e153b",
+    ),
 }
 
 
@@ -43,13 +54,8 @@ def owned_runs(host, rows, raw):
     for task in list(runs):
         if task in rows and host in rows[task]["owners"]:
             continue
-        if (
-            host == "gpu"
-            and task in GPU_REVIEWS
-            and task in rows
-            and runs[task] == (GPU_REVIEWS[task][0], True)
-            and pins[task] == GPU_REVIEWS[task][1]
-        ):
+        review = INDEPENDENT_REVIEWS.get((host, task))
+        if task in rows and review and runs[task] == (review[0], True) and pins[task] == review[1]:
             del runs[task]
             continue
         raise ValueError("unexpected case owner")

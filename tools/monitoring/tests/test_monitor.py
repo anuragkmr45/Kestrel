@@ -139,7 +139,7 @@ class Accounting(unittest.TestCase):
 
     def test_gpu_binding_review_never_grants_mac_decision_credit(self):
         raw = (
-            'case_id,run_id,release_id,fixture_revision,role_class,model_revision,tokenizer_revision,template_revision,policy_revision,catalogue_revision,workflow_revision,schema_revision,workload_class,route,expected_result_ref,observed_result_ref,state_matched,state_total,complete_evidence,unexpected_effects,queue_ms,model_ms,warehouse_ms,render_ms,elapsed_ms,redacted_trace_ref,verdict,reviewer,decision_expiry_utc\n'
+            "case_id,run_id,release_id,fixture_revision,role_class,model_revision,tokenizer_revision,template_revision,policy_revision,catalogue_revision,workflow_revision,schema_revision,workload_class,route,expected_result_ref,observed_result_ref,state_matched,state_total,complete_evidence,unexpected_effects,queue_ms,model_ms,warehouse_ms,render_ms,elapsed_ms,redacted_trace_ref,verdict,reviewer,decision_expiry_utc\n"
             'R15,win-binding-01,,0.3,synthetic,,,,,,1,1,development,Windows review of MAC-R15-001 with synthetic placement only,count complete gateway and worker pairs across overlapping domains,"8 app and 2 serving roles, 0 pairs after inference-host loss. Two-pair case left 1 of each role and 0 bindings on shared loss",,,,0,,,,,,,PASS structural control. Q7 open,,\n'
         )
         rows = {"R15": {"owners": ("mac",)}}
@@ -153,9 +153,34 @@ class Accounting(unittest.TestCase):
         with patch.object(monitor, "git", return_value="old"):
             self.assertEqual(monitor.reviewed_cache(old, new), new)
             self.assertEqual(monitor.reviewed_cache(new, old), new)
-        with patch.object(monitor, "git", return_value="other"):
-            with self.assertRaisesRegex(ValueError, "diverged"):
-                monitor.reviewed_cache(old, new)
+        with (
+            patch.object(monitor, "git", return_value="other"),
+            self.assertRaisesRegex(ValueError, "diverged"),
+        ):
+            monitor.reviewed_cache(old, new)
+
+    def test_mac_model_receipts_never_grant_windows_credit(self):
+        # Read the two original redacted records, including the pre-turn hold.
+        # The complete ordered pair must match the independent review.
+        log = Path(__file__).resolve().parents[3] / "parallel/mac/cases.csv"
+        header, *entries = log.read_text().splitlines()
+        hold, completed = (row for row in entries if row.startswith("K21,"))
+        rows = {"K21": {"owners": ("gpu",)}}
+        raw = f"{header}\n{hold}\n{completed}"
+        self.assertEqual(owned_runs("mac", rows, raw), {})
+        self.assertEqual(critical_effects(raw), set())
+        for altered in (
+            f"{header}\n{completed}",
+            f"{header}\n{completed}\n{hold}",
+            raw.replace("HOLD", "PASS"),
+            raw.replace("180.", "181."),
+            raw.replace("K21,", "K26,"),
+            raw + "\n" + completed.replace("mac-model-turn-01", "mac-model-turn-02"),
+        ):
+            with self.assertRaises(ValueError):
+                owned_runs("mac", rows, altered)
+        with self.assertRaises(ValueError):
+            claims('{"K21":{"state":"verified","note":"client only"}}', rows, "mac")
 
     def test_stale(self):
         self.assertEqual(freshness(1799, True, False, False), "recent")

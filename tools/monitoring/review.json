@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "ca8f257500f228f2fba452727e7bce58603ae67d",
+  "peer": "384f7a6065a1a8d403d0853b0bb385588e9ccc8a",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -150,31 +150,23 @@
       "mac": "mac-joint-pair-01",
       "gpu": "win-compare-01",
       "joint": "fc9e1d1 parallel/mac/handoffs/inference-contract.md"
+    },
+    "K21": {
+      "gpu": "win-application-join-01"
+    },
+    "R11": {
+      "mac": "mac-fallback-joint-01",
+      "gpu": "win-fallback-join-01",
+      "joint": "cfbbcc4 parallel/mac/handoffs/R11.md"
     }
   },
   "holds": {
-    "K21": {
-      "owner": "gpu",
-      "severity": "P1",
-      "problem": "4B qualification required",
-      "cause": "K19, R08 and R05 passed. No accepted model response or paired model trace.",
-      "action": "Verify the gated local model, exact tokenizer boundary and peak memory. Require separate live identities and matched traces.",
-      "intervention": false
-    },
-    "R11": {
-      "owner": "mac/gpu",
-      "severity": "P2",
-      "problem": "Fallback qualification",
-      "cause": "K21 pending",
-      "action": "Compare live baseline without optional components",
-      "intervention": false
-    },
     "K23": {
       "owner": "mac/gpu",
       "severity": "P2",
       "problem": "Proposal validation",
-      "cause": "K21 and R11 pending",
-      "action": "Repeat bounded proposal checks on the qualified model",
+      "cause": "Both application freezes passed. Windows live evidence pending.",
+      "action": "Reconcile the 109 frozen inputs and six additional controls with state, measurements, failures and retirement.",
       "intervention": false
     },
     "R09": {
@@ -195,8 +187,8 @@
     }
   },
   "environment": {
-    "gpu": "K19 original pair and R08 authenticated synthetic integration verified. Temporary access retired. No accepted model response.",
+    "gpu": "K19 and R08 verified. K21 4B BF16 paired application turn verified with 17,031 MiB peak device use. R11 verified on two separate cold starts. Both grants retired.",
     "mac": "ARM64 CPU synthetic dashboard and recovery tests. Preserve 20 GiB free and two warehouse sessions."
   },
-  "mac": "fc9e1d128ecd8381c851783ed1d745be9840605a"
+  "mac": "cfbbcc4d1faab4636b00b52118ba74fe0eabbc92"
 }
