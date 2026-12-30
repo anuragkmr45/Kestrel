@@ -270,6 +270,30 @@ class PrivateInference(Loopback):
         self.assertEqual((self.admitted, len(self.calls)), (4, 5))
         self.assertEqual(len({call[1] for call in self.calls}), 1)
 
+    async def test_pairing_applies_its_own_expiry_limit_before_tls_clipping(self):
+        folder, _, identity, _ = self.smoke_files()
+        now = datetime.now(UTC)
+
+        def grant(seconds):
+            expiry = now + timedelta(seconds=seconds)
+            identity.write_bytes(encode({"token": self.active.token, "expires_at": expiry.isoformat()}))
+
+        with patch("checks.inference_smoke.datetime", wraps=datetime) as clock:
+            clock.now.return_value = now
+            for seconds in (900.000001, 901, 3600, 0.999999):
+                grant(seconds)
+                with (
+                    self.subTest(seconds=seconds),
+                    self.assertRaisesRegex(PermissionError, "pairing_expiry"),
+                    pairing(folder, lambda: True),
+                ):
+                    pass
+            self.assertEqual((len(self.calls), self.admitted), (0, 0))
+            grant(900)
+            with pairing(folder, lambda: True) as client:
+                self.assertEqual(await smoke(client), 5)
+        self.assertEqual((len(self.calls), self.admitted), (5, 4))
+
     async def test_pairing_rejects_rotation_between_calls(self):
         folder, _, identity, _ = self.smoke_files()
         with (

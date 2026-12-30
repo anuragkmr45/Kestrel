@@ -117,7 +117,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "MAC-R08-014 and GPU-R08-022. Both restricted Git directions and dedicated enrollment identity confirmed. Inactive grant controls passed. Require clean K19 repeat, temporary permission, one paired test, matched receipts and retirement."
+    "note": "MAC-R08-015 matched GPU-R08-023. Await original K19 pair, current reverse read and effective temporary permission before activation. One paired test, matched receipts and retirement remain."
   },
   "R11": {
     "state": "blocked",

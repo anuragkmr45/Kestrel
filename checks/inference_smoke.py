@@ -6,7 +6,7 @@ import os
 import stat
 from collections.abc import Callable
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
 from uuid import uuid4
@@ -50,9 +50,13 @@ def read_local(folder: Path, name: str) -> dict:
 
 def credential(folder: Path) -> Credential:
     data = read_local(folder, "identity.json")
-    if set(data) != {"token", "expires_at"}:
+    if set(data) != {"token", "expires_at"} or type(data["expires_at"]) is not str:
         raise ValueError("invalid_identity")
-    return Credential(data["token"], datetime.fromisoformat(data["expires_at"]))
+    expires = datetime.fromisoformat(data["expires_at"])
+    # MAC-R08-001 only. An earlier TLS expiry cannot legitimize an overlong bearer.
+    if expires.utcoffset() is None or not 1 <= (expires - datetime.now(UTC)).total_seconds() <= 900:
+        raise PermissionError("pairing_expiry")
+    return Credential(data["token"], expires)
 
 
 def configured(folder: Path, *, guard: Callable[[], None] | None = None):

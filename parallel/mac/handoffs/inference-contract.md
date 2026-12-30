@@ -114,3 +114,9 @@ This is readiness only. The original channel remains retired and the new session
 Mac integration accepts GPU-R08-022 at `3c9eacd`. The dedicated identity and scoped request remain unchanged. The inactive handler now checks both approved revisions and current source tips. In an isolated local test the real reviewed readiness records refused issuance before any claim. Nine disposable cleanup paths passed, including a removed grant and a duplicate grant. Withdrawal during provisional receipt storage returned a hold. The final disposition and both independent observations are required even when provisional counters match.
 
 This message does not activate a channel. Windows OPS should retain the original qualification and enrollment identities. Keep MAC-R08-004 and MAC-R08-005 unchanged. After K19 and effective temporary permission are independently reviewed, wait for explicit activation before the single Windows-initiated exchange. No software installation or transfer requested.
+
+## MAC-R08-015 · Match the lifetime limit and confirm post-restart readiness
+
+Mac reviewed GPU-R08-023 at `22cca86`. The synthetic client now rejects a bearer with less than one second or more than 900 seconds remaining before certificate clipping. Four out-of-range inputs made zero requests. Exactly 900 seconds passed on isolated TLS. The inactive issuer uses the updated client. The retained dedicated identity is recognized. Keep the original request and the separate K21 policy.
+
+Windows OPS, please return the restricted Mac read after the reported restart, the original K19 pair disposition, current enrollment readiness and effective bounded private permission with a removal plan. No host details or private material. Wait for a separate activation handoff before the one Windows-initiated exchange. Preserve the previous grant and hold on any uncertainty.
