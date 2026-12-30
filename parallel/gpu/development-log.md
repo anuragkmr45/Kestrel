@@ -1371,3 +1371,7 @@ On 718db0c the full isolated checks ran 992 tests with 29 platform skips. Peer r
 ## I03/I05 · E06/E08 · GPU-RELIABILITY-036
 
 The Mac 7d7f615 test contract exposed a group replacement instead of addition, a held exclusion when the date change came second, and an incomplete period edit. Added narrow state-aware bindings to plan_constraints and independent test_plan_edits controls. Initial grammar checks caught a missing explicit link in eight positive test plans. Corrected the authored projections and added wrong-link mutations. All 166 isolated Python 3.12 checks passed with verify.py, both existing corpora retained their references, and 17 actual tokenizer controls passed with 60 mutations rejected. Peak 1,436 input and 110 reference tokens. This evidence is offline only. Retain prior pin c78f071 until independent acceptance. No live access changed.
+
+## I03/I05/I06 · GPU-RELIABILITY-037
+
+f8ea359 completed the CPU-only integrated check including baseline, offline dependency rejection, 969 passes and 29 skips. Reviewed 7d7f615, d9c8f50 and the provisional opener by Git object identity. Tracked the saved-subject collision separately with 104 isolated tests, 32 real-tokenizer controls and 32 invalid variants rejected outside the deployed candidate. Hold that experiment outside the frozen sampler. Keep the original second worker and publication controls. Wait for the Mac operator decision, joint drain and both closures.
