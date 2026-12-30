@@ -10,6 +10,14 @@ from ..store import scoped
 from . import access
 from .pages import Cursors
 
+METADATA = f"""
+    SELECT r.manifest,r.snapshot_ref,r.expires_at>clock_timestamp() FROM results r
+    JOIN threads h USING(tenant_id,thread_id)
+    WHERE r.tenant_id=%s AND r.result_id=%s
+      AND h.archived_at IS NULL AND r.revoked_at IS NULL AND r.scope_ref=%s
+      AND {access.READABLE_RESULT}
+"""
+
 
 class Results:
     def __init__(self, pool, warehouse: Warehouse, cursors: Cursors):
@@ -18,22 +26,7 @@ class Results:
     def metadata(self, call: Call, key: UUID):
         with scoped(self.pool, call.principal, call.operation) as c:
             meta, snapshot, valid = access.found(
-                c.execute(
-                    """SELECT r.manifest,r.snapshot_ref,
-                r.expires_at>clock_timestamp() FROM results r
-                JOIN operations o USING(tenant_id,thread_id,operation_id)
-                JOIN turns t USING(tenant_id,thread_id,turn_id)
-                JOIN threads h USING(tenant_id,thread_id)
-                WHERE r.tenant_id=%s AND r.result_id=%s
-                  AND h.archived_at IS NULL AND r.revoked_at IS NULL AND r.scope_ref=%s
-                  AND """
-                    + access.READABLE_RESULT,
-                    (
-                        call.principal.tenant_id,
-                        key,
-                        call.principal.scope_ref,
-                    ),
-                ).fetchone()
+                c.execute(METADATA, (call.principal.tenant_id, key, call.principal.scope_ref)).fetchone()
             )
             if not valid:
                 raise Problem(410, "result_expired")

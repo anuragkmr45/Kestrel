@@ -54,9 +54,8 @@ VISIBLE = f"""
 
 # An external effect can commit after cancellation or before control settlement.
 # Only the final state or an explicitly published verified checkpoint is readable.
-READABLE_RESULT = f"""
-    o.status='succeeded' AND o.external_ref=r.result_id::text
-    AND kestrel.sales_evidence(t.catalogue_id)
+_READABLE_TURN = f"""
+    kestrel.sales_evidence(t.catalogue_id)
     AND t.admitted_scope=r.scope_ref AND t.admitted_policy=current_setting('kestrel.policy_revision')
     AND (
         (t.status='succeeded' AND EXISTS (
@@ -69,6 +68,19 @@ READABLE_RESULT = f"""
            AND cited.revoked_at IS NULL AND {_ORIGIN}
         FROM results cited WHERE (cited.tenant_id,cited.thread_id,cited.result_id)
            =(r.tenant_id,r.thread_id,(r.manifest#>>'{{analysis,cohort,result_id}}')::uuid)))
+"""
+
+# Anchor each check to the single result. Joining all three relations lets
+# the planner evaluate the catalogue policy for every operation/turn pair
+# under RLS before it reaches the selected result. Both scalar lookups use
+# unique tenant/thread keys and a missing or invisible row fails closed.
+READABLE_RESULT = f"""
+    (SELECT o.status='succeeded' AND o.external_ref=r.result_id::text
+        AND (SELECT {_READABLE_TURN}
+             FROM turns t
+             WHERE (t.tenant_id,t.thread_id,t.turn_id)=(o.tenant_id,o.thread_id,o.turn_id))
+     FROM operations o
+     WHERE (o.tenant_id,o.thread_id,o.operation_id)=(r.tenant_id,r.thread_id,r.operation_id))
 """
 
 
@@ -116,8 +128,6 @@ def evidence(c: Connection, thread_id, result_id):
     (valid,) = found(
         c.execute(
             """SELECT r.expires_at>clock_timestamp() FROM results r
-        JOIN operations o USING(tenant_id,thread_id,operation_id)
-        JOIN turns t USING(tenant_id,thread_id,turn_id)
         WHERE r.thread_id=%s AND r.result_id=%s AND r.scope_ref=current_setting('kestrel.scope_ref')
           AND r.revoked_at IS NULL AND """
             + READABLE_RESULT,
