@@ -17,7 +17,7 @@
   },
   "K19": {
     "state": "blocked",
-    "note": "MAC-K19-REPEAT-002 open. 621.47 before and Compose passed. BF16, win-flash-01, win-gdn-01 and V2 win-mask-02 passed without weights. Same boot. Resume only the original pair after a later clean boot."
+    "note": "GPU-K19-REPEAT-007. One original observation. A later boot had two unexpected shutdown events and no orderly request. d3cc95a held both repeat paths. Owner clean restart required. No reinstall."
   },
   "K21": {
     "state": "blocked",
@@ -25,7 +25,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "MAC-R08-011 review. win-drain-01, win-settle-01 and win-binding-02 held withdrawal and record drift. 11 private controls, 37 mismatches held. Need K19, existing permission, paired evidence and retirement."
+    "note": "GPU-R08-021. Restricted Git working both directions. Previous authorization expired unused. Scoped request checked. Need K19, effective private permission, verified fresh session, one matched test, settled work and retirement. No issuance."
   },
   "K22": {
     "state": "verified",

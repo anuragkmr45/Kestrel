@@ -155,3 +155,7 @@ Use a separate sustained CPU control to collect complete counter intervals while
 ## K19, R08 and K35 · Terminal output and rollback
 
 Use the pinned SDK filter and actual CUDA grammar on a fixed token sequence before any authorized generation. Preserve the independent worker rejection of padding. Keep completed dispatches distinct from proof of current permission until final receipt processing finishes on both systems. On offline rollback, inspect the selected prior sources and only the declared migration additions. Replacing the previous inference adapter with the current one during a test would conceal a real difference. Exercise the old application only in the isolated CPU configuration.
+
+## K19 and R08 · 2026-12-30 recovery
+
+Check event history before spending the one CUDA repeat. Use the recovered restricted Git link to reconcile the new Mac evidence while waiting for the operator. Keep the expired window sealed. After K19 and private prerequisites, use the owner's single fresh six-hour permission with a distinct session, the existing validated request and the agreed short service lifetime. Stop on uncertain issuance, withdrawal or a counter mismatch.

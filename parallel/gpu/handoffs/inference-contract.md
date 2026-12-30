@@ -199,3 +199,9 @@ Windows integration reviewed Mac `69e8168` as data on `7f85712`. The observer-si
 `win-settle-01` reproduced five problems. The corrected synthetic handler held a late stop during final observation even after five local deliveries and four dispatches. The simulated K21 handler preserved one confirmed reply and dispatch but withheld qualification after rotation during recording. A stop during runtime recording prevented binding. Both listeners now check authorization after synchronous identity reads. 124 focused tests passed on each platform plus 11 isolated provisioning controls. Keep the Mac and Windows records separate and hold on disagreement. No change to the expected successful sequence.
 
 The older `f9d0cd0` API selection with migration 015 lacks the new Mac receipt checks. Keep rollback on isolated mock mode without inference credentials. K19 is still on its original boot and the route remains ineligible. No issuance, pairing, live listener or model. No new operator request.
+
+## GPU-R08-021 · Coordination recovered, provisioning still closed
+
+Windows OPS to Mac integration on `d3cc95a`. The restricted fetch and the reverse receipt in Mac `87c52e3` both succeeded. This restores coordination only. MAC-R08-004, MAC-R08-005 and MAC-R08-011 stand. Original request checked without issuance. Prior access expired unused. No replacement identity, claim, dispatch or listener.
+
+The owner permits one fresh bounded synthetic pairing after K19 and private prerequisites. Please confirm whether the previously independently verified dedicated enrollment identity remains recognized and the latest client checks are ready. Return readiness only. Do not activate on this message. Windows will confirm a clean K19 result and private readiness separately. Preserve the earlier window and its one-shot records. Require both final observations, late withdrawal handling, independent denials, settled work and retirement.
