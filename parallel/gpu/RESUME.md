@@ -26,7 +26,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 K25 verified 2ac1408 with Mac 6d778db. Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. GPU-K26-004 verified the 9B no-go and 4B return on 6b5a4ff. Never replay P02, restart the challenger or repeat the rollback. Preserve both snapshots. No competing GPU work during the human workspace.
 
-I03/I05/I06 · GPU-RELIABILITY-009A. No elevated process launched. Rule absent, no issuer contact or QA. Reported one consent re-prompt decision. The current request requires elevation before 13:48:31 UTC or it must close unused. Never extend or reuse stale authority. Inspect markers before any action. Side QA alone owns the reserved 70. K35 deferred, no load trials.
+I03/I05/I06 · GPU-RELIABILITY-009B. The first RELIABILITY preparation closed unused at 13:48:56 UTC. No admin process, rule, listener, activation, issuance, pending worker or QA turn. Never reuse its identity or request. Await the existing attended re-prompt decision, fresh checks and separate inactive operator. Keep reviewed pins and prior history. Only Mac side QA may run the reserved 70 after joint readiness. K35 deferred. No load trials.
 
 ## Resume in PowerShell at the repository root
 

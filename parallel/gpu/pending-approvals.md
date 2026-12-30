@@ -11,7 +11,7 @@ Review on return. Anurag Kumar owns the project decisions. Windows OPS and the M
 | K25 | Closed on both hosts. | Ten frozen pairs matched and retired. | Preserve the original records. Never repeat the comparison. |
 | K32 | One approved session closed. | Both sides retired and matched one follow-up. | No further action. Never reactivate. |
 | K26 | Closed. No further action. | 9B no-go and 4B restored. | No replay or further acquisition. |
-| I03 and I06 | Owner confirmed one additional RELIABILITY automated trial at 13:32 UTC. | Mac owns GUARDED drain. Both operators must independently confirm closure, candidate identity and local readiness. | One fresh, temporary Windows UAC prompt after checks. No overlapping permission, automatic extension or replay. |
+| I03 and I06 | Single RELIABILITY QA deployment authorized. The Windows prompt closed without launching the elevated process. | First preparation retired with zero grants, questions and issued credentials. Direct availability and consent re-prompt decision requested once. | Leave closed until attended. Verify both hosts and a fresh isolated preparation before one Windows UAC. Never extend the first window. |
 | K35 | Independent clean-host installation deferred by owner. | Preserve existing media and results. | No repeat drill. |
 | K36 and R14 | Two bounded 15-minute grants approved after K32 and joint checks. | MAC-K36-009. Both inactive until a fresh idle notice. | Separate UAC for each at readiness. No reuse or automatic retry. |
 
