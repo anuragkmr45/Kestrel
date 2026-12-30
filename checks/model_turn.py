@@ -19,9 +19,11 @@ from checks.paired_model import match_delivery
 from src.kestrel.adapters.inference.analysis import AnalysisClient
 from src.kestrel.adapters.inference.private import Credential
 from src.kestrel.control.service import Control
+from src.kestrel.domain.plan import SalesPlan
 from src.kestrel.http.auth import Identity, SyntheticIssuer
 from src.kestrel.http.generated.client import KestrelClient
 from src.kestrel.http.routes import create_api
+from src.kestrel.observations import Observations
 from src.kestrel.store import service_pool
 from src.kestrel.telemetry import Tracer
 from src.kestrel.worker.leases import Leases
@@ -50,6 +52,41 @@ def _attempts(admin, turn):
     ).fetchall()
 
 
+def _readback(result, page, operations, report, *, version, year, amount):
+    """Check the actual result and the server's own admission, without exporting any spans."""
+    expected = SalesPlan(year=year, excluded=("F",)).analysis()
+    require(
+        result["status"] == "succeeded"
+        and result["committed_version"] == version
+        and result["answer"] == f"India net revenue in {year} excluding F was INR {amount}."
+        and result["analysis"] == page["analysis"] == expected
+        and result["result_id"] == page["result_id"]
+        and page["rows"] == [[amount]]
+        and "next_cursor" not in page
+        and operations == [("query", "succeeded", UUID(result["result_id"]))]
+    )
+    required = (
+        "authorize",
+        "accepted",
+        "queue",
+        "graph.resolve",
+        "graph.retrieve",
+        "graph.plan",
+        "checkpoint.validate",
+        "graph.preflight",
+        "warehouse.execute",
+        "graph.verify",
+        "graph.compose",
+        "graph.complete",
+    )
+    require(
+        report["dropped"] == report["evicted"] == 0
+        and report["http"] == {"createTurn.2xx": 1}
+        and report["outcomes"] == {"ok": report["selected"]}
+        and all(report["timings"].get(stage, {}).get("samples") == 1 for stage in required)
+    )
+
+
 async def run(
     grant: TrialGrant,
     identity: Callable[[], Credential],
@@ -72,12 +109,13 @@ async def run(
             ).fetchone()
         )
         warehouse = Warehouse(readers)
-        jobs = Leases(workers, ((TENANT, INDIA),))
+        events = Observations()
+        jobs = Leases(workers, ((TENANT, INDIA),), tracer=events)
         worker = PilotWorker(jobs, warehouse)
         issuer = SyntheticIssuer(environment="development")
         token = issuer.issue("synthetic-india")
         service = Control(api_pool, warehouse=warehouse)
-        app = create_api(Identity(issuer, api_pool), service.handlers())
+        app = create_api(Identity(issuer, api_pool), service.handlers(), tracer=events)
         async with KestrelClient(
             "http://localhost", lambda: token, transport=httpx.ASGITransport(app=app)
         ) as api:
@@ -93,17 +131,39 @@ async def run(
                         "text": text,
                     },
                 )
-                return UUID(ticket["turn_id"])
+                turn = UUID(ticket["turn_id"])
+                (correlation,) = admin.execute(
+                    "SELECT correlation_id FROM kestrel.turns WHERE turn_id=%s", (turn,)
+                ).fetchone()
+                return turn, correlation
 
-            first = await submit("Show India net revenue in 2025 excluding product F.", 0)
+            async def verify(turn, correlation, version, year, amount):
+                result = await api.getTurn(turn_id=str(turn))
+                require(result["turn_id"] == str(turn) and "result_id" in result)
+                page = await api.getResult(result_id=result["result_id"])
+                operations = admin.execute(
+                    """SELECT o.kind, o.status, r.result_id FROM kestrel.operations o
+                       LEFT JOIN kestrel.results r USING (tenant_id, operation_id)
+                       WHERE o.tenant_id=%s AND o.turn_id=%s LIMIT 2""",
+                    (TENANT, turn),
+                ).fetchall()
+                _readback(
+                    result,
+                    page,
+                    operations,
+                    events.report(correlation),
+                    version=version,
+                    year=year,
+                    amount=amount,
+                )
+
+            first, seed = await submit("Show India net revenue in 2025 excluding product F.", 0)
             require(await worker.once() == "succeeded")
-            baseline = await api.getTurn(turn_id=str(first))
-            require("350.00" in baseline["answer"] and not _attempts(admin, first))
+            await verify(first, seed, 1, 2025, "350.00")
+            require(not _attempts(admin, first))
             grant.check()
-            turn = await submit("Keep these filters for 2024.", 1)
-            (correlation,) = admin.execute(
-                "SELECT correlation_id FROM kestrel.turns WHERE turn_id=%s", (turn,)
-            ).fetchone()
+            turn, correlation = await submit("Keep these filters for 2024.", 1)
+            require(seed != correlation)
             spans: list[str] = []
             reserved: list[Reservation] = []
             channel = OrderedClient(
@@ -132,8 +192,7 @@ async def run(
             worker.model = ModelRoute(lambda: AnalysisClient(channel, grant.check, FROZEN), reserve)
             require(await worker.once() == "succeeded")
             require(channel.answered and len(reserved) == 1 and len(spans) == 2)
-            result = await api.getTurn(turn_id=str(turn))
-            require(result["status"] == "succeeded" and "180.00" in result["answer"])
+            await verify(turn, correlation, 2, 2024, "180.00")
             rows = _attempts(admin, turn)
             require(
                 len(rows) == 2 and rows[-1][0] == reserved[0].challenge and rows[-1][-1] == "answered"
