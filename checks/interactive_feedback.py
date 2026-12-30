@@ -165,6 +165,14 @@ def verify():
         failed = uuid4()
         receipt(failed, 3, "failed")
         refused(Problem, lambda: send(cmd=failed, uid=uuid4()))
+        refused(
+            psycopg.errors.InsufficientPrivilege,
+            lambda: db.execute(
+                """INSERT INTO live_feedback(tenant_id,owner_id,command_id,feedback_id,categories,comment)
+               VALUES (%s,%s,%s,%s,ARRAY['interpretation'],'')""",
+                (tenant, owner, failed, uuid4()),
+            ),
+        )
         receipt(uuid4(), 4, "unknown")
         refused(Problem, send)
         role("k_control_owner")

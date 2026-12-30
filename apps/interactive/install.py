@@ -91,6 +91,7 @@ def install(c):
         extension(c, "isolation")
         extension(c, "freeze")
         extension(c, "feedback")
+        extension(c, "feedbackscope")
         return c.execute("SELECT tenant_id,owner_id,scope_ref FROM kestrel.live_operator").fetchone()
 
 
@@ -110,7 +111,8 @@ def search_index(c):
         migrate.expect(installed == [(tag,)], "Unexpected search release")
     added = extension(c, "discovery")
     notes = extension(c, "guidance")
-    return not installed or added or notes
+    bound = extension(c, "guidekeys")
+    return not installed or added or notes or bound
 
 
 def sync(c):
