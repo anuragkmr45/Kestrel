@@ -108,7 +108,8 @@ def search_index(c):
     else:
         migrate.expect(installed == [(tag,)], "Unexpected search release")
     added = extension(c, "discovery")
-    return not installed or added
+    notes = extension(c, "guidance")
+    return not installed or added or notes
 
 
 def sync(c):

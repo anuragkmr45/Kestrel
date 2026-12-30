@@ -377,8 +377,62 @@ async function objects(query,domain,after=""){
   }
   return page
 }
+function calculation(metric) {
+  const fields=metric.inputs.join(", ")+(metric.additional_inputs?" (+"+metric.additional_inputs+" more)":"")
+  return [metric.aggregation+" · "+metric.grain,metric.unit,
+    fields && "Inputs — "+fields,
+    metric.currency && "Currency field — "+metric.currency,
+    metric.date && "Date — "+metric.date,metric.calendar,metric.timezone].filter(Boolean).join(" · ")
+}
+function guidePanel(row,body) {
+  body.dataset.request=uuid()
+  const form=el("form",undefined,"actions")
+  const search=el("input"),submit=el("button","Find notes")
+  search.type="search"
+  search.maxLength=100
+  search.setAttribute("aria-label","Search reviewed notes")
+  search.placeholder="Filter by topic"
+  submit.type="submit"
+  const results=el("div",undefined,"notes")
+  results.setAttribute("aria-live","polite")
+  let request=0
+  const read=async (query,after="")=>{
+    const id=++request
+    const page=await api("browse",{query,domain:"",table:row.id,category:"guidance",after})
+    if(id!==request || !results.isConnected)return
+    if(!after)results.replaceChildren()
+    results.querySelector(".more")?.remove()
+    if(!page.items.length)results.append(el("p",query?"No matching notes for this source.":
+      "There are no current reviewed notes for this source. See Metrics for certified definitions.","subtle"))
+    for(const note of page.items) {
+      const section=el("section")
+      section.append(el("strong",note.title+" · v"+note.version),
+        el("p",note.kind+" · "+note.applies,"subtle"),el("p",note.detail))
+      const add=(label,value)=>{
+        if(value)section.append(el("p",label+" — "+value,"small"))
+      }
+      add("Sources",[...note.tables,...note.metrics].join(", "))
+      add("Exceptions",note.exceptions)
+      add("Fiscal policy",note.fiscal_calendar)
+      add("Data as of",note.fresh_at?new Date(note.fresh_at).toLocaleString():"No freshness record")
+      add("Owner",note.owner+" · "+note.source)
+      add("Review expires",new Date(note.expires_at).toLocaleString())
+      results.append(section)
+    }
+    if(page.after)results.append(button("More notes",run(()=>read(query,page.after)),"more"))
+  }
+  form.append(search,submit)
+  form.addEventListener("submit",event=>{
+    event.preventDefault()
+    run(()=>read(search.value.trim()))()
+  })
+  body.replaceChildren(form,results)
+  return read("")
+}
 async function detail(row,body,category,after=""){
+  const ticket=body.dataset.request=uuid()
   const page=await api("browse",{query:"",domain:"",table:row.id,category,after})
+  if(!body.isConnected||body.dataset.request!==ticket)return
   if(!after) body.replaceChildren()
   body.querySelector(".more")?.remove()
   if(category==="column"){
@@ -393,8 +447,8 @@ async function detail(row,body,category,after=""){
     }
   }else{
     if(!page.items.length)body.append(el("p","No certified metrics for this object. Check the permitted column operations.","small"))
-    else body.append(table(["Metric","Definition","Grain","Unit"],page.items.map((m)=>[
-      m.name+" · v"+m.version,m.definition,m.grain,m.unit])))
+    else body.append(table(["Metric","Definition","Calculation and inputs"],page.items.map((m)=>[
+      m.name+" · v"+m.version,m.definition,calculation(m)])))
   }
   if(page.after)body.append(button(category==="metric"?"More metrics":"More fields",run(()=>detail(row,body,category,page.after)),"more"))
 }
@@ -416,7 +470,7 @@ async function explore(after="") {
     if(metrics){
       head.append(el("h3",row.name),el("span",row.domain+" · Certified v"+row.version,"tag"))
       box.append(head,el("p",row.definition||"Definition unavailable"),
-        el("p",[row.source,row.aggregation,row.grain,row.unit].filter(Boolean).join(" · "),"subtle"))
+        el("p",row.source+" · "+calculation(row),"subtle"))
     }else{
       head.append(el("h3",row.name),el("span",[row.domain,...row.topics,row.kind].join(" · "),"tag"))
       box.append(head,el("p",row.description||"No published description","subtle"))
@@ -425,6 +479,7 @@ async function explore(after="") {
     const details=el("div")
     actions.append(button("Structure",run(()=>detail(row,details,"column"))),
       button("Metrics",run(()=>detail(row,details,"metric"))),
+      button("Reviewed notes",run(()=>guidePanel(row,details))),
       button("Use in conversation",()=>{
         if(busy||pending)return
         if(!choices.has(row.id)) {

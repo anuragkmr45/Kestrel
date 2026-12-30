@@ -104,6 +104,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#123d3a;padding:16px;
 #search input{flex:1;min-width:180px}
 .object,.panel{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 .object .actions{justify-content:flex-start}
+.object .actions input{width:min(100%,20rem)}
+.notes section{border-top:1px solid var(--line);padding:16px 0 4px;margin-top:12px;overflow-wrap:anywhere}
+.notes p{margin:6px 0}
 dialog{width:min(420px,90%);padding:24px;border:0;border-radius:18px;color:inherit}
 dialog::backdrop{background:#082a2a66;backdrop-filter:blur(3px)}
 dialog h2{margin:0}

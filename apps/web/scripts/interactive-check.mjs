@@ -47,7 +47,17 @@ try {
         // Approved sources may have been added after the original seed.
         assert(expected.every(name=>matches.includes(name)))
       }else assert.deepEqual(matches,expected)
-      if(expected.length===1)assert((await at("objects").textContent()).includes("fulfilled orders"))
+      if(expected.length===1){
+        const text=await at("objects").textContent()
+        assert(text.includes("fulfilled orders") && text.includes("Asia/Tokyo") && text.includes("lead_days"))
+        await page.getByRole("button",{name:"Reviewed notes"}).click()
+        const search=page.getByRole("searchbox",{name:"Search reviewed notes"})
+        await search.fill("absentverificationterm")
+        await search.press("Enter")
+        await page.getByText("No matching notes for this source.").waitFor()
+        await page.getByRole("button",{name:"Metrics",exact:true}).click()
+        await page.getByText("Calculation and inputs").waitFor()
+      }
       await at("new").click()
       await at("question").waitFor()
     }

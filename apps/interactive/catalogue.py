@@ -333,6 +333,14 @@ def metric_entry(name, detail):
         "grain": annotation(detail["grain"], 80),
         "unit": annotation(detail["unit"], 48),
         "aggregation": detail["operation"],
+        "timezone": annotation(detail["timezone"], 64),
+        "calendar": annotation(detail["calendar"], 40),
+        "date": annotation(detail.get("date"), 64),
+        "currency": annotation(detail.get("currency"), 64),
+        # The publisher rechecks every required field. Dimensions can name external
+        # sources that the caller cannot see, so never project that unfiltered list.
+        "inputs": [annotation(k, 64) for k in detail["requires"][:8]],
+        "additional_inputs": max(0, len(detail["requires"]) - 8),
     }
 
 
@@ -373,6 +381,59 @@ def directory(db, query, domain, after):
     return result
 
 
+def guidance(db, relation, query, after):
+    """Source-specific references for people only. Never append these to model context."""
+    cursor = UUID(after) if after else UUID(int=0)
+    valid(not after or (cursor.version == 4 and str(cursor) == after))
+    words = clean(query, 100) if query else ""
+    rows = db.execute(
+        """SELECT id,kind,version,title,provenance,business_owner,applies,body,
+                 exceptions,fiscal_calendar,fresh_at,expires_at,sources,metrics
+          FROM insight.reviewed_guide
+          WHERE relation=%s AND id>%s
+            AND (%s='' OR terms @@ plainto_tsquery('english',%s))
+          ORDER BY id LIMIT 5""",
+        (relation, cursor, words, words),
+    ).fetchall()
+    entries = []
+    for (
+        _,
+        kind,
+        version,
+        title,
+        origin,
+        owner,
+        applies,
+        body,
+        exceptions,
+        fiscal,
+        fresh,
+        expires,
+        sources,
+        metrics,
+    ) in rows[:4]:
+        entries.append(
+            {
+                "kind": kind,
+                "version": version,
+                "title": annotation(title, 100),
+                "source": annotation(origin, 120),
+                "owner": annotation(owner, 80),
+                "applies": annotation(applies, 180),
+                "detail": annotation(body, 500),
+                "exceptions": annotation(exceptions, 240),
+                "fiscal_calendar": annotation(fiscal, 80),
+                "fresh_at": fresh.isoformat() if fresh else "",
+                "expires_at": expires.isoformat(),
+                "tables": sources,
+                "metrics": metrics,
+            }
+        )
+    result = {"items": entries, "after": str(rows[3][0]) if len(rows) > 4 else ""}
+    encode(result, 48000)
+    return result
+
+
 def browse(db, *, query, domain, after, table, category):
     """Keyset table and column pages. Physical OIDs are selectors, never grants."""
     valid(
@@ -384,7 +445,7 @@ def browse(db, *, query, domain, after, table, category):
         and len(after) <= (139 if category == "metric" and not table else 128)
         and type(table) is int
         and 0 <= table < 2**32
-        and category in ("table", "column", "metric")
+        and category in ("table", "column", "metric", "guidance")
     )
     snapshot(db)
     if category == "metric" and not table:
@@ -446,6 +507,8 @@ def browse(db, *, query, domain, after, table, category):
         return {"items": items, "after": str(ids[11]) if len(ids) > 12 else ""}
     rows = relations(db, [table])
     permit(rows and (not domain or domain in [rows[0]["domain"], *rows[0].get("topics", [])]))
+    if category == "guidance":
+        return guidance(db, table, query, after)
     info = rows[0]
     data = db.execute(
         """SELECT item,label,detail FROM insight.document
