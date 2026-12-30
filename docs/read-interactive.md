@@ -48,6 +48,12 @@ Ask what happens to a NULL when a category is excluded. SQL inequality leaves un
 
 For each finding, record the version, expected rows, actual outcome, owner and the evidence that would disprove it. Use [the canonical issue register](operations/interactive-issues.csv) to distinguish a confirmed incident from a test case or hypothetical risk. Never copy credentials, personal prompts or private identifiers into a report.
 
+### Trace a real failure from the register to the code
+
+Find IS-052 and read QA-RELIABILITY-019 and 020 in the [handoff log](../parallel/mac/handoffs/K36.md). First, predict where a missing predicate could disappear. Then read [the inspection branch](../apps/interactive/planning.py) and its [subject check](../apps/interactive/inspection.py). Work out whether a new SQL statement would have run at all. Check the difference between a request to display a result and one that changes the selected members in [these contract cases](../tests/contract/test_presentation_intent.py).
+
+Use the [two-panel comparison](operations/interactive-evaluation.md#second-assessment-of-the-same-70-questions) to explain how five more exact answers overall can coexist with three fewer exact answers on the additional questions. Identify the denominator for each number before looking at latency. Finally, name the evidence needed to claim the fix works with a live planner.
+
 ## 5. Finish the handbook in context
 
 - Read [workflow and recovery](02-Workflow.md), [database](03-Database.md) and [HTTP](04-API.md) together. Explain how the system distinguishes an identical receipt from a new command.
