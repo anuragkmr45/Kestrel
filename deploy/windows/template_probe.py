@@ -9,6 +9,9 @@ COMMON = ("contracts/workflow.json", "examples/agent.json", "deploy/windows/fixt
 PROGRAMS = {
     "turn_two": ("deploy/windows/turn_two.py",),
     "positive_meter": ("deploy/windows/positive_meter.py",),
+    "human_meter": ("contracts/agent.schema.json", "deploy/windows/positive_meter.py",
+                    "deploy/windows/human_meter.py", "deploy/windows/proposal.py",
+                    "deploy/windows/context_limit.py", "deploy/windows/qualification_case.py"),
     "history_budget": ("contracts/agent.schema.json", "deploy/windows/development_cases.py",
                        "deploy/windows/proposal.py", "deploy/windows/history_budget.py"),
 }
@@ -39,6 +42,10 @@ def invoke(name):
         from . import positive_meter
         raw = b"".join(positive_meter.inputs())
         positive_meter.split(raw)
+    elif name == "human_meter":
+        from . import human_meter
+        raw = b"".join(human_meter.inputs())
+        human_meter.split(raw)
     gpu_kit.inspect_local()
     folder = Path(os.environ["LOCALAPPDATA"]) / "Kestrel/development/models" / stage_model.PIN["revision"]
     with TemporaryDirectory(prefix="kestrel-render-") as tmp:

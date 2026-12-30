@@ -29,6 +29,7 @@ INPUTS = ("checks/*.py", "checks/requirements.txt", "db/001_core.sql", "contract
           "planning/Case-report.csv", "examples/agent.json", "examples/sales.sql", "examples/api/cohort*",
           "examples/capacity.json", "parallel/mac/status.json", "parallel/gpu/status.json",
           "deploy/windows/*.py", "deploy/windows/bi-images.json", "deploy/windows/driver-packages.json",
+          "deploy/windows/human-meter.json",
           "deploy/windows/endpoint.example.json", "deploy/windows/model-endpoint.example.json",
           "deploy/windows/qwen4b.files.json", "deploy/windows/qwen9b.files.json", "deploy/windows/runtime.json",
           "deploy/windows/compose.gpu.yaml", "deploy/windows/.dockerignore", "deploy/windows/checks.lock",

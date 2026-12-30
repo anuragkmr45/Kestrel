@@ -25,6 +25,17 @@ OBSERVED = (
 COMPACT = (65, 65, 63, 63)
 
 
+def columns(local, template, context, packet):
+    """Seven compact values in the agreed metering order. No delimiters."""
+    return (
+        {k: local[k] for k in ("instruction", "state", "current_request")},
+        dict(aliases=local["aliases"], schema=template["schema"]),
+        local["prior_topics"], template, dict(context, summary=""),
+        {k: context[k] for k in ("request", "summary")},
+        dict(messages=packet["messages"]),
+    )
+
+
 def inputs():
     """Read two pinned synthetic data blobs. Each position starts with a fresh template."""
     from . import period_cases, positive_cases, proposal, turn_two
@@ -44,14 +55,7 @@ def inputs():
         local["aliases"]["e8"] = "C"
         local["prior_topics"] = proposal.summary(context["summary"])
         message["content"] = fixture.encode(local).decode()
-        columns = (
-            {k: local[k] for k in ("instruction", "state", "current_request")},
-            dict(aliases=local["aliases"], schema=template["schema"]),
-            local["prior_topics"], template, dict(context, summary=""),
-            {k: context[k] for k in ("request", "summary")},
-            dict(messages=packet["messages"]),
-        )
-        for value in columns:
+        for value in columns(local, template, context, packet):
             data.extend(fixture.encode(value) + b"\n")
     answers = b"".join(fixture.encode(dict(turn_two.delta(), period=period_cases.calendar(2025),
                                           population=p, comparison=c)) + b"\n"
@@ -84,7 +88,7 @@ def report(value):
     return value
 
 
-def measure(rows, answers, tokenizer, render):
+def counters(tokenizer, render):
     def count(raw):
         text = raw.decode("utf-8")
         token_budget.check_text(tokenizer, text)
@@ -101,6 +105,11 @@ def measure(rows, answers, tokenizer, render):
         require(render(None, tokenizer, messages, chat_template=tokenizer.chat_template, **opts) == ids)
         return len(ids)
 
+    return count, chat
+
+
+def measure(rows, answers, tokenizer, render):
+    count, chat = counters(tokenizer, render)
     counts = [[count(core), count(schema), count(topics), chat(prompt), count(empty)]
               for core, schema, topics, prompt, empty in rows]
     return report(dict(positions=counts, answers=[count(answer) for answer in answers]))

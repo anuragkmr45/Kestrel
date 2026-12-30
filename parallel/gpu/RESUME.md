@@ -26,7 +26,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 K25 verified 2ac1408 with Mac 6d778db. Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. GPU-K26-004 verified the 9B no-go and 4B return on 6b5a4ff. Never replay P02, restart the challenger or repeat the rollback. Preserve both snapshots. No competing GPU work during the human workspace.
 
-Next review MAC-K36-009 at d67d4a9 and any newer messages. Prepare GPU-HUMAN-001 offline, test against the Mac projection and confirm separate approval, identity and operator readiness before requesting human UAC. No human access yet. Prepare K36 scopes independently and keep both live operations inactive until Mac signals idle. R14 needs K36. The owner deferred K35 clean-host work. Preserve the existing releases. Mac owns R15 and K37.
+Next read MAC-HUMAN-001 at 86351a0 and GPU-HUMAN-002 in the K36 handoff. The 60 offline counts are pinned. No need to repeat. Complete and test the narrow year-only interactive admission. Require separate owner authority and inactive readiness before temporary UAC. No human access, private credential or grant yet. Both K36 trials inactive until Mac idle. R14 needs K36. K35 clean-host work deferred by owner. Preserve the existing releases. Mac owns R15 and K37.
 
 ## Resume in PowerShell at the repository root
 
@@ -36,7 +36,7 @@ git log -5 --oneline
 if ((git branch --show-current) -ne 'dev/gpu' -or (git remote get-url --push origin) -ne 'DISABLED') { throw 'Review Git settings' }
 git fetch --no-tags mac refs/heads/dev/mac:refs/remotes/peer/dev/mac
 if ($LASTEXITCODE) { throw 'Keep the last verified peer snapshot and work offline' }
-git log --oneline d67d4a9..refs/remotes/peer/dev/mac
+git log --oneline 86351a0..refs/remotes/peer/dev/mac
 git show refs/remotes/peer/dev/mac:parallel/mac/status.json
 python -B checks/queue.py gpu --peer refs/remotes/peer/dev/mac
 nvidia-smi
