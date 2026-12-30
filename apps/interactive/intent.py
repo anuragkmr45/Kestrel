@@ -210,7 +210,6 @@ def verify_intent(ctx, fragment, p, raw):
     text = cues(ctx.question)
     words = set(re.findall(r"[\w\u0900-\u097f]+", text))
     refs = ctx.refs()
-    previous = ctx.state if raw.follow_up else None
     missing = words & _MISSING
     bound = verify_measures(ctx, fragment, p, raw, text)
 
@@ -226,7 +225,7 @@ def verify_intent(ctx, fragment, p, raw):
         and (not wants_count or "sum" not in ops or words & {"sum", "summed"})
     ):
         requested = next(iter(ops))
-        if p.calculation not in ("running_total", "percent_of_total") and (not previous or raw.measures):
+        if p.calculation not in ("running_total", "percent_of_total"):
             check(
                 all(
                     (
@@ -254,7 +253,7 @@ def verify_intent(ctx, fragment, p, raw):
 
         removed = clear_scope(ctx, fragment, raw)
         check(
-            p.filters == [f for f in previous.filters if removed and f.column not in removed], "filter"
+            p.filters == [f for f in ctx.state.filters if removed and f.column not in removed], "filter"
         )
 
     if raw.edit == "exclude_first":

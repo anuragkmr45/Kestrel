@@ -5,7 +5,7 @@ from collections import defaultdict
 from itertools import pairwise
 
 from apps.interactive.language import cues, literal, noun_forms
-from apps.interactive.period_check import calendar_numbers
+from apps.interactive.period_check import calendar_mentions, calendar_numbers
 from apps.interactive.query import NUMERIC, check, typed
 from apps.interactive.ranking import direction
 from apps.interactive.wire import Column, Table, ordered_links
@@ -59,10 +59,12 @@ def check_conjunction(ctx, filters, parameters=None):
 
 def names_for(ctx, fragment, scope):
     names = defaultdict(set)
+    tables = {t.id: t.name for t in ctx.tables}
     for c in ctx.columns:
         if c.table not in scope:
             continue
-        for raw in (c.name, *fragment.columns[c.id]["rules"].get("aliases", [])):
+        qualified = tables[c.table] + "." + c.name
+        for raw in (c.name, qualified, *fragment.columns[c.id]["rules"].get("aliases", [])):
             name = cues(raw)
             if name:
                 names[name].add(c.id)
@@ -117,7 +119,12 @@ def clear_scope(ctx, fragment, raw):
         check(key in {f.column for f in old.filters}, "filter")
         selected.add(key)
         removal[a:b] = " " * (b - a)
+    if raw.start:
+        for date_hint in calendar_mentions(text):
+            removal[date_hint.start() : date_hint.end()] = " " * (date_hint.end() - date_hint.start())
     rest = set(re.findall(r"[\w\u0900-\u097f]+", "".join(removal)))
+    if selected and rest & {"all", "every"}:
+        rest -= {"show", "display", "list", "in", "during", "year"}
     check(
         rest
         <= anchors
@@ -220,6 +227,33 @@ def operator(before, after):
 def group_evidence(ctx, fragment, p, prior, text, fields):
     required = set()
     ranked = any(direction(text))
+    # A missing relation or unknown dimension cannot turn a breakdown into
+    # a scalar answer or repeat an earlier grouping unchanged.
+    for marker in re.finditer(r"\b(?:by|per|for each|each|every)\s+(?:the\s+)?", text):
+        pos = marker.end()
+        if re.match(r"(?:day|week|month|quarter|year)s?\b", text[pos:]):
+            continue
+        if re.search(r"\b(?:sort|sorted|order|ordered|rank|ranked)\s+$", text[: marker.start()]):
+            continue
+        if (
+            ranked
+            and marker[0].strip().startswith("by")
+            and not re.search(r"\b(?:group|grouped|down|split)\s+$", text[: marker.start()])
+        ):
+            # Ranking by a measure is checked independently of the group.
+            continue
+        target = next((keys for a, _, keys in fields if a == pos), None)
+        if target:
+            # A predicate-only column cannot simply disappear when the user
+            # asks for a dimension. Date buckets are verified separately.
+            check(target & ctx.role("group") or p.grain != "none" and p.date in target, "grouping")
+            continue
+        table_used = any(
+            re.match(literal(form), text[pos:])
+            for key in p.dimensions
+            for form in noun_forms(ctx.refs()[ctx.refs()[key].table].name.rsplit(".", 1)[-1])
+        )
+        check(table_used, "grouping")
     allowed = set(prior.dimensions if prior else [])
     active = False
     prev = 0
@@ -248,6 +282,8 @@ def group_evidence(ctx, fragment, p, prior, text, fields):
             allowed.update(group)
     # Reject a grouping invented in lieu of a requested predicate.
     check(required <= set(p.dimensions), "grouping")
+    if required and re.search(r"\b(?:instead|replace|rather than)\b", text):
+        check(set(p.dimensions) == required, "grouping")
     for key in p.dimensions:
         c = ctx.refs()[key]
         if key not in allowed:

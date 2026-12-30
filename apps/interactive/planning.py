@@ -5,9 +5,11 @@ from dataclasses import dataclass, replace
 from decimal import Decimal, localcontext
 
 from apps.interactive.catalogue import browse, permit, references, snapshot
+from apps.interactive.changes import all_periods, checkpoint_change, direct_aggregate
 from apps.interactive.constraints import clear_scope, predicate_text
 from apps.interactive.intent import verify_intent
 from apps.interactive.language import cues, folded, literal, noun_forms
+from apps.interactive.period_check import calendar_mentions
 from apps.interactive.query import NUMERIC, Clarify, check, execute
 from apps.interactive.ranking import include_ties
 from apps.interactive.wire import Column, Filter, Metric, Proposal, Table, Value, ordered_links
@@ -132,6 +134,9 @@ def filter_change(p, request, fragment):
     actions = frozenset(
         [
             "keep",
+            "switch",
+            "change",
+            "replace",
             "only",
             "just",
             "same",
@@ -200,6 +205,11 @@ def filter_change(p, request, fragment):
 
     if not words & actions or words - actions - glue:
         return p
+    if words & {"switch", "change", "replace"}:
+        check(
+            p.edit == "replace" and {f.column for f in p.filters} <= {f.column for f in prior.filters},
+            "filter",
+        )
     return inherit_fields(p, request, fragment)
 
 
@@ -210,8 +220,12 @@ def inherit_fields(p, request, fragment):
     check(not p.measures or p.measures == prior.measures, "metric")
     check(not p.dimensions or p.dimensions == prior.dimensions, "grouping")
     check(not p.links or p.links == prior.links, "scope")
-    check(not p.date or p.date == prior.date, "date")
-    check(not p.start or (p.start, p.end_exclusive) == (prior.start, prior.end_exclusive), "date")
+    reporting = p.edit == "clear" and any(calendar_mentions(cues(request.question)))
+    check(not p.date or p.date == prior.date or reporting and not prior.date, "date")
+    check(
+        not p.start or reporting or (p.start, p.end_exclusive) == (prior.start, prior.end_exclusive),
+        "date",
+    )
     check(p.grain in ("none", prior.grain) and p.comparison in ("none", prior.comparison), "date")
     check(p.calculation in ("none", prior.calculation), "calculation")
     check(p.order in ("auto", prior.order), "grouping")
@@ -232,7 +246,8 @@ def inherit_fields(p, request, fragment):
 
 
 def validated_plan(proposal, request, fragment):
-    raw = filter_change(proposal.scoped(request), request, fragment)
+    checked = checkpoint_change(proposal.scoped(request), request, fragment)
+    raw = filter_change(checked, request, fragment)
     ctx, fragment, plan = resolve(raw, request, fragment)
     semantic_check(ctx, fragment, plan, raw)
     return ctx, fragment, plan
@@ -275,8 +290,11 @@ def resolve(raw, ctx, fragment):
     source = p.source or prior.source
     start, end = p.start, p.end_exclusive
     when, grain = p.date, p.grain
+    full_period = all_periods(ctx)
+    if full_period:
+        check(not start and p.comparison == "none", "date")
     if prior:
-        if not start:
+        if not start and not full_period:
             start, end = prior.start, prior.end_exclusive
         when = when or prior.date
         if grain == "none" and not p.dimensions:
@@ -290,8 +308,10 @@ def resolve(raw, ctx, fragment):
         when = next(iter(dates))
     if grain != "none":
         dims = [c for c in dims if c != when]
+    elif full_period:
+        when = ""
     compare = p.comparison
-    if prior and compare == "none" and prior.comparison != "none" and not p.start:
+    if prior and compare == "none" and prior.comparison != "none" and not p.start and not full_period:
         compare = prior.comparison
     check(compare == "none" or start, "date")
     rank, limit = p.rank, p.limit
@@ -396,8 +416,15 @@ def semantic_check(ctx, fragment, plan, raw):
         ref = refs[item.ref]
         if isinstance(ref, Table):
             continue
-        if raw.follow_up and ctx.state and item in ctx.state.measures:
-            continue
+        if raw.follow_up and ctx.state:
+            if item in ctx.state.measures:
+                continue
+            if (
+                len(ctx.state.measures) == 1
+                and ctx.state.measures[0].ref == item.ref
+                and direct_aggregate(cues(ctx.question)) == item.aggregate
+            ):
+                continue
         info = fragment.metrics[ref.id] if isinstance(ref, Metric) else fragment.columns[ref.id]["rules"]
         sources = [ref.name, *info.get("aliases", [])]
         if isinstance(ref, Column):
