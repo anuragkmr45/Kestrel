@@ -1,7 +1,7 @@
 """Independent ambiguity checks for explicit evidence. Never infer a query from wording.
 
 Missing cues may lead to clarification, never a new predicate, a substituted aggregate or a
-different period. Only use these language cues in their configured locale. Identifier checks,
+different period. Compare supported language cues against a common representation. Identifier checks,
 permissions, units, ranking caps and type checks apply to all languages in the core validator.
 """
 
@@ -10,8 +10,10 @@ import re
 from datetime import date, timedelta
 
 from apps.interactive.catalogue import terms
+from apps.interactive.constraints import verify_predicates
+from apps.interactive.language import cues
 from apps.interactive.query import calendar_shift, check
-from apps.interactive.wire import Column, Metric, Table
+from apps.interactive.wire import Metric
 
 _AGGREGATION = {
     "avg": {"mean", "avg", "average"},
@@ -54,7 +56,7 @@ def boundaries(today, unit):
 
 
 def time_evidence(ctx, p, raw, words):
-    text = ctx.question.casefold()
+    text = cues(ctx.question)
     previous = ctx.state if raw.follow_up else None
     today = date.fromisoformat(ctx.today)
     if p.grain != "none" and (not previous or previous.grain != p.grain):
@@ -169,34 +171,15 @@ def time_evidence(ctx, p, raw, words):
 
 
 def verify_intent(ctx, fragment, p, raw):
-    if ctx.locale.lower().split("-")[0] != "en":
-        return
-    words = set(terms(ctx.question))
+    verify_predicates(ctx, fragment, p, raw)
+    text = cues(ctx.question)
+    words = set(terms(text))
     refs = ctx.refs()
     previous = ctx.state if raw.follow_up else None
-    old_filters = set(previous.filters) if previous else set()
-    new_nulls = [f for f in p.filters if f.op in ("is_null", "not_null") and f not in old_filters]
-    if new_nulls or p.calculation == "nulls":
-        check(words & (_MISSING | {"present", "nonnull", "populated"}), "filter")
     missing = words & _MISSING
-    if missing:
-        wants_present = bool(
-            words & {"exclude", "omit", "without", "non", "ignore", "skip", "excluding", "not"}
-        )
-        null_op = "not_null" if wants_present else "is_null"
-        check(
-            any(f.op == null_op for f in p.filters) or (not wants_present and p.calculation == "nulls"),
-            "filter",
-        )
+
     wants_count = bool(words & {"count", "counts", "many", "number"})
-    if missing and wants_count:
-        check(len(p.measures) == 1 and p.measures[0].aggregate == "count", "metric")
-        item = refs[p.measures[0].ref]
-        check(
-            isinstance(item, Table)
-            or (p.calculation == "nulls" and isinstance(item, Column) and not new_nulls),
-            "metric",
-        )
+
     if "distinct" in words or "unique" in words:
         check(any(m.aggregate == "count_distinct" for m in p.measures) or not wants_count, "metric")
     ops = {op for op, cues in _AGGREGATION.items() if words & cues}
@@ -219,7 +202,7 @@ def verify_intent(ctx, fragment, p, raw):
                 ),
                 "metric",
             )
-    if "count" in words and not ops and not missing and not words & {"duplicate", "duplicates"}:
+    if wants_count and not ops and not missing and not words & {"duplicate", "duplicates"}:
         check(
             any(
                 m.aggregate in ("count", "count_distinct")
@@ -230,7 +213,11 @@ def verify_intent(ctx, fragment, p, raw):
             "metric",
         )
     if raw.edit == "clear":
-        check(words & {"clear", "remove", "reset", "drop", "undo", "all", "everything", "any"}, "filter")
+        check(
+            words & {"clear", "remove", "reset", "drop"}
+            and words & {"all", "everything", "filters", "conditions", "constraints"},
+            "filter",
+        )
     if raw.edit == "exclude_first":
         check(
             words
@@ -248,23 +235,8 @@ def verify_intent(ctx, fragment, p, raw):
             },
             "filter",
         )
-    for f in p.filters:
-        if not f.value or f in old_filters or raw.edit == "exclude_first":
-            continue
-        label = refs[f.value].label.casefold()
-        check(re.search(r"(?<!\w)" + re.escape(label) + r"(?!\w)", ctx.question.casefold()), "filter")
-        if len(p.filters) == 1 and words & {
-            "except",
-            "exclude",
-            "excluding",
-            "omit",
-            "skip",
-            "without",
-            "remove",
-            "leave",
-        }:
-            check(f.op == "ne", "filter")
-    for side, count in re.findall(r"\b(top|bottom)\s+(\d{1,4})\b", ctx.question.lower()):
+
+    for side, count in re.findall(r"\b(top|bottom)\s+(\d{1,4})\b", text):
         check(p.rank == side and p.limit == int(count), "grouping")
     time_evidence(ctx, p, raw, words)
     check_changes(ctx, fragment, p, raw, words)
@@ -272,7 +244,6 @@ def verify_intent(ctx, fragment, p, raw):
 
 def check_changes(ctx, fragment, p, raw, words):
     """Compare concrete requested fields with the proposed grouping and current checkpoint."""
-    refs = ctx.refs()
     prior = ctx.state if raw.follow_up else None
     if ctx.state and not raw.follow_up and not words & {"new", "switch", "reset"}:
         references = {
@@ -353,25 +324,3 @@ def check_changes(ctx, fragment, p, raw, words):
         check(p.calculation == "duplicates", "calculation")
     if words & {"running", "cumulative"}:
         check(p.calculation == "running_total", "calculation")
-    if words & {"by", "each", "per", "breakdown", "group", "grouped", "across"}:
-        scope = {
-            p.source,
-            *[refs[refs[key].right].table for key in p.links],
-            *[refs[refs[key].left].table for key in p.links],
-        }
-        names = {}
-        for key in ctx.role("group"):
-            if refs[key].table not in scope:
-                continue
-            for name in (refs[key].name, *fragment.columns[key]["rules"].get("aliases", [])):
-                name = " ".join(name.lower().replace("_", " ").split())
-                names.setdefault(name, set()).add(key)
-        text = " ".join(ctx.question.lower().replace("_", " ").split())
-        for name, candidates in names.items():
-            if not name or len(candidates) > 1:
-                continue
-            if re.search(
-                r"\b(?:per|each|every|by|across)\s+(?:the\s+)?" + re.escape(name) + r"s?\b", text
-            ):
-                key = next(iter(candidates))
-                check(key in p.dimensions or (key == p.date and p.grain != "none"), "grouping")

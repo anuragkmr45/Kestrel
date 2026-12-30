@@ -1,0 +1,86 @@
+"""Cues for independent validation only. User text and approved names stay unchanged."""
+
+import re
+from unicodedata import normalize
+
+
+# Do not stem a name into a different identifier. Normalize separators for matching only.
+def folded(value):
+    return " ".join(normalize("NFKC", value).casefold().replace("_", " ").split()).translate(
+        str.maketrans("०१२३४५६७८९", "0123456789")
+    )
+
+
+def literal(value):
+    # Devanagari vowel marks must stay attached to the base consonant.
+    return r"(?<![\w\u0900-\u097f])" + re.escape(folded(value)) + r"(?![\w\u0900-\u097f])"
+
+
+_WORDS = {
+    "count": ("गिनती", "गिनें", "कितने", "कितनी", "kitni", "kitne", "sankhya", "संख्या"),
+    "distinct": ("अलग-अलग", "भिन्न", "alag alag", "alag-alag"),
+    "sum": ("योग", "जोड़", "कुल", "kul", "jod"),
+    "avg": ("औसत", "ausat"),
+    "min": ("न्यूनतम", "सबसे कम", "nyuntam", "sabse kam"),
+    "max": ("अधिकतम", "सबसे ज्यादा", "सबसे अधिक", "adhiktam", "sabse zyada"),
+    "top": ("शीर्ष", "सबसे ऊपर", "sheersh"),
+    "bottom": ("निचले", "सबसे नीचे", "neeche ke"),
+    "year": ("वर्ष", "साल", "saal"),
+    "quarter": ("तिमाही", "timahi"),
+    "month": ("महीने", "महीना", "माह", "mahina", "mahine"),
+    "week": ("सप्ताह", "हफ्ते", "hafte"),
+    "day": ("दिन", "din"),
+    "previous": (
+        "पिछले",
+        "पिछली",
+        "पिछला",
+        "pichhla",
+        "pichhle",
+        "pichhli",
+        "pichle",
+        "pichli",
+        "pichla",
+    ),
+    "current": ("इस", "चालू", "वर्तमान", "iss", "vartaman"),
+    "missing": ("गायब", "अनुपलब्ध", "दर्ज नहीं", "लापता", "gayab", "darj nahi"),
+    "empty": ("खाली", "khali"),
+    "present": ("दर्ज हैं", "उपलब्ध", "maujood"),
+    "not": ("नहीं", "नही", "nahi", "nahin"),
+    "without": ("बिना", "bina"),
+    "except": (
+        "छोड़कर",
+        "छोड़ के",
+        "हटाकर",
+        "को हटाओ",
+        "chhodkar",
+        "chhod kar",
+        "chhod ke",
+        "chod kar",
+        "hata kar",
+        "ko hatao",
+    ),
+    "over": ("से अधिक", "से ज्यादा", "se adhik", "se zyada", "se jyada"),
+    "under": ("से कम", "se kam"),
+    "ge": ("कम से कम", "kam se kam"),
+    "le": ("ज्यादा से ज्यादा", "zyada se zyada"),
+    "each": ("हर", "प्रत्येक", "har", "pratyek"),
+    "wise": ("के हिसाब से", "के अनुसार", "के आधार पर", "वार", "ke hisab se", "ke hisaab se", "ke anusar"),
+    "in": ("में", "में ही", "mein"),
+    "and": ("और", "तथा", "aur"),
+    "or": ("या", "अथवा", "ya"),
+    "only": ("सिर्फ", "केवल", "sirf", "keval"),
+    "same": ("उसी", "वही", "वहीं", "wahi", "usi"),
+    "remaining": ("बाकी", "शेष", "baaki", "baki"),
+    "instead": ("की जगह", "के बजाय", "ki jagah", "ke bajay"),
+    "compare": ("तुलना", "tulna"),
+    "change": ("बदलाव", "बदलो", "badlo", "badlav"),
+    "remove": ("हटाएं", "हटाओ", "हटाएँ", "hatao"),
+    "add": ("जोड़ो", "jodo"),
+    "undo": ("पूर्ववत", "वापस", "wapas"),
+}
+_MAPPING = {folded(token): name for name, tokens in _WORDS.items() for token in tokens}
+_PATTERN = re.compile("|".join(literal(k) for k in sorted(_MAPPING, key=len, reverse=True)))
+
+
+def cues(text):
+    return _PATTERN.sub(lambda m: _MAPPING[m.group()], folded(text))

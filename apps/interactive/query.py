@@ -39,7 +39,7 @@ def quoted(name):
 
 
 def typed(label, col):
-    check(len(label) <= 80 and label, "filter")
+    check(type(label) is str and len(label) <= 80 and (label or col.type == "text"), "filter")
     if col.type == "text":
         return label
     if col.type == "boolean":
@@ -266,7 +266,11 @@ class Compiler:
         ZoneInfo(self.date_zone)
         relation = self.relation()
         where = [
-            self.predicate(f.column, f.op, self.refs[f.value].label if f.value else None)
+            self.predicate(
+                f.column,
+                f.op,
+                self.fragment.parameters.get(f.value, self.refs[f.value].label) if f.value else None,
+            )
             for f in p.filters
         ]
         if self.fragment.cohort:

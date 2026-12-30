@@ -1,0 +1,362 @@
+"""Check independently grounded constraints against a proposed plan. Never repair an answer."""
+
+import re
+from collections import defaultdict
+
+from apps.interactive.language import cues, literal
+from apps.interactive.query import check, typed
+from apps.interactive.wire import Column, Table, ordered_links
+
+_NEG = r"(?:exclude|excluding|except|without|skip|omit|omitting|leave out|other than|but not|not|remove|drop|apart from|neither|besides)"
+_RANGE = (
+    ("ge", r"(?:>=|≥|\b(?:ge|at least|no less than|greater than or equal to|not below))"),
+    ("le", r"(?:<=|≤|\b(?:le|at most|no more than|less than or equal to|up to|not above))"),
+    ("gt", r"(?:>|\b(?:above|over|more than|greater than|exceeds?|higher than))"),
+    ("lt", r"(?:<|\b(?:below|under|less than|fewer than|lower than))"),
+)
+_NUMBER = re.compile(r"(?<![\w.-])-?\d{1,18}(?:\.\d{1,8})?(?![\w-]|\.\d)")
+_NULL = re.compile(
+    r"\b(?:missing|absent|nulls?|unrecorded|unknown|incomplete|present|nonnull|populated|blank|empty)\b"
+)
+_GROUP = r"(?:by|per|for each|each|every|across|breakdown of|grouped on)"
+
+
+def check_conjunction(ctx, filters, parameters=None):
+    """SQL uses conjunction. Reject impossible intervals before planning SQL."""
+    refs = ctx.refs()
+    for key in {f.column for f in filters}:
+        conditions = [f for f in filters if f.column == key]
+        ops = {f.op for f in conditions}
+        check("is_null" not in ops or len(ops) == 1, "filter")
+        pairs = [
+            (f.op, typed((parameters or {}).get(f.value, refs[f.value].label), refs[key]))
+            for f in conditions
+            if f.value
+        ]
+        excluded = {v for op, v in pairs if op == "ne"}
+        lows = [(v, op == "gt") for op, v in pairs if op in {"gt", "ge", "eq"}]
+        highs = [(v, op == "lt") for op, v in pairs if op in {"lt", "le", "eq"}]
+        if lows and highs:
+            low, strict_low = max(lows)
+            high, strict_high = min(highs, key=lambda x: (x[0], not x[1]))
+            if refs[key].type == "integer":
+                low += int(strict_low)
+                high -= int(strict_high)
+                check(low <= high and high - low + 1 > sum(low <= x <= high for x in excluded), "filter")
+            else:
+                check(
+                    low < high
+                    or low == high
+                    and not strict_low
+                    and not strict_high
+                    and low not in excluded,
+                    "filter",
+                )
+
+
+def names_for(ctx, fragment, scope):
+    names = defaultdict(set)
+    for c in ctx.columns:
+        if c.table not in scope:
+            continue
+        for raw in (c.name, *fragment.columns[c.id]["rules"].get("aliases", [])):
+            name = cues(raw)
+            if name:
+                names[name].add(c.id)
+    return names
+
+
+def find_fields(text, names):
+    # Keep the longest label at each occurrence. A shared alias is ambiguous.
+    hits = []
+    for name in sorted(names, key=len, reverse=True):
+        for form in (name, name + "s"):
+            for m in re.finditer(literal(form), text):
+                if not any(i < m.end() and j > m.start() for i, j, _ in hits):
+                    hits.append((m.start(), m.end(), names[name]))
+    return sorted(hits)
+
+
+def nearest(fields, start, end, eligible, *, default=False):
+    distance = []
+    for left, right, keys in fields:
+        keys = keys & eligible
+        if keys and (right <= start or left >= end):
+            distance.append((max(start - right, left - end), keys))
+    if not distance:
+        return set(eligible) if default else set()
+    best = min(d for d, _ in distance)
+    return set.union(*(keys for d, keys in distance if d == best))
+
+
+def local_fields(text, fields, start, end):
+    # An adjacent condition on the other side of AND cannot capture this value.
+    split = r"[,;]|\b(?:and|where|excluding|but|with|or)\b"
+    lo = max((m.end() for m in re.finditer(split, text[:start])), default=0)
+    next_cue = re.search(split, text[end:])
+    hi = end + next_cue.start() if next_cue else len(text)
+    return [hit for hit in fields if lo <= hit[0] and hit[1] <= hi]
+
+
+def operator(before, after):
+    # Comparators belong to the adjacent value. Reject unsupported alternatives.
+    for op, cue in _RANGE:
+        if re.search(cue + r"\s*$", before) or re.match(r"\s+(?:or )?" + cue + r"\b", after):
+            return op
+    if re.search(r"(?:!=|<>|≠)\s*$", before):
+        return "ne"
+    clause = re.split(r"(?:\b(?:but|and|where|while|then)\b|[,;])", before)[-1]
+    if re.search(r"\b" + _NEG + r"\b", clause) or re.match(
+        r"\s+(?:ko |को )?(?:except|without|not|remove)\b", after
+    ):
+        return "ne"
+    return "eq"
+
+
+def group_evidence(ctx, fragment, p, prior, text, fields):
+    required = set()
+    allowed = set(prior.dimensions if prior else [])
+    active = False
+    prev = 0
+    for left, right, keys in fields:
+        group = keys & ctx.role("group")
+        if not group:
+            continue
+        pre, post = text[prev:left], text[right:]
+        explicit = re.search(r"\b" + _GROUP + r"\s+(?:the\s+)?$", pre) or re.match(r"[- ]wise\b", post)
+        active = bool(explicit or active and re.fullmatch(r"\s*(?:,|,? and|&|/|then by)\s*", pre))
+        prev = right
+        if active:
+            check(len(group) == 1, "grouping")
+            key = next(iter(group))
+            if key != p.date or p.grain == "none":
+                required.add(key)
+        if (
+            active
+            or re.search(
+                r"\b(?:which|top|bottom|highest|lowest|compare|breakdown|rank)\b",
+                text,
+            )
+            or re.match(r"\s+(?:breakdown|ranking|split|groups?)\b", post)
+        ):
+            allowed.update(group)
+    # Reject a grouping invented in lieu of a requested predicate.
+    check(required <= set(p.dimensions), "grouping")
+    for key in p.dimensions:
+        c = ctx.refs()[key]
+        if key not in allowed:
+            table = ctx.refs()[c.table].name.rsplit(".", 1)[-1]
+            check(
+                re.search(literal(table), text)
+                and re.search(r"\b(?:by|per|each|which|top|bottom|rank)\b", text),
+                "grouping",
+            )
+
+
+def null_evidence(ctx, fragment, p, prior, text, fields, scope):
+    refs = ctx.refs()
+    targets = {
+        c.id
+        for c in ctx.columns
+        if c.table in scope and ("filter" in c.roles or "count" in c.aggregates)
+    }
+    actual = {(f.column, f.op) for f in p.filters if not f.value}
+    if p.calculation == "nulls":
+        check(
+            len(p.measures) == 1
+            and isinstance(refs[p.measures[0].ref], Column)
+            and p.measures[0].aggregate == "count",
+            "metric",
+        )
+        actual.add((p.measures[0].ref, "is_null"))
+    old = {(f.column, f.op) for f in prior.filters if not f.value} if prior else set()
+    if prior and prior.calculation == "nulls":
+        old.update((m.ref, "is_null") for m in prior.measures)
+    expected = set()
+    for m in _NULL.finditer(text):
+        before, after = text[: m.start()], text[m.end() :]
+        keyset = nearest(local_fields(text, fields, *m.span()), *m.span(), targets)
+        check(len(keyset) == 1, "filter")
+        key = next(iter(keyset))
+        present = m.group() in ("present", "nonnull", "populated")
+        negated = operator(before, after) == "ne" or bool(
+            re.search(r"(?:\bnon[- ]|\bignore\s+)$", before)
+        )
+        if m.group() in ("empty", "blank") or any(
+            m.group() in {cues(x) for x in fragment.mentions.get(f.value, ())}
+            and f.column == key
+            and f.value
+            for f in p.filters
+        ):
+            check(
+                any(
+                    f.column == key
+                    and f.value
+                    and (m.group() not in ("empty", "blank") or fragment.parameters.get(f.value) == "")
+                    for f in p.filters
+                ),
+                "filter",
+            )
+            continue
+        op = "not_null" if present != negated else "is_null"
+        if (
+            op == "not_null"
+            and any(measure.ref == key and measure.aggregate == "count" for measure in p.measures)
+            and p.calculation == "none"
+            and (key, op) not in actual
+        ):
+            continue
+        expected.add((key, op))
+    check(expected <= actual <= expected | old, "filter")
+    if expected and re.search(r"\b(?:count|many|number)\b", text):
+        check(len(p.measures) == 1 and p.measures[0].aggregate == "count", "metric")
+        ref = refs[p.measures[0].ref]
+        check(
+            isinstance(ref, Table) or p.calculation == "nulls" or (ref.id, "not_null") in expected,
+            "metric",
+        )
+    if re.search(r"\b(?:count|many|number)\b", text) and not re.search(
+        r"\b(?:unique|distinct|different)\b", text
+    ):
+        check(all(m.aggregate != "count_distinct" for m in p.measures), "metric")
+    if not expected and re.search(r"\b(?:count|many|number)\b", text):
+        for start, end, ids in fields:
+            if re.search(
+                r"\b(?:count|count of|how many|number of)\s+(?:(?:distinct|unique|non[- ]null|the)\s+)?$",
+                text[:start],
+            ):
+                check(
+                    any(m.ref in ids and m.aggregate.startswith("count") for m in p.measures), "metric"
+                )
+
+
+def verify_predicates(ctx, fragment, p, raw):
+    text = cues(ctx.question)
+    refs = ctx.refs()
+    prior = ctx.state if raw.follow_up else None
+    scope = {p.source, *(t for _, t, _ in ordered_links(p.source, p.links, refs))}
+    fields = find_fields(text, names_for(ctx, fragment, scope))
+    group_evidence(ctx, fragment, p, prior, text, fields)
+    null_evidence(ctx, fragment, p, prior, text, fields, scope)
+    check(not fragment.ambiguous, "ambiguous")
+    check_conjunction(ctx, p.filters, fragment.parameters)
+    visible = {x.id for x in ctx.columns if x.table in scope and "filter" in x.roles}
+    old = {(f.column, f.op, refs[f.value].label) for f in prior.filters if f.value} if prior else set()
+    actual = {(f.column, f.op, refs[f.value].label) for f in p.filters if f.value}
+    literals = defaultdict(set)
+    for v in ctx.values:
+        if v.column not in visible:
+            continue
+        if refs[v.column].type in ("number", "integer"):
+            continue
+        for label in (v.label, *fragment.mentions.get(v.id, ())):
+            for m in re.finditer(literal(cues(label)), text):
+                literals[m.span()].add((v.column, v.label))
+    # A filtered business metric has a predicate in its calculation. It cannot
+    # account for a request to filter a different field or another measure.
+    fixed = set()
+    for m in p.measures:
+        definition = fragment.metrics.get(m.ref, {})
+        predicates = set()
+        for group, op in (("where", "eq"), ("exclude", "ne")):
+            for name, value in definition.get(group, {}).items():
+                for item in ctx.columns:
+                    if item.name == name and item.table == p.source:
+                        predicates.add((item.id, op, value))
+        fixed = predicates if m == p.measures[0] else fixed & predicates
+    # Read numeric operands independently. Do not mistake a year or a rank limit for a threshold.
+    numbers = {key for key in visible if refs[key].type in ("integer", "number")}
+    for m in _NUMBER.finditer(text):
+        before, after = text[: m.start()], text[m.end() :]
+        if re.search(r"\b(?:top|bottom|first|last|which|best|worst)\s+$", before):
+            continue
+        op = operator(before, after)
+        adjacent = [
+            (start, end, keys)
+            for start, end, keys in fields
+            if keys & numbers
+            and 0 <= m.start() - end <= 24
+            and not re.search(
+                r"\b(?:in|year|from|during|since|for|until|through)\b", text[end : m.start()]
+            )
+        ]
+        if (
+            op == "eq"
+            and not adjacent
+            and not re.search(r"(?:=|\b(?:equal to|equals|exactly))\s*$", before)
+        ):
+            continue
+        if (
+            len(m.group()) == 4
+            and op == "eq"
+            and not re.search(r"(?:=|\b(?:equal to|equals|exactly))\s*$", before)
+        ):
+            continue
+        nearby = local_fields(text, fields, *m.span())
+        keys = nearest(nearby or fields, *m.span(), numbers, default=True)
+        check(len(keys) == 1, "filter")
+        literals[m.span()].add((next(iter(keys)), m.group()))
+    if literals or actual or any(not f.value for f in p.filters):
+        check(not re.search(r"\b(?:or|either|unless)\b(?!\s+equal to)", text), "filter")
+    expected = set()
+    prev = 0
+    last = None
+    items = sorted(literals, key=lambda t: (t[0], -t[1]))
+    for pos, (start, end) in enumerate(items):
+        if start < prev:
+            continue
+        gap = text[prev:start]
+        post = text[end : items[pos + 1][0] if pos + 1 < len(items) else None]
+        options = literals[(start, end)]
+        local = local_fields(text, fields, start, end)
+        explicit = set()
+        for a, b, ids in local:
+            if b <= start and re.fullmatch(
+                r"\s*(?:(?:is|equals|of|not|equal to|is not|=|!=|<>)\s*)?", text[b:start]
+            ):
+                explicit.update(
+                    k for k in ids & visible if refs[k].type in {refs[key].type for key, _ in options}
+                )
+        if explicit:
+            options = {pair for pair in options if pair[0] in explicit}
+        if len(options) > 1:
+            candidates = nearest(local, start, end, {key for key, _ in options})
+            options = {pair for pair in options if pair[0] in candidates}
+        check(len(options) == 1, "ambiguous")
+        key, label = next(iter(options))
+        op = operator(gap, post)
+        if last and last[1] == "ne" and re.fullmatch(r"\s*(?:and|,|nor|, and|&)\s*", gap):
+            op = "ne"
+        if (
+            re.match(r"\s+(?:and|,)\s+", post)
+            and re.search(r"\bexcept\b", text[end:])
+            and re.search(r"\b(?:ko|को)\s+except\b", text[end:])
+        ):
+            op = "ne"
+        expected.add((key, op, label))
+        prev = end
+        last = (key, op)
+    check(expected <= actual | fixed, "filter")
+    check(actual <= expected | old or raw.edit == "exclude_first" and not raw.filters, "filter")
+    if old and raw.edit == "replace":
+        for key, op, value in old - actual:
+            # Replacing an equality with a different explicit value is unambiguous.
+            # Replacing a range or a list of exclusions requires an explicit change.
+            check(
+                op == "eq"
+                and any(k == key and how == "eq" for k, how, _ in expected)
+                or re.search(r"\b(?:replace|instead|change|reset|switch|rather than)\b", text),
+                "filter",
+            )
+    for k, op, value in fixed:
+        for key, how, label in actual:
+            if key == k:
+                check(
+                    not (
+                        how == op == "eq"
+                        and label != value
+                        or {how, op} == {"eq", "ne"}
+                        and value == label
+                    ),
+                    "filter",
+                )

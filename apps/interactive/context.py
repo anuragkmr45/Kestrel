@@ -1,7 +1,6 @@
 """Build a small authorized projection, never a database dump or a list of answer keys."""
 
-import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from zoneinfo import ZoneInfo
 
 from apps.interactive.catalogue import (
@@ -18,6 +17,7 @@ from apps.interactive.catalogue import (
     source,
     terms,
 )
+from apps.interactive.entities import value_candidates
 from apps.interactive.wire import (
     CAPABILITIES,
     Column,
@@ -27,7 +27,6 @@ from apps.interactive.wire import (
     Metric,
     Proposal,
     Table,
-    Value,
     clean,
     valid,
 )
@@ -73,6 +72,9 @@ class Fragment:
     saved: dict | None
     matches: tuple
     cohort: tuple | None = None
+    mentions: dict = field(default_factory=dict)
+    parameters: dict = field(default_factory=dict)
+    ambiguous: bool = False
 
     def checkpoint(self, plan):
         refs = [plan.source, *plan.dimensions, *plan.links, plan.date]
@@ -267,49 +269,6 @@ def relevant_metrics(question, metrics, old, oid):
     return selected
 
 
-def value_candidates(question, saved, columns, public, cap):
-    found = []
-
-    def put(key, label):
-        if len(found) < cap and (key, label) not in found:
-            clean(label, 80)
-            found.append((key, label))
-
-    if saved:
-        for value in saved["state"]["bindings"].values():
-            if value[0] == "v":
-                for key, c in columns.items():
-                    if [c["id"], c["att"]] == value[1:3]:
-                        put(key, value[3])
-    for item in public:
-        if "filter" not in item.roles:
-            continue
-        for label in columns[item.id]["rules"].get("values", []):
-            if re.search(r"(?<!\w)" + re.escape(label) + r"(?!\w)", question, re.IGNORECASE):
-                put(item.id, label)
-    quoted = re.findall(r"""["“‘']([^"”’']{1,80})["”’']""", question)
-    calendar_numbers = set(
-        re.findall(r"(?i)\b(?:in|during|year|until|since|through|from|fy)\s+(\d{4})\b", question)
-    )
-    numbers = [
-        n
-        for n in re.findall(r"(?<![\w-])-?[0-9]{1,18}(?:\.[0-9]{1,8})?(?![\w-])", question)
-        if n not in calendar_numbers
-    ]
-    for item in public:
-        if "filter" not in item.roles:
-            continue
-        rule = columns[item.id]["rules"]
-        if item.type == "text" and not rule.get("values"):
-            for label in quoted:
-                put(item.id, label)
-        if item.type in ("number", "integer") and set(terms(item.name)) & set(terms(question)):
-            for n in numbers:
-                if item.type == "number" or "." not in n:
-                    put(item.id, n)
-    return [Value(id=f"v{i}", column=k, label=s) for i, (k, s) in enumerate(found, 1)]
-
-
 def project(
     db, access, *, question, today, focus=None, saved=None, summary="", recent=(), bounds=Bounds()
 ):
@@ -415,9 +374,20 @@ def project(
             definitions[key] = raw
             keys[key] = ["m", tables[k]["id"], item, raw["version"]]
     choices = value_candidates(question, saved, columns, projected, bounds.choices)
-    for choice in choices:
+    for choice in choices.values:
         keys[choice.id] = ["v", *keys[choice.column][1:], choice.label]
-    fragment = Fragment(access, tables, columns, definitions, keys, saved, matches)
+    fragment = Fragment(
+        access,
+        tables,
+        columns,
+        definitions,
+        keys,
+        saved,
+        matches,
+        mentions=choices.mentions,
+        parameters=choices.parameters,
+        ambiguous=choices.ambiguous,
+    )
     state = fragment.restore()
     capabilities = [k for k in CAPABILITIES if access.inspect or k != "sql"]
     metadata = {
@@ -433,7 +403,7 @@ def project(
         "columns": projected,
         "links": links,
         "metrics": metrics,
-        "values": choices,
+        "values": choices.values,
         "capabilities": capabilities,
     }
     prior = list(recent)
