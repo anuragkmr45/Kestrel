@@ -1,19 +1,24 @@
-"""GPU-K21-007. One disposable, loopback-only client before live qualification.
+"""MAC-K21-003. One ordered client for the frozen synthetic qualification.
 
 The challenge is separate from the two worker transports. It gets no turn,
-trace or reservation. There is no command line or route to a remote service.
+trace or reservation. Outside loopback the operator must bind a current,
+independently verified runtime and a private endpoint. No CLI or API route.
 """
 
 import asyncio
 import secrets
+from collections.abc import Callable
 from contextlib import aclosing
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from hashlib import sha256
 from time import monotonic
 from uuid import UUID, uuid4
 
 import httpx
 
-from src.kestrel.adapters.inference.private import Client, Unavailable
+from src.kestrel.adapters.inference.analysis import Runtime
+from src.kestrel.adapters.inference.private import Client, Endpoint, Unavailable
 from src.kestrel.http.contract import ROOT
 
 
@@ -56,14 +61,48 @@ async def read_denial(reply, sent, turn):
     require(data == body)
 
 
+@dataclass(frozen=True, repr=False)
+class TrialGrant:
+    endpoint: Endpoint
+    runtime: Runtime
+    current: Callable[[], bool]
+
+    def check(self):
+        require(
+            type(self.endpoint) is Endpoint
+            and type(self.runtime) is Runtime
+            and type(self.runtime.run_id) is UUID
+            and self.runtime.run_id.version == 4
+            and self.current() is True
+        )
+        self.runtime.verify()
+        require((self.runtime.expires_at - datetime.now(UTC)).total_seconds() <= 900)
+        return self.runtime
+
+
 class OrderedClient(Client):
     """One authorized correlation, no overlapping requests, no repair or retry."""
 
-    def __init__(self, endpoint, identity, turn, *, tracer):
-        require(endpoint.address == "127.0.0.1" and type(turn) is UUID and turn.version == 4)
-        super().__init__(endpoint, identity, tracer=tracer)
+    def __init__(self, endpoint, identity, turn, *, tracer, grant: TrialGrant | None = None):
+        require(type(turn) is UUID and turn.version == 4)
+        if grant is None:
+            require(endpoint.address == "127.0.0.1")
+        else:
+            require(type(grant) is TrialGrant and endpoint == grant.endpoint)
+            grant.check()
+
+        def current():
+            if grant is not None:
+                grant.check()
+            credential = identity()
+            if grant is not None:
+                require(1 <= (credential.expires_at - datetime.now(UTC)).total_seconds() <= 900)
+                grant.check()
+            return credential
+
+        super().__init__(endpoint, current, tracer=tracer)
         self._turn = turn
-        self._original = identity()
+        self._original = current()
         self._phase = "new"
         with (ROOT / "eval/memory/v1/adapter.json").open("rb") as frozen:
             self._wire = frozen.read(476)

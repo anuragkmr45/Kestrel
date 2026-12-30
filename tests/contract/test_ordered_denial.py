@@ -6,8 +6,8 @@ from uuid import uuid4
 
 import httpx
 
+from checks.ordered import OrderedClient, read_denial
 from src.kestrel.adapters.inference.private import Unavailable
-from tests.paired.ordered import OrderedClient, read_denial
 
 
 class Chunks(httpx.AsyncByteStream):

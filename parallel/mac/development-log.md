@@ -814,3 +814,7 @@ Mac integration on ef000fc for Windows AI. Added checks/paired_model.py, tests/c
 ## K21 · Separate model agreement · 2026-12-30 UTC
 
 Reviewed GPU-K21-012 and GPU-R08-027 on afe985c. The first supervised local startup withdrew before any prompt. Windows confirmed container absence, idle state and closed receipt. MAC-K21-007 agrees the scoped identity and requests a protected resident and final trace comparison with no operational access. No activation, service key or retry. Preserve both retired R08 sessions. Keep the deterministic fallback.
+
+## K21 · One-turn application boundary · 2026-12-30 UTC
+
+Mac ef000fc plus the agreement in 66fc133. Reused the ordered client and PG17 harness. See MAC-K21-008 and checks/model_turn.py. On Python 3.12 ARM64, `python -B checks/isolated_pg.py --loopback` passed 30 and `python -B -m unittest discover -s tests/contract` passed 250. Shared verification and changed-file lint passed. The loopback operator trial read the actual issued reservation and refused a second run. No model access. Preserve the idle deterministic application and any retained cluster on rollback. Windows AI review requested.

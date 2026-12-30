@@ -8,6 +8,7 @@ from dataclasses import replace
 from unittest.mock import patch
 from uuid import uuid4
 
+from checks.ordered import OrderedClient, uuid4_text
 from checks.paired_model import match_delivery
 from src.kestrel.adapters.inference.analysis import AnalysisClient
 from src.kestrel.adapters.inference.private import Unavailable
@@ -15,7 +16,6 @@ from src.kestrel.domain.proposal import BYTE_FIXTURE
 from src.kestrel.telemetry import Tracer
 from src.kestrel.worker.attempts import Attempts
 from tests.integration.test_private_inference import credential
-from tests.paired.ordered import OrderedClient, uuid4_text
 from tests.paired.test_graph_tls import GraphPeerCase, Peer
 
 

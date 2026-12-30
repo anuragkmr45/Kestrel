@@ -58,17 +58,35 @@ def init_peer_roles(cluster: Path, *, bi: bool = False) -> None:
 
 
 @contextmanager
-def disposable(bin_dir: Path, *, bi: bool = False):
+def private_cluster(bin_dir: Path, *, bi: bool = False, retain_under: Path | None = None):
+    """Use a fresh socket-only cluster. Retain attempts for a one-shot operator run."""
     binaries = bin_dir.resolve(strict=True)
     pg_ctl = binaries / "pg_ctl"
     version = subprocess.check_output([pg_ctl, "--version"], text=True).strip()
     if not version.startswith("pg_ctl (PostgreSQL) 17."):
         raise RuntimeError("Supply --bin pointing at PostgreSQL 17")
     parent = Path("/private/tmp" if sys.platform == "darwin" else "/tmp")
+    if retain_under is not None:
+        parent = retain_under
+        if (
+            parent.resolve(strict=True) != parent
+            or parent.is_relative_to(ROOT)
+            or not parent.is_dir()
+            or parent.stat().st_uid != os.getuid()
+            or parent.stat().st_mode & 0o077
+            or any(parent.glob("kestrel-pg-*"))
+        ):
+            raise PermissionError("Private unused receipt directory required")
     free = shutil.disk_usage(parent).free
     check_disk(free)
     print(f"{version}, {free / GIB:.1f} GiB free. Private Unix socket only.", flush=True)
-    work = Path(tempfile.mkdtemp(prefix="kestrel-pg-", dir=parent))
+    if retain_under is None:
+        work = Path(tempfile.mkdtemp(prefix="kestrel-pg-", dir=parent))
+    else:
+        work = parent / "kestrel-pg-control"
+        if len(os.fsencode(work / ".s.PGSQL.54717")) >= 104:
+            raise ValueError("Socket path too long")
+        work.mkdir(mode=0o700)
     cluster = work / "cluster"
     env = isolated_env(work)
 
@@ -99,7 +117,12 @@ def disposable(bin_dir: Path, *, bi: bool = False):
         # Never remove a cluster if a failed stop left the postmaster running.
         if (cluster / "postmaster.pid").exists():
             invoke(pg_ctl, "-D", cluster, "-m", "fast", "-w", "stop")
-        shutil.rmtree(work)
+        if retain_under is None:
+            shutil.rmtree(work)
+
+
+def disposable(bin_dir: Path, *, bi: bool = False):
+    return private_cluster(bin_dir, bi=bi)
 
 
 def run(
