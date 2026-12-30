@@ -25,7 +25,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "MAC-R08-013 and GPU-R08-022. Original enrollment identities matched. Previous authorization expired unused. Need K19, temporary permission, confirmed fresh activation, one paired test, both receipts and retirement."
+    "note": "MAC-R08-014 and GPU-R08-023. Inactive. Listener enforces 15-minute synthetic expiry. Need clean K19 repeat, temporary permission, fresh activation, one exchange, both final receipts and retirement."
   },
   "K22": {
     "state": "verified",

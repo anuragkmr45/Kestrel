@@ -24,7 +24,7 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
         self.config = dict(protocol="MAC-R08-001", enabled=True, address=private(4), source=private(9),
                            worker=endpoint.WORKER, port=43181)
         self.token = secrets.token_hex(32)
-        self.secret = dict(token=self.token, expires_at=(self.now + timedelta(minutes=30)).isoformat())
+        self.secret = dict(token=self.token, expires_at=(self.now + timedelta(minutes=15)).isoformat())
 
     def test_disabled_or_unbounded_configs_are_refused(self):
         identity, _ = endpoint.parse(self.config, self.secret, self.now)
@@ -47,6 +47,27 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
                       dict(expires_at=(self.now + timedelta(hours=2)).isoformat())):
             with self.assertRaises(ValueError):
                 endpoint.parse(self.config, {**self.secret, **delta}, self.now)
+
+    def test_pairing_bearer_is_limited_even_if_the_chain_will_expire_first(self):
+        cutoff = self.now + timedelta(minutes=2)
+        for seconds in (900.000001, 901, 1800, 3600):
+            expiry = self.now + timedelta(seconds=seconds)
+            secret = dict(self.secret, expires_at=expiry.isoformat())
+            for limit in (None, cutoff):
+                with self.subTest(seconds=seconds, limit=limit), self.assertRaisesRegex(ValueError, "expiry"):
+                    endpoint.parse(self.config, secret, self.now, valid_until=limit)
+            # The live service has a different credential and unchanged protocol.
+            live = dict(self.config, protocol="MAC-K21-002")
+            _, end = endpoint.parse(live, secret, self.now, model=True)
+            self.assertEqual(end, expiry)
+            with self.assertRaisesRegex(ValueError, "disabled"):
+                endpoint.parse(self.config, secret, self.now, model=True)
+        short = self.now + timedelta(seconds=900)
+        _, end = endpoint.parse(self.config, self.secret, self.now)
+        self.assertEqual(end, short)
+        excessive = dict(self.secret, expires_at=(self.now + timedelta(seconds=3601)).isoformat())
+        with self.assertRaisesRegex(ValueError, "expiry"):
+            endpoint.parse(live, excessive, self.now, model=True, valid_until=cutoff)
 
     def test_content_rotation_even_if_all_metadata_is_preserved(self):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()

@@ -19,6 +19,7 @@ from .offline_checks import require
 FILES = identity_store.FILES
 CONFIG = {"protocol", "enabled", "address", "source", "port", "worker"}
 WORKER = "worker.kestrel.test"
+PAIRING_SECONDS = 15 * 60
 EXTENSIONS = "subjectAltName,extendedKeyUsage,basicConstraints,keyUsage"
 
 
@@ -104,7 +105,8 @@ def parse(config, secret, now, *, model=False, valid_until=None):
             "credential")
     expires = datetime.fromisoformat(secret["expires_at"])
     require(expires.utcoffset() is not None, "expiry")
-    require(1 <= (expires - now).total_seconds() <= 3600 and type(config["worker"]) is str,
+    maximum = 3600 if model else PAIRING_SECONDS
+    require(1 <= (expires - now).total_seconds() <= maximum and type(config["worker"]) is str,
             "expiry_or_worker")
     # A shorter certificate cannot make an overlong bearer acceptable.
     if valid_until is not None:
@@ -220,7 +222,7 @@ def configured(*, model=False):
 async def serve(seconds):
     """No fault switches on the network. Only K05 deterministic fixtures are reachable."""
     pilot_gates.check("R08")
-    require(type(seconds) is int and 1 <= seconds <= 900, "bounded_window")
+    require(type(seconds) is int and 1 <= seconds <= PAIRING_SECONDS, "bounded_window")
     settings, folder, expected = configured()
     require(not (folder / "stop").exists(), "operator_stop")
     service = Pairing(settings, folder, expected, monotonic() + seconds)
