@@ -122,6 +122,8 @@ class Enrollment(unittest.TestCase):
                                ("GUARDED", "CONTINUOUS"), ("CONTINUOUS", "GUARDED"),
                                ("GUARDED", "K36"), ("K36", "GUARDED"),
                                ("GUARDED", "K36-fault"), ("K36-fault", "GUARDED"),
+                               ("RELIABILITY", "RELIABILITY-ATTENDED"), ("RELIABILITY-ATTENDED", "RELIABILITY"),
+                               ("RELIABILITY-ATTENDED", "K36"), ("K36", "RELIABILITY-ATTENDED"),
                                ("GUARDED", "RELIABILITY"), ("RELIABILITY", "GUARDED"),
                                ("K36", "RELIABILITY"), ("RELIABILITY", "K36"),
                                ("K36-fault", "RELIABILITY"), ("RELIABILITY", "K36-fault"),
@@ -145,15 +147,34 @@ class Enrollment(unittest.TestCase):
             self.assertIn(other, seen)
             prepare.assert_not_called()
 
+    def test_attended_preparation_cannot_follow_an_issued_or_used_store(self):
+        with patch.object(en, "retired_model") as check:
+            for name in (en.MODEL_KEY, en.MODEL_REQUEST, store.MODEL_FILES[0]):
+                (self.root / name).write_text("synthetic")
+            en.unused_preparation(self.root, OWNER)
+            check.assert_called_once_with(self.root, OWNER)
+            for extra in ("cend-test.json", "cdispatch-test.json", *store.MODEL_FILES[1:4]):
+                path = self.root / extra
+                path.write_text("synthetic")
+                with self.assertRaisesRegex(ValueError, "prior_preparation_used"):
+                    en.unused_preparation(self.root, OWNER)
+                path.unlink()
+            check.side_effect = ValueError("active")
+            with self.assertRaisesRegex(ValueError, "active"):
+                en.unused_preparation(self.root, OWNER)
+
     def test_trial_scope_has_no_fallback_or_early_enrollment(self):
         names = [store.scope(False, None), store.scope(True, None),
                  *(store.scope(True, trial) for trial in store.TRIALS)]
-        self.assertEqual(len(names), 15)
+        self.assertEqual(len(names), 16)
         self.assertEqual(store.PREVIOUS["CONTINUOUS"], store.PREVIOUS["PERSONAL"] + ("PERSONAL",))
         self.assertEqual(store.PREVIOUS["RENEWED"], store.PREVIOUS["CONTINUOUS"] + ("CONTINUOUS",))
         self.assertEqual(store.PREVIOUS["GUARDED"], store.PREVIOUS["RENEWED"] + ("RENEWED",))
         self.assertEqual(store.PREVIOUS["RELIABILITY"], store.PREVIOUS["GUARDED"] + ("GUARDED",))
-        for scope in ("CONTINUOUS", "RENEWED", "GUARDED", "RELIABILITY"):
+        self.assertEqual(store.PREVIOUS["RELIABILITY-ATTENDED"], store.PREVIOUS["RELIABILITY"] + ("RELIABILITY",))
+        self.assertEqual(store.RESIDENT_STORES, ("CONTINUOUS", "RENEWED", "GUARDED",
+                                                "RELIABILITY", "RELIABILITY-ATTENDED"))
+        for scope in store.RESIDENT_STORES:
             self.assertNotIn(scope, store.INTERACTIVE)
             with (patch.object(en.pilot_gates, "human", side_effect=ValueError("held")) as human,
                   patch.object(store, "directory") as folders, self.assertRaisesRegex(ValueError, "held")):

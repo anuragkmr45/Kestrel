@@ -164,6 +164,14 @@ def prepare(folder, owner, address, openssl, *, create, expected_request=None, m
                 requested_extensions=4, credential_issued=False, listener_started=False, certificate_installed=False)
 
 
+def unused_preparation(folder, owner):
+    """Only the disabled key, public request and disabled config may remain. Check supervisor separately."""
+    retired_model(folder, owner)
+    require({item.name for item in folder.iterdir()} == {MODEL_KEY, MODEL_REQUEST, store.MODEL_FILES[0]},
+            "prior_preparation_used")
+    store.check_path(folder / MODEL_REQUEST, owner, directory=False)
+
+
 def request(*, create=False, expected_request=None, model=False, trial=None):
     # Offline only. No trial may enroll using an earlier gate or store.
     store.scope(model, trial)
@@ -190,6 +198,8 @@ def request(*, create=False, expected_request=None, model=False, trial=None):
             item, prior_owner = store.directory(model=True, trial=earlier)
             require(owner == prior_owner, "owner_changed")
             retired.append(item)
+        if trial == "RELIABILITY-ATTENDED":
+            unused_preparation(folder.parent / store.scope(True, "RELIABILITY"), owner)
     if model:
         previous, previous_owner = store.directory()
         require(owner == previous_owner, "owner_changed")

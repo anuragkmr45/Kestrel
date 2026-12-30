@@ -256,7 +256,7 @@ def inspect_retired(trial, run):
     Require a disabled service and stable protected entries. Return the same
     aggregate and private comparison digest as inspect, including partial evidence.
     """
-    require(trial in ("CONTINUOUS", "RENEWED", "GUARDED", "RELIABILITY"), "resident_trial")
+    require(trial in store.RESIDENT_STORES, "resident_trial")
     private_record.external_id(run)
     folder, owner = store.directory(model=True, trial=trial)
     enrollment.retired_model(folder, owner)
