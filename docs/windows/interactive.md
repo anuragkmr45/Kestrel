@@ -53,3 +53,9 @@ python -B -m unittest tests.windows.test_dynamic_plan
 ```
 
 Use the isolated Docker checks image for the repository verifier. An operator must separately confirm both hosts' current gates, offline media, clock, network, identity store, scoped permission and reviewed activation. Do not start a new session to clear an ambiguous result. If a receipt remains open, inspect the matching process, gateway and operator observations before reconciling. The existing simulator stays separate and explicitly labelled.
+
+## Evaluating a new projection
+
+Prepare independent synthetic QA cases in a protected local workspace outside the repository. Each contains a v3 request and the exact expected proposal, including grouping, dates, limit, edits and display. Before opening a test worker, use `dynamic_review.freeze` on those pairs. Keep question content and reference material separate from the application. No scoring logic is present in the worker.
+
+Pass the frozen reference and the accepted observations to `dynamic_review.compare`. Each position supplies the original request, completion, engine measurements and round trip in milliseconds. Never substitute a successful response at a different position. Omitted and refused positions remain in the denominator. Report accepted timing, intent, exact plan matches, component errors and abstentions separately. Use engine totals for costs including withheld generations. The application must still measure retrieval, run independent reference SQL and inspect the signed-in browser.
