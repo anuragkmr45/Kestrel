@@ -63,6 +63,20 @@ class Project:
         require(name == HUMAN or re.fullmatch(r"kestrel-live-proof-[a-f0-9]{12}", name), "live project")
         self.name = name
         self.folder = SNAPSHOTS / name
+        selected = SNAPSHOTS / "personal-release"
+        if name == HUMAN and (selected.exists() or selected.is_symlink()):
+            private_folder(SNAPSHOTS)
+            require(
+                selected.is_file()
+                and not selected.is_symlink()
+                and selected.stat().st_uid == os.getuid()
+                and selected.stat().st_nlink == 1
+                and not selected.stat().st_mode & 0o077,
+                "operator release selection",
+            )
+            ref = selected.read_text()
+            require(re.fullmatch("[a-f0-9]{40}", ref), "local release")
+            self.folder = SNAPSHOTS / ("release-" + ref)
         self.port = 3080 if name == HUMAN else 3195
         self.origin = "http://127.0.0.1:" + str(self.port)
 
@@ -344,20 +358,93 @@ class Project:
         return rev, known
 
     def open(self):
+        """Keep sign-in renewals on the existing operator socket and one private pipe."""
         require(self.name == HUMAN, "personal session only")
-        result = subprocess.run(
-            ["node", "scripts/interactive.mjs"],
-            cwd=ROOT / "apps/web",
-            input=session(self, "analyst").encode("ascii"),
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            env={
-                k: v for k, v in os.environ.items() if k in {"PATH", "HOME", "TMPDIR", "LC_ALL", "LANG"}
-            },
-            timeout=930,
-            check=False,
-        )
-        require(result.returncode == 0, "private analyst window")
+        import select
+        import time
+        from uuid import uuid4
+
+        signed = session(self, "analyst")
+        with (
+            subprocess.Popen(
+                ["node", "scripts/interactive.mjs", "--supervised"],
+                cwd=ROOT / "apps/web",
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                env={
+                    k: v
+                    for k, v in os.environ.items()
+                    if k in {"PATH", "HOME", "TMPDIR", "LC_ALL", "LANG"}
+                },
+            ) as child,
+            httpx.Client(base_url=self.origin, trust_env=False, timeout=6) as client,
+        ):
+
+            def inspect(key):
+                reply = client.post(
+                    "/v1/interactive/status",
+                    json={},
+                    headers={"Authorization": "Bearer " + key, "Idempotency-Key": str(uuid4())},
+                )
+                require(reply.status_code == 200, "current analyst authorization")
+                return reply.json()
+
+            fixed = None
+            deadline = time.monotonic() + 21640
+            previous = 0
+            try:
+                while True:
+                    child.stdin.write(signed.encode("ascii") + b"\n")
+                    child.stdin.flush()
+                    require(
+                        select.select([child.stdout], [], [], max(0, deadline - time.monotonic()))[0],
+                        "browser cutoff",
+                    )
+                    command = child.stdout.readline(12)
+                    if not command:
+                        break
+                    require(
+                        command == b"renew\n" and time.monotonic() - previous >= 60,
+                        "local renewal request",
+                    )
+                    previous = time.monotonic()
+                    active = inspect(signed)
+                    now = time.time()
+                    interval = (
+                        active.get("service_start"),
+                        active.get("service_until"),
+                        active.get("revision"),
+                    )
+                    require(
+                        active["mode"] == "live"
+                        and active["ready"]
+                        and active.get("service_state") == "connected"
+                        and interval[1] - interval[0] == 21600
+                        and interval[0] <= now < active["expires"] < interval[1]
+                        and active["expires"] - now <= 125
+                        and fixed in (None, interval),
+                        "live lease bound",
+                    )
+                    fixed = interval
+                    fresh = session(self, "analyst")
+                    latest = inspect(fresh)
+                    require(
+                        latest.get("service_state") == "connected"
+                        and latest["ready"]
+                        and fixed
+                        == (latest["service_start"], latest["service_until"], latest["revision"])
+                        and active["expires"] < latest["expires"] <= fixed[1],
+                        "fresh verified sign-in",
+                    )
+                    signed = fresh
+                child.stdin.close()
+                require(child.wait(timeout=10) == 0, "private analyst window")
+            finally:
+                signed = ""
+                if child.poll() is None:
+                    child.terminate()
+                    child.wait(timeout=10)
 
 
 def main():

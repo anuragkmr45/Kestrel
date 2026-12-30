@@ -7,7 +7,8 @@ import {openAnalyst} from "./interactive.mjs"
 const report = (row) => process.stdout.write(JSON.stringify(row)+"\n")
 let stage = "signin"
 try {
-  assert(process.argv.length === 4 && process.argv[2]==="3195")
+  assert([4,5].includes(process.argv.length) && process.argv[2]==="3195")
+  const mode=process.argv[4]
   const fd=Number(process.argv[3])
   assert(Number.isInteger(fd) && fd>=3)
   const frames = JSON.parse(readFileSync(fd,"utf8"))
@@ -19,6 +20,20 @@ try {
     const objects=await page.locator(".object h3").allTextContents()
     assert(objects.length>0)
     await at("new").click()
+    if(mode==="reopen"){
+      assert(frames.length===2 && frames[1].follow)
+      await at("threads").locator("button").filter({hasText:frames[0].question.slice(0,110)}).first().click()
+      const log=at("log")
+      await log.locator(".response[data-phase=answered]").nth(1).waitFor()
+      assert.deepEqual(await log.locator(".ask").allTextContents(),frames.map(f=>f.question))
+      const answer=log.locator("article.response").nth(1)
+      await answer.getByRole("button",{name:"table",exact:true}).click()
+      assert.deepEqual(await answer.locator("tbody tr").evaluateAll(rs=>rs.map(r=>Array.from(r.cells,c=>c.textContent))),frames[1].rows)
+      assert((await answer.locator(".tag").innerText())==="LIVE AI")
+      assert(await answer.getByTestId("usage").isVisible())
+      report({reopened:true})
+      return
+    }
     if(!frames.length) {
       assert((await at("mode").innerText()).includes("OFFLINE") && await at("send").isDisabled())
       report({offline:true,sources:objects.length})
@@ -107,6 +122,12 @@ try {
         confirmed=false
       }
       report(event)
+      if(index===1 && mode){
+        const fd=Number(mode)
+        assert(confirmed && Number.isInteger(fd) && fd>=3 && frames.length===2)
+        assert(readFileSync(fd,"ascii")==="resumed")
+        await page.waitForFunction(()=>document.getElementById("mode").textContent==="LIVE AI")
+      }
     }
     stage="finish"
     await at("logout").click()

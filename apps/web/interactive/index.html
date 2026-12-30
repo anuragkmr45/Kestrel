@@ -23,7 +23,7 @@
 <button class="primary" type="submit">Open workspace <span aria-hidden="true">→</span></button>
 </form>
 <div id="login-error" class="notice" role="alert" hidden></div>
-<p class="small">Open with the private Mac launcher for automatic sign-in. Your session stays in this window and expires after 15 minutes.</p>
+<p class="small">Open with the private Mac launcher for automatic sign-in. Sign-in stays in this window. The launcher renews access during an approved live service. Otherwise, sign-in expires after 15 minutes.</p>
 </div>
 <div class="art" aria-hidden="true">
 <svg viewBox="0 0 500 500">
@@ -52,8 +52,9 @@
 <header>
 <button aria-label="Toggle navigation" id="menu">☰</button>
 <div class="heading"><strong id="title">New conversation</strong><span id="database"></span></div>
-<div class="availability"><span id="mode"></span><span id="model"></span></div>
+<div class="availability"><span id="mode"></span><span id="model"></span><span id="service-time" hidden></span></div>
 </header>
+<div id="connection" role="status" hidden><span id="reason"></span><button id="recheck">Check connection</button></div>
 <div id="notice" role="alert" class="notice" hidden></div>
 <section id="chat">
 <div id="log" role="log" aria-label="Analysis history" tabindex="0"></div>

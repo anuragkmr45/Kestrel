@@ -47,6 +47,11 @@ function leave(message="") {
   choices.clear()
   $("workspace").hidden=true
   $("signin").hidden=false
+  $("connection").hidden=true
+  $("expiry").textContent=""
+  $("service-time").hidden=true
+  delete $("workspace").dataset.renew
+  delete $("workspace").dataset.signed
   $("pin").close()
   for (const id of ["log","objects","cards","threads","names","chart","notice","model","database","mode","title"]) $(id).replaceChildren()
   for (const id of ["ask","login","search","save"]) $(id).reset()
@@ -106,10 +111,26 @@ async function checkStatus() {
   status=next
   lastTick=Date.now()
   const live=status.mode==="live"
-  $("mode").textContent=live?(status.ready?"LIVE AI":"LIVE AI · OFFLINE"):"SIMULATION · QA"
+  const expired=next.service_state==="expired"
+  $("mode").textContent=live?(status.ready?(next.service_start?"LIVE AI CONNECTED":"LIVE AI"):expired?"SESSION EXPIRED":"LIVE AI · OFFLINE"):"SIMULATION · QA"
+  const reasons={
+    expired:"The six-hour service has ended. Saved conversations remain available.",
+    withdrawn:"The operator withdrew live access. You can review saved results.",
+    interrupted:"The private connection stopped responding. Check history before taking further action.",
+    unsettled:"A generation has no confirmed outcome. Do not repeat it. Contact the operator.",
+    access_changed:"The authorized catalogue changed. Reopen the workspace.",
+    identity_expired:"The private model credential expired. The operator needs to verify access.",
+    rotating:"Refreshing the secure GPU connection. Your draft is saved in this window.",
+    finishing:"The service is closing. No new model requests can be accepted."
+  }
+  $("reason").textContent=reasons[next.service_state]||"There is no active model connection. You can still explore data and review history."
+  $("connection").hidden=status.ready||!live
+  $("workspace").dataset.renew=next.service_state==="connected"&&next.ready&&next.service_until>next.expires?"yes":"no"
+  $("workspace").dataset.signed=String(next.expires)
   $("mode").classList.toggle("on",live && next.ready)
   $("model").textContent=next.model ? next.model+" · Windows GPU" : live?"No active GPU session":"Isolated contract test"
   $("database").textContent=next.database+" · PostgreSQL connected"
+  formatExpiry()
   updateControls()
 }
 function navigate(target) {
@@ -191,6 +212,15 @@ function formatExpiry() {
   const end = new Date(status.expires*1000)
   const clock = (d) => d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"})
   $("expiry").textContent = "Sign-in until "+clock(end)+(status.model_until?" · Ask until "+clock(new Date(status.model_until*1000)):"")
+  const service=$("service-time")
+  service.hidden=!status.service_until
+  if(!service.hidden) {
+    const left=Math.max(0,status.service_until-Math.floor(Date.now()/1000))
+    const countdown=[Math.floor(left/3600),Math.floor(left/60)%60,left%60].map(n=>String(n).padStart(2,"0")).join(":")
+    const through=clock(new Date(status.service_until*1000))
+    service.textContent=["connected","rotating","finishing"].includes(status.service_state)&&left?
+      countdown+" left · Ends "+through:status.service_state==="expired"?"Ended "+through:"Service stopped"
+  }
 }
 function saveDialog(item,kind,edit){
   selection={item,edit}
@@ -387,7 +417,31 @@ async function dashboards(){
 $("login").onsubmit=runLogin
 function runLogin(event){
   event.preventDefault()
-  if(credential)return
+  if(credential){
+    const fresh=$("key").value.trim()
+    $("key").value=""
+    if(!fresh || !status?.service_until || !status.ready || $("workspace").dataset.renew!=="yes")return
+    const before=status, prev=credential
+    run(async()=>{
+      // The local launcher supplied a fresh short credential through its private pipe.
+      // Validate the same pinned service before switching. Never replay an operation.
+      const reply=await fetch("/v1/interactive/status",{
+        method:"POST",credentials:"omit",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(6000),
+        headers:{Authorization:"Bearer "+fresh,"Content-Type":"application/json","Idempotency-Key":uuid()},body:"{}"
+      })
+      if(!reply.ok)throw {code:"unauthenticated"}
+      const verified=await reply.json()
+      if(credential!==prev)return
+      if(!verified.ready || verified.mode!==before.mode || verified.revision!==before.revision ||
+          verified.service_start!==before.service_start || verified.service_until!==before.service_until ||
+          verified.expires<=before.expires || verified.expires>before.service_until)throw {code:"session_ending"}
+      credential=fresh
+      status=verified
+      $("workspace").dataset.signed=String(status.expires)
+      formatExpiry()
+    })()
+    return
+  }
   credential=$("key").value.trim()
   $("key").value=""
   if(!credential)return
@@ -407,6 +461,7 @@ function runLogin(event){
     }
   })()
 }
+$("recheck").onclick=run(checkStatus)
 $("logout").onclick=()=>leave()
 $("new").onclick=()=>reset()
 $("menu").onclick=()=>$("rail").classList.toggle("open")
@@ -460,7 +515,8 @@ document.querySelector("main").addEventListener("click",(e)=>{
 window.addEventListener("pagehide",()=>leave())
 setInterval(async()=>{
   if(!credential||!status||refreshing||$("workspace").hidden)return
-  if(Date.now()>=status.expires*1000)return leave(errors.unauthenticated)
+  if(Date.now()>=status.expires*1000)return leave("SESSION EXPIRED · Reopen with Live Kestrel to review your conversations.")
+  if(status.service_until)formatExpiry()
   refreshing=true
   try{
     if(Date.now()-lastTick>=5500){await checkStatus();if(status)formatExpiry()}

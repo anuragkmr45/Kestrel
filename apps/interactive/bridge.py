@@ -72,6 +72,14 @@ class Bridge:
                 == 1
             )
 
+            self.opened(c)
+
+    def opened(self, c):
+        pass
+
+    def room(self):
+        return self.count < self.maximum
+
     def beat(self, c, *, available=True):
         permit(
             c.execute(
@@ -84,7 +92,7 @@ class Bridge:
         )
 
     def next(self):
-        permit(not self.claim and self.count < self.maximum)
+        permit(not self.claim and self.room())
         with transaction(self.pool) as c:
             bind(c, *self.owner, self.until)
             self.beat(c)
@@ -196,7 +204,7 @@ class Bridge:
         )
         source(self.warehouse, self.actor, self.claim)
         with scoped(self.pool, self.actor, "createTurn") as c:
-            self.beat(c, available=self.count < self.maximum)
+            self.beat(c, available=self.room())
             ok = c.execute(
                 """UPDATE kestrel.live_requests SET phase=%s,message=%s,result=%s,
               finished_at=clock_timestamp() WHERE command_id=%s AND runtime_id=%s AND phase='executing'
@@ -263,12 +271,15 @@ class Bridge:
                 message='The supervised session has ended.' WHERE runtime_id=%s AND phase='queued'""",
                 (self.runtime,),
             )
-            rows = c.execute(
-                """SELECT correlation_id,command_id,phase,accounted,input_tokens,output_tokens
+            return self.retirement(c)
+
+    def retirement(self, c):
+        rows = c.execute(
+            """SELECT correlation_id,command_id,phase,accounted,input_tokens,output_tokens
                 FROM kestrel.live_requests WHERE runtime_id=%s AND dispatched
                 ORDER BY admitted_at,position LIMIT 11""",
-                (self.runtime,),
-            ).fetchall()
+            (self.runtime,),
+        ).fetchall()
         return {
             "event": "retired",
             "receipts": [[str(k), str(command), s, ok, i, o] for k, command, s, ok, i, o in rows],
@@ -276,6 +287,40 @@ class Bridge:
 
     def step(self, frame):
         permit(type(frame) is dict)
+        if frame == {"action": "waiting_proof"}:
+            permit(
+                not self.claim
+                and self.count == 1
+                and self.maximum == 2
+                and os.environ["KESTREL_INTERACTIVE"].startswith("kestrel-live-proof-")
+            )
+            return {"event": "paused"}
+        if frame in ({"action": "pause_proof"}, {"action": "resume_proof"}):
+            permit(
+                not self.claim
+                and self.count == 1
+                and self.maximum == 2
+                and os.environ["KESTREL_INTERACTIVE"].startswith("kestrel-live-proof-")
+            )
+            on = frame["action"] == "resume_proof"
+            with transaction(self.pool) as c:
+                bind(c, *self.owner, self.until)
+                c.execute("SELECT pg_advisory_xact_lock(196023,56)")
+                permit(
+                    not c.execute(
+                        "SELECT FROM kestrel.live_requests WHERE finished_at IS NULL LIMIT 1"
+                    ).fetchone()
+                )
+                permit(
+                    c.execute(
+                        """UPDATE kestrel.live_sessions SET available=%s,seen_at=clock_timestamp()
+                    WHERE runtime_id=%s AND available<>%s AND expires_at>clock_timestamp()+interval '25 seconds'
+                    AND catalogue_id=%s""",
+                        (on, self.runtime, on, self.release),
+                    ).rowcount
+                    == 1
+                )
+            return {"event": "resumed" if on else "paused"}
         if frame == {"action": "next"}:
             return self.next()
         permit(self.claim and frame.get("correlation") == str(self.claim["correlation_id"]))
@@ -303,11 +348,20 @@ def send(item):
 def run():
     require_runtime(11002)
     with service_pool("k_worker", size=2) as control, service_pool("k_executor") as readers:
-        bridge = Bridge(control, Warehouse(readers), read(15))
+        initial = read(15)
+        if initial.get("action") == "resident":
+            from apps.interactive.resident import Resident
+
+            bridge = Resident(control, Warehouse(readers), initial)
+        else:
+            bridge = Bridge(control, Warehouse(readers), initial)
         try:
             send({"event": "attached"})
             while True:
                 frame = read((bridge.until - datetime.now(UTC)).total_seconds())
+                if frame.get("action") == "retire" and initial["action"] == "resident":
+                    bridge.finish(frame)
+                    break
                 if frame == {"action": "close"}:
                     permit(bridge.claim is None)
                     break

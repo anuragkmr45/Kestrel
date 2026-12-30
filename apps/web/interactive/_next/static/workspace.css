@@ -128,3 +128,7 @@ dialog h2{margin:0}
  #send{padding:10px 12px}
  .empty p{font-size:15px}
 }
+#connection{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:9px 20px;background:#fbefd9;color:#704013;font-size:13px}
+#connection button{white-space:nowrap;font-size:12px;padding:6px 10px}
+#service-time{font-size:12px;font-variant-numeric:tabular-nums;color:var(--green)}
+@media(max-width:650px){#connection{padding:8px;font-size:12px;gap:4px}#connection button{white-space:normal}#service-time{font-size:11px}header{min-height:88px}.availability{gap:3px}}

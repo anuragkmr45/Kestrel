@@ -17,13 +17,14 @@ from apps.interactive.catalogue import browse, domains, snapshot
 from apps.interactive.catalogue import source as access_source
 from apps.interactive.install import profile
 from apps.interactive.planning import charts
+from apps.interactive.service import OperatorIssuer, detail
 from apps.interactive.wire import clean
 from apps.runtime import connected
 from apps.session import operator
 from src.kestrel.control import access
 from src.kestrel.control.service import Control
 from src.kestrel.deployment import require_runtime
-from src.kestrel.http.auth import Identity, SyntheticIssuer
+from src.kestrel.http.auth import Identity
 from src.kestrel.http.body import body
 from src.kestrel.http.contract import encode
 from src.kestrel.http.routes import PRIVATE, Problem, _token, create_api
@@ -75,10 +76,12 @@ def visible(result, source):
 
 def current(c, mode, source):
     return c.execute(
-        """SELECT runtime_id,expires_at,catalogue_id FROM kestrel.live_sessions
-        WHERE mode=%s AND available AND seen_at>clock_timestamp()-interval '12 seconds'
-          AND expires_at>clock_timestamp()+interval '25 seconds'
-          AND catalogue_id=%s""",
+        """SELECT a.runtime_id,a.expires_at,a.catalogue_id FROM kestrel.live_sessions a
+        LEFT JOIN kestrel.live_service s USING(tenant_id,owner_id,runtime_id)
+        WHERE a.mode=%s AND a.available AND a.seen_at>clock_timestamp()-interval '12 seconds'
+          AND a.expires_at>clock_timestamp()+interval '25 seconds'
+          AND a.catalogue_id=%s AND (s.runtime_id IS NULL OR
+          (s.state='connected' AND s.started_at<=clock_timestamp() AND a.expires_at<=s.ends_at))""",
         (mode, source.release),
     ).fetchone()
 
@@ -364,16 +367,21 @@ class Workspace:
                 with self.source.session(actor) as db:
                     snapshot(db, source)
                     available = domains(db)
+                extra = detail(c, source, bool(active))
+                ready = bool(active) and extra.get("service_state", "connected") == "connected"
                 return {
+                    **extra,
                     "mode": self.mode,
-                    "ready": bool(active),
+                    "ready": ready,
                     "database": "Synthetic warehouse",
                     "domains": available,
                     "revision": source.release.hex,
                     "can_inspect": source.inspect,
                     "edit_dashboard": actor.allows("edit_dashboard"),
                     "expires": int(actor.expires_at.timestamp()),
-                    "model_until": int(active[1].timestamp()) - 25 if active else None,
+                    "model_until": (extra.get("service_until") or int(active[1].timestamp())) - 25
+                    if ready
+                    else None,
                     "model": "Qwen3.5-4B BF16" if active and self.mode == "live" else None,
                 }
             if action == "ask":
@@ -451,7 +459,7 @@ def build(identity, control, warehouse):
 async def run():
     require_runtime(11001)
     with service_pool("k_api", size=3) as control, service_pool("k_results") as warehouse:
-        identity = Identity(SyntheticIssuer(environment="development"), control)
+        identity = Identity(OperatorIssuer(control), control)
         service = build(identity, control, warehouse)
         server = uvicorn.Server(
             uvicorn.Config(

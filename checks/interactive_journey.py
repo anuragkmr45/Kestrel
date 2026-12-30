@@ -12,7 +12,9 @@ from scripts.validation.project import ROOT
 from src.kestrel.http.contract import decode, encode
 
 
-def start_browser(app: Project, examples, *, root=ROOT):
+def start_browser(app: Project, examples, *, root=ROOT, rotation=None, reopen=False):
+    require(not (rotation is not None and reopen))
+    require(rotation is None or type(rotation) is int and rotation >= 3 and len(examples) == 2)
     require(re.fullmatch("kestrel-live-proof-[0-9a-f]{12}", app.name) and app.port == 3195)
     require(type(examples) is list and len(examples) <= 10 and root == Path(root).resolve(strict=True))
     frames = encode(examples, 8192)
@@ -23,12 +25,18 @@ def start_browser(app: Project, examples, *, root=ROOT):
         os.close(write)
         write = None
         process = subprocess.Popen(
-            ["node", "scripts/interactive-proof.mjs", str(app.port), str(read)],
+            [
+                "node",
+                "scripts/interactive-proof.mjs",
+                str(app.port),
+                str(read),
+                *(["reopen"] if reopen else [str(rotation)] if rotation is not None else []),
+            ],
             cwd=root / "apps/web",
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            pass_fds=(read,),
+            pass_fds=(read,) if rotation is None else (read, rotation),
             env={
                 k: v for k, v in os.environ.items() if k in {"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL"}
             },

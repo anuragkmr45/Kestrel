@@ -51,6 +51,22 @@ def seed(c, files):
     return True
 
 
+def extension(c, name):
+    """Install an additional, immutable revision under the original publisher lock."""
+    raw = (BASE / (name + ".sql")).read_bytes()
+    prefix = "interactive-" + name + "-"
+    digest = prefix + sha256(raw).hexdigest()
+    existing = c.execute(
+        "SELECT id FROM installation.seeds WHERE id LIKE %s LIMIT 2", (prefix + "%",)
+    ).fetchall()
+    if existing:
+        migrate.expect(existing == [(digest,)], "Unexpected interactive extension")
+        return False
+    c.execute(raw.decode())
+    c.execute("INSERT INTO installation.seeds(id) VALUES (%s)", (digest,))
+    return True
+
+
 def install(c):
     with c.transaction():
         c.execute("SET LOCAL ROLE k_control_owner")
@@ -70,6 +86,7 @@ def install(c):
                 (ISSUER, SUBJECTS["analyst"]),
             ).rowcount
             migrate.expect(count == 1, "Ambiguous workspace subject")
+        extension(c, "resident")
         return c.execute("SELECT tenant_id,owner_id,scope_ref FROM kestrel.live_operator").fetchone()
 
 
