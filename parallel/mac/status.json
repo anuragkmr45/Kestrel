@@ -125,7 +125,7 @@
   },
   "K23": {
     "state": "blocked",
-    "note": "MAC-K23-007 and GPU-K23-007. 109 frozen projections, 436 legal variants, 545 refusals, 900/900 fields. Ten Docker language cases. K21, R11 and live Windows tests pending."
+    "note": "MAC-K23-007/008. 109 frozen projections, 436 legal variants, 545 refusals, 900/900 fields. Six separate adverse inputs matched and held. R11 and live evidence pending."
   },
   "R09": {
     "state": "blocked",
