@@ -245,3 +245,7 @@ Second clean load after independent preflight and R05 verification of the pinned
 Startup 162600.742 ms including worker load 159612.763 ms. Shutdown 14657.276 ms. Whole run 251479.796 ms. 839 samples, maximum gap 453.992 ms. Peak GPU 100%, VRAM 17031 MiB with 3444 MiB left by the host counter, CPU 35.52%, RAM 20923 MiB and guest working set 4592 MiB. No pressure or sensor fault. Worker retired, no pending reservation on Windows, listener closed, service disabled, bearer retired and temporary permission absent from both stores. Keep both prior sessions closed.
 
 For rollback keep the model service off and use the deterministic Mac adapter. Any new private test needs a distinct authorization. Preserve the protected receipts outside source control.
+
+### K23 hidden-instruction supplement
+
+The `model_replay --local-history` command checks two independent freezes. Only after all 109 period positions match, a fresh loopback mutual TLS session uses the existing worker to check six additional controls. Three untrusted instruction fields in citation metadata must fail before queueing. Three quoted data variants in the user field must retain the original nine-field answer. The worker sees no expected values. Preserve the first report if the supplement fails, hold the run for review and never blindly replay it. The supplement has its own denominator and does not qualify K34, check persisted state, contact a peer or score holdout data.

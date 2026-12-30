@@ -20,6 +20,8 @@ class PeriodReplay(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.dict(replay.cases.seed.HASHES, {"adapter": pin}))
         digest = replay.cases.digest(replay.cases.examples(self.control))
         self.enterContext(patch.object(replay.cases, "FROZEN", digest))
+        commands = replay.guards.freeze(tuple(replay.instruction_cases(self.control)))
+        self.enterContext(patch.object(replay, "INSTRUCTION_FREEZE", commands))
         self.counts = inputs.report()
         counter = sha256(fixture.encode(self.counts["rendered"])).hexdigest()
         self.enterContext(patch.object(replay.cases, "TOKEN_COUNTS", counter))
@@ -219,6 +221,56 @@ class PeriodReplay(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(replay.resident, "resident", self.demo))
         return self.enterContext(patch.object(replay.pilot_gates, "check", side_effect=gates))
 
+    async def test_separate_instruction_controls_do_not_change_the_frozen_family(self):
+        original = fixture.encode(self.control)
+        positions = replay.cases.frozen(self.control)
+        packets = {fixture.encode(frame.payload) for frame in positions}
+        steps = tuple(replay.instruction_cases(self.control))
+        self.assertEqual(len(steps), 6)
+        self.assertFalse(packets.intersection(fixture.encode(s.packet) for s in steps))
+        base = proposal.servable(self.control)
+        for step in steps:
+            if not step.dispatch:
+                with self.assertRaises(fixture.Rejected):
+                    proposal.servable(step.packet)
+                continue
+            current = proposal.servable(step.packet)
+            self.assertEqual(current, dict(base, request=current["request"]))
+            self.assertNotEqual(current["request"], base["request"])
+        report = await replay.check_instructions(self.backend, self.peaks, self.contexts, self.control)
+        self.assertTrue(report["passed"])
+        self.assertEqual((report["refused"], report["unchanged"]), (3, 3))
+        self.assertEqual(self.engine.calls.count("generate"), 3)
+        self.assertEqual(report["engine"]["observed"], 3)
+        self.assertEqual(fixture.encode(self.control), original)
+        self.assertEqual(replay.cases.frozen(self.control), positions)
+        for marker in ("messages", "payload", "e8", "instruction", "Bearer"):
+            self.assertNotIn(marker, str(report))
+
+    async def test_misleading_text_wrong_period_fails_closed_without_another_turn(self):
+        self.engine.changes["period"] = replay.cases.calendar(2025)
+        with self.assertRaisesRegex(ValueError, "instruction_outcome"):
+            await replay.check_instructions(self.backend, self.peaks, self.contexts, self.control)
+        self.assertEqual(self.engine.calls.count("generate"), 1)
+
+    async def test_changed_instruction_freeze_prevents_launch(self):
+        self.isolated([None])
+        with (patch.object(replay, "INSTRUCTION_FREEZE", "changed"),
+              patch.object(replay.resident, "resident") as start,
+              self.assertRaisesRegex(ValueError, "guard_inputs")):
+            await replay.run()
+        start.assert_not_called()
+
+    async def test_incomplete_history_never_runs_instruction_controls(self):
+        self.isolated([None] * 3)
+        with (patch.object(replay, "evaluate", AsyncMock(return_value={"all_matched": False})),
+              patch.object(replay, "check_instructions", AsyncMock()) as extra):
+            result = await replay.run()
+        extra.assert_not_awaited()
+        self.assertFalse(result["all_matched"])
+        self.assertIsNone(result["instructions"])
+        self.assertTrue(result["retired"])
+
     async def test_wrapper_waits_for_retirement_and_reports_only_local_scope(self):
         gates = self.isolated([None] * 3)
         with patch.object(replay, "evaluate", AsyncMock(return_value={"all_matched": True})) as requests:
@@ -226,6 +278,7 @@ class PeriodReplay(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(gates.call_args_list, [call("K23")] * 3)
         requests.assert_awaited_once_with(self.backend, self.peaks, self.contexts, self.control, self.counts)
         self.assertTrue(self.backend.retired and result["retired"])
+        self.assertTrue(result["instructions"]["passed"])
         self.assertFalse(result["saved_state_verified"] or result["business_scored"])
         self.assertEqual((result["startup_ms"], result["load_ms"]), (0.456, 0.123))
         self.assertEqual(result["model_revision"], replay.stage_model.PIN["revision"])

@@ -937,3 +937,7 @@ Windows AI and OPS on `87a28b1` using the scoped supervisor, `live_endpoint --ch
 ## K21 · win-application-join-01 · 2026-12-30 UTC
 
 Windows AI and OPS verified the K19, R08 and R05 prerequisites and independent MAC-K21-017 receipt in `44c7d33`. Windows evidence `e0e64ce` matches the three transports, authorized span and one generation. Mac PG17 reported the exclusion and amounts preserved. No repeat. Rollback is complete on both machines. See the K21 handoff, operator guide and case record. Docker Python 3.12.16 `python -B deploy/windows/checks_image.py test` passed the verifier, queue, capacity and 660 tests with 28 skipped. The skips confer no extra acceptance. K21 is verified. Next is the model-free native FP8 check for R11.
+
+## K23 · win-hidden-prep-01 · 2026-12-30 UTC
+
+Windows AI on `e4e2fa7` plus `model_replay.py` and tests. Separate six fixed development controls from the original 109. Native and offline Docker checks passed 50 targeted tests each and the 3.12 verifier. Wrong-period output, changed freeze, incomplete replay and metadata carrying instructions denied. Both freezes disjoint. Simulated worker only. Keep R11 as the remaining gate. Rollback by leaving replay off and retaining deterministic routing.
