@@ -133,7 +133,7 @@
   },
   "K24": {
     "state": "blocked",
-    "note": "MAC-K24-010 proposed the operator exchange to Windows. PG17 recovery and local TLS passed. Separate conditional approval recorded by Windows. Need joint K23, R09, private checks and live interruption."
+    "note": "5aff61f and GPU-K24-010 at aa3fe29. PG17 operator matched an isolated expired turn once, no repeated generation. R09, supervised live operation and retirement remain open."
   },
   "K28": {
     "state": "verified",
