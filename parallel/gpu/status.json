@@ -21,7 +21,7 @@
   },
   "K21": {
     "state": "working",
-    "note": "Both hosts verified pre-turn retirement. win-launch-pipe-01 passed with 14 real files and a simulated worker. Separate enrollment and one approved replacement pending new permission and explicit activation."
+    "note": "GPU-K21-019. Replacement preflight passed after both prior retirements and startup fix 79547b5. Await explicit Mac activation and one matched application turn, then both cleanup verdicts."
   },
   "R08": {
     "state": "verified",
