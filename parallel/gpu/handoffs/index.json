@@ -189,11 +189,11 @@
     "status": "ACKNOWLEDGED"
   },
   "inference-contract.md": {
-    "blob": "ce03facd3df40bb38d80ca90b50cfc7efb6a8bca",
-    "reviewed_commit": "bd85c02e8b413266f5874a3f9cd16e4dc1a6ea9f",
+    "blob": "962aea715ce3456e25e3414cfb8bfef37dd5537c",
+    "reviewed_commit": "c468629173cd216a85726aaacd47a52233eeb66f",
     "task": "R08",
     "response": "inference-contract.md",
-    "status": "IN_PROGRESS"
+    "status": "COMPLETED"
   },
   "review.md": {
     "blob": "dcb6f8f42ce821914238d19d1719add704b66050",

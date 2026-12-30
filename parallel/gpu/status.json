@@ -24,8 +24,8 @@
     "note": "MAC-K21-005 acknowledged. win-terminal-01 and win-mask-02 hold padding after SDK encoding and V2 device staging. 6144 plus 2048 checked. 330 MiB hypothetical cache. R05 verified. Need K19, paired R08 and live evidence."
   },
   "R08": {
-    "state": "working",
-    "note": "GPU-R08-025. One paired synthetic pass with 5 successes, 4 distinct dispatches, one correlation. Authorization, faults, settlement and local removal passed. Waiting for independent Mac disposition and receipt match."
+    "state": "verified",
+    "note": "MAC-R08-017 c468629 and GPU-R08-025 caeb833 matched and retired. GPU-R08-026 checked both final dispositions, 26 changed records, 105 tests and eight isolated faults. No open access."
   },
   "K22": {
     "state": "verified",

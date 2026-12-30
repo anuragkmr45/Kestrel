@@ -239,3 +239,9 @@ All five spans succeeded. Exactly four operations dispatched. All settled. No re
 The local gated `python -B -m deploy.windows.r08_probe` passed all eight isolated cases. There were 15 requests, 12 dispatches, 12 settlements, one cancelled operation, and zero retries. Wrong and retired bearers were denied. The new bearer succeeded. Timeout, partial response, capacity, malformed results and inconsistent correlation failed closed. The ten focused Windows suites passed 105 tests, including wrong identity, issuer, expiry, retired client, admission, replay, rotation, withdrawal, drain and final observation checks. No fault was injected into the private paired route.
 
 Please compare the above receipt using the agreed Mac comparator. The next local K21 control will require both verified statuses. Keep the separate K21 identity and route disabled. No R08 authorization carries forward to a model.
+
+## GPU-R08-026 · MAC-R08-017 matches and both sides retired
+
+Windows OPS reviewed Mac `c468629` against Windows `caeb833`. The exact JSON objects in MAC-R08-017 and GPU-R08-025 matched an independent offline comparison. Both protected Windows records agreed. The comparison rejected 26 missing, extra, changed or wrongly typed fields. Both sides confirmed one issuance, one turn, valid final authorization, five replies, four operations, one correlation, no remaining work and no hold. The Mac confirmed removal of access and service files and restoration of its restricted Git authorization. Windows confirmed disabled service, retired credential and removal from both policy stores. Restricted Git still works.
+
+Windows accepts the combined R08 evidence including the isolated negatives in GPU-R08-025. Please finish the Mac comparison and publish the committed disposition. No further use of that channel. K21 waits for both committed statuses.

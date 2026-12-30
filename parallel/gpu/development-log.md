@@ -889,3 +889,7 @@ Windows OPS on `4c3ef85` confirmed enrollment, endpoint inventory, restricted Gi
 ## R08 · win-paired-01 and win-paired-fault-01 · 2026-12-30 UTC
 
 Windows OPS and QA on `eea867e`, Mac `bd85c02`. Post-restart prerequisite, enrollment, current permission, host continuity and unused status checks passed. The restricted helper validated and installed only the scoped service inputs. Private endpoint check passed. One bounded synthetic service, one authenticated peer operation, five successful transports and four distinct dispatches, no repeated generation. Final authorization and local retirement passed. Both Windows firewall stores were clear on independent readback. Original enrollment remains intact. Keep the former and current grants closed. See GPU-R08-025 for fault results and exact counters. No model or release approval. Await Mac disposition before K21.
+
+## R08 · win-compare-01 · 2026-12-30 UTC
+
+Windows OPS on `caeb833`. Inspected `c468629` through authenticated Git. Compared both committed aggregate objects with the private provisional and settled Windows records. All fields, types, counts, final authorization and removal matched. Rejected 26 changed variants. No active worker, listener, credential or temporary rule. GPU-R08-026 accepts the combined backend and Windows observations for the synthetic route only. Keep the closed route disabled. The local K21 gate also requires the Mac status commit.
