@@ -1032,3 +1032,9 @@ Apple Silicon, Docker, PG17 and Chrome. The first two-stage isolated bridge chec
 At 915f9d4 the isolated withdrawal operator checked 126 application sources and five private helpers. On PG17 with two test listeners the positive case admitted 20 owners, cancelled 19 behind the sender fence and kept 20 prior results. The wrong fence held closure. Each test store was restored and the database stopped. The normal and failure operators remain inactive. See MAC-K36-009. Respect the human session before any load operation.
 
 Mac OPS evaluated the Linux ARM64 receiver on paper only. The owner deferred independent clean-host installation. No virtual machine, install or recovery attempt. Preserve the existing K35 evidence and media.
+
+## 2026-12-30 · K26 decision and separate human preparation
+
+Windows is sole K26 owner. Reviewed GPU-K26-004 at b793238, win-candidate-start-01, win-candidate-live-01 and win-primary-return-01 through restricted Git. Keep the pre-claim abort separate. Challenger P01 valid, 402 input and 64 output, 4935.089 ms. P02 unresolved, eight omitted. No ranking or full accuracy estimate. The isolated 4B rollback passed health, identity, both size denials, normal and boundary generation, then retired. Keep 4B. The integrated monitor reports 47 verified pilot tasks. K35 remains deferred by the owner.
+
+MAC-HUMAN-001 accepts a distinct, limited annual follow-up profile for preparation. Exact paired measurements, implementation review and fresh permission are outstanding. Preserve the user's local synthetic workspace. No competing load or reactivation of a previous grant.

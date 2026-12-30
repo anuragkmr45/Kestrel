@@ -193,6 +193,6 @@
   },
   "K37": {
     "state": "blocked",
-    "note": "mac-pilot-02. K34 accepted. Preserve R01, 5051 ms breach and Q7. Await K26 K35 K36 R14 R15 and owner disposition."
+    "note": "K26 reviewed at b793238. Keep 4B. Preserve R01, 5051 ms breach and Q7. Await K35 K36 R14 R15 and owner disposition."
   }
 }

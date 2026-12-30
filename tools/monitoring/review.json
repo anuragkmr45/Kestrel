@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "4f61943d700cf181251e51bc5413c25c170fc75e",
+  "peer": "b793238a9b68ab57811bf3f953f85b15f1654a07",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -191,29 +191,24 @@
       "mac": "mac-guard-joint-01",
       "gpu": "win-guard-live-01",
       "joint": "1df3bf0 parallel/mac/handoffs/K34.md"
+    },
+    "K26": {
+      "gpu": "win-primary-return-01"
     }
   },
   "holds": {
-    "K26": {
-      "owner": "gpu",
-      "severity": "P2",
-      "problem": "Challenger fit",
-      "cause": "Windows owner authorized only the pinned 9B FP8 snapshot and an isolated comparison.",
-      "action": "Windows to verify fit, report measurements and restore the approved 4B fallback.",
-      "intervention": false
-    },
     "K35": {
       "owner": "mac",
       "severity": "P2",
       "problem": "Clean offline recovery",
-      "cause": "Same-host drills passed. An independent clean-host install and joint report are still outstanding.",
-      "action": "OPS to identify a clean target or report. Verify egress and the offline receipt on Mac.",
-      "intervention": true
+      "cause": "The owner deferred independent clean-host testing to preserve Mac memory and disk.",
+      "action": "Preserve both offline kits, existing evidence and images. No guest or repeat recovery.",
+      "intervention": false
     }
   },
   "environment": {
-    "gpu": "4f61943. K34 matched six generation receipts to the qualified guard controls and the independent Mac effects. K26 candidate bytes verified. Comparison and restoration pending.",
-    "mac": "K32 Chrome and all five access checks passed. Keep the two warehouse logins and 20 GiB reserve."
+    "gpu": "GPU-K26-004. 9B no-go. One correct, one unresolved, eight omitted. Qualified 4B restored and retired. Separate interactive scope under review.",
+    "mac": "Human testing takes priority. Isolated deterministic Chrome workspace. K36 operators inactive until Mac idle and separate effective permission."
   },
-  "mac": "1df3bf0e9aa9150b8d757a2eec70364b07eacc59"
+  "mac": "d67d4a917a8e5f7b58c43553f85db50cdf6ab186"
 }
