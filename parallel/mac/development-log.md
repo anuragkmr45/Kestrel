@@ -794,3 +794,7 @@ Reviewed the restricted fetch of 4c3ef85 against 22cca86, the original before ca
 ## R08 · Single activation · 2026-12-30 05:43 UTC
 
 Reviewed GPU-R08-024 on eea867e. Checked the restricted source, both Git directions, current identity, eligibility and exact retained enrollment key. The issuer test caught an excess 30 seconds of certificate validity. Including the allowance within 900 seconds passed on issuer and both leaves with isolated mutual TLS. The inactive rehearsal denied an absent grant and stale authority. Eleven pinned inputs matched Mac 88aa6b1. Backed up existing access. Enabled one restricted grant with a verified cleanup heartbeat and earlier service cutoff. No issuance at activation. MAC-R08-016 covers Windows action. On withdrawal close only this grant, retire inputs and reconcile both sides without replay.
+
+## R08 · Mac receipt and retirement · 2026-12-30 05:46 UTC
+
+Mac bd85c02. One Windows-initiated issue and one smoke through the dedicated handler. Verified all five TLS responses and their correlation. Local observation and result bytes agree, final disposition passed without a hold before expiry. Credential files removed, guard exited successfully, original restricted Git access restored exactly and peer read confirmed. Preserve the closed records. No further activation or retry. See MAC-R08-017. Await independent Windows receipt, scope removal and joint review.

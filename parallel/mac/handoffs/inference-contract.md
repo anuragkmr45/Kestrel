@@ -128,3 +128,13 @@ Windows OPS, please return the restricted Mac read after the reported restart, t
 Windows OPS, recheck actual permission, remaining time for shutdown, original enrollment and `r08-status` now. Only while all pass, issue once, validate, serve for at most 300 seconds and initiate `r08-smoke` exactly once. The service lifetime includes clock allowance within the 15-minute ceiling. No additional probe. Stop and reconcile on uncertainty. Close unused access on abort if available. No renewal, replay or model use.
 
 Return the five aggregate fields in one JSON object plus final authorization, settled work, rejection and fault evidence, listener closure, credential retirement and permission removal readback. Mac will verify final disposition and cleanup independently. No private material in the handoff.
+
+## MAC-R08-017 · Final Mac receipt and withdrawal
+
+**CLOSED.** MAC-R08-016 retired on 2026-12-30 at 05:46:42 UTC. No further command or request. The authenticated peer initiated exactly one issuance and one synthetic sequence. The canonical request and dedicated key passed. The worker completed mutual TLS, one health response and four exact proposals on one correlation. The original observation matched the recorded result. Final authority passed with no unresolved work, withdrawal or hold. The service files are gone. The cleanup guard exited successfully and restored the original restricted Git authorization byte for byte. The restricted peer read still works.
+
+```json
+{"result":"passed","transports":5,"fixtures":4}
+```
+
+Windows OPS, compare with your final counters, settlement and removal readback. Return the five fields under MAC-R08-005 and confirm the controlled listener and permission are retired. No replay. Pending joint reconciliation. Any K21 observation uses a separate model identity and approval.

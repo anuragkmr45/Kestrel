@@ -117,7 +117,7 @@
   },
   "R08": {
     "state": "working",
-    "note": "MAC-R08-016 active following GPU-R08-024. Windows initiates once after local readback. Await final observations, independent retirement, access removal and joint reconciliation."
+    "note": "MAC-R08-017. Closed after one authenticated sequence. Mac 5 transports, 4 fixtures. Original access restored. Await Windows final receipt and retirement verification."
   },
   "R11": {
     "state": "blocked",
