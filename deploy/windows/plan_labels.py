@@ -263,6 +263,58 @@ def selection(scope, text, hits, metrics, grouped):
     return pairs, len(pairs) > 3 or (len(pairs) > 1 and has(r"or|either|ya|या|अथवा", text))
 
 
+MEASURE_EDIT = frozenset((
+    "now then the a an of from to as it this that instead only please show make use change switch "
+    "replace what how about give me same apply set and add also too"
+    " अब दिखाओ बदलो करो ab dikhao badlo karo"
+).split())
+
+
+def measure_delta(scope, text, metrics, measures):
+    """An edit may name a metric or change the operation on one descriptive column.
+
+    Return None for other questions and an empty tuple for an unresolved edit.
+    Never infer a formula, ranking membership or the meaning of a bare noun.
+    """
+    if metrics:
+        if len(metrics) != 1:
+            return None
+        start, end, _ = metrics[0]
+        remaining = text[:start] + " " + text[end:]
+        if not has(r"instead|change|replace|switch|what about|how about|only", remaining):
+            return None
+    else:
+        verbs = operator_hits(text)
+        if not verbs or measures:
+            return None
+        remaining = text
+        for start, end, _ in reversed(verbs):
+            remaining = remaining[:start] + " " + remaining[end:]
+    words = set(remaining.strip(" .?।!,").split())
+    if words - MEASURE_EDIT:
+        return None
+    prior = scope.context["state"]
+    if not prior and metrics and not words & {"instead", "replace", "change"}:
+        return None
+    if (not prior or words & {"and", "add", "also", "too"}
+            or prior["rank"] != "none" or prior["calculation"] != "none"):
+        return ()
+    if metrics:
+        if len(measures) != 1 or measures[0][0] not in scope.metrics:
+            return ()
+        metric = scope.metrics[measures[0][0]]
+        if (metric["table"] != prior["source"] or not set(prior["dimensions"]) <= set(metric["dimensions"])
+                or (prior["date"] and metric["date"] != prior["date"])):
+            return ()
+        return measures
+    if len(verbs) != 1 or len(prior["measures"]) != 1:
+        return ()
+    key, op = prior["measures"][0]["ref"], verbs[0][2]
+    if key not in scope.columns or op not in scope.columns[key]["aggregates"]:
+        return ()
+    return ((key, op),)
+
+
 def comparison(prefix, suffix):
     left, right = prefix.rstrip(), suffix.lstrip()
     if after(SUFFIX_NEGATIVE, right):

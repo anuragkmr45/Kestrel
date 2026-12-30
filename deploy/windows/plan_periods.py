@@ -8,7 +8,7 @@ from .plan_labels import (INTERVAL, LIST, RANK_SIZE, after, before, comparison, 
 
 LAST = r"(?:last|previous|prior) (?:calendar )?year|pichh?le saal|पिछले (?:साल|वर्ष)|गत वर्ष"
 THIS = r"(?:this|current) (?:calendar )?year|is saal|इस (?:साल|वर्ष)"
-COMPARE = r"compar(?:e|ed|ing|ison)|versus|vs|तुलना|mukabla"
+COMPARE = r"compar(?:e|ed|ing|ison)|versus|vs|तुलना|tulna|mukabla"
 
 
 def time_signal(scope, text):
@@ -35,7 +35,7 @@ def time_signal(scope, text):
 YEARS = phrase(r"[1-9][0-9]{3}") + r"(?!\.[0-9])"
 MONTH = (r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|"
          r"aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?")
-RELATIVE = r"(last|previous|prior|this|current) (?:calendar )?(month|quarter|year)"
+RELATIVE = r"(last|previous|prior|this|current|next) (?:calendar )?(month|quarter|year)"
 PERCENT = (r"percent(?:age)? (?:change|difference|increase|decrease|growth|decline|drop)|"
            r"प्रतिशत (?:बदलाव|परिवर्तन|वृद्धि|गिरावट)")
 PERIOD = r"(?:previous|prior|preceding|last) period"
@@ -51,11 +51,15 @@ GRAINS = {
 # Only Gregorian periods fully specified in a grounded request can narrow
 # decoding. A loose year must never consume a date suffix or a value operand.
 CAL_MONTHS = ("january february march april may june july august september october november december",
-              "जनवरी फरवरी मार्च अप्रैल मई जून जुलाई अगस्त सितंबर अक्टूबर नवंबर दिसंबर")
+              "जनवरी फरवरी मार्च अप्रैल मई जून जुलाई अगस्त सितंबर अक्टूबर नवंबर दिसंबर",
+              "janvari farvari march april mai june july agast sitambar aktubar navambar disambar")
 MONTHS = {word: i for names in CAL_MONTHS for i, word in enumerate(names.split(), 1)}
-MONTHS.update({word[:3]: i for word, i in MONTHS.items() if word.isascii()})
+MONTHS.update({word[:3]: i for i, word in enumerate(CAL_MONTHS[0].split(), 1)})
 MONTHS.update({"sept": 9, "फ़रवरी": 2, "सितम्बर": 9, "नवम्बर": 11, "दिसम्बर": 12})
-TAG = r"(?:q(?:uarter)?\s*[1-4]|" + "|".join(map(re.escape, MONTHS)) + r")"
+QUARTERS = {label: i for labels in ("first second third fourth", "1st 2nd 3rd 4th")
+            for i, label in enumerate(labels.split(), 1)}
+ORDINAL_TAG = r"(?:" + "|".join(QUARTERS) + r") quarter"
+TAG = r"(?:q(?:uarter)?\s*[1-4]|" + ORDINAL_TAG + "|" + "|".join(map(re.escape, MONTHS)) + r")"
 Y = r"[1-9][0-9]{3}"
 POINT = re.compile(phrase(
     rf"(?P<iso>{Y}-[0-9]{{2}}(?:-[0-9]{{2}})?)"
@@ -78,7 +82,8 @@ def point_window(match):
     year = int(match["year"] or match["prefix"])
     part = match["tag"] or match["suffix"]
     month = MONTHS.get(part)
-    start = date(year, month or 1 + (int(part[-1]) - 1) * 3, 1)
+    quarter = QUARTERS.get(part.split()[0])
+    start = date(year, month or 1 + ((quarter or int(part[-1])) - 1) * 3, 1)
     return start, months_from_first(start, 1 if month else 3)
 
 
@@ -88,16 +93,23 @@ def day_window(text, today):
     if current:
         start = today + {"yesterday": -day, "tomorrow": day}.get(current.group(), timedelta())
         return start, start + day
-    rolling = re.search(phrase(r"(?:last|past|previous) ([1-9][0-9]{0,3}) days?"), text)
+    rolling = re.search(phrase(r"(last|past|previous|next) ([0-9]+) days?"), text)
     if rolling:
-        days = int(rolling.group(1))
-        if days > 366:
+        days = int(rolling.group(2))
+        if not 1 <= days <= 366:
             raise ValueError()
+        if rolling.group(1) == "next":
+            return today + day, today + (days + 1) * day
         return today - (days - 1) * day, today + day
-    week = re.search(phrase(r"(this|current|last|previous|prior) week"), text)
+    relative = re.search(phrase(r"(this|current|last|previous|prior|next) day"), text)
+    if relative:
+        start = today + {"this": 0, "current": 0, "next": 1}.get(relative.group(1), -1) * day
+        return start, start + day
+    week = re.search(phrase(r"(this|current|last|previous|prior|next) week"), text)
     if week:
         monday = today - day * today.weekday()
-        start = monday if week.group(1) in ("this", "current") else monday - 7 * day
+        offset = {"this": 0, "current": 0, "next": 1}.get(week.group(1), -1)
+        start = monday + offset * 7 * day
         return start, start + 7 * day
     for width, words in ((12, "ytd|year to date"), (3, "qtd|quarter to date"), (1, "mtd|month to date")):
         if has(words, text):
@@ -108,10 +120,22 @@ def day_window(text, today):
 def compound_window(text, years, today, compare, percent):
     """A concrete subperiod or range, distinguishing inclusive and exclusive ends."""
     points = list(POINT.finditer(text))
+    clocks = re.findall(phrase(r"(last|prior|previous|this|current|next) (?:calendar )?"
+                               r"(year|quarter|month|week|day)"), text)
+    if len(clocks) > 1:
+        if (not compare or len(clocks) != 2 or points or years
+                or has(r"today|yesterday|tomorrow|[ymq]td|to date", text)):
+            raise ValueError()
+        return adjacent_periods(clocks, today, percent)
+    if (clocks and (points or years) and not compare
+            or years and not points and clocks and clocks[0][1] != "year"
+            or has(r"(?:past|next|last|previous|current|this) [0-9]+ (?:weeks?|months?|quarters?|years?)", text)
+            or has(r"(?:this|current) [0-9]+ days?", text)):
+        raise ValueError()
     relative = day_window(text, today)
     if relative:
         clocks = re.findall(phrase(r"today|yesterday|tomorrow|आज|aaj|[ymq]td|(?:year|month|quarter) to date|"
-                                   r"(?:last|current|past|this|previous|prior) (?:\d+ )?(?:days?|week|month|quarter|year)"),
+                                   r"(?:last|current|past|this|previous|prior|next) (?:\d+ )?(?:days?|week|month|quarter|year)"),
                             text)
         if points or years or compare or len(clocks) != 1:
             raise ValueError()
@@ -127,10 +151,16 @@ def compound_window(text, years, today, compare, percent):
         if (any(not any(m.start() <= y.start() < m.end() for m in points) for y in years)
                 or has(TAG, rest) or re.search(r"\d{1,2}(?:st|nd|rd|th)?\s*$", text[:points[0].start()])):
             raise ValueError()
-    if len(spans) > 2 or before(r"before|after|since|until", text[:points[0].start()]):
+    if len(spans) > 2 or before(r"before|after|since|until|next", text[:points[0].start()]):
         raise ValueError()
     if len(spans) == 1:
         if compare:
+            if clocks and clocks[0][0] in ("last", "prior", "previous") and clocks[0][1] in ("quarter", "month"):
+                start, end = spans[0]
+                width = UNITS[clocks[0][1]]
+                if start.day != 1 or (start.month-1) % width or months_from_first(start, width) != end:
+                    raise ValueError()
+                return start, end, "percent_change" if percent else "prior_period"
             if not has(LAST, text) or percent:
                 raise ValueError()
             return *spans[0], "prior_year"
@@ -150,7 +180,7 @@ def compound_window(text, years, today, compare, percent):
     if connector == "and" and before("between", text[:points[0].start()]):
         connector = "through"
     if connector not in exclusive | {"to", "through", "up to", "se", "से", "-", "–", "—"}:
-        return None
+        raise ValueError()
     left, right = spans
     end = right[0] if connector in exclusive else right[1]
     if left[0] > right[0] or left[0] >= end:
@@ -193,8 +223,8 @@ def date_target(scope, text, delta):
 
 
 UNITS = {word: size for size, words in (
-    (12, "year years saal varsh साल वर्ष"), (3, "quarter quarters तिमाही"),
-    (1, "month months mahina mahine महीना महीने"),
+    (12, "year years saal varsh साल वर्ष"), (3, "quarter quarters timahi तिमाही"),
+    (1, "month months mahina mahine महीना महीने माह"),
     (-7, "week weeks hafta hafte हफ्ते सप्ताह"), (-1, "day days din दिन"),
 ) for word in words.split()}
 OFFSET = re.compile(phrase(rf"(?P<count>{RANK_SIZE}|0|a|an) (?P<unit>{'|'.join(UNITS)})"))
@@ -242,6 +272,41 @@ def shifted_period(text, field, state):
     return start.isoformat(), end.isoformat()
 
 
+# Convert complete relative phrases only. Never translate model text,
+# identifiers, filter labels, the reference clock or occurrence offsets.
+RELATIVE_WORDS = re.compile(phrase(
+    rf"(?P<when>पिछल[ेीा]|pichh?l[aei]|वर्तमान|चालू|इस|iss|vartaman) "
+    rf"(?:(?P<n>[0-9]+) )?(?P<unit>{'|'.join(UNITS)})"))
+
+
+def normalize_period(match):
+    direction = "previous" if match["when"].startswith(("पिछल", "pich")) else "current"
+    unit = {12: "year", 3: "quarter", 1: "month", -7: "week", -1: "day"}[UNITS[match["unit"]]]
+    if match["n"]:
+        return f"{direction} {match['n']} {unit}s"
+    return f"{direction} {unit}"
+
+
+def adjacent_periods(clocks, today, percent):
+    """Two comparison operands must be adjacent intervals of the same width."""
+    directions = {"this": 0, "current": 0, "next": 1, "previous": -1, "last": -1, "prior": -1}
+    widths = {UNITS[unit] for _, unit in clocks}
+    offsets = {directions[mark] for mark, _ in clocks}
+    if len(widths) != 1 or offsets not in ({-1, 0}, {0, 1}):
+        raise ValueError()
+    width = widths.pop()
+    step = max(offsets)
+    if width > 0:
+        anchor = today.replace(month=(today.month - 1) // width * width + 1, day=1)
+        start = months_from_first(anchor, step * width)
+        end = months_from_first(start, width)
+    else:
+        anchor = today - timedelta(days=today.weekday() if width == -7 else 0)
+        start = anchor + timedelta(days=step * -width)
+        end = start + timedelta(days=-width)
+    return start, end, "percent_change" if percent else "prior_year" if width == 12 else "prior_period"
+
+
 def calendar_window(scope, text, years, *, delta, grounded):
     """Return an exact half-open interval, grain and any provably unsupported request."""
     grains = [unit for unit, words in GRAINS.items()
@@ -251,10 +316,17 @@ def calendar_window(scope, text, years, *, delta, grounded):
     grain = grains[0] if grains else None
     field = date_target(scope, text, delta)
     state = scope.context["state"]
+    normalized = RELATIVE_WORDS.sub(normalize_period, text)
+    if normalized != text:
+        text = normalized
+        years = calendar_years(scope, text)
     percent = has(PERCENT, text) or bool(re.search(r"%\s*change\b", text))
     compare = has(COMPARE, text)
     last, current = has(LAST, text), has(THIS, text)
-    if has(r"fiscal|financial (?:years?|quarters?|periods?)|fy|वित्तीय (?:वर्ष|साल)", text) or re.search(r"\d{1,4}/\d{1,2}/\d{1,4}", text):
+    if (has(r"fiscal|financial (?:years?|quarters?|periods?)|fy[0-9]*|वित्तीय (?:वर्ष|साल)", text)
+            or re.search(r"\d{1,4}/\d{1,2}/\d{1,4}", text)
+            or (has(r"कल|kal", text) and not any(folded(v["label"]) in ("कल", "kal")
+                                               for v in scope.values.values()))):
         return None, grain, True
     try:
         shift = shifted_period(text, field, state)
@@ -265,7 +337,7 @@ def calendar_window(scope, text, years, *, delta, grounded):
             return None, grain, True
         return (field, *shift, "none"), None, False
     if grounded:
-        if not field and (years or grain or POINT.search(text) or last or current):
+        if not field and (years or grain or POINT.search(text) or last or current or has(RELATIVE, text)):
             return None, grain, True
         try:
             span = compound_window(text, years, date.fromisoformat(scope.context["today"]), compare, percent)
@@ -276,7 +348,8 @@ def calendar_window(scope, text, years, *, delta, grounded):
                 return (field, start.isoformat(), end.isoformat(), rule), grain, False
         except (ValueError, OverflowError):
             return None, grain, True
-    if (POINT.search(text) or has(r"q\s*[0-9]+|quarter [0-9]+|first half|last half|first quarter|last day", text)
+    if (POINT.search(text) or has(r"q\s*[0-9]+|quarter [0-9]+|first half|last half|"
+                                   r"(?:first|second|third|fourth|fifth|[0-9]+(?:st|nd|rd|th)) quarter|last day", text)
             or (years and has(MONTH, re.sub(r"^may (?:i|we|you) ", "", text)))):
         return None, grain, grounded
     if has(r"since|until|through|between|before|after|से पहले|के बाद", INTERVAL.sub(" ", text)):
@@ -327,13 +400,14 @@ def calendar_window(scope, text, years, *, delta, grounded):
         if last and current and not compare:
             return None, grain, False
         when = "year" if last or current else match.group(2)
-        shifted = last and not current if when == "year" else match.group(1) not in ("current", "this")
+        offset = -int(last and not current) if last or current else {
+            "this": 0, "current": 0, "next": 1}.get(match.group(1), -1)
         if compare:
             relation = "prior_year"
         today = scope.context["today"]
         year, month = int(today[:4]), int(today[5:7])
         width = {"year": 12, "quarter": 3, "month": 1}[when]
-        month = ((month - 1) // width - int(shifted)) * width + 1
+        month = ((month - 1) // width + offset) * width + 1
     else:
         return None, grain, False
     if percent:

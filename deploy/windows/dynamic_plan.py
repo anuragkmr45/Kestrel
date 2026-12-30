@@ -138,13 +138,17 @@ def query_shapes(scope):
     cue = plan_constraints.inspect(scope)
     if cue.blocked:
         return
-    if cue.value_edit:
-        # The full join path and all non-filter slots are inherited by the Mac.
-        column, op, value = cue.required[0]
+    if cue.value_edit or cue.measure_edit:
+        # The application inherits only from its independently rebound checkpoint.
         change = {key: {"const": val} for key, val in DEFAULTS.items()}
-        change.update(intent=options(["query"]), follow_up=options([True]), edit=options([cue.filter_edit]),
-                      source=options(["", state["source"]]),
-                      filters={"const": [{"column": column, "op": op, "value": value}]})
+        change.update(intent=options(["query"]), follow_up=options([True]), source=options(["", state["source"]]))
+        if cue.value_edit:
+            column, op, value = cue.required[0]
+            change.update(edit=options([cue.filter_edit]),
+                          filters={"const": [{"column": column, "op": op, "value": value}]})
+        else:
+            key, op = cue.measures[0]
+            change.update(measures={"const": [{"ref": key, "aggregate": op}]})
         yield change
         return
     columns = set(cue.grouped) | {key for key, _, _ in cue.required}

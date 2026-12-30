@@ -1325,3 +1325,7 @@ Changed deploy/windows/{plan_constraints,dynamic_plan}.py and tests/windows/test
 ### E05/E08/E09 · Explicit count targets and measure lists
 
 Updated deploy/windows/{plan_labels,plan_constraints,dynamic_plan}.py and tests/windows/test_plan_fields.py. The pre-change candidate admitted extra measures and lost members of count lists. Bound direct operators independently, blocked unsupported dimensions, distinguished malformed duplicate fields without logging values. Tested with python -B checks/verify.py and the nine focused modules under Python 3.12. All 121 passed. The CPU-only decoder check used the existing local pinned image, mounted tokenizer files and the new Contrasts and Edits controls in compact field order. One revoked prior rejected on entry, 107 valid responses accepted and 267 mutated responses rejected. GPU-RELIABILITY-015 documents the review request. No GPU calls, release changes or live improvement claims. Roll back by reverting this candidate commit off service.
+
+### E06/E08/E15 · Time and measure edits
+
+Changed deploy/windows/plan_periods.py, plan_labels.py, plan_constraints.py, dynamic_plan.py and tests/windows/test_plan_edits.py. Verified independent reference dates, bounds, earlier comparison anchors, approved aggregate-only changes and rejected incompatible edits. The offline Python 3.12 project checks and 128 tests passed. See GPU-RELIABILITY-016 for decoder controls, review request and the remaining live requirement. No change to the active worker. Rollback by reverting this isolated candidate.

@@ -125,6 +125,114 @@ class Edits(TestCase):
             self.verify(ctx, delta(measures=[measure("m1", "metric")]), dict(measures=[]),
                         dict(measures=[measure("c8", "sum")]))
 
+    def test_same_relative_window_in_three_languages_uses_the_supplied_local_date(self):
+        for cues, bounds in (
+                (("this month", "इस महीने", "iss mahine"), ("2032-02-01", "2032-03-01")),
+                (("last quarter", "पिछली तिमाही", "pichhli timahi"), ("2031-10-01", "2032-01-01")),
+                (("previous month", "पिछले माह", "pichle mahine"), ("2032-01-01", "2032-02-01")),
+                (("previous week", "पिछले हफ्ते", "pichhle hafte"), ("2032-02-16", "2032-02-23")),
+                (("last 3 days", "पिछले ३ दिन", "pichhle 3 din"), ("2032-02-27", "2032-03-01"))):
+            for prefix, when in zip(("Mean", "औसत", "Ausat"), cues):
+                with self.subTest(period=when):
+                    ctx = fragment(f"{when} {prefix} batch size")
+                    answer = query(measure("c8", "avg"), date="c1", start=bounds[0], end_exclusive=bounds[1])
+                    self.verify(ctx, answer, dict(start="", end_exclusive="", date=""),
+                                dict(start="2031-01-01"), dict(grain="month"))
+                    delta_ = delta(date="c1", start=bounds[0], end_exclusive=bounds[1])
+                    self.verify(fragment(when, prior=previous()), delta_,
+                                dict(edit="clear"), dict(measures=[measure("c2", "max")]))
+
+    def test_ordinals_and_upcoming_dates_use_disjoint_boundaries(self):
+        for period, left, stop in (
+                ("third quarter of 2031", "2031-07-01", "2031-10-01"),
+                ("2031 4th quarter", "2031-10-01", "2032-01-01"),
+                ("1st quarter 2032", "2032-01-01", "2032-04-01"),
+                ("farvari 2032", "2032-02-01", "2032-03-01"),
+                ("next quarter", "2032-04-01", "2032-07-01"),
+                ("next year", "2033-01-01", "2034-01-01"),
+                ("next week", "2032-03-01", "2032-03-08"),
+                ("पिछले दिन", "2032-02-28", "2032-02-29"),
+                ("next day", "2032-03-01", "2032-03-02"),
+                ("next 3 days", "2032-03-01", "2032-03-04")):
+            ctx = fragment("Maximum batch size for " + period)
+            right = query(measure("c8", "max"), date="c1", start=left, end_exclusive=stop)
+            with self.subTest(period=period):
+                self.verify(ctx, right, dict(start="2032-02-29"), dict(comparison="prior_year"),
+                            dict(grain="quarter"))
+
+    def test_relative_comparison_requires_one_matching_width_and_anchor(self):
+        for phrase, left, stop, relation in (
+                ("this quarter vs last quarter", "2032-01-01", "2032-04-01", "prior_period"),
+                ("current month versus prior month", "2032-02-01", "2032-03-01", "prior_period"),
+                ("last week versus this week", "2032-02-23", "2032-03-01", "prior_period"),
+                ("Q1 2031 versus previous quarter", "2031-01-01", "2031-04-01", "prior_period"),
+                ("February 2032 vs previous month", "2032-02-01", "2032-03-01", "prior_period"),
+                ("this year vs prior year", "2032-01-01", "2033-01-01", "prior_year")):
+            ctx = fragment("Average batch size " + phrase)
+            expected = query(measure("c8", "avg"), date="c1", start=left, end_exclusive=stop,
+                             comparison=relation)
+            self.verify(ctx, expected, dict(comparison="none"), dict(start="2031-12-30"))
+        for phrase in ("पिछली तिमाही से तुलना", "pichhli timahi se tulna", "Compare with last quarter"):
+            old = previous() | dict(start="2026-10-01", end_exclusive="2027-01-01")
+            ctx = fragment(phrase, prior=old)
+            self.verify(ctx, delta(date="c1", start="2026-10-01", end_exclusive="2027-01-01",
+                                   comparison="prior_period"), dict(start="2032-01-01"), dict(comparison="none"))
+
+    def test_conflicting_or_unavailable_time_phrases_cannot_shed_the_date(self):
+        for phrase in ("next 0 days", "last 367 days", "past 21 months", "next 12 weeks", "पिछले ४०० दिन",
+                       "next year vs last year", "next quarter and this month", "next week since yesterday",
+                       "Q3 2032 vs prior month", "next quarter in 2021", "first quarter",
+                       "next 2032-12", "this quarter vs last month", "fifth quarter 2023", "FY2031", "कल",
+                       "आज और कल", "for 2031 versus previous quarter", "Q1 2030 or Q2 2031", "this 2 days"):
+            with self.subTest(period=phrase):
+                self.hold(fragment("Average batch size " + phrase))
+        ctx = fragment("पिछले महीने औसत batch size")
+        ctx["capabilities"].remove("date")
+        self.hold(ctx)
+        ctx = fragment("पिछले महीने औसत batch size")
+        ctx["columns"].append(dict(ctx["columns"][0], name="settled", id="c9"))
+        self.hold(ctx)
+
+    def test_aggregate_only_cannot_replace_the_operand_or_prior_filter(self):
+        for text, op in (("Make it a mean", "avg"), ("Now use the minimum instead", "min"),
+                         ("What about the count?", "count"), ("Maximum please", "max"),
+                         ("अब औसत दिखाओ", "avg"), ("ab nyuntam dikhao", "min")):
+            with self.subTest(operation=op):
+                ctx = fragment(text, prior=previous())
+                wanted = [measure("c8", op)]
+                right = delta(measures=wanted)
+                self.verify(ctx, right, dict(measures=[]), dict(measures=[measure("c3", "count")]),
+                            dict(measures=[measure("c2", "min")]), dict(follow_up=False, source="t1"),
+                            dict(edit="clear"), dict(edit="add", filters=[predicate("c3", "ne", "v3")]),
+                            dict(dimensions=["c3"]), dict(order="asc"), dict(date="c1", grain="month"))
+                self.assertEqual(ctx["state"], previous())
+
+    def test_aggregate_needs_one_authorized_descriptive_operand(self):
+        for prior in (None, previous() | dict(measures=[measure("m1", "metric")]),
+                      previous() | dict(measures=[measure("t1", "count")]),
+                      previous() | dict(measures=[measure("c3", "count")]),
+                      previous() | dict(measures=[measure("c8", "avg"), measure("c2", "max")])):
+            self.hold(fragment("Use the sum instead", prior=prior))
+        self.hold(fragment("Mean and maximum instead", prior=previous()))
+        self.hold(fragment("Add a maximum too", prior=previous()))
+        self.hold(fragment("Switch to median", prior=previous()))
+
+    def test_an_explicit_metric_edit_keeps_the_authorized_analytical_frame(self):
+        for text in ("Use certified cycle instead", "Switch to certified cycle", "Change to certified cycle"):
+            ctx = fragment(text, prior=previous())
+            answer = delta(measures=[measure("m1", "metric")])
+            self.verify(ctx, answer, dict(edit="clear"), dict(follow_up=False, source="t1"),
+                        dict(measures=[measure("c2", "max")]), dict(dimensions=["c4"]),
+                        dict(start="2031-01-01", end_exclusive="2032-01-01", date="c1"))
+            ctx["metrics"][0]["dimensions"].remove("c7")
+            self.hold(ctx)
+            ctx["metrics"][0].update(dimensions=["c7"], table="t2", date="")
+            self.hold(ctx)
+        # An independent subject must not be coerced into an edit.
+        ctx = fragment("New analysis, average transit hours by area", prior=previous())
+        right = query(measure("c2", "avg"), dimensions=["c4"])
+        self.verify(ctx, right, dict(follow_up=True))
+
     def test_terse_period_edits_must_inherit_the_accepted_fields(self):
         for ask in ("2029?", "And in 2029?", "For 2029.", "Now 2029", "Change to 2029",
                     "२०२९ में?", "2029 ke liye?"):

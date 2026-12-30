@@ -8,7 +8,7 @@ import re
 
 from .plan_labels import (COUNT, DISTINCT, INTERVAL, LIST, OPERATOR, SUFFIX_INCLUDE, SUFFIX_NEGATIVE,
                           after, before, cohort, comparison, fields, folded, group_fields, has, mentions,
-                          operator_hits, phrase,
+                          measure_delta, operator_hits, phrase,
                           ranked_change, ranking as requested_ranking, selection)
 from .plan_periods import POINT, calendar_window, calendar_years, time_signal
 from .proposal import require
@@ -279,6 +279,7 @@ class Evidence:
     change: str | None
     exclude_first: bool
     value_edit: bool
+    measure_edit: bool
     aggregate: str | None
 
     def describe(self):
@@ -326,9 +327,9 @@ class Evidence:
                     and plan["grain"] == plan["comparison"] == "none", "invalid_plan_date")
         if self.filter_edit:
             require(plan["follow_up"] and plan["edit"] == self.filter_edit, "invalid_plan_edit")
-        if self.value_edit:
-            require(prior and plan["chart"] == "auto" and not plan["measures"]
-                    and not plan["dimensions"] and not plan["links"]
+        if self.value_edit or self.measure_edit:
+            require((not plan["measures"] if self.value_edit else plan["edit"] == "inherit" and not plan["filters"])
+                    and prior and plan["chart"] == "auto" and not plan["dimensions"] and not plan["links"]
                     and not any(plan[k] for k in ("date", "start", "end_exclusive"))
                     and plan["rank"] == plan["comparison"] == plan["grain"] == plan["calculation"] == "none"
                     and plan["order"] == "auto", "invalid_plan_edit")
@@ -588,6 +589,12 @@ def inspect(scope):
     plain = bool(not change and (rank_edit or exclude_first or
                  (state is None and (count or measures) and not has(calculations, text)
                   and "%" not in text)))
+    amended = None
+    if not (values or names or ranking or grouped or period or grain or retain or exclude_first or count):
+        amended = measure_delta(scope, text, metrics, measures)
+        if amended is not None:
+            blocked |= not amended
+            follow, keep, measures = True, False, amended
     aggregate = None
     if not (measures or count or keep or change or has(calculations, text)):
         # The named operation can be certain even when the model must resolve
@@ -601,4 +608,4 @@ def inspect(scope):
     return Evidence(follow, values, grouped, count, blocked, exact,
                     simple, keep, period, ranking, simple and not has(SORT, text), period_edit, untimed, required_edit,
                     measures, exact_groups, grain, group_edit, drill, retain, rank_edit, plain, change, exclude_first,
-                    bool(operand), aggregate)
+                    bool(operand), bool(amended), aggregate)
