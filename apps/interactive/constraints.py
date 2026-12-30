@@ -11,12 +11,26 @@ from apps.interactive.query import NUMERIC, Clarify, check, typed
 from apps.interactive.ranking import direction
 from apps.interactive.wire import Column, Table, ordered_links
 
-_NEG = r"(?:exclude|excluding|except|without|skip|omit|omitting|leave out|other than|but not|not|remove|drop|apart from|neither|besides)"
+_NEG = r"(?:exclude|excluding|except|without|skip|omit|omitting|leave out|other than|but not|not|unequal to|remove|drop|apart from|neither|besides)"
 _RANGE = (
-    ("ge", r"(?:>=|≥|\b(?:ge|at least|no less than|greater than or equal to|not below))"),
-    ("le", r"(?:<=|≤|\b(?:le|at most|no more than|less than or equal to|up to|not above))"),
+    (
+        "ge",
+        r"(?:>=|≥|\b(?:ge|at least|(?:no|not) (?:less|lower|fewer) than|greater than or equal to|not below|not under))",
+    ),
+    (
+        "le",
+        r"(?:<=|≤|\b(?:le|at most|(?:no|not) (?:more|higher|greater) than|less than or equal to|up to|not above|not over))",
+    ),
     ("gt", r"(?:>|\b(?:above|over|more than|greater than|exceeds?|higher than))"),
     ("lt", r"(?:<|\b(?:below|under|less than|fewer than|lower than))"),
+)
+_COMPARISON = re.compile(
+    r"(?:(?:is|was|must be|should be)\s+)?(?:"
+    + "|".join(pattern for _, pattern in _RANGE)
+    + r"|!=|<>|≠|=|not equal to|does not equal|unequal to|equal to|equals?|exactly|is not|is|was|not|between)(?=\W|$|\d)"
+)
+_CONDITION = re.compile(
+    r"\b(?:where|with|without|exclude|excluding|except|omit|omitting|skip|other than)\s+(?:the )?$"
 )
 _NUMBER = re.compile(r"(?<![\w.-])-?\d{1,18}(?:\.\d{1,8})?(?![\w-]|\.\d)")
 _NULL = re.compile(
@@ -681,6 +695,10 @@ def verify_selection_targets(ctx, fragment, plan, text, fields, literals, scope)
         if at in starts:
             return
         tail = text[at:]
+        if comparison := _COMPARISON.match(tail):
+            value = _NUMBER.match(text, len(text) - len(tail[comparison.end() :].lstrip()))
+            if value and value.span() in literals:
+                return
         check(
             _ANALYTICAL_TARGET.match(tail)
             or _NULL.match(tail)
@@ -851,6 +869,79 @@ def require_explicit_operands(ctx, fragment, raw, text, fields, literals, visibl
             require_at(start, options)
 
 
+def verify_numeric_operands(text, fields, refs, literals, intervals, temporal):
+    """Each stated condition needs its own value on the specified field.
+
+    Scanning projected numbers alone cannot detect a missing bound, a
+    malformed decimal or an unsupported field-to-field comparison.
+    """
+    for (_, end), pairs in literals.items():
+        if not any(refs[k].type in NUMERIC for k, _ in pairs):
+            continue
+        tail = text[end:]
+        check(
+            not re.match(
+                r"\s*(?:%|,\d|[<>≤≥=]|\b(?:percent|hundred|thousand|million|billion|lakhs?|crores?)\b|"
+                r"(?:over|under|ge|le) not\b)",
+                tail,
+            ),
+            "operand_conflict",
+        )
+        # A second threshold can omit its field, never its value.
+        join = re.match(r"\s*(?:,|and\b|but\b)\s*", tail)
+        if join and (more := _COMPARISON.match(tail, join.end())):
+            position = len(text) - len(tail[more.end() :].lstrip())
+            bound = _NUMBER.match(text, position)
+            check(bound and bound.span() in literals, "operand_missing")
+    for start, end, keys in fields:
+        before = text[:start]
+        after = text[end:].lstrip()
+        condition = _CONDITION.search(before)
+        null_target = re.sub(r"^(?:(?:is|was) )?(?:not |non[- ]?)?", "", after)
+        if _NULL.match(null_target):
+            continue  # null_evidence has already validated the exact field and polarity
+        check(not condition or after.strip(" ?!.।॥"), "operand_missing")
+        numeric = {k for k in keys if refs[k].type in NUMERIC}
+        if not numeric:
+            continue
+        check(
+            not re.match(r"(?:exceeding|less|more|has|greater|positive|negative|zero)\b", after)
+            or _COMPARISON.match(after),
+            "operand_missing",
+        )
+        op = _COMPARISON.match(after)
+        if not (op or condition):
+            continue
+        rest = after[op.end() :].lstrip() if op else after
+        pos = len(text) - len(rest)
+        value = _NUMBER.match(text, pos)
+        if (
+            op
+            and op[0] in {"between", "over"}
+            and (
+                value
+                and value.span() in temporal
+                or re.match(
+                    r"(?:the |this |last |previous |current )*(?:year|month|week|quarter|day|period|time)\b",
+                    rest,
+                )
+            )
+        ):
+            continue
+        if not op and after.startswith("from "):
+            value = _NUMBER.match(text, len(text) - len(after[5:].lstrip()))
+            if value and value.span() in temporal:
+                continue
+            check(value and value.span() in intervals, "operand_missing")
+        check(
+            value and any(key in numeric for key, _ in literals.get(value.span(), ())), "operand_missing"
+        )
+        if op and op[0].endswith("between"):
+            check(value.span() in intervals, "operand_missing")
+        if re.search(r"\b" + _NEG + r"\s+(?:the )?$", before):
+            check(operator(text[: value.start()], text[value.end() :]) == "ne", "operand_conflict")
+
+
 def numeric_intervals(text, fields, numbers, temporal):
     """Bind both ends to the same nearby numeric field, independently of date spans."""
     values = {}
@@ -1011,6 +1102,7 @@ def verify_predicates(ctx, fragment, p, raw):
         check(len(keys) == 1, "filter")
         literals[m.span()].add((next(iter(keys)), m.group()))
     if raw.edit not in {"clear", "exclude_first"}:
+        verify_numeric_operands(text, fields, refs, literals, intervals, temporal)
         verify_selection_targets(ctx, fragment, p, text, fields, literals, scope)
     if literals or actual or any(not f.value for f in p.filters):
         check(
