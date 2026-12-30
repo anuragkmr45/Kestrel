@@ -20,7 +20,7 @@ from src.kestrel.http.contract import decode, encode
 # GPU-RELIABILITY-004. The new resident opener must match the peer's exact policy.
 # In order, LF-normalize catalogue_scope, plan_labels, plan_periods, plan_constraints
 # and dynamic_plan, then hash their bytes joined with one NUL per boundary.
-RESIDENT_POLICY = "f19be3fd8a6b9c70aca0b73364e98565872bc1189bba0cf71679df6fb54486fe"
+RESIDENT_POLICY = "b5b6977a52c5fd326f1d1d29042c4dc0311ac6fc11c23f5bf17b62d3ecfeb584"
 
 
 def moment(value):
