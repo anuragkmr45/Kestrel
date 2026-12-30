@@ -86,6 +86,29 @@ class MeasureAndValueTests(unittest.TestCase):
                 with self.assertRaises(Clarify):
                     check_many(text + " by department", *requested[:-1], groups=["c3"])
 
+    def test_group_label_does_not_authorize_an_unbound_second_count(self):
+        pairs = (("c7", "count"), ("c3", "count"))
+        with self.assertRaises(Clarify):
+            check_many("Count registered agencies by division", *pairs, groups=["c3"])
+        # An explicit shared operation on two named subjects remains valid.
+        check_many("Count agencies and divisions by division", *pairs, groups=["c3"])
+        _, frag, prior = self._count_pair()
+        ctx, current = prepare("Only East", prior={"state": frag.checkpoint(prior)})
+        edit = candidate(ctx, filters=[("c3", "eq", "East")], measure=None, follow_up=True)
+        self.assertEqual(validated_plan(edit, ctx, current)[2].measures, prior.measures)
+
+    def _count_pair(self):
+        ctx, frag = prepare("Count agencies and divisions by division")
+        return validated_plan(
+            candidate(
+                ctx,
+                groups=["c3"],
+                measures=[{"ref": key, "aggregate": "count"} for key in ("c7", "c3")],
+            ),
+            ctx,
+            frag,
+        )
+
     def test_certified_and_direct_measure_are_not_interchangeable(self):
         for term in ("Covered hours", "Sum of covered time"):
             with self.subTest(term=term):

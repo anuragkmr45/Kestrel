@@ -160,4 +160,8 @@ def verify_measures(ctx, fragment, p, raw, text):
         if not previous or raw.measures:
             inherited = set(normalized_measures(ctx, fragment, previous)) if previous else set()
             check(set(actual) <= required | inherited, "metric")
+    elif len(actual) > 1:
+        # Without an independently bound list, a grouping label can accidentally
+        # become a second aggregate. Only an unchanged saved list may carry over.
+        check(previous and p.measures == previous.measures, "metric")
     return bool(required)
