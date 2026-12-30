@@ -144,6 +144,21 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(RuntimeError):
             await worker.collect(sequence(step(finished=1)), self.job, KEY, monotonic_ns())
 
+    async def test_rejected_field_status_never_includes_model_values(self):
+        good = dict(fixture.FIXTURES["fixture:t4"], dimensions=[], population="all_permitted", source=None)
+        for change, expected in (
+            ({"period": dict(good["period"], start="untrusted")}, "invalid_period_start"),
+            ({"period": dict(good["period"], end_exclusive="untrusted")}, "invalid_period_end"),
+            ({"top_n": 1}, "invalid_population"),
+            ({"comparison": "prior_year"}, "invalid_comparison"),
+            ({"extra": "untrusted"}, "invalid_shape"),
+            ({}, "invalid_output"),
+        ):
+            label = worker.rejected_fields(fixture.encode(good | change).decode())
+            self.assertEqual(label, expected)
+            self.assertIn(label, worker.INVALID)
+        self.assertEqual(worker.rejected_fields("incomplete"), "invalid_output")
+
     async def test_validated_success_and_hidden_errors(self):
         value = dict(fixture.FIXTURES["fixture:t4"], dimensions=[], population="all_permitted", source=None)
         with patch.object(worker, "sampling", return_value=object()), \

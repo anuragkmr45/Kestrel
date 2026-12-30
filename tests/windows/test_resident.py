@@ -313,6 +313,19 @@ class Pipe(unittest.IsolatedAsyncioTestCase):
         self.proc.stdin.close.assert_called_once()
         self.assertTrue(self.backend.retired)
 
+    async def test_internal_rejection_disposition_is_never_an_http_error_detail(self):
+        await self.started()
+        self.responder(lambda key: dict(id=key, status="invalid_period_end", stats=wire_reply(key)["stats"]))
+        with self.assertRaisesRegex(fixture.Rejected, "^unavailable$"):
+            await self.backend.prepare(self.payload)()
+        self.assertEqual(self.backend.last_refusal, "invalid_period_end")
+        self.assertEqual(self.backend.invalid_outputs, 1)
+        self.responder(lambda key: dict(id=key, status="invalid_unknown", stats=wire_reply(key)["stats"]))
+        with self.assertRaises(Uncertain):
+            await self.backend.prepare(self.payload)()
+        self.assertTrue(self.backend.retired)
+        self.assertEqual(self.backend.last_refusal, "invalid_period_end")
+
     async def test_known_invalid_input_and_model_output_are_bounded(self):
         await self.started()
         self.responder(lambda key: dict(id=key, status="invalid_input"))

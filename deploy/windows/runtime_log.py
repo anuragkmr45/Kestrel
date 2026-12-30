@@ -17,7 +17,7 @@ from .offline_checks import require, store_root
 ACTIONS = {"cuda_before", "cuda_after", "runtime_cpu", "runtime_device", "fp8_cpu", "fp8_device",
            "compose_validate", "compose_tests", "compose_transport", "bf16_attention", "bf16_recurrent",
            "compose_device", "compose_benchmark", "r08_loopback", "r08_pair", "model_smoke", "model_restart",
-           "model_pair", "model_history", "model_delay", "model_guard", "compose_outage"}
+           "model_pair", "model_history", "model_probe", "model_delay", "model_guard", "compose_outage"}
 DEVICE_ERRORS = {"nvml_prestart_fault", "oci_prestart_fault", "gpu_unavailable", "driver_requirement",
                  "device_memory", "docker_failed"}
 RESOURCE_ERRORS = {"sample_gap", "sample_timeout", "sample_failed", "invalid_resource",

@@ -23,6 +23,7 @@ class Backend:
         self.stats_dropped = 0
         self.invalid_inputs = 0
         self.invalid_outputs = 0
+        self.last_refusal = None
         self.unavailable = 0
         self.last_ok = 0
         self._binding = None
@@ -154,7 +155,7 @@ class Backend:
                         require(self.validate(payload, reply) is True)
                         self._record(stats, True)
                         return reply
-                    require(status == "invalid_output" and not result)
+                    require(type(status) is str and status in runtime_worker.INVALID and not result)
                     self._record(stats, False)
             except (Exception, asyncio.CancelledError):
                 self.withdraw()
@@ -163,7 +164,8 @@ class Backend:
             if status == "invalid_input":
                 self.invalid_inputs += 1
                 raise fixture.Rejected("input_budget")
-            if status == "invalid_output":
+            if status in runtime_worker.INVALID:
+                self.last_refusal = status
                 self.invalid_outputs += 1
             else:
                 self.unavailable += 1

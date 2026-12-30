@@ -24,6 +24,33 @@ MAX_LINE = fixture.MAX_BODY + 512
 OUT_CAP = 20_480
 STATS = ("input_tokens", "output_tokens", "first_ns", "total_ns", "prefill_ns", "decode_ns", "engine_queue_ns")
 
+# Internal dispositions only. The HTTP response always remains unavailable.
+INVALID = frozenset({"invalid_output", "invalid_period_start", "invalid_period_end",
+                     "invalid_population", "invalid_comparison", "invalid_shape"})
+
+
+def rejected_fields(content):
+    """Classify a rejected year-only object. Never return values or a repaired answer."""
+    try:
+        value = fixture.decode(content.encode(), 8192)
+    except (fixture.Rejected, UnicodeError):
+        return "invalid_output"
+    if set(value) != set(proposal.SPEC["$defs"]["analysis"]["required"]):
+        return "invalid_shape"
+    period = value["period"]
+    if type(period) is not dict or set(period) != {"start", "end_exclusive"}:
+        return "invalid_shape"
+    years = ("2024-01-01", "2025-01-01")
+    if period["start"] not in years:
+        return "invalid_period_start"
+    if period["end_exclusive"] != ("2025-01-01", "2026-01-01")[years.index(period["start"])]:
+        return "invalid_period_end"
+    if value["population"] not in ("all_permitted", "inherit") or value["top_n"] is not None:
+        return "invalid_population"
+    if value["comparison"] not in ("none", "inherit"):
+        return "invalid_comparison"
+    return "invalid_output"
+
 
 def require(ok):
     if not ok:
@@ -240,8 +267,14 @@ class Worker:
         await self.ready()
         try:
             token_budget.check_decoding(self.tokenizer, output.text, output.token_ids)
-            value = proposal.validate_output(job, self.tokenizer, output.text,
-                                             len(output.token_ids), output.finish_reason)
+            try:
+                value = proposal.validate_output(job, self.tokenizer, output.text,
+                                                 len(output.token_ids), output.finish_reason)
+            except fixture.Rejected as error:
+                if (error.code == "invalid_fields" and output.finish_reason == "stop"
+                        and type(output.text) is str and len(output.text) <= 8192):
+                    return {"id": key, "status": rejected_fields(output.text), "stats": stats}
+                raise
             response = proposal.completion(key, value)
             proposal.require(proposal.approved(payload, response) is True)
         except fixture.Rejected:

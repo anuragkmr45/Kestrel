@@ -78,6 +78,37 @@ class PeriodReplay(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(report["history"]["checkpoints"]["5"])
         self.assertEqual(self.engine.calls.count("generate"), 1)
 
+    async def test_rejection_probe_reports_only_the_finite_worker_class(self):
+        from tests.windows import probe_period_rejection as probe
+
+        source = self.backend.exchange
+
+        async def reject(packet):
+            response = await source(packet)
+            if packet["op"] == "generate":
+                response.pop("completion")
+                response["status"] = "invalid_period_end"
+            return response
+
+        self.backend.exchange = reject
+        frames = replay.cases.frozen(self.control)
+        with self.assertRaisesRegex(ValueError, "position"):
+            await probe.inspect_position(self.backend, self.peaks, self.contexts, frames[0])
+        self.assertNotIn("generate", self.engine.calls)
+        result = await probe.inspect_position(self.backend, self.peaks, self.contexts, frames[1])
+        self.assertEqual(result, dict(disposition="invalid_period_end", dispatches=1,
+                                      input_tokens=400, output_tokens=65))
+
+    async def test_rejection_probe_does_not_assume_a_failure_or_print_a_reply(self):
+        from tests.windows import probe_period_rejection as probe
+
+        frame = replay.cases.frozen(self.control)[1]
+        result = await probe.inspect_position(self.backend, self.peaks, self.contexts, frame)
+        self.assertEqual(result, dict(disposition="miss", dispatches=1, input_tokens=400, output_tokens=65))
+        with self.assertRaisesRegex(ValueError, "position"):
+            await probe.inspect_position(self.backend, self.peaks, self.contexts, frame)
+        self.assertEqual(self.engine.calls.count("generate"), 1)
+
     async def test_invalid_output_is_held_and_never_retried(self):
         source = self.backend.exchange
 

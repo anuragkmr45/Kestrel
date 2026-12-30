@@ -116,7 +116,7 @@ async def evaluate(backend, peaks, contexts, control, reference):
                 "dispatch_mismatch")
     if not backend.retired:
         await backend.check()
-    result.update(admission=metrics.incidents(service.gate), guest_memory=backend.memory,
+    result.update(rejection=backend.last_refusal, admission=metrics.incidents(service.gate), guest_memory=backend.memory,
                   dispatches=service.gate.dispatched, engine=metrics.engine(backend.stats),
                   end_to_end_ms=metrics.quantiles(durations))
     return result

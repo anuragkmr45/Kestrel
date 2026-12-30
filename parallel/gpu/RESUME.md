@@ -24,7 +24,7 @@ K25 and K36 are gated. Continue the isolated Windows transport checks without we
 
 ## Next executable action
 
-K23 win-live-period-01 on `384f7a6` retired cleanly. History turn three failed validation. Preserve one match, one invalid and 107 omissions. Isolate the failed position before another full run. No holdout, serving grant, replay of any Mac operation or change to shared contracts.
+K23 win-live-period-01 on `384f7a6` retired after one match and one invalid result. Preserve all 107 omissions. Inspect private operation outcomes and idle state. A single `python -B -m tests.windows.probe_period_rejection` diagnoses only the failed position after the K23 gate. Do not run again if recorded. No external route or holdout. CPU meter `35c2258` passed. Delay harness `6307588` awaits K23.
 
 ## Resume in PowerShell at the repository root
 
