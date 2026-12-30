@@ -8,6 +8,7 @@ from apps.interactive.catalogue import (
     annotation,
     entries,
     identifiers,
+    member_fields,
     permit,
     query_keys,
     rank,
@@ -81,6 +82,7 @@ class Fragment:
     truncated_links: bool = False
     include_ties: bool = False
     interrupted: bool = False
+    member_targets: dict = field(default_factory=dict)
 
     def checkpoint(self, plan):
         refs = [plan.source, *plan.dimensions, *plan.links, plan.date]
@@ -190,9 +192,11 @@ def select_tables(db, question, focus, saved, bounds):
     head = ids[0] if ids else None
     if ranked and not focus:
         add(ranked[0][0])
+    members = {}
+    overflow = False
     # Expand at most two hops. Use an undirected search for candidates only.
     # The plan validator separately requires a directed, non-duplicating join.
-    if ids and len(ids) < bounds.tables:
+    if ids:
         paths = {oid: (oid,) for oid in ids}
         direction = {oid: 0 for oid in ids}
         frontier = list(ids)
@@ -215,7 +219,11 @@ def select_tables(db, question, focus, saved, bounds):
         threshold = min(11, ranked[0][1] * 0.40) if ranked else 0.0
         strong = {oid for oid, score in ranked if score >= threshold}
         possible = [k for k in paths if k not in ids and k not in strong][:32]
-        direct = related_mentions(db, possible, question)
+        # Only approved public labels can draw in an otherwise unnamed
+        # dimension. Do not follow a child edge to reach a second fact.
+        members, overflow = member_fields(db, [oid for oid in paths if direction[oid] >= 0], question)
+        valued = {oid for pairs in members.values() for oid, _ in pairs}
+        direct = related_mentions(db, possible, question) | valued
         for oid in dict.fromkeys([oid for oid, _ in ranked] + sorted(direct)):
             path = paths.get(oid)
             if not path or oid not in strong | direct:
@@ -261,7 +269,7 @@ def select_tables(db, question, focus, saved, bounds):
         ]
     docs = relations(db, ids)
     permit(docs and (not head or docs[0]["id"] == head))
-    return docs, tuple([focus] if focus else [k for k, _ in ranked if k in ids])
+    return docs, tuple([focus] if focus else [k for k, _ in ranked if k in ids]), members, overflow
 
 
 def relevant_metrics(question, metrics, old, oid):
@@ -319,7 +327,7 @@ def project(
             # A different explicitly named source begins a fresh domain. Neither
             # old schema choices nor private summary text should reach that planner.
             saved, summary, recent = None, "", ()
-    docs, matches = select_tables(db, question, focus, saved, bounds)
+    docs, matches, members, overflow = select_tables(db, question, focus, saved, bounds)
     tables = {f"t{i}": doc for i, doc in enumerate(docs, 1)}
     ids = {row["id"]: key for key, row in tables.items()}
     keys = {key: ["t", row["id"]] for key, row in tables.items()}
@@ -333,6 +341,7 @@ def project(
     for k, doc in tables.items():
         oid = doc["id"]
         preferred = {str(a[2]) for a in old if a[0] == "c" and a[1] == oid}
+        preferred.update(att for pairs in members.values() for rel, att in pairs if rel == oid)
         for left, att, right, att2, *_ in edges:
             if left == oid:
                 preferred.add(str(att))
@@ -421,6 +430,14 @@ def project(
             definitions[key] = raw
             keys[key] = ["m", tables[k]["id"], item, raw["version"]]
     choices = value_candidates(question, saved, columns, projected, bounds.choices)
+    targets = {}
+    for word, pairs in members.items():
+        bound = {reverse.get(("c", oid, int(att))) for oid, att in pairs}
+        # A projection budget must not silently break a tie or drop a
+        # condition. Only annotate phrases actually matched by this request.
+        overflow |= None in bound
+        if any(word in names for names in choices.mentions.values()):
+            targets[word] = bound
     for choice in choices.values:
         keys[choice.id] = ["v", *keys[choice.column][1:], choice.label]
     fragment = Fragment(
@@ -433,7 +450,8 @@ def project(
         matches,
         mentions=choices.mentions,
         parameters=choices.parameters,
-        ambiguous=choices.ambiguous,
+        ambiguous=choices.ambiguous or overflow,
+        member_targets=targets,
         truncated_links=len(links) != len(available_edges),
     )
     state = fragment.restore()

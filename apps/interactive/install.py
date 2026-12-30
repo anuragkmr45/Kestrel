@@ -113,7 +113,8 @@ def search_index(c):
     added = extension(c, "discovery")
     notes = extension(c, "guidance")
     bound = extension(c, "guidekeys")
-    return not installed or added or notes or bound
+    members = extension(c, "members")
+    return not installed or added or notes or bound or members
 
 
 def sync(c):

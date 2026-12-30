@@ -485,6 +485,99 @@ def predicate_text(ctx, fragment, raw):
     return "".join(chars)
 
 
+_INTRODUCER = re.compile(r"\b(?:for|in|from|with|at|where|including|include)\s+")
+_ANALYTICAL_TARGET = re.compile(
+    r"(?:each|every|all|those|these|remaining|same|earlier|previous|prior|last|next|this|current|"
+    r"everywhere|today|yesterday|tomorrow|now|year|month|day|week|quarter|ytd|mtd|qtd|"
+    r"ties|tied|descending|ascending|rank|top|bottom|least|most|"
+    r"not|non|without|no|no more than|above|below|over|under|less|more|"
+    r"highest|lowest|first|largest|smallest|percent|percentage|"
+    r"sum|count|total|min|max|minimum|maximum|average|avg|mean|median|distinct|unique)\b"
+)
+
+
+_AFTER_VALUE = (
+    SELECTION
+    | SELECTION_GLUE
+    | _terms(
+        "by per each every during since until through between before after than including "
+        "excluded instead rather wise group split ordered sorted ranked order sort grouped "
+        "vs versus and nor across from please using when which was were has had is are did "
+        "included together plus as well से पर तक करो hai"
+    )
+)
+
+
+def verify_selection_targets(ctx, fragment, plan, text, fields, literals, scope):
+    """Reject a partial selection even if one field or one operand was recognized.
+
+    A revoked catalogue member must never turn "for <member>" into an
+    unfiltered aggregate. These spans are evidence of a possible subject
+    only. Other checks still require the exact field, comparison and value.
+    """
+    anchors = list(_INTRODUCER.finditer(text))
+    if not anchors and not literals:
+        return
+    refs = ctx.refs()
+    spans = set(literals)
+    spans.update((a, b) for a, b, _ in fields)
+    spans.update(m.span() for m in calendar_mentions(text))
+    labels = {refs[k].name for k in scope}
+    labels.update(refs[k].name.rsplit(".", 1)[-1] for k in scope)
+    for m in plan.measures:
+        ref = refs[m.ref]
+        if isinstance(ref, Table):
+            labels.update(("record", "entry", "row"))
+        elif ref.unit:
+            labels.add(ref.unit)
+        if m.ref in fragment.metrics:
+            labels.update([ref.name, *fragment.metrics[m.ref].get("aliases", [])])
+    for name in labels:
+        for alias in noun_forms(cues(name)):
+            spans.update(m.span() for m in re.finditer(literal(alias), text))
+    starts = {a for a, _ in spans}
+
+    def operand_at(start):
+        at = start
+        while at not in starts:
+            leading = re.match(r"""(?:(?:the|a|an|also)\s+|["'“‘]\s*)""", text[at:])
+            if not leading:
+                break
+            at += leading.end()
+        if at in starts:
+            return
+        tail = text[at:]
+        check(
+            _ANALYTICAL_TARGET.match(tail)
+            or _NULL.match(tail)
+            or re.match(r"(?:by|per|using|sort|order|group|compare|split|except|excluding)\b", tail)
+            or re.match(r"(?:the )?(?:first|second|third|fourth) quarter\b", tail),
+            "operand_missing",
+        )
+
+    for cue in anchors:
+        if not any(a <= cue.start() < b for a, b in spans):
+            operand_at(cue.end())
+    for left, end in literals:
+        if any(a <= left and end < b for a, b in spans):
+            continue
+        more = re.match(r"""["'”’]?\s*(?:,\s*(?:and\s+)?|(?:and|&)\s+)""", text[end:])
+        if more and end + more.end() < len(text):
+            start = end + more.end()
+            if not _INTRODUCER.match(text, start):
+                operand_at(start)
+            continue
+        # A short known name must not swallow a longer unregistered one.
+        # Compare whole words, leaving explicit field names and independent
+        # analytical clauses to the corresponding validators.
+        if not any(refs[key].type == "text" for key, _ in literals[(left, end)]):
+            continue
+        suffix = re.match(r"""\s+([\w\u0900-\u097f]+)""", text[end:])
+        if suffix and end + suffix.start(1) not in starts:
+            word = suffix[1]
+            check(word in _AFTER_VALUE or _ANALYTICAL_TARGET.match(word), "operand_missing")
+
+
 def require_explicit_operands(ctx, fragment, raw, text, fields, literals, visible):
     """A clearly introduced but unrecognized value must not disappear.
 
@@ -662,6 +755,18 @@ def verify_predicates(ctx, fragment, p, raw):
     check(not fragment.ambiguous, "ambiguous")
     check_conjunction(ctx, p.filters, fragment.parameters)
     visible = {x.id for x in ctx.columns if x.table in scope and "filter" in x.roles}
+    # A model-selected join path cannot erase the user's named operand on
+    # another reachable source or silently decide between homonyms.
+    for word, targets in fragment.member_targets.items():
+        if not re.search(literal(cues(word)), text):
+            continue
+        check(visible & targets, "operand_missing")
+        if targets - visible:
+            all_fields = find_fields(text, names_for(ctx, fragment, {refs[k].table for k in targets}))
+            for match in re.finditer(literal(cues(word)), text):
+                nearby = local_fields(text, all_fields, *match.span())
+                choice = nearest(nearby, *match.span(), targets)
+                check(len(choice) == 1 and choice <= visible, "ambiguous")
     old = {(f.column, f.op, refs[f.value].label) for f in prior.filters if f.value} if prior else set()
     actual = {(f.column, f.op, refs[f.value].label) for f in p.filters if f.value}
     literals = defaultdict(set)
@@ -726,6 +831,8 @@ def verify_predicates(ctx, fragment, p, raw):
         keys = nearest(nearby or fields, *m.span(), numbers, default=True)
         check(len(keys) == 1, "filter")
         literals[m.span()].add((next(iter(keys)), m.group()))
+    if raw.edit not in {"clear", "exclude_first"}:
+        verify_selection_targets(ctx, fragment, p, text, fields, literals, scope)
     if literals or actual or any(not f.value for f in p.filters):
         check(not re.search(r"\b(?:or|either|unless)\b(?!\s+equal to)", text), "filter")
     expected = set()

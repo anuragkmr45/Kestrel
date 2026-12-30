@@ -315,6 +315,49 @@ def relationships(db, ids, *, both=True):
     ).fetchall()
 
 
+def member_hints(text):
+    """Exact normalized phrases only. Inflection and fuzzy guesses cannot add a join."""
+    normalized = folded(text)
+    words = re.findall(r"[\w\u0900-\u097f]+(?:[-'’][\w\u0900-\u097f]+)*", normalized)[:48]
+    hints = dict.fromkeys(
+        phrase
+        for width in range(1, 6)
+        for i in range(len(words) - width + 1)
+        if 1 < len(phrase := " ".join(words[i : i + width])) <= 80
+        and phrase in normalized
+        and phrase not in _GLUE
+        and phrase not in {"at", "in", "on", "an", "of", "or", "by", "to", "as", "is", "it"}
+        and any(c.isalpha() for c in phrase)
+        and annotation(phrase, 80)
+    )
+    return list(hints)[:192]
+
+
+def member_fields(db, paths, question):
+    """Probe only registered labels on reachable sources, never fact values.
+
+    The overflow row forces a hold instead of choosing one of several possible
+    fields by index order. Each posting is scoped by the existing RLS policy.
+    """
+    valid(len(paths) <= 70)
+    hints = member_hints(question)
+    if not hints or not paths:
+        return {}, False
+    rows = db.execute(
+        """SELECT s, p.relation, p.item FROM unnest(%s::text[]) s
+            CROSS JOIN LATERAL (
+                SELECT relation,item FROM insight.posting
+                 WHERE term='v:'||s AND relation=ANY(%s::oid[]) AND category='column'
+                 ORDER BY relation,item LIMIT 65
+            ) p LIMIT 65""",
+        (hints, list(paths)),
+    ).fetchall()
+    hits = {}
+    for word, oid, att in rows[:64]:
+        hits.setdefault(word, set()).add((oid, att))
+    return hits, len(rows) > 64
+
+
 def related_mentions(db, candidates, text):
     """Rescue a named dimension on a low-scoring, already reachable source.
 
