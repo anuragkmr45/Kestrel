@@ -28,6 +28,31 @@ try {
       assert(await result.getByTestId("usage").isVisible())
       stage=label+" result"
     }
+    stage="authorized metric discovery"
+    let admissions=0
+    const countAdmission=req=>{if(new URL(req.url()).pathname==="/v1/interactive/ask")admissions++}
+    page.on("request",countAdmission)
+    for(const [question,expected] of [
+      ["Which certified measures are available?",["accepted_units","delivery_time","retained_sales","spend"]],
+      ["What is the business definition of delivery time?",["delivery_time"]],
+      ["Define unregistered_measure",[]]
+    ]){
+      await at("question").fill(question)
+      assert.equal(await at("send").textContent(),"Explore")
+      await at("send").click()
+      await page.waitForFunction(()=>document.querySelector("#objects")?.children.length>0)
+      assert.equal(await at("catalogue-kind").inputValue(),"metric")
+      const matches=await page.locator(".object h3").allTextContents()
+      if(expected.length>1){
+        // Approved sources may have been added after the original seed.
+        assert(expected.every(name=>matches.includes(name)))
+      }else assert.deepEqual(matches,expected)
+      if(expected.length===1)assert((await at("objects").textContent()).includes("fulfilled orders"))
+      await at("new").click()
+      await at("question").waitFor()
+    }
+    assert.equal(admissions,0)
+    page.off("request",countAdmission)
     stage="comparison geometry"
     const comparison=await page.evaluate(async()=>{
       const {visual}=await import("/_next/static/view.js")

@@ -166,12 +166,56 @@ def query_keys(text):
     ]
 
 
+# A schema-qualified identifier limits binding to the named relation. Treat ambiguous
+# case-foldings as suggestions until the user selects a result in the catalogue.
+_QUALIFIED = re.compile(
+    r"(?<![\w.])(?P<scope>[^\W\d]\w{0,62})\.(?P<relation>[^\W\d]\w{0,62})"
+    r"(?:\.(?P<field>[^\W\d]\w{0,62}))?(?!\w)",
+    re.UNICODE,
+)
+
+
+def references(text):
+    pairs = dict.fromkeys(
+        (m["scope"] + "." + m["relation"], m["field"]) for m in _QUALIFIED.finditer(text)
+    )
+    valid(len(pairs) <= 12)
+    return pairs
+
+
+def qualified(text):
+    return list(dict.fromkeys(table for table, _ in references(text)))
+
+
+def exact_objects(db, names, domain, *, start=0, limit=12):
+    valid(0 < len(names) <= 12 and 1 <= limit <= 13)
+    return db.execute(
+        """SELECT p.relation, bool_or((d.detail->>'schema')||'.'||d.label=ANY(%s)) AS literal
+           FROM unnest(%s::text[]) k
+           CROSS JOIN LATERAL (
+              SELECT relation FROM insight.posting
+              WHERE term='q:'||lower(k) AND relation>%s::oid AND category='table'
+              ORDER BY relation LIMIT 13
+           ) p
+           JOIN insight.document d ON d.category='table' AND d.relation=p.relation
+           WHERE (%s='' OR EXISTS (SELECT FROM insight.membership zone WHERE zone.relation=p.relation AND zone.domain=%s))
+           GROUP BY p.relation ORDER BY p.relation LIMIT %s""",
+        (names, names, start, domain, domain, limit),
+    ).fetchall()
+
+
 def rank(db, text, count=6, domain="", *, suggest=False):
     """Lookup with leakproof equality under RLS, then score the visible fragments."""
     exact = identifiers(text)
     if not exact:
         return []
     valid(1 <= count <= 12 and len(domain) <= 80)
+    names = qualified(text)
+    if names:
+        hits = exact_objects(db, names, domain, limit=count)
+        return [
+            (oid, 90.0 if literal else 75.0) for oid, literal in sorted(hits, key=lambda x: not x[1])
+        ]
     keys = query_keys(text)
     search = "|".join(keys)
     intersect = "&".join(keys) if len(keys) > 1 else ""
@@ -199,7 +243,8 @@ def rank(db, text, count=6, domain="", *, suggest=False):
              FROM ids, query, LATERAL (
                 SELECT relation,category,label,terms,domain FROM insight.document d
                 WHERE (d.relation,d.category,d.item)=(ids.relation,ids.category,ids.item)
-                  AND (%s='' OR d.domain=%s) LIMIT 1
+                  AND (%s='' OR EXISTS(SELECT FROM insight.membership z
+                      WHERE z.relation=d.relation AND z.domain=%s)) LIMIT 1
              ) d
            ) SELECT relation, (max(relevance)+least(14,sum(relevance)-max(relevance))) AS total
              FROM best GROUP BY relation ORDER BY total DESC,relation LIMIT %s""",
@@ -229,7 +274,8 @@ def rank(db, text, count=6, domain="", *, suggest=False):
           FROM hits h CROSS JOIN LATERAL (
               SELECT label FROM insight.document d
               WHERE (d.relation,d.category,d.item)=(h.relation,h.category,h.item)
-                  AND (%s='' OR domain=%s) AND lower(d.label) OPERATOR(insight.%%) h.k LIMIT 1
+                  AND (%s='' OR EXISTS(SELECT FROM insight.membership z
+                    WHERE z.relation=d.relation AND z.domain=%s)) AND lower(d.label) OPERATOR(insight.%%) h.k LIMIT 1
           ) d GROUP BY h.relation ORDER BY score DESC,h.relation LIMIT %s""",
         (hints, domain, domain, count),
     ).fetchall()
@@ -274,10 +320,57 @@ def entries(db, relation, category, *, cap=16, after="", prefer=None, labels=Non
 def domains(db):
     return [
         row[0]
-        for row in db.execute(
-            "SELECT DISTINCT domain FROM insight.document WHERE category='table' ORDER BY domain LIMIT 32"
-        )
+        for row in db.execute("SELECT DISTINCT domain FROM insight.membership ORDER BY domain LIMIT 32")
     ]
+
+
+def metric_entry(name, detail):
+    """Only a publisher-certified, in-scope document can enter this projection."""
+    return {
+        "name": name,
+        "version": detail["version"],
+        "definition": annotation(detail["description"], 240),
+        "grain": annotation(detail["grain"], 80),
+        "unit": annotation(detail["unit"], 48),
+        "aggregation": detail["operation"],
+    }
+
+
+def directory(db, query, domain, after):
+    """Independent keyset traversal. No inference context or model cap applies here."""
+    oid, item = 0, ""
+    if after:
+        prefix, sep, item = after.partition(":")
+        valid(
+            sep
+            and prefix.isascii()
+            and prefix.isdecimal()
+            and 0 < int(prefix) < 2**32
+            and 0 < len(item) <= 128
+        )
+        oid = int(prefix)
+    text = clean(query, 100) if query else ""
+    rows = db.execute(
+        """SELECT m.relation,m.item,m.domain,d.detail->>'schema',d.label,m.detail
+           FROM insight.document m JOIN insight.document d
+             ON d.relation=m.relation AND d.category='table'
+           WHERE m.category='metric' AND (m.relation,m.item)>(%s::oid,%s)
+             AND (%s='' OR EXISTS(SELECT FROM insight.membership z
+                WHERE z.relation=m.relation AND z.domain=%s))
+             AND (%s='' OR lower(m.label)=lower(%s) OR lower(m.label)=ANY(%s)
+               OR m.terms @@ plainto_tsquery('english',%s)
+               OR lower(d.label)=lower(%s))
+           ORDER BY m.relation, m.item LIMIT 13""",
+        (oid, item, domain, domain, text, text, identifiers(text), text, text),
+    ).fetchall()
+    items = [
+        dict(metric_entry(name, detail), source=ns + "." + label, id=rel, domain=scope)
+        for rel, name, scope, ns, label, detail in rows[:12]
+    ]
+    cursor = f"{rows[11][0]}:{rows[11][1]}" if len(rows) > 12 else ""
+    result = {"items": items, "after": cursor}
+    encode(result, 48000)
+    return result
 
 
 def browse(db, *, query, domain, after, table, category):
@@ -288,16 +381,20 @@ def browse(db, *, query, domain, after, table, category):
         and type(domain) is str
         and len(domain) <= 80
         and type(after) is str
-        and len(after) <= 128
+        and len(after) <= (139 if category == "metric" and not table else 128)
         and type(table) is int
         and 0 <= table < 2**32
         and category in ("table", "column", "metric")
     )
     snapshot(db)
+    if category == "metric" and not table:
+        return directory(db, query, domain, after)
     if category == "table":
         valid(not table and (not after or after.isdecimal() and int(after) < 2**32))
         start = int(after or 0)
-        if query:
+        if query and (names := qualified(clean(query, 100))):
+            ids = [oid for oid, _ in exact_objects(db, names, domain, start=start, limit=13)]
+        elif query:
             # Stable bounded keyword pages for exploration, independent of model reranking.
             keys = identifiers(clean(query, 100))
             words = " ".join(query_keys(query))
@@ -313,8 +410,8 @@ def browse(db, *, query, domain, after, table, category):
                     CROSS JOIN LATERAL (
                        SELECT DISTINCT p.relation FROM insight.posting p
                        WHERE term=needle AND p.relation>%s::oid AND
-                         (%s='' OR EXISTS(SELECT 1 FROM insight.document d
-                          WHERE d.relation=p.relation AND category='table' AND domain=%s))
+                         (%s='' OR EXISTS(SELECT 1 FROM insight.membership d
+                          WHERE d.relation=p.relation AND domain=%s))
                        ORDER BY p.relation LIMIT 13
                     ) matched ORDER BY matched.relation LIMIT 13""",
                     (keys, words, start, domain, domain),
@@ -327,8 +424,9 @@ def browse(db, *, query, domain, after, table, category):
             ids = [
                 r[0]
                 for r in db.execute(
-                    """SELECT relation FROM insight.document WHERE category='table'
-             AND (%s='' OR domain=%s) AND relation>%s::oid ORDER BY relation LIMIT 13""",
+                    """SELECT d.relation FROM insight.document d WHERE category='table'
+             AND (%s='' OR EXISTS(SELECT FROM insight.membership z WHERE z.relation=d.relation AND z.domain=%s))
+             AND d.relation>%s::oid ORDER BY d.relation LIMIT 13""",
                     (domain, domain, start),
                 )
             ]
@@ -338,6 +436,7 @@ def browse(db, *, query, domain, after, table, category):
                 "id": r["id"],
                 "name": r["schema"] + "." + r["name"],
                 "domain": r["domain"],
+                "topics": r.get("topics", []),
                 "kind": r["kind"],
                 "description": annotation(r["description"], 200),
                 "classification": r["classification"],
@@ -346,7 +445,7 @@ def browse(db, *, query, domain, after, table, category):
         ]
         return {"items": items, "after": str(ids[11]) if len(ids) > 12 else ""}
     rows = relations(db, [table])
-    permit(rows and (not domain or domain == rows[0]["domain"]))
+    permit(rows and (not domain or domain in [rows[0]["domain"], *rows[0].get("topics", [])]))
     info = rows[0]
     data = db.execute(
         """SELECT item,label,detail FROM insight.document
@@ -356,16 +455,8 @@ def browse(db, *, query, domain, after, table, category):
     items = []
     for key, name, d in data[:20]:
         if category == "metric":
-            items.append(
-                {
-                    "name": name,
-                    "version": d["version"],
-                    "definition": annotation(d["description"], 240),
-                    "grain": d["grain"],
-                    "unit": d["unit"],
-                    "aggregation": d["operation"],
-                }
-            )
+            items.append(metric_entry(name, d))
+
         else:
             rules = d["rules"]
             items.append(
@@ -381,7 +472,8 @@ def browse(db, *, query, domain, after, table, category):
                 }
             )
     edges = db.execute(
-        """SELECT l.label,lc.label,r.label,rc.label,e.kind,e.origin FROM insight.edge e
+        """SELECT (l.detail->>'schema')||'.'||l.label,lc.label,
+                     (r.detail->>'schema')||'.'||r.label,rc.label,e.kind,e.origin FROM insight.edge e
            JOIN insight.document l ON l.relation=e.lhs AND l.category='table'
            JOIN insight.document r ON r.relation=e.rhs AND r.category='table'
            JOIN insight.document lc ON lc.relation=e.lhs AND lc.category='column' AND lc.item=e.lhs_att::text

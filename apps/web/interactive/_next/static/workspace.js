@@ -58,6 +58,7 @@ function leave(message="") {
   $("key").value=""
   $("focus").replaceChildren(new Option("Automatic selection","0"))
   $("domain").replaceChildren(new Option("All domains",""))
+  $("catalogue-kind").value="table"
   notice(message)
 }
 async function request(path, data, method=data?"POST":"GET") {
@@ -91,7 +92,9 @@ const api = (action, data={}) => request("interactive/"+action,data)
 function updateControls() {
   if(!status) return
   const active=!!pending
-  $("send").disabled=busy || active || uncertain || !status.ready || !$("question").value.trim()
+  const lookup=catalogueLookup($("question").value.trim())
+  $("send").disabled=busy || active || uncertain || (!status.ready&&!lookup) || !$("question").value.trim()
+  $("send").textContent=lookup?"Explore":"Ask ↑"
   $("question").disabled=active || busy || uncertain
   $("focus").disabled=active || busy
   $("new").disabled=busy || active
@@ -99,6 +102,7 @@ function updateControls() {
   $("cancel").disabled=!!pending?.cancelling
   $("progress").textContent=uncertain ? errors.uncertain : active ?
     (pending.cancelling ? "Cancellation requested. Checking the outcome…" : progress[pending.phase] || "Waiting…") :
+    lookup ? "Open authorized catalogue results · No model request" :
     !status.ready ? "Model unavailable. You can browse data and inspect previous results." :
     "Enter to ask · Shift + Enter for a new line · Synthetic data only"
 }
@@ -151,6 +155,7 @@ function empty(){
   const domains=el("div",undefined,"suggestions")
   for(const name of status.domains) domains.append(button(name,run(async()=>{
     $("domain").value=name
+    $("catalogue-kind").value="table"
     $("query").value=""
     navigate("catalogue")
     await explore()
@@ -297,9 +302,43 @@ async function history(before=0) {
     updateControls()
   }
 }
+// Routing only. All rows still come from the authorized, paged catalogue.
+function catalogueLookup(question){
+  const tokens=question.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}_]+(?:\.[\p{L}\p{M}\p{N}_]+)?/gu)||[]
+  const has=set=>tokens.some(t=>set.includes(t))
+  if(!tokens.length||tokens.length>32 || /[<>=%]/.test(question) ||
+    has(["by","per","excluding","exclude","only","except","versus","against","trend","rank","top","bottom","compare","prior","previous","last","chart","more","less","without","बिना","से","तुलना","pichhle","bina"]))return null
+  const metrics=["metric","metrics","measure","measures","kpi","kpis","मेट्रिक","मेट्रिक्स","सूचक"]
+  const sources=["table","tables","view","views","schema","schemas","dataset","datasets","database","तालिका","तालिकाएँ","टेबल"]
+  const describe=["meaning","mean","defined","define","definition","definitions","परिभाषा","अर्थ","matlab","paribhasha"]
+  const listing=["list","catalog","catalogue","available","published","defined","registered","supported","which","सभी","कौन","उपलब्ध","सूची","kaun","kya"]
+  const cue=has(describe.filter(t=>t!=="mean")) || (has(["mean"])&&has(["does"])&&tokens.at(-1)==="mean")
+  const catalogue=has(metrics), source=has(sources)
+  const overview=(source||catalogue)&&has(["what","show"])&&has(["hold","contains","contain","there","exist","calculate","compute","have"])
+  if(!cue && !((catalogue||source)&&(has(listing)||overview)))return null
+  if(!cue && has(["count","sum","total","average","mean","minimum","maximum","median","highest","lowest","first","returned","decline","grew","when","how","योग","कुल"]))return null
+  const skip=new Set([...metrics,...sources,...describe,...listing,"a","an","the","for","of","in","to","my","this","all","are","is","be","can","i","we","you","do","does","data","what","show","tell","me","please","business","certified","authorized","approved","there","and","has","have","exist","hold","calculate","compute","include","including","contain","contains","information","है","हैं","क्या","की","का","के","में","दिखाओ","hai","hain","ki","ka","ke","dikhao"])
+  const terms=tokens.filter(t=>!skip.has(t))
+  if(cue && !terms.length && !catalogue || !cue && terms.length && has(["calculate","compute"]))return null
+  const query=terms.join(" ")
+  if(query.length>100)return null
+  return {category:catalogue||cue&&!source?"metric":"table",query}
+}
+
 async function submit() {
   const question=$("question").value.trim().replace(/[\r\n]+/g," ")
-  if(!question || busy || pending || uncertain || !status?.ready)return
+  if(!question || busy || pending || uncertain || !status)return
+  const lookup=catalogueLookup(question)
+  if(lookup){
+    notice()
+    $("catalogue-kind").value=lookup.category
+    $("query").value=lookup.query
+    $("domain").value=""
+    navigate("catalogue")
+    await explore()
+    return
+  }
+  if(!status.ready)return
   busy=true
   updateControls()
   notice()
@@ -349,21 +388,31 @@ async function detail(row,body,category,after=""){
     else body.append(table(["Metric","Definition","Grain","Unit"],page.items.map((m)=>[
       m.name+" · v"+m.version,m.definition,m.grain,m.unit])))
   }
-  if(page.after)body.append(button("More fields",run(()=>detail(row,body,category,page.after)),"more"))
+  if(page.after)body.append(button(category==="metric"?"More metrics":"More fields",run(()=>detail(row,body,category,page.after)),"more"))
 }
 async function explore(after="") {
   const id=++op
-  const data=await objects($("query").value.trim(),$("domain").value,after)
+  if(!after)$("objects").replaceChildren()
+  const query=$("query").value.trim(),domain=$("domain").value
+  const metrics=$("catalogue-kind").value==="metric"
+  const data=metrics ? await api("browse",{query,domain,after,table:0,category:"metric"}) :
+    await objects(query,domain,after)
   if(id!==op || screen!=="catalogue")return
   const div=$("objects")
   if(!after)div.replaceChildren()
   div.querySelector(":scope > .more")?.remove()
-  if(!data.items.length)div.append(el("p","No authorized objects matched. Try a different identifier or domain."))
+  if(!data.items.length)div.append(el("p",metrics?"No certified metric matched. Try another name or domain.":"No authorized objects matched. Try a different identifier or domain."))
   for(const row of data.items){
     const box=el("section",undefined,"object")
     const head=el("div",undefined,"head")
-    head.append(el("h3",row.name),el("span",row.domain+" · "+row.kind,"tag"))
-    box.append(head,el("p",row.description||"No published description","subtle"))
+    if(metrics){
+      head.append(el("h3",row.name),el("span",row.domain+" · Certified v"+row.version,"tag"))
+      box.append(head,el("p",row.definition||"Definition unavailable"),
+        el("p",[row.source,row.aggregation,row.grain,row.unit].filter(Boolean).join(" · "),"subtle"))
+    }else{
+      head.append(el("h3",row.name),el("span",[row.domain,...row.topics,row.kind].join(" · "),"tag"))
+      box.append(head,el("p",row.description||"No published description","subtle"))
+    }
     const actions=el("div",undefined,"actions")
     const details=el("div")
     actions.append(button("Structure",run(()=>detail(row,details,"column"))),
@@ -376,8 +425,9 @@ async function explore(after="") {
             choices.delete(retired)
             $("focus").remove(1)
           }
-          choices.set(row.id,row.name)
-          $("focus").add(new Option(row.name,String(row.id)))
+          const source=metrics?row.source:row.name
+          choices.set(row.id,source)
+          $("focus").add(new Option(source,String(row.id)))
         }
         $("focus").value=String(row.id)
         navigate("chat")
@@ -386,7 +436,7 @@ async function explore(after="") {
     box.append(actions,details)
     div.append(box)
   }
-  if(data.after)div.append(button("More objects",run(()=>explore(data.after)),"more"))
+  if(data.after)div.append(button(metrics?"More metrics":"More objects",run(()=>explore(data.after)),"more"))
 }
 async function dashboards(){
   const div=$("cards")
@@ -479,6 +529,9 @@ $("cancel").onclick=run(async()=>{
   await api("cancel",{command:pending.command})
   await history()
 })
+$("catalogue-kind").onchange=run(()=>explore())
+$("domain").onchange=run(()=>explore())
+$("query").oninput=()=>{op++;$("objects").replaceChildren()}
 $("search").onsubmit=(event)=>{event.preventDefault();run(()=>explore())()}
 $("dismiss").onclick=()=>$("pin").close()
 $("save").onsubmit=(event)=>{

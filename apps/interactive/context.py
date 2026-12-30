@@ -17,6 +17,7 @@ from apps.interactive.catalogue import (
     source,
     terms,
 )
+from apps.interactive.catalogue import qualified as named_sources
 from apps.interactive.entities import value_candidates
 from apps.interactive.wire import (
     CAPABILITIES,
@@ -75,6 +76,7 @@ class Fragment:
     mentions: dict = field(default_factory=dict)
     parameters: dict = field(default_factory=dict)
     ambiguous: bool = False
+    truncated_links: bool = False
 
     def checkpoint(self, plan):
         refs = [plan.source, *plan.dimensions, *plan.links, plan.date]
@@ -274,11 +276,23 @@ def project(
 ):
     snapshot(db, access)
     clean(question)
+    names = named_sources(question)
+    if names and saved:
+        old = saved["state"]
+        anchor = old["bindings"][old["plan"]["source"]][1]
+        previous = relations(db, [anchor])
+        if not previous or (previous[0]["schema"] + "." + previous[0]["name"]).casefold() not in {
+            x.casefold() for x in names
+        }:
+            # A different explicitly named source begins a fresh domain. Neither
+            # old schema choices nor private summary text should reach that planner.
+            saved, summary, recent = None, "", ()
     docs, matches = select_tables(db, question, focus, saved, bounds)
     tables = {f"t{i}": doc for i, doc in enumerate(docs, 1)}
     ids = {row["id"]: key for key, row in tables.items()}
     keys = {key: ["t", row["id"]] for key, row in tables.items()}
-    edges = relationships(db, list(ids))[: bounds.links]
+    available_edges = relationships(db, list(ids))
+    edges = available_edges[: bounds.links]
     old = list(saved["state"]["bindings"].values()) if saved else []
     labels = identifiers(question)
     projected = []
@@ -387,6 +401,7 @@ def project(
         mentions=choices.mentions,
         parameters=choices.parameters,
         ambiguous=choices.ambiguous,
+        truncated_links=len(links) != len(available_edges),
     )
     state = fragment.restore()
     capabilities = [k for k in CAPABILITIES if access.inspect or k != "sql"]

@@ -102,9 +102,10 @@ def search_index(c):
     if not installed:
         c.execute(raw.decode())
         c.execute("INSERT INTO installation.seeds(id) VALUES(%s)", (tag,))
-        return True
-    migrate.expect(installed == [(tag,)], "Unexpected search release")
-    return False
+    else:
+        migrate.expect(installed == [(tag,)], "Unexpected search release")
+    added = extension(c, "discovery")
+    return not installed or added
 
 
 def sync(c):

@@ -6,9 +6,18 @@ SET LOCAL work_mem='4MB';
 SELECT pg_advisory_xact_lock(196023,58);
 SELECT revision FROM insight.epoch FOR UPDATE;
 
+DO $$
+BEGIN
+    IF EXISTS(SELECT FROM insight.topic WHERE approved GROUP BY relation HAVING count(*)>12)
+    THEN RAISE EXCEPTION 'Narrow the published domain memberships'; END IF;
+END $$;
+
 WITH objects AS MATERIALIZED (
     SELECT r.oid AS relation,n.nspname AS schema_name,r.relname,
            d.label AS domain,d.classification,r.relrowsecurity,
+           ARRAY(SELECT t.label FROM insight.topic t
+                 WHERE t.approved AND t.relation=r.oid AND t.label<>d.label
+                 ORDER BY t.label LIMIT 12) AS topics,
            CASE r.relkind WHEN 'v' THEN 'view' WHEN 'm' THEN 'materialized' ELSE 'table' END AS kind,
            left(coalesce(obj_description(r.oid,'pg_class'),''),200) AS description,
            CASE WHEN NOT r.relrowsecurity AND r.reltuples>=0 THEN r.reltuples::bigint END AS estimate
@@ -64,10 +73,13 @@ WITH objects AS MATERIALIZED (
     FROM keys GROUP BY relation
 ), documents AS (
     SELECT o.relation,'table' AS category,'' AS item,o.domain,o.relname::text AS label,
-        concat_ws(' ',o.domain,o.schema_name,replace(o.relname,'_',' '),o.description) AS words,
+        concat_ws(' ',o.domain,o.schema_name,replace(o.relname,'_',' '),o.description,
+                  nullif(array_to_string(o.topics,' '),'')) AS words,
         jsonb_build_object('schema',o.schema_name,'kind',o.kind,'description',o.description,
             'classification',o.classification,'rls',o.relrowsecurity,'estimate',o.estimate,
-            'indexes',coalesce(i.info,'[]'::jsonb)) AS detail
+            'indexes',coalesce(i.info,'[]'::jsonb)) ||
+            CASE WHEN cardinality(o.topics)>0 THEN jsonb_build_object('topics',o.topics)
+                 ELSE '{}'::jsonb END AS detail
     FROM objects o LEFT JOIN indices i USING(relation)
     WHERE EXISTS(SELECT FROM attrs a WHERE a.relation=o.relation)
     UNION ALL
