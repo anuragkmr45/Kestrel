@@ -137,7 +137,7 @@ def prior_operands(text, saved, columns, public, closed, quoted):
             yield word, (key, label, label)
 
 
-def operator_role(text, hit, labels):
+def operator_role(text, hit, labels, rule):
     """True for a literal, False for grammar, None for a missing or unclear operand."""
     before, after = text[: hit.start()], text[hit.end() :]
     if (before[-1:], after[:1]) in {('"', '"'), ("'", "'"), ("“", "”"), ("‘", "’")}:
@@ -169,6 +169,17 @@ def operator_role(text, hit, labels):
             prefix,
         ):
             return True
+    # A preceding, exact member in this same public vocabulary can
+    # identify an exclusion list even if its field was not repeated.
+    preceding = re.search(
+        r"\b(?:except|excluding|without|exclude|omit) ([^,;]{1,80}) (?:and|nor)$", prefix
+    )
+    if (
+        boundary
+        and preceding
+        and any(preceding[1] == cues(label) for _, _, words in vocabulary(rule) for label in words)
+    ):
+        return True
     if boundary and re.search(r"\b(?:except|excluding|without|exclude|omit)$", prefix):
         return True
     if tail or hit.group() in {"में", "mein", "please", "only"}:
@@ -185,7 +196,9 @@ def projected_matches(text, word, ctx, fragment, column):
     term = cues(word)
     labels = (ctx.refs()[column].name, *fragment.columns[column]["rules"].get("aliases", []))
     for hit in re.finditer(literal(term), text):
-        if not operator_term(term) or operator_role(text, hit, labels):
+        if not operator_term(term) or operator_role(
+            text, hit, labels, fragment.columns[column]["rules"]
+        ):
             yield hit
 
 
@@ -267,7 +280,10 @@ def value_candidates(question, saved, columns, public, cap):
                 continue
             matches = aliases[word]
             if operator_term(word):
-                classified = [(entry, operator_role(text, hit, names[entry[0]])) for entry in matches]
+                classified = [
+                    (entry, operator_role(text, hit, names[entry[0]], columns[entry[0]]["rules"]))
+                    for entry in matches
+                ]
                 matches = [entry for entry, role in classified if role]
                 if not matches:
                     result.ambiguous |= any(role is None for _, role in classified)

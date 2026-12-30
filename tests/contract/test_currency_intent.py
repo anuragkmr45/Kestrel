@@ -83,3 +83,43 @@ class CurrencyObligations(TestCase):
         p = candidate(ctx, measure=("c1", "sum"))
         with self.assertRaisesRegex(Clarify, "^units$"):
             compile_query(*validated_plan(p, ctx, frag))
+
+    def test_unrelated_exclusions_do_not_hide_a_currency_conflict(self):
+        for text in (
+            "Combine both currencies into a net amount, skipping tier Flex",
+            "Sum across all tenders except East",
+            "Exclude Flex and calculate a single sum of fees in AUD and CHF",
+            "Total in AUD and CHF without tier Flex",
+            "One total excluding West across multiple currencies",
+            "Ignoring currency, add up premiums except Flex",
+            "Sum premiums, excluding East, in AUD plus CHF",
+            "Combine all tenders excluding Flex and Plus",
+        ):
+            with self.subTest(text=text):
+                self.decision(text)
+
+    def test_negative_codes_are_not_a_second_positive_denomination(self):
+        for q in (
+            "Sum premiums in AUD, omitting CHF",
+            "Total premiums in AUD but not CHF",
+            "Sum fees excluding AUD and CHF",
+            "Total premiums in AUD and exclude CHF",
+            "Sum fee, AUD ko chhod kar, in CHF",
+        ):
+            with self.subTest(text=q):
+                self.decision(q, expected="filter_missing")
+        ctx, frag = prepare("Sum premiums in AUD except CHF")
+        one = candidate(ctx, measure=("c1", "sum"), filters=[("c2", "eq", "AUD"), ("c2", "ne", "CHF")])
+        out = compile_query(*validated_plan(one, ctx, frag))
+        self.assertEqual(out.units, ["AUD"])
+        self.assertTrue({"AUD", "CHF"} <= set(out.query.args.values()))
+
+    def test_same_field_exclusion_list_still_has_to_bind_each_member(self):
+        ctx, frag = prepare("Sum premiums in AUD excluding Flex and Plus")
+        terms = [("c2", "eq", "AUD"), ("c4", "ne", "Flex"), ("c4", "ne", "Plus")]
+        p = candidate(ctx, measure=("c1", "sum"), filters=terms)
+        result = compile_query(*validated_plan(p, ctx, frag))
+        self.assertTrue({"AUD", "Flex", "Plus"} <= set(result.query.args.values()))
+        for filters in (terms[:-1], [*terms[:-1], ("c4", "eq", "Plus")]):
+            with self.assertRaises(Clarify):
+                validated_plan(candidate(ctx, measure=("c1", "sum"), filters=filters), ctx, frag)

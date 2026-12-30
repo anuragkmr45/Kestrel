@@ -76,22 +76,31 @@ def verify_currency_request(ctx, fragment, plan):
             fields.add(rule["currency"])
     if not fields or fragment.ambiguous:
         return
-    text = mask_literal_operators(cues(ctx.question), ctx, fragment, plan.filters)
+    question = cues(ctx.question)
+    text = mask_literal_operators(question, ctx, fragment, plan.filters)
     if not re.search(
         r"\b(?:sum|totals?|avg|average|mean|min|minimum|max|maximum|median|pool|combined?|"
         r"add|mix|merge|aggregate)\b|मिलाकर|mila kar",
         text,
     ):
         return
-    # Separate series, explicit exclusions and replacements have different
-    # semantics. Let the predicate and grouping validators check them.
+    # Changing denominations or requesting separate series does not imply
+    # a combined amount. An exclusion elsewhere can still leave a conflict.
     if re.search(
         r"\b(?:separate(?:ly)?|respectively|instead|replace|change|rather than|split|breakdown|"
-        + _NEG
-        + r")\b|!=|<>|≠",
+        r"(?:not|never|without) (?:combining|mixing|adding|combine|mix|add))\b",
         text,
     ):
         return
+    scope = {plan.source, *(t for _, t, _ in ordered_links(plan.source, plan.links, refs))}
+    visible = {c.id for c in ctx.columns if c.table in scope and "filter" in c.roles}
+    spans = value_spans(ctx, fragment, question, visible)
+    parameters = {(v.column, v.label): fragment.parameters.get(v.id, v.label) for v in ctx.values}
+    included = defaultdict(set)
+    for start, end, op in comparisons(question, spans, {}):
+        if op == "eq":
+            for column, label in spans[(start, end)]:
+                included[column].add(parameters[(column, label)])
     for c in ctx.columns:
         if c.table != plan.source or c.name not in fields or c.type != "text":
             continue
@@ -109,22 +118,12 @@ def verify_currency_request(ctx, fragment, plan):
             unit + r"(?:[- ]wise\b|\s+के अनुसार)", text
         ):
             continue
-        # A saved value or two aliases of the same code are not two selections.
-        codes = {
-            fragment.parameters.get(v.id, v.label)
-            for v in ctx.values
-            if v.column == c.id
-            and any(
-                next(projected_matches(text, name, ctx, fragment, c.id), None)
-                for name in (v.label, *fragment.mentions.get(v.id, ()))
-            )
-        }
         combining = re.search(
             r"(?:\b(?:all|both|mixed|different|multiple|across|ignoring|ignore|irrespective of|regardless of|"
             r"sabhi)|सभी)\s+(?:the\s+)?" + unit,
             text,
         )
-        check(len(codes) < 2 and not combining, "units")
+        check(len(included[c.id]) < 2 and not combining, "units")
 
 
 def check_conjunction(ctx, filters, parameters=None):
@@ -879,6 +878,49 @@ def numeric_intervals(text, fields, numbers, temporal):
     return values
 
 
+def value_spans(ctx, fragment, text, visible):
+    """Keep the exact location of every approved bound label, including aliases."""
+    refs = ctx.refs()
+    literals = defaultdict(set)
+    for v in ctx.values:
+        if v.column not in visible:
+            continue
+        if refs[v.column].type in ("number", "integer"):
+            continue
+        for label in (v.label, *fragment.mentions.get(v.id, ())):
+            for m in projected_matches(text, label, ctx, fragment, v.column):
+                literals[m.span()].add((v.column, v.label))
+    return literals
+
+
+def comparisons(text, literals, intervals):
+    """Give each operand its own polarity, including a coordinated exclusion list."""
+    prev = 0
+    last = None
+    items = sorted(literals, key=lambda t: (t[0], -t[1]))
+    for pos, (start, end) in enumerate(items):
+        if start < prev:
+            continue
+        gap = text[prev:start]
+        post = text[end : items[pos + 1][0] if pos + 1 < len(items) else None]
+        op = (
+            intervals[(start, end)][1]
+            if (start, end) in intervals
+            else operator(gap, post, another_operand=pos + 1 < len(items))
+        )
+        if last == "ne" and re.fullmatch(r"\s*(?:and|,|nor|, and|&)\s*", gap):
+            op = "ne"
+        if (
+            re.match(r"\s+(?:and|,)\s+", post)
+            and re.search(r"\bexcept\b", text[end:])
+            and re.search(r"\b(?:ko|को)\s+except\b", text[end:])
+        ):
+            op = "ne"
+        yield start, end, op
+        prev = end
+        last = op
+
+
 def verify_predicates(ctx, fragment, p, raw):
     text = predicate_text(ctx, fragment, raw)
     refs = ctx.refs()
@@ -914,15 +956,7 @@ def verify_predicates(ctx, fragment, p, raw):
                 check(len(choice) == 1 and choice <= visible, "ambiguous")
     old = {(f.column, f.op, refs[f.value].label) for f in prior.filters if f.value} if prior else set()
     actual = {(f.column, f.op, refs[f.value].label) for f in p.filters if f.value}
-    literals = defaultdict(set)
-    for v in ctx.values:
-        if v.column not in visible:
-            continue
-        if refs[v.column].type in ("number", "integer"):
-            continue
-        for label in (v.label, *fragment.mentions.get(v.id, ())):
-            for m in projected_matches(text, label, ctx, fragment, v.column):
-                literals[m.span()].add((v.column, v.label))
+    literals = value_spans(ctx, fragment, text, visible)
     require_explicit_operands(ctx, fragment, raw, text, fields, literals, visible)
     # A filtered business metric has a predicate in its calculation. It cannot
     # account for a request to filter a different field or another measure.
@@ -987,14 +1021,7 @@ def verify_predicates(ctx, fragment, p, raw):
             "filter",
         )
     expected = set()
-    prev = 0
-    last = None
-    items = sorted(literals, key=lambda t: (t[0], -t[1]))
-    for pos, (start, end) in enumerate(items):
-        if start < prev:
-            continue
-        gap = text[prev:start]
-        post = text[end : items[pos + 1][0] if pos + 1 < len(items) else None]
+    for start, end, op in comparisons(text, literals, intervals):
         options = literals[(start, end)]
         local = local_fields(text, fields, start, end)
         # A field can precede or qualify a text label. Check both sides
@@ -1014,22 +1041,7 @@ def verify_predicates(ctx, fragment, p, raw):
             options = {pair for pair in options if pair[0] in candidates}
         check(len(options) == 1, "ambiguous")
         key, label = next(iter(options))
-        op = (
-            intervals[(start, end)][1]
-            if (start, end) in intervals
-            else operator(gap, post, another_operand=pos + 1 < len(items))
-        )
-        if last and last[1] == "ne" and re.fullmatch(r"\s*(?:and|,|nor|, and|&)\s*", gap):
-            op = "ne"
-        if (
-            re.match(r"\s+(?:and|,)\s+", post)
-            and re.search(r"\bexcept\b", text[end:])
-            and re.search(r"\b(?:ko|को)\s+except\b", text[end:])
-        ):
-            op = "ne"
         expected.add((key, op, label))
-        prev = end
-        last = (key, op)
     check(expected <= actual | fixed, "filter_missing")
     check(actual <= expected | old or raw.edit == "exclude_first" and not raw.filters, "filter_extra")
     if old and raw.edit == "replace":
