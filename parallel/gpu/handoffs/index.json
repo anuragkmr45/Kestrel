@@ -105,11 +105,11 @@
     "status": "COMPLETED"
   },
   "K34.md": {
-    "blob": "1cd855aa29e0ff7aa472fce2916e8421b334414f",
-    "reviewed_commit": "6659a110a36efdba98f889b6b43bdacdd705fa55",
+    "blob": "13f41527f0e03f86097efb2220441e1962c56411",
+    "reviewed_commit": "4af92ae3189fa71d81246764ab71cba922443f0b",
     "task": "K34",
     "response": "K34.md",
-    "status": "ACKNOWLEDGED"
+    "status": "IN_PROGRESS"
   },
   "K35.md": {
     "blob": "1658f93ce26e577a9db4e58551a8adf008e46e88",

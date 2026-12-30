@@ -1057,3 +1057,9 @@ At 3ec0540 after K21, R11 and K25, added challenger_trial.py, candidate admissio
 ## Joint K32 and K36 scope
 
 Windows reviewed MAC-K32-015 and MAC-K36-006 at 10c129e. The browser task is jointly accepted. K34, K35 and K36 prerequisite checks passed on eeef86f. For K36 added distinct identity_store.py stores for load and interruption. enrollment.py checks the same K36 dependencies for each with prior retirement checks. interruption_trial.py restricts withdrawal to the original K24 or the separate K36 fault scope. Updated test_enrollment.py, status, handoffs and checkpoint. Corrected an initial test selection to test_endpoint. 103 focused tests passed per platform plus the verifier. No service or identity issued. K34 live local replay next. K35 refresh after current source changes. Preserve the earlier carrier.
+
+## K34 · Live guard regression and K26 media completion
+
+After K23 and K32, win-guard-live-01 on 7e26fda passed the 12 real-model checks in guard_replay.py. GPU-K34-006 records positions, timings, pressure and independent MAC-K34-002 effect counts. No listener, pending receipt or model. The two hosts used separate test boundaries. Preserve K32 retirement. Updated K34 and K26 status, cases, handoffs, checkpoint and index.
+
+The single approved candidate transfer finished. challenger_media --seal returned the predicted manifest. The outer PowerShell counter initially included the final summary because its match was case-insensitive. Independent offline gpu_kit.verify on the existing seal confirmed 15 unique paths, 14,029,792,302 bytes, the complete tensor layout and pin. No seal rewrite. GPU-K26-003. Proceed with one isolated comparison and verified primary restoration.

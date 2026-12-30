@@ -24,7 +24,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 ## Next executable action
 
-Joint K32 verified at 3ec0540 with Mac 10c129e. Never reopen. K25 verified 2ac1408 with Mac 6d778db. K26 implementation eeef86f, 743 tests run with 28 skips, then 17 and 12 focused cases passed. Check existing writer before resuming. After staging seal and verify as in docs/windows/gpu-media.md. Compare once, then restore 4B. K34 local sequence approved after K32. Check any active worker or private model_guard operation before starting python -B -m deploy.windows.guard_replay --local-review. K35 needs independent restore evidence. K36 timing GPU-K36-010/011, inactive. R14 needs K36. Mac owns R15 and K37.
+Joint K32 verified 3ec0540 with Mac 10c129e. Both retired. K34 Windows live sequence passed on 7e26fda with MAC-K34-002. Never repeat. K26 download and offline verification complete, 15 files, see GPU-K26-003. No second download. Comparison code eeef86f. Inspect the pending worker, model_compare record and existing report first. If unclaimed run python -B -m deploy.windows.challenger_trial --compare once, then check retirement and run python -B -m deploy.windows.model_service smoke for primary restoration. No replay. K35 updated baseline and clean restore pending. K36 normal and withdrawal separate and inactive. R14 depends on K36. Mac owns R15 and K37.
 
 ## Resume in PowerShell at the repository root
 

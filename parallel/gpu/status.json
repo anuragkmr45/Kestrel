@@ -73,7 +73,7 @@
   },
   "K26": {
     "state": "working",
-    "note": "K21 K25 R11 passed. Owner approved pinned 9B acquisition and isolated comparison. Verify byte integrity, fit, same workload and actual 4B restoration."
+    "note": "win-candidate-seal-01. Verified 15 files and 14029792302 bytes offline. Native device and input checks passed. Isolated comparison and actual 4B restoration pending."
   },
   "R13": {
     "state": "verified",
@@ -84,8 +84,8 @@
     "note": "win-browser-live-01 matches MAC-K32-015 at 10c129e. Both receipts, one correct 400 to 64 follow-up, T1-T7, 15 operations and five R13 projects passed. Both retired."
   },
   "K34": {
-    "state": "working",
-    "note": "K23 and K32 jointly verified. Run the fixed local twelve-check 4B guard sequence and reconcile independent Mac effects."
+    "state": "verified",
+    "note": "win-guard-live-01 and MAC-K34-002 at f025b10. K23 and K32 verified. 12 controls, six pre-dispatch refusals, six actual 4B generations, one held reply and five correct. Mac found no prohibited effects."
   },
   "K35": {
     "state": "working",
