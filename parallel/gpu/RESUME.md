@@ -24,7 +24,7 @@ K25 and K36 are gated. Continue the isolated Windows transport checks without we
 
 ## Next executable action
 
-Preserve `win-live-period-02` and `win-live-delay-01`. Joint R09 accepted. GPU-K24-012 checked the isolated operator, fresh local signing request and private route preview. Review the latest Mac handoff and operator markers first. Use `python -B -m deploy.windows.pilot_gates K24`, then `python -B -m deploy.windows.enrollment --model --trial K24 --check` only if no issue was claimed. Never recreate the request. Use the protected local supervisor to confirm the effective temporary permission and request explicit activation. On a claim, check closure and retirement before any other action. Never retry on uncertainty. K24 is Mac-owned. Keep K25 inactive until joint K24.
+GPU-K24-013 requested activation after UAC and verified effective permission. Review the newest peer handoff and local one-shot records first. If no claim, confirm the scoped permission remains effective, verify the new active peer receipt and arm only that reviewed pair. After activation use the protected K24 supervisor once. On any claim, check original and replacement retirement, disabled configuration and permission removal. Never repeat an uncertain operation. Preserve K19 through R09. K25 remains inactive until K24 is accepted.
 
 ## Resume in PowerShell at the repository root
 
