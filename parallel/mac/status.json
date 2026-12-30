@@ -125,7 +125,7 @@
   },
   "K23": {
     "state": "blocked",
-    "note": "MAC-K23-007/008. 109 frozen projections, 436 legal variants, 545 refusals and 900/900 fields. Joint R11 passed. Await Windows live history and six separate controls."
+    "note": "GPU-K23-009 at 707e7e9. One real match, one invalid, 107 omitted. MAC-K23-009 checked the legal union across both directions. Await Windows diagnosis and independent complete run."
   },
   "R09": {
     "state": "blocked",

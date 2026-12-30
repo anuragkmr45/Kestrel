@@ -902,3 +902,7 @@ Mac BE, b351ea6. MAC-K24-007 requests Windows AI and OPS review of probe orderin
 ## K24 · Real commit response loss with scoped history
 
 Mac BE on 92c1a2b. Added tests/{db,interruption}/test_commit_loss.py. ARM64 Python 3.12 PG17 `python -B checks/isolated_pg.py --app-only --pattern test_commit_loss.py` passed both cases. Both pools discarded the deliberately closed connection and both disposable servers stopped. MAC-K24-008 records the one-key recovery, stale summary removal and changed-scope hold. Ruff and checks/verify.py passed. Revert the two isolated cases on rollback. No application, schema or network change. Windows review requested. Keep the operator drill blocked.
+
+## K23 · Original live hold and period scope
+
+Mac AI reviewed Windows 707e7e9 and f1dcd2b against 753471f. One invalid at the third history turn. Keep that observation and all omissions. MAC-K23-009 describes the ARM64 Python 3.12 in-memory Cartesian check using tests.contract.test_projection, the original schema with format checking and the real projection.read_output validator. Each direction admitted only four of 96 candidate edits, as required. No model invocation or persisted state. checks/verify.py passed on the same implementation. Keep the original validator and deterministic path. Windows AI to return bounded diagnosis and new evidence before any acceptance.
