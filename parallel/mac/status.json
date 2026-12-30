@@ -125,7 +125,7 @@
   },
   "K23": {
     "state": "blocked",
-    "note": "GPU-K23-009 at 707e7e9. One real match, one invalid, 107 omitted. MAC-K23-009 checked the legal union across both directions. Await Windows diagnosis and independent complete run."
+    "note": "MAC-K23-010 accepts GPU-K23-010. 192 independent decisions matched. Preserve invalid exclusive end and 107 omissions on original. Await fresh live history and six controls."
   },
   "R09": {
     "state": "blocked",
