@@ -40,23 +40,36 @@ def verify_profile(output, address):
     private_endpoint.server_extensions("\n".join(lines[1:]).encode("ascii"), address)
 
 
-def retired_pair(folder, names, owner):
-    """A separate model enrollment must preserve an inactive R08 identity and all its evidence."""
+def retired_keys(folder, owner):
+    """Keep old synthetic and aborted model grants closed, with their original stops."""
+    require(folder.resolve(strict=True) == folder and not folder.is_relative_to(fixture.ROOT), "service_directory")
+    store.check_path(folder, owner, directory=True)
+    names = {p.name for p in folder.iterdir()}
     config_name, _, root, leaf, key = store.FILES
     retained = {config_name, root, leaf, key, REQUEST}
     if RETIRED in names:
         retained.add(RETIRED)
-    require(names in (retained, retained | {MODEL_KEY, MODEL_REQUEST}), "review_retired_store")
-    store.check_path(folder / config_name, owner, directory=False)
-    _, raw = private_endpoint._read(folder / config_name)
-    previous = fixture.decode(raw, 2048)
-    require(type(previous) is dict and set(previous) == private_endpoint.CONFIG
-            and previous["enabled"] is False and previous["protocol"] == "MAC-R08-001",
-            "unretired_pair")
-    return names - retained
+    model_config, _, model_root, model_leaf, model_key = store.MODEL_FILES
+    aborted = {model_config, model_root, model_leaf, model_key, MODEL_REQUEST, "stop"}
+    require(names in (retained, retained | aborted), "review_retired_store")
+
+    def disabled(name, protocol):
+        store.check_path(folder / name, owner, directory=False)
+        _, raw = private_endpoint._read(folder / name)
+        previous = fixture.decode(raw, 2048)
+        require(set(previous) == private_endpoint.CONFIG and previous["enabled"] is False
+                and previous["protocol"] == protocol, "unretired_pair")
+
+    disabled(config_name, "MAC-R08-001")
+    if names == retained:
+        return (key,)
+    disabled(model_config, "MAC-K21-002")
+    store.check_path(folder / "stop", owner, directory=False)
+    require(private_endpoint._read(folder / "stop")[1] == b"stop\n", "unretired_pair")
+    return key, model_key
 
 
-def prepare(folder, owner, address, openssl, *, create, expected_request=None, model=False):
+def prepare(folder, owner, address, openssl, *, create, expected_request=None, model=False, previous=None):
     """Caller supplies the protected store and a unique preferred private host address."""
     settings = config(address, model=model)
     key, request_name = (MODEL_KEY, MODEL_REQUEST) if model else (KEY, REQUEST)
@@ -67,14 +80,16 @@ def prepare(folder, owner, address, openssl, *, create, expected_request=None, m
     store.check_path(folder, owner, directory=True)
     names = {f.name for f in folder.iterdir()}
     if model:
-        active = retired_pair(folder, names, owner)
+        require(previous is not None and folder != previous and folder.parent == previous.parent,
+                "separate_model_store")
+        prior = retired_keys(previous, owner)
+        require(names in (set(), {key, request_name}), "review_existing_store")
     else:
         require(names in (set(), {KEY, REQUEST}, {KEY, RETIRED, REQUEST}), "review_existing_store")
-        active = names
-    require(request_name in active or create, "no_request")
+    require(request_name in names or create, "no_request")
 
-    def run(*args, source=b"", output=subprocess.PIPE):
-        return subprocess.run([str(openssl), *args], cwd=folder, input=source, stdout=output,
+    def run(*args, source=b"", output=subprocess.PIPE, cwd=folder):
+        return subprocess.run([str(openssl), *args], cwd=cwd, input=source, stdout=output,
                               stderr=subprocess.PIPE, check=True, timeout=8).stdout
 
     def emit(name, *args, source=b""):
@@ -92,12 +107,14 @@ def prepare(folder, owner, address, openssl, *, create, expected_request=None, m
 
     for name in sorted(names):
         store.check_path(folder / name, owner, directory=False)
-    if not active:
+    if not names:
         emit(key, "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256")
     public = run("pkey", "-in", key, "-pubout")
     if model:
-        require(public != run("pkey", "-in", KEY, "-pubout"), "separate_model_key")
-    if request_name not in active:
+        for old in prior:
+            store.check_path(previous / old, owner, directory=False)
+            require(public != run("pkey", "-in", old, "-pubout", cwd=previous), "separate_model_key")
+    if request_name not in names:
         emit(request_name, "req", "-new", "-key", key, "-sha256", "-config", "-", source=settings)
     # The parser can accept the first PEM object and ignore extra bytes. Check the
     # exact send buffer, not just the first parsed request or a succession of files.
@@ -116,21 +133,28 @@ def prepare(folder, owner, address, openssl, *, create, expected_request=None, m
     require(public and public == run("req", "-noout", "-pubkey", source=raw), "request_key")
     require(private_endpoint._read(source)[0] == stamp, "request_changed")
     require({p.name for p in folder.iterdir()} == names | {key, request_name}, "review_existing_store")
-    return dict(created=request_name not in active, key_created=not active, request_verified=True,
+    if model:
+        require(retired_keys(previous, owner) == prior, "review_retired_store")
+    return dict(created=request_name not in names, key_created=not names, request_verified=True,
                 requested_extensions=4, credential_issued=False, listener_started=False, certificate_installed=False)
 
 
 def request(*, create=False, expected_request=None, model=False):
     # Offline only. A model enrollment also requires joint R08 and R05 evidence.
     pilot_gates.check("K21" if model else "K19")
-    folder, owner = store.directory()
+    folder, owner = store.directory(model=model)
+    previous = None
+    if model:
+        previous, previous_owner = store.directory()
+        require(owner == previous_owner, "owner_changed")
     choices = store.candidates()
     require(len(choices) == 1, "review_private_interface")
     openssl = Path(os.environ["ProgramFiles"]) / "Git/usr/bin/openssl.exe"
     require(openssl.is_file() and openssl.resolve() == openssl
             and not any(os.environ.get(k) for k in ("OPENSSL_CONF", "OPENSSL_MODULES", "OPENSSL_ENGINES")),
             "openssl_required")
-    result = prepare(folder, owner, choices[0], openssl, create=create, expected_request=expected_request, model=model)
+    result = prepare(folder, owner, choices[0], openssl, create=create, expected_request=expected_request,
+                     model=model, previous=previous)
     store.network(choices[0])
     return result
 

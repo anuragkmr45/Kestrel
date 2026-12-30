@@ -194,6 +194,24 @@ class Download(unittest.TestCase):
             model.fetch_one(self.output, self.spec, self)
         self.assertEqual(self.opened, 0)
 
+    def test_verification_does_not_precede_machine_readiness_on_stdout(self):
+        target = self.root / "models" / model.PIN["revision"]
+        target.mkdir(parents=True)
+        (target / "item").write_bytes(self.content)
+        expected = {"item": self.spec["sha256"]}
+        with (patch.object(model, "expected_files", return_value={"item": self.spec}),
+              patch.object(model, "validate_snapshot") as validate,
+              patch("sys.stdout", new_callable=io.StringIO) as output):
+            self.assertEqual(model.stage(self.root), expected)
+            self.assertEqual(output.getvalue(), "")
+            validate.assert_called_once_with(target)
+            self.assertEqual(model.stage(self.root, progress=True), expected)
+            self.assertEqual(output.getvalue().splitlines(), ["verified item 7"])
+            (target / "item").write_bytes(b"damaged")
+            with self.assertRaisesRegex(ValueError, "digest_mismatch"):
+                model.stage(self.root)
+            self.assertEqual(output.getvalue().splitlines(), ["verified item 7"])
+
     def test_missing_and_unexpected_files_never_reach_reader(self):
         target = self.root / "models" / model.PIN["revision"]
         target.mkdir(parents=True)

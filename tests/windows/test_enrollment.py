@@ -19,6 +19,7 @@ class Enrollment(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.assertFalse(self.root.is_relative_to(fixture.ROOT))
+        self.dedicated = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.openssl = shutil.which("openssl") or Path(os.environ["ProgramFiles"]) / "Git/usr/bin/openssl.exe"
         self.acl = self.enterContext(patch.object(store, "query", return_value=ACL))
         self.check = self.enterContext(patch.object(store, "check_path"))
@@ -37,15 +38,15 @@ class Enrollment(unittest.TestCase):
         return {file.name: file.read_bytes() for file in self.root.iterdir()}
 
     def model(self, **kwargs):
-        return en.prepare(self.root, OWNER, ADDRESS, self.openssl, model=True, **kwargs)
+        return en.prepare(self.dedicated, OWNER, ADDRESS, self.openssl, model=True, previous=self.root, **kwargs)
 
     def test_model_enrollment_preserves_retirement_and_rejects_key_or_request_reuse(self):
         old = self.retired()
         with self.assertRaisesRegex(ValueError, "no_request"):
             self.model(create=False)
         self.assertTrue(self.model(create=True)["key_created"])
-        request = self.root / en.MODEL_REQUEST
-        key = self.root / en.MODEL_KEY
+        request = self.dedicated / en.MODEL_REQUEST
+        key = self.dedicated / en.MODEL_KEY
         raw = request.read_bytes()
         self.assertTrue(self.model(create=False, expected_request=raw)["request_verified"])
         self.assertFalse(self.model(create=True)["created"])
@@ -78,6 +79,38 @@ class Enrollment(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unretired_pair"):
             self.model(create=True)
         self.assertEqual(set(old), {p.name for p in self.root.iterdir()})
+
+    def test_separate_store_retains_all_previous_files_and_fails_on_missing_stop(self):
+        self.retired()
+        with self.assertRaisesRegex(ValueError, "separate_model_store"):
+            en.prepare(self.root, OWNER, ADDRESS, self.openssl, model=True, create=True, previous=self.root)
+        self.model(create=True)
+        for name in (en.MODEL_REQUEST, en.MODEL_KEY):
+            (self.dedicated / name).rename(self.root / name)
+        name, _, ca, leaf, _ = store.MODEL_FILES
+        config = dict(fixture.decode((self.root / store.FILES[0]).read_bytes()), protocol="MAC-K21-002")
+        (self.root / name).write_bytes(fixture.encode(config))
+        for item in (ca, leaf):
+            (self.root / item).write_bytes(b"retired")
+        with self.assertRaisesRegex(ValueError, "review_retired_store"):
+            self.model(create=True)
+        (self.root / "stop").write_bytes(b"stop\n")
+        before = {p.name: p.read_bytes() for p in self.root.iterdir()}
+        self.assertTrue(self.model(create=True)["request_verified"])
+        self.assertEqual({p.name: p.read_bytes() for p in self.root.iterdir()}, before)
+        (self.dedicated / en.MODEL_KEY).write_bytes(before[en.MODEL_KEY])
+        with self.assertRaisesRegex(ValueError, "separate_model_key"):
+            self.model(create=False)
+
+    def test_occupied_model_directory_never_overwrites_or_falls_back(self):
+        self.retired()
+        for name in (en.MODEL_KEY, en.MODEL_REQUEST, "stop", store.MODEL_FILES[1], "unknown"):
+            path = self.dedicated / name
+            path.write_bytes(b"preserve")
+            with self.assertRaisesRegex(ValueError, "review_existing_store"):
+                self.model(create=True)
+            self.assertEqual(path.read_bytes(), b"preserve")
+            path.unlink()
 
     def test_model_gate_precedes_inspecting_the_actual_store(self):
         with (patch.object(en.pilot_gates, "check", side_effect=ValueError("held")) as gate,

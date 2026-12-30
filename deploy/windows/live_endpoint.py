@@ -1,16 +1,21 @@
 """One paired K21 development request. No fallback, autonomous retry or public service."""
 import argparse
 import asyncio
+from contextlib import asynccontextmanager, redirect_stdout
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
+import sys
 from time import monotonic, monotonic_ns
 
 from . import (fixture, gateway, identity_store, metrics, model_service, observations, pilot_gates, private_endpoint,
                private_record, qualification_case, r08_probe, resident, runtime_log, worker_pipe)
 from .gpu_kit import require
+
+READY = "K21 pairing window open for a single authorized projection."
 
 
 @dataclass(frozen=True, repr=False)
@@ -196,7 +201,7 @@ def configuration():
     return settings, folder, expected
 
 
-async def pair(backend, peaks, control, initial, seconds):
+async def pair(backend, peaks, control, initial, seconds, *, ready=None):
     """Recheck source and ACLs after loading. No identity file may change during startup."""
     settings, folder, stamps = initial
     _, current_folder, current_stamps = await asyncio.to_thread(configuration)
@@ -208,7 +213,9 @@ async def pair(backend, peaks, control, initial, seconds):
     private_record.runtime(window, backend.run_id)
     service.check()
     async with service._listen(settings.tls, settings.address, settings.port, settings.source):
-        print("K21 pairing window open for a single authorized projection.", flush=True)
+        service.check()
+        if ready is not None:
+            ready()
         await monitor(service)
     await backend.check()
     model_service.healthy(backend, peaks)
@@ -224,19 +231,46 @@ async def pair(backend, peaks, control, initial, seconds):
     return report
 
 
-async def serve(seconds):
+@asynccontextmanager
+async def watch_authority(initial, watch):
+    """Withdraw even while a file check or engine startup is still outstanding."""
+    window = Window(*initial, monotonic() + private_endpoint.PAIRING_SECONDS)
+    window.verify()
+
+    async def poll():
+        while not watch.held:
+            await asyncio.sleep(.2)
+            try:
+                window.verify()
+            except Exception:
+                watch.withdraw()
+                return
+
+    task = asyncio.create_task(poll())
+    try:
+        yield window
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+async def serve(seconds, *, ready=None):
     require(type(seconds) is int and 1 <= seconds <= 300, "bounded_window")
     private = configuration()
     control = qualification_case.read()
     contexts = r08_probe.credentials()
     watch = model_service.Watch()
     start = monotonic_ns()
-    async with metrics.monitor(required=True, active=watch.withdraw) as peaks:
+    async with (watch_authority(private, watch) as authority,
+                metrics.monitor(required=True, active=watch.withdraw) as peaks):
+        authority.verify()
         async with resident.resident(watch) as backend:
+            authority.verify()
             require(type(backend) is worker_pipe.Backend and not watch.held, "launch_pressure")
             local = await model_service.check_local(backend, control, contexts, peaks)
             require(not watch.held and peaks.samples >= 2, "insufficient_monitoring")
-            paired = await pair(backend, peaks, control, private, seconds)
+            authority.verify()
+            paired = await pair(backend, peaks, control, private, seconds, ready=ready)
             await backend.check()
             memory = backend.memory
             startup, load = backend.startup_ns, backend.load_ns
@@ -247,6 +281,23 @@ async def serve(seconds):
     return dict(local=local, paired=paired, resources=peaks.public(), guest_memory=memory, retired=True,
                 startup_ms=round(startup / 1e6, 3), worker_load_ms=round(load / 1e6, 3),
                 shutdown_ms=round((stopped - closing) / 1e6, 3), total_ms=round((stopped - start) / 1e6, 3))
+
+
+def supervised(seconds):
+    """Reserve the CLI pipe for one post-bind signal and a settled report."""
+    channel = sys.stdout
+    signalled = False
+
+    def signal():
+        nonlocal signalled
+        require(not signalled, "duplicate_ready")
+        signalled = True
+        print(READY, file=channel, flush=True)
+
+    with open(os.devnull, "w", encoding="utf8") as sink, redirect_stdout(sink):
+        report = asyncio.run(serve(seconds, ready=signal))
+    require(signalled, "missing_ready")
+    return report
 
 
 def main():
@@ -264,7 +315,7 @@ def main():
         print("Private K21 settings and projection checked. No listener or model started.")
     elif args.serve_seconds is not None:
         with runtime_log.measure("model_pair"):
-            report = asyncio.run(serve(args.serve_seconds))
+            report = supervised(args.serve_seconds)
             print(json.dumps(report, allow_nan=False, sort_keys=True))
             counts = report["paired"]
             require(counts["control_sequence"] and counts["health"] and counts["denied"] and counts["validated"]

@@ -177,7 +177,8 @@ def validate_snapshot(target):
         raise ValueError("index_total")
 
 
-def stage(store, download=False):
+def stage(store, download=False, *, progress=False):
+    """Keep library verification silent. Only the staging CLI opts into per-file progress."""
     files = expected_files()
     store = store.resolve(strict=True)
     target = store / "models" / PIN["revision"]
@@ -196,7 +197,8 @@ def stage(store, download=False):
     for name, spec in sorted(files.items(), key=lambda item: item[1]["bytes"]):
         path = target / name
         hashes[name] = fetch_one(path, spec, opener) if download else verify_file(path, spec)
-        print("verified", name, spec["bytes"], flush=True)
+        if progress:
+            print("verified", name, spec["bytes"], flush=True)
     if {file.name for file in target.iterdir()} != files.keys():
         raise ValueError("partial_snapshot")
     validate_snapshot(target)
@@ -209,7 +211,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         folder = Path(os.environ["LOCALAPPDATA"]) / "Kestrel" / "development"
-        result = stage(folder, args.download)
+        result = stage(folder, args.download, progress=True)
         print(json.dumps(result, sort_keys=True))
     except (KeyError, TypeError, AttributeError, OSError, ValueError, HTTPException) as exc:
         reason = str(exc) if type(exc) is ValueError and re.fullmatch("[a-z_0-9]+", str(exc)) else type(exc).__name__

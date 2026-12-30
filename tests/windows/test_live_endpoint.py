@@ -1,5 +1,6 @@
 """Real loopback TLS and a synthetic worker pipe. No deployment identity or live authority."""
 import asyncio
+import io
 import os
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -418,6 +419,54 @@ class LiveControls(unittest.IsolatedAsyncioTestCase):
                 live.private_record.span(self.folder, run, rows, key)
         self.assertFalse(list(self.folder.glob("span-*.json")))
 
+    async def test_withdraw_during_preflight_never_releases_a_worker(self):
+        @asynccontextmanager
+        async def blocked(watch):
+            (self.folder / "stop").touch()
+            await asyncio.sleep(.35)
+            if watch.held:
+                raise ValueError("stopped_before_start")
+            yield self.backend
+
+        @asynccontextmanager
+        async def samples(**kwargs):
+            yield self.peaks
+
+        with (patch.object(live, "configuration", return_value=self.initial),
+              patch.object(live.resident, "resident", blocked),
+              patch.object(live.qualification_case, "read", return_value=self.control),
+              patch.object(live.metrics, "monitor", samples),
+              patch.object(live.r08_probe, "credentials", return_value=(self.server, self.client)),
+              patch.object(live.model_service, "check_local") as local,
+              patch.object(live, "pair") as opened,
+              self.assertRaisesRegex(ValueError, "stopped_before_start")):
+            await live.serve(60)
+        local.assert_not_called()
+        opened.assert_not_called()
+
+    def test_supervisor_protocol_separates_progress_and_readiness(self):
+        async def start(seconds, *, ready):
+            print("untrusted progress")
+            ready()
+            print("post-start progress")
+            return {"retired": True}
+
+        with (patch.object(live, "serve", start),
+              patch("sys.stdout", new_callable=io.StringIO) as output):
+            self.assertEqual(live.supervised(300), {"retired": True})
+            self.assertEqual(output.getvalue().splitlines(), [live.READY])
+
+    def test_interruption_before_readiness_produces_no_stdout(self):
+        async def held(seconds, *, ready):
+            print(live.READY)
+            raise ValueError("withdrawn")
+
+        with (patch.object(live, "serve", held),
+              patch("sys.stdout", new_callable=io.StringIO) as output):
+            with self.assertRaisesRegex(ValueError, "withdrawn"):
+                live.supervised(300)
+            self.assertEqual(output.getvalue(), "")
+
     async def test_failed_local_projection_prevents_pairing_and_retires(self):
         self.engine.bad_count = True
 
@@ -486,7 +535,7 @@ class LiveControls(unittest.IsolatedAsyncioTestCase):
     async def test_one_worker_full_local_checks_then_restricted_loopback_then_retire(self):
         self.assertTrue((await self.run_trial())["control_sequence"])
 
-    async def run_trial(self):
+    async def run_trial(self, publish=None, launch=live.serve):
         self.backend.startup_ns = 10000000
         self.peaks.samples = 3
         retired = []
@@ -521,11 +570,19 @@ class LiveControls(unittest.IsolatedAsyncioTestCase):
               patch.object(live.qualification_case, "read", return_value=self.control),
               patch.object(live.metrics, "monitor", observe),
               patch.object(live.r08_probe, "credentials", return_value=(self.server, self.client)),
-              patch.object(live.Qualification, "_listen", local_only), patch("builtins.print")):
+              patch.object(live.Qualification, "_listen", local_only)):
             async with asyncio.timeout(6):
-                task = asyncio.create_task(live.serve(4))
+                signals = []
+
+                def ready():
+                    signals.append(addresses.qsize())
+                    if publish is not None:
+                        publish()
+
+                task = asyncio.create_task(launch(4, ready=ready))
                 try:
                     addr = await addresses.get()
+                    self.assertEqual(signals, [1])
                     self.assertEqual((await self.send(addr, denied=True)).status, 401)
                     self.assertEqual((await self.send(addr)).status, 200)
                     self.assertEqual((await self.send(addr, self.control)).status, 200)

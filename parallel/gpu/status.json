@@ -21,7 +21,7 @@
   },
   "K21": {
     "state": "working",
-    "note": "Local 4B passed both controls. win-preturn-hold-01 closed before a turn. Windows retired. GPU-K21-017 requests Mac confirmation. One separate replacement allowed after fix, tests and both retirement checks."
+    "note": "Both hosts verified pre-turn retirement. win-launch-pipe-01 passed with 14 real files and a simulated worker. Separate enrollment and one approved replacement pending new permission and explicit activation."
   },
   "R08": {
     "state": "verified",

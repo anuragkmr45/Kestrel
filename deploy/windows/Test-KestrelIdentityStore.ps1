@@ -2,11 +2,16 @@
 <# Check an operator-owned store. -Create may only create a new private directory.
    Never edit existing ACLs or bind an interface. #>
 [CmdletBinding()]
-param([switch]$Create, [switch]$Endpoint)
+param([switch]$Create, [switch]$Endpoint, [switch]$Model)
 
 $ErrorActionPreference = 'Stop'
 $store = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Kestrel\development'
 $folder = Join-Path $store 'service'
+$prefix = ''
+if ($Model) {
+    $folder = Join-Path $store 'model-service'
+    $prefix = 'model-'
+}
 $owner = [Security.Principal.WindowsIdentity]::GetCurrent().User
 $trusted = @($owner.Value, 'S-1-5-18', 'S-1-5-32-544')
 $sid = [Security.Principal.SecurityIdentifier]
@@ -48,12 +53,12 @@ try {
     Test-KestrelRestrictedObject $folder
     if ($Endpoint) {
         foreach ($leaf in 'endpoint.json','identity.json','server.key','server.crt','root.crt') {
-            $record = Join-Path $folder $leaf
+            $record = Join-Path $folder ($prefix + $leaf)
             Test-KestrelRestrictedObject $record
             $item = Get-Item -LiteralPath $record -Force
             if ($item.PSIsContainer -or $item.Length -gt 16384) { throw 'Record size.' }
         }
-        $config = Get-Content -LiteralPath (Join-Path $folder 'endpoint.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        $config = Get-Content -LiteralPath (Join-Path $folder ($prefix + 'endpoint.json')) -Raw -Encoding UTF8 | ConvertFrom-Json
         $bind = [Net.IPAddress]::Parse($config.address)
         $interfaces = @(Get-NetIPAddress -AddressFamily IPv4 -IPAddress $bind.ToString() -AddressState Preferred)
         if ($interfaces.Count -ne 1) { throw 'Bind interface.' }

@@ -80,19 +80,20 @@ def check_route(address, addresses, profiles):
     require(len(active) == 1 and type(active[0]) is int and active[0] in (1, 2), "private_profile")
 
 
-def directory():
-    require(os.name == "nt", "windows_only")
+def directory(*, model=False):
+    require(os.name == "nt" and type(model) is bool, "windows_only")
     base = Path(os.environ["LOCALAPPDATA"]) / "Kestrel"
     for parent in (base, base / "development"):
         require(not parent.lstat().st_file_attributes & FILE_ATTRIBUTE_REPARSE_POINT, "redirected_store")
-    folder = store_root(base / "development/service")
+    # Separate stop markers, credentials and protected execution records. No fallback.
+    folder = store_root(base / "development" / ("model-service" if model else "service"))
     owner = account()
     check_path(folder, owner, directory=True)
     return folder, owner
 
 
 def verify(*, model=False):
-    folder, owner = directory()
+    folder, owner = directory(model=model)
     for item in MODEL_FILES if model else FILES:
         check_path(folder / item, owner, directory=False)
     return folder
@@ -116,7 +117,7 @@ def candidates():
 
 
 def inventory(*, model=False):
-    folder, _ = directory()
+    folder, _ = directory(model=model)
     names = MODEL_FILES if model else FILES
     present = sum((folder / item).exists() for item in names)
     return dict(directory_checked=True, files_present=present, files_required=len(names),

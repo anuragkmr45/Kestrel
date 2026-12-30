@@ -21,8 +21,8 @@
     "status": "COMPLETED"
   },
   "K21.md": {
-    "blob": "aa26dbb79e61a8264f558a5eeee0930b2a0ff49e",
-    "reviewed_commit": "7999866aa091b1aab074864f64dd0074f9244423",
+    "blob": "6512b2fe9694fc3749490df478a9f642854370e3",
+    "reviewed_commit": "eab13b67a051ca31f1c40a0f0315ddd2f075bb6f",
     "task": "K21",
     "response": "K21.md",
     "status": "IN_PROGRESS"
@@ -35,8 +35,8 @@
     "status": "COMPLETED"
   },
   "K23.md": {
-    "blob": "8656d51af7384db76dea6f6d7e9fb8111fa52a3f",
-    "reviewed_commit": "c6f10ccb834c023367ab1808e10ba7ff55d312a9",
+    "blob": "b24fbd549720d6f89a5d7cb5f791398d1ea089ee",
+    "reviewed_commit": "eab13b67a051ca31f1c40a0f0315ddd2f075bb6f",
     "task": "K23",
     "response": "K23.md",
     "status": "IN_PROGRESS"
