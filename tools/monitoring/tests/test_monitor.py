@@ -147,6 +147,16 @@ class Accounting(unittest.TestCase):
         with self.assertRaises(ValueError):
             owned_runs("gpu", rows, raw.replace("Q7 open", "Q7 closed"))
 
+    def test_reviewed_cache_advances_only_on_the_same_history(self):
+        old = {"sha": "old"}
+        new = {"sha": "new"}
+        with patch.object(monitor, "git", return_value="old"):
+            self.assertEqual(monitor.reviewed_cache(old, new), new)
+            self.assertEqual(monitor.reviewed_cache(new, old), new)
+        with patch.object(monitor, "git", return_value="other"):
+            with self.assertRaisesRegex(ValueError, "diverged"):
+                monitor.reviewed_cache(old, new)
+
     def test_stale(self):
         self.assertEqual(freshness(1799, True, False, False), "recent")
         self.assertEqual(freshness(1800, True, False, False), "stale")

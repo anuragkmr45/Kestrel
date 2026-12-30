@@ -32,6 +32,18 @@ def pending_shared(tasks):
     )
 
 
+def reviewed_cache(previous, pinned):
+    """Recover a newer reviewed LAN snapshot after a gap in monitor runs."""
+    if not previous or previous["sha"] == pinned["sha"]:
+        return pinned
+    base = git("merge-base", previous["sha"], pinned["sha"])
+    if base == previous["sha"]:
+        return pinned
+    if base != pinned["sha"]:
+        raise ValueError("review and cached peer diverged")
+    return previous
+
+
 def report(prev, review):
     mac = git("rev-parse", "refs/heads/dev/mac")
     if git("rev-parse", mac + ":planning/Backlog.csv") != review["plan"]:
@@ -53,7 +65,7 @@ def report(prev, review):
         local["working_tree"] = ["invalid status"]
     git("merge-base", "--is-ancestor", review["mac"], mac)
     pinned = {h: snapshot(review[k], h, rows) for h, k in (("mac", "mac"), ("gpu", "peer"))}
-    cached = prev.get("gpu") or pinned["gpu"]
+    cached = reviewed_cache(prev.get("gpu"), pinned["gpu"])
     if "case_pins" not in cached:
         cached = {**cached, **snapshot(cached["sha"], "gpu", rows)}
     peer, error = synchronize(cached, review, rows)

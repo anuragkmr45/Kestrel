@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "3c20b478d6b54433772a5a1525a30965b39b6b69",
+  "peer": "1cb300301e42a6d047dcaf81a25ab5c8eadebf29",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -37,7 +37,8 @@
       "original": "mac-install-01"
     },
     "K09": {
-      "mac": "mac-browser-01"
+      "mac": "mac-history-01",
+      "mac_prior": "mac-browser-01"
     },
     "R04": {
       "mac": "mac-revoke-03",
@@ -68,17 +69,19 @@
     },
     "R05": {
       "mac": "mac-receiver-01",
-      "gpu": "win-image-inventory-01",
+      "gpu": "win-portable-07",
       "joint": "parallel/mac/handoffs/R05.md",
       "starter": "win-receiver-01",
       "archive": "win-vllm-transfer-01",
-      "transfer": "win-4b-transfer-01"
+      "transfer": "win-4b-transfer-01",
+      "gpu_prior": "win-image-inventory-01"
     },
     "K13": {
       "mac": "mac-state-02"
     },
     "K17": {
-      "mac": "mac-provenance-02"
+      "mac": "mac-rows-01",
+      "mac_prior": "mac-provenance-02"
     },
     "K14": {
       "mac": "mac-pause-01"
@@ -96,13 +99,15 @@
       "mac": "mac-recovery-01"
     },
     "K20": {
-      "mac": "mac-catalogue-01"
+      "mac": "mac-sales-guard-01",
+      "mac_prior": "mac-catalogue-01"
     },
     "K22": {
       "mac": "mac-evidence-01",
-      "gpu": "win-k22-tokens-01",
+      "gpu": "win-sales-review-01",
       "joint": "parallel/mac/handoffs/K22.md",
-      "fixture_review": "win-retrieval-01"
+      "fixture_review": "win-retrieval-01",
+      "gpu_prior": "win-k22-tokens-01"
     },
     "K18": {
       "mac": "mac-journey-01"
@@ -111,6 +116,32 @@
       "mac": "mac-bi-joint-03",
       "gpu": "win-bi-reader-02",
       "joint": "parallel/mac/handoffs/K27.md"
+    },
+    "K28": {
+      "mac": "mac-tiles-docker-03",
+      "gpu": "win-tiles-03",
+      "joint": "parallel/mac/handoffs/K28.md"
+    },
+    "R12": {
+      "mac": "mac-draft-joint-02",
+      "gpu": "win-draft-loss-02",
+      "joint": "parallel/mac/handoffs/R12.md"
+    },
+    "K29": {
+      "mac": "mac-ledger-02"
+    },
+    "K30": {
+      "mac": "mac-copy-02",
+      "gpu": "win-copy-digest-01",
+      "joint": "parallel/mac/handoffs/K30.md"
+    },
+    "K31": {
+      "mac": "mac-viewer-01"
+    },
+    "R13": {
+      "mac": "mac-view-isolation-02",
+      "gpu": "win-view-target-01",
+      "joint": "parallel/mac/handoffs/R13.md"
     }
   },
   "holds": {
@@ -133,9 +164,9 @@
     "K19": {
       "owner": "gpu",
       "severity": "P1",
-      "problem": "Existing CUDA pair still on original boot",
-      "cause": "CIM, kernel events and uptime matched the first measurement after owner report",
-      "action": "Save work, restart the Windows GPU host and verify a later boot before resuming the existing pair",
+      "problem": "Await verified Windows after-boot evidence",
+      "cause": "Last reviewed snapshot contains the original observation only",
+      "action": "Windows OPS checks boot status and resumes the original pair only on a later clean boot",
       "intervention": true
     },
     "R11": {
@@ -173,7 +204,7 @@
   },
   "environment": {
     "gpu": "Native vLLM and BF16 controls passed. Windows checked the owner report and found the same boot. Existing pair remains open.",
-    "mac": "K27 private reads verified on Mac CPU. Disposable drafts only. Preserve 20 GiB free and two warehouse sessions."
+    "mac": "ARM64 CPU synthetic dashboard and recovery tests. Preserve 20 GiB free and two warehouse sessions."
   },
-  "mac": "599701c536365f2c4a7bf6ab1c0b7f4466d214de"
+  "mac": "daa2f997146ec74e5760c81fc625c30b220b8173"
 }
