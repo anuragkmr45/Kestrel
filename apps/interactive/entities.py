@@ -97,13 +97,19 @@ def value_candidates(question, saved, columns, public, cap):
     normalized = cues(question)
     quoted = [next(part for part in m.groups() if part) for m in _QUOTED.finditer(question)]
 
-    calendar_numbers = set(
-        re.findall(r"\b(?:in|during|year|until|since|through|from|fy)\s+(\d{4})\b", normalized)
-    )
+    # Disambiguate occurrences, not values. A threshold may have the same
+    # digits as the report year. Keep decimals and explicit numeric predicates.
+    calendar_spans = {
+        m.span(1)
+        for m in re.finditer(
+            r"\b(?:in|for|during|year|until|since|through|from|fy)\s+([1-9]\d{3})\b(?!\.\d)",
+            normalized,
+        )
+    }
     numbers = [
-        n
-        for n in re.findall(r"(?<![\w-])-?[0-9]{1,18}(?:\.[0-9]{1,8})?(?![\w-])", normalized)
-        if n not in calendar_numbers
+        m.group()
+        for m in re.finditer(r"(?<![\w-])-?[0-9]{1,18}(?:\.[0-9]{1,8})?(?![\w-])", normalized)
+        if m.span() not in calendar_spans
     ]
     aliases = defaultdict(list)
     names = {}
