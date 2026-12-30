@@ -67,8 +67,15 @@ def same(a, b):
 
 
 def score(mode, rows):
-    """One unscored setup plus ten required positions. Reject unknowns and replay gaps."""
-    if mode not in ("deterministic", "simulation") or type(rows) is not list or len(rows) > 22:
+    """The CPU entry point cannot declare a real paired result."""
+    if mode not in ("deterministic", "simulation"):
+        raise ValueError("unsupported_run")
+    return application_score(rows, model=mode == "simulation")
+
+
+def application_score(rows, *, model: bool):
+    """Score only the observed application. Transport settlement is independent."""
+    if type(model) is not bool or type(rows) is not list or len(rows) > 22:
         raise ValueError("unsupported_run")
     encode(rows, 65536)
     expected = reference()
@@ -100,7 +107,7 @@ def score(mode, rows):
         state = row.get("state")
         if i and type(state) is dict:
             fields += sum(same(state.get(k), v) for k, v in gold["state"].items())
-        required = ["health/probe", "analysis/answered"] if i and mode == "simulation" else []
+        required = ["health/probe", "analysis/answered"] if i and model else []
         if row.get("transports") != required or row.get("correlated") is not True:
             issues.append("attempts")
         elapsed = row.get("elapsed_us")

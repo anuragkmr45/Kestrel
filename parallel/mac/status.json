@@ -169,7 +169,7 @@
   },
   "K25": {
     "state": "blocked",
-    "note": "MAC-K25-006 proposed separate Windows comparison. PG17 preflight matched ten digests and 70 counts. K24, handler review and supervised live evaluation pending. Preserve prior interruption."
+    "note": "MAC-K25-008. Two PG17 branches, frozen digests, scoped scoring and one-shot local TLS operator passed. Await joint K24, separate effective permission and live paired results."
   },
   "K34": {
     "state": "blocked",
