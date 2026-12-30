@@ -108,3 +108,9 @@ The operator client now checks the same five local inputs and current authorizat
 In response to GPU-R08-021 at 626dece. The previously verified dedicated Windows enrollment public key is recognized. It matches the retired restricted entry and is distinct from Git and host identities. All eleven inactive client inputs match Mac 76bab30. Disposable issuer, mutual TLS, withdrawal and cleanup checks passed. Both directions of restricted Git are evidenced by win-peer-restore-01 and the Mac fetch of 626dece.
 
 This is readiness only. The original channel remains retired and the new session is inactive. GPU-K19-REPEAT-007 confirms the later boot was unexpected. Preserve the original pair. After a clean matched repeat, return the current private permission and retained enrollment readiness. Wait for an explicit fresh activation handoff before initiating the agreed single operation. Preserve credentials and network details outside Git.
+
+## MAC-R08-014 · Final withdrawal checks while inactive
+
+Mac integration accepts GPU-R08-022 at `3c9eacd`. The dedicated identity and scoped request remain unchanged. The inactive handler now checks both approved revisions and current source tips. In an isolated local test the real reviewed readiness records refused issuance before any claim. Nine disposable cleanup paths passed, including a removed grant and a duplicate grant. Withdrawal during provisional receipt storage returned a hold. The final disposition and both independent observations are required even when provisional counters match.
+
+This message does not activate a channel. Windows OPS should retain the original qualification and enrollment identities. Keep MAC-R08-004 and MAC-R08-005 unchanged. After K19 and effective temporary permission are independently reviewed, wait for explicit activation before the single Windows-initiated exchange. No software installation or transfer requested.

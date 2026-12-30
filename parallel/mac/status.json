@@ -117,7 +117,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "MAC-R08-013 at Mac 76bab30 plus GPU 626dece. Both restricted Git directions confirmed. Dedicated key recognized, prior grant retired. Need K19 clean repeat, effective route, single pairing, matching receipts and cleanup."
+    "note": "MAC-R08-014 and GPU-R08-022. Both restricted Git directions and dedicated enrollment identity confirmed. Inactive grant controls passed. Require clean K19 repeat, temporary permission, one paired test, matched receipts and retirement."
   },
   "R11": {
     "state": "blocked",
