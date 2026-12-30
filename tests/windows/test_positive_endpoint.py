@@ -535,6 +535,15 @@ class FrozenService(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("different", str(doc))
         return doc, close
 
+    async def test_new_proof_reuses_the_protocol_and_excludes_prior_authority(self):
+        doc, close = await self.dynamic_pairs(2, role="REVIEW")
+        self.assertTrue(doc["closed"] and not doc["held"])
+        self.assertEqual(close["transport_prefix"], 2)
+        self.assertEqual(doc["tokens"], [[401, 65], [402, 65]])
+        self.assertEqual(self.service.trial, "REVIEW")
+        self.assertEqual(len(list(self.folder.glob("danswer-*.json"))), 2)
+        self.assertTrue(self.service.dynamic)
+
     async def test_personal_mode_has_a_distinct_typed_session_and_closes_early(self):
         doc, close = await self.dynamic_pairs(1, role="PERSONAL")
         self.assertTrue(doc["closed"] and not doc["held"])

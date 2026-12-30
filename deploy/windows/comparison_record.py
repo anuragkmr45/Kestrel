@@ -37,7 +37,7 @@ def compare(service, run, raw):
     name = private_record.external_id(run)
     positions = service.count
     state, receipts, digest = read(raw, positions=positions)
-    human = getattr(service, "trial", None) in ("HUMAN", "DYNAMIC", "PERSONAL")
+    human = getattr(service, "trial", None) in review.INTERACTIVE
     if human:
         # Use the gateway count. Preserve the trailing probe on an interrupted submission.
         positions = max(1, service.gate.dispatched)

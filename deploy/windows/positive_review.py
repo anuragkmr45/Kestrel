@@ -6,6 +6,7 @@ from uuid import UUID
 
 from . import dynamic_plan, fixture, human_profile, metrics, positive_cases as cases, trace
 from .gpu_kit import require
+from .identity_store import CATALOGUE, INTERACTIVE
 
 MAX_ATTEMPTS = json.loads((fixture.ROOT / "contracts/workflow.json").read_bytes())["limits"][
     "model_transport_attempts_per_turn"]
@@ -59,8 +60,8 @@ def checked_window(service, receipts, runtime_id, positions):
 def compare(service, receipts, runtime_id, *, positions=cases.COUNT):
     """Only an interactive session has a variable count. Never trust a caller's reported length."""
     scope = getattr(service, "trial", None)
-    if scope in ("HUMAN", "DYNAMIC", "PERSONAL"):
-        limit = dynamic_plan.LIMIT if scope in ("DYNAMIC", "PERSONAL") else human_profile.LIMIT
+    if scope in INTERACTIVE:
+        limit = dynamic_plan.LIMIT if scope in CATALOGUE else human_profile.LIMIT
         require(service.count == limit and type(positions) is int
                 and 1 <= positions <= service.count and positions == max(1, service.gate.dispatched),
                 "comparison_scope")

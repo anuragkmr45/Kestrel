@@ -83,11 +83,15 @@ def check_route(address, addresses, profiles):
 # Only these fixed profiles can select a separate application identity.
 TRIALS = {"K24": "interruption-service", "K25": "comparison-service", "K32": "browser-service",
           "K36": "load-service", "K36-fault": "withdrawal-service", "HUMAN": "interactive-service",
-          "DYNAMIC": "planning-service", "PERSONAL": "personal-4b"}
+          "DYNAMIC": "planning-service", "REVIEW": "review-4b", "PERSONAL": "personal-4b"}
 PREVIOUS = {"K24": (None,), "K25": (None, "K24"), "K32": (None, "K24", "K25"),
             "K36": (None, "K24", "K25", "K32"), "K36-fault": (None, "K24", "K25", "K32", "K36"),
             "HUMAN": (None, "K24", "K25", "K32"), "DYNAMIC": (None, "K24", "K25", "K32"),
-            "PERSONAL": (None, "K24", "K25", "K32", "DYNAMIC")}
+            "REVIEW": (None, "K24", "K25", "K32", "DYNAMIC"),
+            "PERSONAL": (None, "K24", "K25", "K32", "DYNAMIC", "REVIEW")}
+# Independent supervised enrollments. A terminated proof is never reopened as a personal session.
+CATALOGUE = ("DYNAMIC", "REVIEW", "PERSONAL")
+INTERACTIVE = ("HUMAN", *CATALOGUE)
 
 
 def scope(model, trial):
