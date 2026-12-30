@@ -790,3 +790,7 @@ On Mac base c376ed8, four out-of-range lifetimes entered the pairing context bef
 ## K19 · Accept the Windows restart evidence · 2026-12-30 UTC
 
 Reviewed the restricted fetch of 4c3ef85 against 22cca86, the original before case, the after case, driver and runtime matrix and GPU-K19-REPEAT-008. Exactly one repeat matched the original device result. No unexpected events on this boot. No repeat on Mac. Updated the Mac register and reviewed evidence pins to 36 of 52 pilot tasks verified. Eight future tasks remain gated. See MAC-K19-REPEAT-003. Retain historical denials and the deterministic fallback. If evidence is withdrawn, suspend R08 and remove the affected review pin. No live service.
+
+## R08 · Single activation · 2026-12-30 05:43 UTC
+
+Reviewed GPU-R08-024 on eea867e. Checked the restricted source, both Git directions, current identity, eligibility and exact retained enrollment key. The issuer test caught an excess 30 seconds of certificate validity. Including the allowance within 900 seconds passed on issuer and both leaves with isolated mutual TLS. The inactive rehearsal denied an absent grant and stale authority. Eleven pinned inputs matched Mac 88aa6b1. Backed up existing access. Enabled one restricted grant with a verified cleanup heartbeat and earlier service cutoff. No issuance at activation. MAC-R08-016 covers Windows action. On withdrawal close only this grant, retire inputs and reconcile both sides without replay.

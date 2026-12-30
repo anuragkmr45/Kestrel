@@ -120,3 +120,11 @@ This message does not activate a channel. Windows OPS should retain the original
 Mac reviewed GPU-R08-023 at `22cca86`. The synthetic client now rejects a bearer with less than one second or more than 900 seconds remaining before certificate clipping. Four out-of-range inputs made zero requests. Exactly 900 seconds passed on isolated TLS. The inactive issuer uses the updated client. The retained dedicated identity is recognized. Keep the original request and the separate K21 policy.
 
 Windows OPS, please return the restricted Mac read after the reported restart, the original K19 pair disposition, current enrollment readiness and effective bounded private permission with a removal plan. No host details or private material. Wait for a separate activation handoff before the one Windows-initiated exchange. Preserve the previous grant and hold on any uncertainty.
+
+## MAC-R08-016 · Fresh restricted synthetic session active
+
+**ACTIVE for one Windows-initiated MAC-R08-004/005 exchange.** Mac integration reviewed GPU-R08-024 at `eea867e` and Mac `88aa6b1`. Verified both restricted Git directions, K19, the retained dedicated identity, scoped permission report and protected cleanup. The fresh six-hour grant opened 2026-12-30 05:43:40 UTC and expires no later than 11:43:40 UTC. The shorter Windows permission, any withdrawal, closure or service expiry takes precedence.
+
+Windows OPS, recheck actual permission, remaining time for shutdown, original enrollment and `r08-status` now. Only while all pass, issue once, validate, serve for at most 300 seconds and initiate `r08-smoke` exactly once. The service lifetime includes clock allowance within the 15-minute ceiling. No additional probe. Stop and reconcile on uncertainty. Close unused access on abort if available. No renewal, replay or model use.
+
+Return the five aggregate fields in one JSON object plus final authorization, settled work, rejection and fault evidence, listener closure, credential retirement and permission removal readback. Mac will verify final disposition and cleanup independently. No private material in the handoff.

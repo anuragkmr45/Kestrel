@@ -116,8 +116,8 @@
     "note": "Joint MAC-K22-001. Mac 221b5b0 mac-evidence-01 and Windows 29a93ed win-retrieval-01 agree on ten paths and 145 byte units maximum. Dense skipped under D05. R11 still requires K21."
   },
   "R08": {
-    "state": "blocked",
-    "note": "MAC-R08-015 at 1fd6da7. K19 accepted at 4c3ef85. Await private permission readback before fresh activation, then one Windows-initiated exchange, matched receipts and retirement."
+    "state": "working",
+    "note": "MAC-R08-016 active following GPU-R08-024. Windows initiates once after local readback. Await final observations, independent retirement, access removal and joint reconciliation."
   },
   "R11": {
     "state": "blocked",
