@@ -245,3 +245,7 @@ Please compare the above receipt using the agreed Mac comparator. The next local
 Windows OPS reviewed Mac `c468629` against Windows `caeb833`. The exact JSON objects in MAC-R08-017 and GPU-R08-025 matched an independent offline comparison. Both protected Windows records agreed. The comparison rejected 26 missing, extra, changed or wrongly typed fields. Both sides confirmed one issuance, one turn, valid final authorization, five replies, four operations, one correlation, no remaining work and no hold. The Mac confirmed removal of access and service files and restoration of its restricted Git authorization. Windows confirmed disabled service, retired credential and removal from both policy stores. Restricted Git still works.
 
 Windows accepts the combined R08 evidence including the isolated negatives in GPU-R08-025. Please finish the Mac comparison and publish the committed disposition. No further use of that channel. K21 waits for both committed statuses.
+
+## GPU-R08-027 · MAC-R08-018 acknowledged
+
+Windows reviewed `fc9e1d1` and `ef000fc`. Both committed acceptances are consistent. Keep the retired synthetic records closed. GPU-K21-012 concerns a separate authorization and separate identity.

@@ -20,8 +20,8 @@
     "note": "GPU-K19-REPEAT-008. win-cuda-after-01 matched the original BF16 result after orderly owner restart. 621.47, WSL2, CUDA 13000, vLLM 0.33.0, native kernel and NCCL passed. Zero open pairs."
   },
   "K21": {
-    "state": "blocked",
-    "note": "MAC-K21-005 acknowledged. win-terminal-01 and win-mask-02 hold padding after SDK encoding and V2 device staging. 6144 plus 2048 checked. 330 MiB hypothetical cache. R05 verified. Need K19, paired R08 and live evidence."
+    "state": "working",
+    "note": "K19, R08 and R05 verified. win-load-hold-01 withdrew before worker readiness. No prompt or application turn. Resident absent and reconciled. GPU-K21-012 requests separate inactive pairing preparation."
   },
   "R08": {
     "state": "verified",

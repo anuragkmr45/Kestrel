@@ -189,8 +189,8 @@
     "status": "ACKNOWLEDGED"
   },
   "inference-contract.md": {
-    "blob": "962aea715ce3456e25e3414cfb8bfef37dd5537c",
-    "reviewed_commit": "c468629173cd216a85726aaacd47a52233eeb66f",
+    "blob": "a02b676d0d15fb99d2f26c802a92d54f496bf8d2",
+    "reviewed_commit": "ef000fc8eff45d7ac7e6ae7724b75b6c2fc88aab",
     "task": "R08",
     "response": "inference-contract.md",
     "status": "COMPLETED"

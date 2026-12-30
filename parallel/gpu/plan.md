@@ -163,3 +163,7 @@ Check event history before spending the one CUDA repeat. Use the recovered restr
 ## K19 to R08 · 2026-12-30 UTC
 
 Retain the completed original CUDA pair. Continue with temporary private permission verification and the restricted Git readiness handoff. Wait for an explicit fresh activation. One exchange and mutual retirement must precede K21. No model authorization is conveyed by the synthetic identity.
+
+## K21 · one distinct synthetic turn
+
+After the first load withdrawal, isolate the failing measurement without relaxing thresholds. Keep the external service disabled until local generation, resource safety and retirement pass. The owner separately permits the single controlled model pairing in GPU-K21-012. Preserve R08 closure and require a new matching handoff before any route change.

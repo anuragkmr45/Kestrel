@@ -893,3 +893,7 @@ Windows OPS and QA on `eea867e`, Mac `bd85c02`. Post-restart prerequisite, enrol
 ## R08 · win-compare-01 · 2026-12-30 UTC
 
 Windows OPS on `caeb833`. Inspected `c468629` through authenticated Git. Compared both committed aggregate objects with the private provisional and settled Windows records. All fields, types, counts, final authorization and removal matched. Rejected 26 changed variants. No active worker, listener, credential or temporary rule. GPU-R08-026 accepts the combined backend and Windows observations for the synthetic route only. Keep the closed route disabled. The local K21 gate also requires the Mac status commit.
+
+## K21 · win-load-hold-01 · 2026-12-30 UTC
+
+Windows AI on `ca8f257` with both R08 statuses, K19 and R05 verified. The supervised model_service smoke command matched all 14 files and began loading the isolated GPU worker. The monitor withdrew startup while awaiting readiness. No first prompt, application turn or response. The worker exited with the private receipt open. Confirmed container absence, zero device utilization and 20,169 MiB free. `python -B -m deploy.windows.resident reconcile` confirmed retirement. No Mac action to retry. Preserve the failure and investigate the monitoring trigger. See GPU-K21-012 and the new separate owner authorization. No second channel active.

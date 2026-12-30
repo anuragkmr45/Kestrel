@@ -4,12 +4,12 @@ Continue the Kestrel synthetic pilot on `dev/gpu`. Windows owns local GPU qualif
 
 ## Current state
 
-- Last verified Windows pairing `caeb833`. Reviewed MAC-R08-017 at `c468629`. Git works both ways. Use `git log -1 --oneline -- parallel/gpu/RESUME.md` for this checkpoint. [Status](status.json), [log](development-log.md), [cases](cases.csv), [plan](plan.md).
+- Last verified Windows acceptance `ca8f257`. Mac `ef000fc` reviewed after MAC-R08-018. Both statuses verified. Git works both ways. See `git log -1 --oneline -- parallel/gpu/RESUME.md` for this checkpoint.
 - Jointly verified K03, R03, K12, R05, K22, K27, K28, R12, K30 and R13. Mac CPU BI approved for synthetic development. Keep the lexical baseline, frozen cases and the 400, 350, 180 and independent 270 checks.
 - **K19 verified.** The owner completed an orderly restart. `win-cuda-before-01` and `win-cuda-after-01` are one completed pair. Both BF16 controls passed on the unchanged pinned runtime. `--restart-review` confirmed a clean repeat with no unexpected events. Zero open pairs. Preserve both records, `cuda_smoke.py`, 621.47 and rollback media. Never start another pair or repeat this check on this evidence.
 - `ae13f87` added `qualify_cuda --restart-review`. `9ec3180` verified the GPU Compose limits and healthy to withdrawn transition without weights. See [K19](handoffs/K19.md). Neither this nor the two earlier runtime supplements is the after result. `5afc5f1` verified native BF16 paged attention in `attention_probe.py` and `runtime_check.py`. `7838247` passed after separating 96 measured tuning cycles from the warm recurrence. The first flat memory check held. 80 focused runtime cases per environment passed. Do not repeat on this unchanged device. Leave the device idle for the actual repeat.
 - **R08 verified on Windows against both receipts.** GPU-R08-025 and MAC-R08-017 matched. Both sides retired credentials and temporary access. Do not reuse, extend or call the closed channel. GPU-R08-026 records the joint review. Check the committed Mac status before K21.
-- **K21 is held.** `0b61642` added MAC-K21-003 to `deploy/windows/live_endpoint.py` and `tests/windows/test_live_endpoint.py`. The dedicated paired trial requires an unattributed denial followed by authenticated health and one MAC-K21-002 generation on one turn. Nine incorrect sequences held locally. An extra arrival kept one simulated dispatch with no visible model reply. `win-denial-01` matched the MAC-K21-004 denial and projection as data. No live identity, model or generation. `win-binding-02` rechecks both reservations and the marker after the dispatch flush in `interruption.py`. Three failed controls now pass in `test_interruption.py` with no generation. K24 recovery needs a different worker and independent reservation.
+- **K21 in progress.** `win-load-hold-01` matched the media, then the monitor withdrew during startup. No request or generation. Device idle and worker receipt reconciled. The owner approved a separate synthetic model pairing. See GPU-K21-012. No new channel or service yet.
 - R11, K23, R09, K25, K26, K32, K33, K34, K35, K36 and R14 have preparatory checks only. Recheck all dependencies. No 9B approval. No holdout tuning. `win-positions-01` verified the 216 CPU positions by class. Mac `ff7cbdd` matches the original warehouse result through recovery. MAC-K32-006 product rank control held 119 wrong orderings. `win-reader-02` held eight changed backports. Keep the ten original `win-reader-01` controls. Mac combined media trial pending. Both hosts still need authenticated live evidence.
 
 ## Independent metadata and CUDA checks
@@ -24,7 +24,7 @@ K25 and K36 are gated. Continue the isolated Windows transport checks without we
 
 ## Next executable action
 
-Review any Mac update, then use `python -B -m deploy.windows.pilot_gates K21`. Only on success and idle resources, run `python -B -m deploy.windows.model_service smoke`. Check the private receipt and device on any interruption. No automatic retries.
+Diagnose the startup monitor and verify the correction with the same safety thresholds. Confirm idle state and `python -B -m deploy.windows.pilot_gates K21` before the next supervised local qualification. Keep cross-machine service disabled until local success and the separate pairing agreement.
 
 ## Resume in PowerShell at the repository root
 

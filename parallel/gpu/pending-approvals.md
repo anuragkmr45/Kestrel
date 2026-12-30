@@ -6,7 +6,7 @@ Review on return. Anurag Kumar owns the project decisions. Windows OPS and the M
 |---|---|---|---|
 | K19 | Complete. No further operator action. | Owner restart confirmed. Original pair closed and both device controls passed. | Retain the existing driver and rollback media. |
 | R08 | Closed after the approved single operation. | Both final receipts and retirement matched. | No further action, retry or extension. |
-| K21, K24 | Require separate live identity and retirement evidence when eligible. | Synthetic provisioning grants no model access. | Keep the deterministic fallback and local controls until paired R08 passes. Reconcile interrupted calls before any new action. |
+| K21 | Owner approved one separate synthetic model pairing after R08. UAC will be needed when local controls and the new Mac agreement are ready. | Local startup held before generation and reconciled. No model service access active. | Keep closed until controls pass. No reuse of R08, extra turns or automatic replay. K24 requires separate evidence. |
 | K26 | Separate authorization would be needed for the optional 9B acquisition once K21, K25 and R11 pass. | Only the approved 4B and vLLM 0.33.0 were acquired. No current request for a download. | Defer until live baseline fit, quality and rollback measurements exist. Retain one model at a time. |
 
 The authorized restricted peer repair passed. No further action on Git access, downloads, installations or policies. Mac owns publication. Windows pushes remain disabled. Operator notified of the clean restart and conditional temporary route elevation together on 2026-12-30.
