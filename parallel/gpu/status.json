@@ -21,7 +21,7 @@
   },
   "K21": {
     "state": "working",
-    "note": "K19, R08 and R05 verified. win-load-hold-01 preserved. win-sample-01 and win-meter-01 passed. GPU-K21-013 confirms the four counts and protected receipts. Local model control next. Separate pairing inactive."
+    "note": "win-local-4b-01 passed. Valid 400 and 6144 token controls, peak 17031 MiB, negative checks and retirement passed. GPU-K21-014 returns the final tokenizer count. Separate Mac turn, receipts and cleanup pending."
   },
   "R08": {
     "state": "verified",

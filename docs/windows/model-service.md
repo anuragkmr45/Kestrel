@@ -201,3 +201,23 @@ Run `python -B -m deploy.windows.schema_probe --stream` for isolated CPU deliver
 ## Windows startup monitoring
 
 On startup and during generation the supervisor compares CPU counter time to the elapsed host interval. A monotonic sample beyond 50 ms skew can trigger up to three additional local counter reads within the same poll, still measured from the last accepted sample. Keep the same device reading, lowest free host memory, five-second deadline and original 50 ms tolerance. Reject a reset, impossible counters, changed hardware, unresolved skew or crossed memory limit. A worker exit during withdrawal preserves the first fixed monitor code. Never infer a specific cause from an older generic exit. Review the receipt and worker state before starting a distinct test.
+
+## First supervised local result
+
+Windows AI ran `python -B -m deploy.windows.model_service smoke` via the gated foreground supervisor at `c694c26`, with bounded stderr classification and no retained runtime output. The R05 preflight rehashed the sealed image archive and all 14 model files. Both manifest pins in `resident.py` remained unchanged. The worker checked the snapshot again inside the network-disabled AMD64 container. Qwen3.5-4B BF16 on vLLM 0.33.0 used one sequence, a 6,144-token input cap and 2,048-token output reservation.
+
+| Measurement in win-local-4b-01 | Authenticated loopback | Full-window private pipe |
+|---|---:|---:|
+| Input / output tokens | 400 / 64 | 6,144 / 64 |
+| Valid structured period proposal | 1 of 1 | 1 of 1 |
+| First token (ms) | 1,931.165 | 859.520 |
+| Prefill (ms) | 1,358.903 | 851.593 |
+| Prefill tokens/s | 294.355 | 7,214.715 |
+| Decode tokens/s | 27.305 | 28.823 |
+| Engine queue (ms) | 8.991 | 2.178 |
+| Engine total (ms) | 4,237.633 | 3,044.315 |
+| End to end (ms) | 4,267.810 | 3,074.841 |
+
+The first route included 0.007 ms admission wait and 4,265.300 ms service. Six HTTP controls included one identity denial and two budget refusals. The tokenized refusal is the single expected failed service admission. Correlation matched. Zero timeout, cancellation, overflow or timing loss. The full-window control followed warmup and used a different transport. Single samples cannot establish percentiles, comparative speed, sustained throughput or business accuracy.
+
+Startup 161,745.731 ms including 158,795.991 ms worker load. Shutdown 13,529.186 ms. Total including preflight 227,447.325 ms. Across 758 host samples the maximum gap was 517.568 ms. GPU peaked at 100% utilization and 17,031 MiB used with 3,444 MiB remaining by the same host counter. CPU peaked at 38.36% and RAM at 20,730 MiB used. Guest peak working set was 4,616 MiB and peak charge was 6,690 MiB under the 12,288 MiB limit. No monitor fault or pressure. The supervisor reconciled the worker exit. No live model left resident. Keep the private configuration disabled until separate pairing. Roll back by withdrawing and returning the Mac to its deterministic adapter. Preserve both operator records.
