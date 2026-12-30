@@ -12,7 +12,7 @@ from scripts.validation.compose_core import require
 from scripts.validation.host_cpu import PROFILE, cpu_stage
 from scripts.validation.load_browser import CASES
 from scripts.validation.load_resources import ROLES, safe
-from scripts.validation.load_score import API, CLOCKS, KINDS, MOCK, WORKER, integer, summary
+from scripts.validation.load_score import API, CLOCKS, KINDS, MOCK, WORKER, integer, summary, within_wave
 from scripts.validation.project import ROOT
 from src.kestrel.http.contract import decode
 
@@ -28,7 +28,7 @@ def canonical(value):
     return json.dumps(value, sort_keys=True, allow_nan=False, separators=(",", ":")).encode()
 
 
-def verify_position(case, row, position, seen):
+def verify_position(case, row, position, seen, *, wall_ms):
     simulation = case == "simulation"
     keys = {*REFS, *TIMES, *CHECKS, *COUNTERS, "status", "failed_at", "stages_ms"}
     if simulation:
@@ -53,13 +53,7 @@ def verify_position(case, row, position, seen):
         stages.keys() == API | WORKER | (MOCK if simulation else set())
         and all(integer(value) for value in stages.values())
         and row["warehouse_ms"] == stages["warehouse.execute"]
-        and row["issued_ms"]
-        <= row["admission_ms"]
-        <= row["first_ms"]
-        <= row["response_ms"]
-        <= row["complete_ms"]
-        <= row["awaited_ms"]
-        and row["render_ms"] == row["complete_ms"] - row["response_ms"],
+        and within_wave(row, wall_ms),
         "trace clocks",
     )
     for key in REFS:
@@ -118,7 +112,7 @@ def read_series(folder, expected=None, *, require_host=False, cpu_rows=None):
             require(integer(wave["warehouse"]["temp_bytes"], 2**63 - 1), "spill observation")
             spills += wave["warehouse"]["temp_bytes"]
             for position, value in enumerate(wave["positions"], 1):
-                verify_position(case, value, position, seen)
+                verify_position(case, value, position, seen, wall_ms=wave["wall_ms"])
             waves.append(wave)
         result = read(f"u{users}-summary.json")
         safe(result["host_after"], base)

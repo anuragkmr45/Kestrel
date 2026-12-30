@@ -31,9 +31,9 @@ class Reports(unittest.TestCase):
     def test_no_substitution_across_slots(self):
         row = successful()
         seen = set()
-        verify_position("T1", row, 1, seen)
+        verify_position("T1", row, 1, seen, wall_ms=500)
         with self.assertRaises(RuntimeError):
-            verify_position("T1", row, 1, seen)
+            verify_position("T1", row, 1, seen, wall_ms=500)
         for name, change in (
             ("verified", 1),
             ("submission_ref", None),
@@ -49,7 +49,7 @@ class Reports(unittest.TestCase):
             ("stages_ms", {}),
         ):
             with self.subTest(name=name), self.assertRaises(RuntimeError):
-                verify_position("T1", row | {name: change}, 1, set())
+                verify_position("T1", row | {name: change}, 1, set(), wall_ms=500)
 
     def test_simulation_requires_separate_measurement(self):
         row = successful()
@@ -57,8 +57,8 @@ class Reports(unittest.TestCase):
         row["stages_ms"].update(dict.fromkeys(MOCK, 37))
         for bad in (None, True, -1):
             with self.assertRaises(RuntimeError):
-                verify_position("simulation", row | {"generation_ms": bad}, 1, set())
-        verify_position("simulation", row | {"generation_ms": 44}, 1, set())
+                verify_position("simulation", row | {"generation_ms": bad}, 1, set(), wall_ms=500)
+        verify_position("simulation", row | {"generation_ms": 44}, 1, set(), wall_ms=500)
 
     def test_complete_series_must_match_and_remain_sealed(self):
         self.series(measured=False)
@@ -66,7 +66,12 @@ class Reports(unittest.TestCase):
     def test_replay_host_counts_and_prohibit_cpu_downgrade(self):
         self.series(measured=True)
 
-    def series(self, *, measured):
+    def test_wait_within_host_span_on_sealed_readback(self):
+        self.series(measured=True, duration=500)
+        with self.assertRaisesRegex(RuntimeError, "trace clocks"):
+            self.series(measured=True, duration=501)
+
+    def series(self, *, measured, duration=370):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         baseline = {"free_percent": 70, "free_disk_mib": 29000, "swap_mib": 40}
         setup = {"users": STAGES, "cases": CASES, "baseline": baseline}
@@ -81,6 +86,7 @@ class Reports(unittest.TestCase):
                 for pos in range(1, users + 1):
                     row = successful()
                     row["position"] = pos
+                    row["awaited_ms"] = duration
                     if case == "simulation":
                         row.update(answered=1, transports=2, generation_ms=27)
                         row["stages_ms"].update(dict.fromkeys(MOCK, 15))

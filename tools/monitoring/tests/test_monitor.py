@@ -137,6 +137,16 @@ class Accounting(unittest.TestCase):
             with self.assertRaises(ValueError):
                 owned_runs("gpu", rows, changed)
 
+    def test_gpu_binding_review_never_grants_mac_decision_credit(self):
+        raw = (
+            'case_id,run_id,release_id,fixture_revision,role_class,model_revision,tokenizer_revision,template_revision,policy_revision,catalogue_revision,workflow_revision,schema_revision,workload_class,route,expected_result_ref,observed_result_ref,state_matched,state_total,complete_evidence,unexpected_effects,queue_ms,model_ms,warehouse_ms,render_ms,elapsed_ms,redacted_trace_ref,verdict,reviewer,decision_expiry_utc\n'
+            'R15,win-binding-01,,0.3,synthetic,,,,,,1,1,development,Windows review of MAC-R15-001 with synthetic placement only,count complete gateway and worker pairs across overlapping domains,"8 app and 2 serving roles, 0 pairs after inference-host loss. Two-pair case left 1 of each role and 0 bindings on shared loss",,,,0,,,,,,,PASS structural control. Q7 open,,\n'
+        )
+        rows = {"R15": {"owners": ("mac",)}}
+        self.assertEqual(owned_runs("gpu", rows, raw), {})
+        with self.assertRaises(ValueError):
+            owned_runs("gpu", rows, raw.replace("Q7 open", "Q7 closed"))
+
     def test_stale(self):
         self.assertEqual(freshness(1799, True, False, False), "recent")
         self.assertEqual(freshness(1800, True, False, False), "stale")

@@ -75,6 +75,7 @@ def verify(audit, row, control, case="T1", worker=None):
         match[1],
         observer(API),
         observer(WORKER) if worker is None else worker,
+        wall_ms=wave["wall_ms"],
     )
     return wave
 
@@ -223,7 +224,12 @@ class Profiles(unittest.TestCase):
     def test_nearest_rank_strict_gates_and_omitted_rows(self):
         wave = verify(Audit(1), *sample())
         rows = [dict(deepcopy(wave["positions"][0]), position=i % 10 + 1) for i in range(20)]
-        rows[-1]["complete_ms"] = 20000
+        wave["wall_ms"] = 20000
+
+        def finish(row, elapsed):
+            row.update(complete_ms=elapsed, awaited_ms=elapsed, render_ms=elapsed - row["response_ms"])
+
+        finish(rows[-1], 20000)
 
         def result(healthy=True, second="exclude"):
             return summary(
@@ -236,10 +242,36 @@ class Profiles(unittest.TestCase):
         self.assertEqual(result(False)["decision"], "hold")
         self.assertEqual(result(second="T1")["decision"], "hold")
         self.assertEqual(result(second="T1")["omitted"], 10)
-        rows[-2]["complete_ms"] = 5000
+        finish(rows[-2], 5000)
         self.assertEqual(result()["decision"], "breach")
+        rows[0]["awaited_ms"] = 20001
+        self.assertEqual(result()["decision"], "hold")
+        rows[0]["awaited_ms"] = 370
         rows.pop()
         self.assertEqual(result()["decision"], "hold")
+
+    def test_offered_wait_must_fit_the_host_wave(self):
+        for duration in (500, 501):
+            row, record = sample()
+            row["awaited_ms"] = duration
+            audit = Audit(1)
+            wave = audit.offered("T1", [row], 500)
+            cid = record["correlation"]
+            match = audit.attach(wave, [row], {cid: record})
+            args = wave, [row], match, {cid: observer(API)}, {cid: observer(WORKER)}
+            if duration == 500:
+                audit.verify_wave(*args)
+                self.assertTrue(wave["positions"][0]["verified"])
+            else:
+                with self.assertRaisesRegex(RuntimeError, "browser clocks"):
+                    audit.verify_wave(*args)
+                held = wave["positions"][0]
+                self.assertTrue(held["admitted"])
+                self.assertFalse(held.get("verified"))
+                self.assertEqual(held["awaited_ms"], 501)
+                self.assertEqual(
+                    summary(1, [wave], healthy=False)["simple"]["unsuccessful_wait_ms"]["max_ms"], 501
+                )
 
     def test_failure_does_not_hide_following_sibling(self):
         a, b = sample()

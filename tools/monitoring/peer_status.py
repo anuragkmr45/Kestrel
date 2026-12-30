@@ -11,6 +11,13 @@ BRANCH = "refs/heads/dev/gpu"
 GPU = ("parallel/gpu/", "docs/windows/", "deploy/windows/", "tests/windows/")
 
 
+# These exact independent reviews confer no ownership or task credit.
+GPU_REVIEWS = {
+    "K06": ("win-pg-source-01", "a7d3634835ae01f8d40a86365809cb0a2089431732f8776fb74f9747d760631c"),
+    "R15": ("win-binding-01", "abc0dc33eae33697c4263755579ae1cf13b04aadab30b715c9bfcbd18ad0010c"),
+}
+
+
 def git(*args):
     return subprocess.run(
         ["git", "-c", "core.hooksPath=/dev/null", "--no-pager", "--no-optional-locks", *args],
@@ -38,10 +45,10 @@ def owned_runs(host, rows, raw):
             continue
         if (
             host == "gpu"
-            and task == "K06"
+            and task in GPU_REVIEWS
             and task in rows
-            and runs[task] == ("win-pg-source-01", True)
-            and pins[task] == "a7d3634835ae01f8d40a86365809cb0a2089431732f8776fb74f9747d760631c"
+            and runs[task] == (GPU_REVIEWS[task][0], True)
+            and pins[task] == GPU_REVIEWS[task][1]
         ):
             del runs[task]
             continue

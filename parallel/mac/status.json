@@ -185,7 +185,7 @@
   },
   "R14": {
     "state": "blocked",
-    "note": "MAC-K36-003 sealed 216/216 CPU turns, 224 in-wave intervals, 20-user simple and standard p95 4810 and 6534 ms. T1 max 5061. Preserve earlier 5051 class breach. K36 paired GPU and VRAM evidence pending."
+    "note": "MAC-K36-004 peer 1cb3003 matched. Both 501-in-500 ms gaps fixed. Original 216/216 CPU positions rechecked, 2 exact boundaries, no overruns. 20-user p95 4810/6534 ms. Preserve 5051 ms breach. Await live K36."
   },
   "R15": {
     "state": "blocked",

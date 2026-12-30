@@ -72,6 +72,23 @@ def measure(value):
     return value if integer(value) else None
 
 
+def within_wave(row, wall_ms):
+    # All clocks start with the individual submit. The browser wraps the
+    # entire group. A successful caller cannot outlast that observation.
+    return (
+        integer(wall_ms)
+        and all(integer(row[k]) for k in CLOCKS)
+        and row["issued_ms"]
+        <= row["admission_ms"]
+        <= row["first_ms"]
+        <= row["response_ms"]
+        <= row["complete_ms"]
+        <= row["awaited_ms"]
+        <= wall_ms
+        and row["render_ms"] == row["complete_ms"] - row["response_ms"]
+    )
+
+
 def spans(data, expected):
     require(
         data["selected"] == len(expected)
@@ -113,6 +130,7 @@ def summary(users, waves, *, healthy=True):
             healthy
             and verified == len(rows) == n
             and [w["case"] for w in selected] == expected
+            and all(within_wave(r, w["wall_ms"]) for w in selected for r in w["positions"])
             and all(
                 [r["position"] for r in w["positions"]] == list(range(1, users + 1)) for w in selected
             )
@@ -226,13 +244,15 @@ class Audit:
                 require(n in matches, "missing control receipt")
                 cid = matches[n]["correlation"]
                 require(cid in api and cid in worker, "missing correlated observations")
-                self.verify(wave["case"], row, target, matches[n], api[cid], worker[cid])
+                self.verify(
+                    wave["case"], row, target, matches[n], api[cid], worker[cid], wall_ms=wave["wall_ms"]
+                )
             except RuntimeError as exc:
                 errors.append(exc)
         if errors:
             raise errors[0]
 
-    def verify(self, case, row, target, control, api, worker):
+    def verify(self, case, row, target, control, api, worker, *, wall_ms):
         n = row["ordinal"]
         require(
             row["issued"] == 1
@@ -244,14 +264,7 @@ class Audit:
             "exact browser success",
         )
         require(
-            all(integer(row[k]) for k in CLOCKS)
-            and row["issued_ms"]
-            <= row["admission_ms"]
-            <= row["first_ms"]
-            <= row["response_ms"]
-            <= row["complete_ms"]
-            <= row["awaited_ms"]
-            and row["render_ms"] == row["complete_ms"] - row["response_ms"],
+            within_wave(row, wall_ms) and all(row[k] == target[k] for k in CLOCKS),
             "browser clocks",
         )
         require(
