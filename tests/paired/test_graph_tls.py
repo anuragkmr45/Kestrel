@@ -10,12 +10,12 @@ from unittest.mock import patch
 from uuid import UUID, uuid4
 
 from checks.catalogue import refresh
-from checks.identities import TENANT
+from checks.identities import INDIA, TENANT
 from checks.install import CONTROL, connect
 from src.kestrel.adapters.inference.analysis import BASELINE, AnalysisClient, Runtime
 from src.kestrel.adapters.inference.projection import LIVE_HEALTH
 from src.kestrel.control.termination import retire
-from src.kestrel.domain.plan import period
+from src.kestrel.domain.plan import SalesPlan, period
 from src.kestrel.domain.proposal import BYTE_FIXTURE
 from src.kestrel.http.contract import ROOT, decode, encode
 from src.kestrel.worker import review
@@ -55,14 +55,14 @@ class Peer(Loopback):
             if self.fault == "invalid" or self.fault == "repair" and self.admitted == 1:
                 message = doc["choices"][0]["message"]
                 message["content"] = encode(
-                    decode(message["content"].encode()) | dict(action="edit_draft")
+                    decode(message["content"].encode()) | {"action": "edit_draft"}
                 ).decode()
             if self.fault in ("wrong_year", "silent_removal"):
                 message = doc["choices"][0]["message"]
                 delta = (
-                    dict(period=period(2025))
+                    {"period": period(2025)}
                     if self.fault == "wrong_year"
-                    else dict(changes=[dict(field="e2", operation="remove", values=[])])
+                    else {"changes": [{"field": "e2", "operation": "remove", "values": []}]}
                 )
                 message["content"] = encode(decode(message["content"].encode()) | delta).decode()
             body = encode(doc)
@@ -118,6 +118,8 @@ class GraphPeerCase(PilotCase):
         )
         self.worker = PilotWorker(self.worker.jobs, self.warehouse, model=self.route)
         first = await self.ask(EXCLUDE)
+        self.seed_turn = first["turn_id"]
+        self.seed_result = first["result_id"]
         self.assertIn("350.00", first["answer"])
         self.assertEqual(self.peer.calls, [])
         self.args = self.command("Keep these filters for 2024.", 1)
@@ -175,6 +177,85 @@ class GraphPeerCase(PilotCase):
 
 
 class Integrated(GraphPeerCase):
+    async def delayed_fork(self, *, change_scope):
+        # Hold a complete, valid response at the TLS peer. Both the application
+        # admission and the generation reservation already exist at this point.
+        self.peer.fault = "stall"
+        work = asyncio.create_task(self.worker.once())
+        try:
+            await asyncio.wait_for(self.peer.entered.wait(), 3)
+            self.assertEqual(self.attempts(), [("health", "probe"), ("analysis", "issued")])
+            fork = await self.api.createBranch(
+                thread_id=self.thread,
+                idempotency_key=str(uuid4()),
+                body={"from_turn_id": self.seed_turn},
+            )
+            if change_scope:
+                self.source.execute(
+                    "INSERT INTO sales_source.withdrawals VALUES(%s,%s,'India','F')",
+                    (TENANT, INDIA),
+                )
+                try:
+                    await self.rejected(self.api.getResult(result_id=self.seed_result), 404)
+                finally:
+                    self.source.execute(
+                        """DELETE FROM sales_source.withdrawals
+                           WHERE tenant_id=%s AND principal_id=%s AND product_id='F'""",
+                        (TENANT, INDIA),
+                    )
+        finally:
+            self.peer.release.set()
+            disposition = await asyncio.wait_for(work, 5)
+        self.assertEqual(self.attempts(), [("health", "probe"), ("analysis", "answered")])
+        self.assertEqual((len(self.peer.calls), self.peer.admitted), (2, 1))
+        self.assertEqual(
+            self.admin.execute(
+                """SELECT b.version, s.turn_id, s.state->'analysis'
+                   FROM kestrel.branches b JOIN kestrel.analysis_states s
+                     ON (b.tenant_id,b.head_state_id)=(s.tenant_id,s.state_id)
+                   WHERE b.branch_id=%s""",
+                (fork["branch_id"],),
+            ).fetchall(),
+            [(0, UUID(self.seed_turn), SalesPlan(year=2025, excluded=("F",)).analysis())],
+        )
+        return disposition, fork["branch_id"]
+
+    async def test_delayed_reply_advances_only_the_original_branch(self):
+        disposition, _ = await self.delayed_fork(change_scope=False)
+        self.assertEqual(disposition, "succeeded")
+        result = await self.status()
+        self.assertEqual(result["analysis"], SalesPlan(year=2024, excluded=("F",)).analysis())
+        self.assertEqual(result["committed_version"], 2)
+
+    async def test_delayed_reply_after_fork_and_regrant_cannot_restore_alias(self):
+        disposition, fork = await self.delayed_fork(change_scope=True)
+        self.assertEqual(disposition, "denied")
+        self.no_effect()
+        self.assertIsNone(await self.worker.once())
+        self.assertEqual(self.peer.admitted, 1)
+        await self.rejected(self.api.getResult(result_id=self.seed_result), 404)
+        # Reload the fork in a replacement worker. The old receipt cannot
+        # authorize the saved product alias even after access is restored.
+        ticket = await self.api.createTurn(**self.command("Keep these filters for 2024.", branch=fork))
+        replacement = PilotWorker(
+            Leases(self.workers, self.worker.jobs.owners), self.warehouse, model=self.route
+        )
+        self.assertEqual(await replacement.once(), "denied")
+        result = await self.api.getTurn(turn_id=ticket["turn_id"])
+        self.assertNotIn("analysis", result)
+        self.assertNotIn("answer", result)
+        self.assertEqual(
+            self.scalar("SELECT count(*) FROM kestrel.operations WHERE turn_id=%s", ticket["turn_id"]),
+            0,
+        )
+        self.assertEqual(
+            self.scalar(
+                "SELECT count(*) FROM kestrel.inference_attempts WHERE turn_id=%s", ticket["turn_id"]
+            ),
+            0,
+        )
+        self.assertEqual((len(self.peer.calls), self.peer.admitted), (2, 1))
+
     async def test_exact_projection_and_approved_scope(self):
         self.assertEqual(await self.worker.once(), "succeeded")
         self.assertEqual(await self.api.createTurn(**self.args), self.ticket)
@@ -198,7 +279,7 @@ class Integrated(GraphPeerCase):
         self.assertEqual(len({c.challenge for c in self.peer.challenges}), 2)
         self.assertEqual(
             self.scalar("SELECT checkpoint->'attempts' FROM kestrel.turns WHERE turn_id=%s", self.turn),
-            dict(plan_repair=1, transport=4),
+            {"plan_repair": 1, "transport": 4},
         )
         self.assertIn("180.00", (await self.status())["answer"])
 
@@ -322,7 +403,7 @@ class Integrated(GraphPeerCase):
                 await child.wait()
 
         self.addAsyncCleanup(cleanup)
-        config = dict(mode=mode, turn=str(self.turn))
+        config = {"mode": mode, "turn": str(self.turn)}
         if mode == "issue":
             config.update(
                 root=str(self.peer.path),

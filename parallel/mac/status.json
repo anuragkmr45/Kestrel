@@ -129,7 +129,7 @@
   },
   "R09": {
     "state": "blocked",
-    "note": "95a9c3b and Windows 4630b77. Idle scheduling, replacement and withdrawal passed. CPU peer matched 4,854 intervals and 101 withdrawals. K23 and delayed live scope-change replay pending."
+    "note": "MAC-R09-004. Delayed PG17 fork and scope regrant denied stale delivery and replacement. CPU peer matched 4,854 intervals and 101 withdrawals. K23 and real model replay pending."
   },
   "K24": {
     "state": "blocked",
