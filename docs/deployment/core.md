@@ -76,6 +76,10 @@ With the optional native development dependencies, Chrome and the web test packa
 
 The browser test checks real result pages, persistence, authorization, event replay, idempotency, a stopped worker and cold restart. The hot reload test modifies a temporary source copy and verifies that Chrome preserved an unsent field. See [Superset checks](bi.md) for the independent CPU reader. No Windows credentials or model files are needed.
 
+For a conversation command with a missing response, choose **Retry same request** once or **Refresh branch** to check for a saved turn. The retry reuses the command key and exact payload. If the window closes or a second reply is lost, reread the branch before resuming. The prompt disappears when you leave the conversation. It does not save command keys to browser storage.
+
+With the private BI test images installed, run `.venv/bin/python -B -m scripts.validation.compose_admission` from the repository root. Chrome drops the first successful create and edit replies in a disposable project. The check compares both replays, the PostgreSQL receipts, private dashboard and revision counts, ordered product values and the two totals. For the full synthetic journey use `.venv/bin/python -B -m scripts.validation.compose_viewer --journey`. These are isolated mock-model checks.
+
 The history rehearsal also needs the compatible prior API from the [recovery guide](../operations/recovery.md). It reads 100 private messages through Chrome, switches the isolated API to its previous reader, records one more admission and returns to the current reader. No worker starts in this rehearsal. The final legacy page checks the branch version and active operation again before enabling commands. Even empty or single-page histories require that second read. Any change clears the window and requires a refresh. Current-reader navigation does not add a legacy probe.
 
 ### Long conversations

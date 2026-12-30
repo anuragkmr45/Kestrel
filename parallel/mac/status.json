@@ -161,7 +161,7 @@
   },
   "K32": {
     "state": "blocked",
-    "note": "MAC-K32-009 GPU-K32-007 and 008 reproduced and fixed. Two PG and 46 browser controls, 101 actual admissions across rollback. CPU T1–T7 15/15 routes. K25 and live replay pending."
+    "note": "MAC-K32-009 and MAC-K29-003. 61 Chrome and 18 component checks, CPU T1–T7 15/15. Dropped create and edit replies retained one dashboard, two revisions and twelve settled steps. K25 and joint live replay pending."
   },
   "K33": {
     "state": "blocked",

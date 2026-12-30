@@ -277,3 +277,7 @@ GPU-R08-019 exposed a final authorization boundary after a response is written. 
 ## K36 and R14 · Bind resource data to complete transactions
 
 An old local load image gave a 400 while opening history. Override every QA service with the matching pilot image digest, disable pulls and builds, check the effective services and running image identities, then use the isolated synthetic installer. Browser waves now collect bounded relative host counters before, during and after submissions. Reject gaps and missing samples. Keep historical observations readable under their own profile and require explicit host coverage for new comparisons. Keep raw series and seals in the private evidence store.
+
+## K09, K29 and K31 · Lost command replies
+
+The API already reconciles duplicate keys. The browser must hold the matching action after losing a reply. Keep one immutable closure in the current conversation, require an explicit replay and validate the returned ticket before consuming it. Preserve the access, conflict and revision checks, reserve the last 20 seconds of the local 45-second window for acknowledgement and stop after the second attempt. A branch read clears unresolved admission. An unrelated successful result read cannot. Prove both backend and BI counts with a disposable private receiver.

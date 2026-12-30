@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test"
 import { randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { KestrelClient } from "../lib/api/generated/client"
-import { ApiError, ProtocolError, validate } from "../lib/api/transport"
+import { ApiError, ProtocolError, LostReceipt, validate } from "../lib/api/transport"
 
 const wire = JSON.parse(readFileSync("../../examples/api/cohort.json", "utf8"))
 const ticket = wire[0].response.payload
@@ -76,4 +76,47 @@ test("page bytes are bounded and streams carry an authenticated cursor", async (
   })
   await expect(api.listThreads()).rejects.toThrow("payload_too_large")
   expect((await api.getTurnEvents({ turn_id: ticket.turn_id, last_event_id: 6 })).status).toBe(204)
+})
+
+test("an interrupted 202 body holds the original command and never replays in transport", async () => {
+  const controller = new AbortController()
+  let sends = 0
+  const api = new KestrelClient(() => randomUUID(), async (_, init) => {
+    sends++
+    expect(init?.signal).toBeTruthy()
+    expect(init?.signal).not.toBe(controller.signal)
+    const stream = new ReadableStream({
+      start(out) {
+        out.enqueue(new TextEncoder().encode('{"turn_id":'))
+      },
+      pull(out) {
+        out.error(new TypeError("interrupted"))
+      },
+    })
+    return new Response(stream, { status: 202, headers: { "Content-Type": "application/json" } })
+  })
+  await expect(api.createTurn(args, controller.signal)).rejects.toThrow(LostReceipt)
+  expect(sends).toBe(1)
+  expect(controller.signal.aborted).toBe(false)
+})
+
+test("caller cancellation, interrupted denial and broken reads do not authorize command replay", async () => {
+  const controller = new AbortController()
+  const aborted = new KestrelClient(() => randomUUID(), async (_, init) => {
+    controller.abort()
+    expect(init?.signal?.aborted).toBe(true)
+    throw new TypeError("closed")
+  })
+  await expect(aborted.createTurn(args, controller.signal)).rejects.toThrow(TypeError)
+  const denied = new KestrelClient(() => randomUUID(), async () =>
+    new Response(new ReadableStream({ start(out) { out.error(new TypeError("closed")) } }), {
+      status: 403, headers: { "Content-Type": "application/json" },
+    }),
+  )
+  await expect(denied.createTurn(args)).rejects.toThrow(ProtocolError)
+  const closed = new KestrelClient(() => randomUUID(), async () => {
+    throw new DOMException("closed", "TimeoutError")
+  })
+  await expect(closed.createTurn(args)).rejects.toThrow(LostReceipt)
+  await expect(closed.getTurn({ turn_id: ticket.turn_id })).rejects.toMatchObject({ name: "TimeoutError" })
 })

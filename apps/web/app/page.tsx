@@ -9,7 +9,7 @@ import {
   Thread,
   Turn,
 } from "../lib/api/generated/client"
-import { ApiError, ProtocolError } from "../lib/api/transport"
+import { ApiError, ProtocolError, LostReceipt, admissionMs } from "../lib/api/transport"
 import { finished, follow, scoped } from "../lib/replay"
 import { applyTurn, readWindow, TurnWindow } from "../lib/turn-window"
 import { checkRows, Rows } from "./rows"
@@ -26,6 +26,37 @@ import "./workspace.css"
 
 const key = () => ({ idempotency_key: crypto.randomUUID() })
 type Run = (work: (signal: AbortSignal) => Promise<void>) => void
+
+type Admission = (signal: AbortSignal, id: ReturnType<typeof key>) => Promise<void>
+type Pending = {
+  action: Admission
+  id: ReturnType<typeof key>
+  start: number
+  wall: number
+  wait: number
+}
+// Reserve an entire second attempt within the loopback proxy window.
+const retryMs = 45000 - admissionMs
+function replayDelay(error: unknown) {
+  if (error instanceof LostReceipt) return 0
+  if (
+    !(error instanceof ApiError) ||
+    !error.command ||
+    !error.retryAfter ||
+    !/^[1-9][0-9]?$/.test(error.retryAfter)
+  )
+    return
+  if (
+    (error.status === 429 && error.problem.code === "admission_limited") ||
+    (error.status === 503 && error.problem.code === "dependency_offline")
+  )
+    return Number(error.retryAfter) * 1000
+}
+function eligible(request: Pending) {
+  const elapsed = performance.now() - request.start
+  const wall = Date.now() - request.wall
+  return performance.now() >= request.wait && wall >= 0 && Math.max(elapsed, wall) < retryMs
+}
 
 function Provenance({ analysis: a, page }: { analysis: AnalysisView; page?: ResultPage }) {
   const period = (p: AnalysisView["period"]) => p.start + " to before " + p.end_exclusive
@@ -326,10 +357,34 @@ function Conversation({
   const [covered, cover] = useState(false)
   const [restored, restore] = useState<Turn>()
   const [draft, edit] = useState("")
-  const [error, warn] = useState("")
+  const [failure, warn] = useState("")
+  // Reading another result can clear a transient error, but it cannot
+  // settle an earlier write. Keep the fence until a new branch read.
+  const [unconfirmed, hold] = useState("")
+  const error = failure || unconfirmed
   const [notice, notify] = useState("")
   const [busy, lock] = useState(false)
   const [watch, monitor] = useState<Turn>()
+  const [retry, setRetry] = useState<Pending>()
+  const [waiting, wait] = useState(false)
+  useEffect(() => {
+    if (!retry) return
+    const wake = window.setTimeout(
+      () => wait(false),
+      Math.max(0, Math.ceil(retry.wait - performance.now())),
+    )
+    const expiry = window.setTimeout(
+      () => {
+        setRetry(undefined)
+        if (!pending.current) hold("Request check expired. Refresh this branch to see what was saved.")
+      },
+      Math.max(0, Math.ceil(retry.start + retryMs - performance.now())),
+    )
+    return () => {
+      window.clearTimeout(wake)
+      window.clearTimeout(expiry)
+    }
+  }, [retry])
   const scope = useRef(new AbortController())
   const stream = useRef(new AbortController())
   const pending = useRef(false)
@@ -350,6 +405,7 @@ function Conversation({
     changePage(emptyWindow)
     select(undefined)
     edit("")
+    setRetry(undefined)
     notify("This result expired. Reopen the branch to check available messages.")
   }
   useEffect(() => {
@@ -439,6 +495,49 @@ function Conversation({
       }
     }
   }
+  function submit(action: Admission, previous?: Pending) {
+    if (!branch || historical || unconfirmed || pending.current || busy) return
+    const now = performance.now()
+    const clock = Date.now()
+    const request = previous ?? { action, id: key(), start: now, wall: clock, wait: 0 }
+    if (previous && (previous !== retry || !eligible(request))) {
+      setRetry(undefined)
+      hold("Request check expired. Refresh this branch to see what was saved.")
+      return
+    }
+    run(async (signal) => {
+      try {
+        await action(signal, request.id)
+        signal.throwIfAborted()
+        setRetry(undefined)
+        // A prior receipt can refer to an earlier branch version. Refresh
+        // after a replay before allowing any more writes on this branch.
+        if (previous) open(branch.branch_id)
+      } catch (err) {
+        if (signal.aborted) return
+        setRetry(undefined)
+        const delay = replayDelay(err)
+        if (delay === undefined) {
+          // A broken receipt or unsuccessful read after admission cannot
+          // safely be replayed as a new command.
+          hold("Refresh this branch to confirm its current state before sending another request.")
+          throw err
+        }
+        if (
+          previous ||
+          Math.max(performance.now() - request.start, Date.now() - request.wall) + delay >= retryMs
+        ) {
+          hold("Could not confirm the request. Refresh this branch to see what was saved.")
+          return
+        }
+        setResult(undefined)
+        showPreview(undefined)
+        setConflict(undefined)
+        wait(delay > 0)
+        setRetry({ ...request, wait: performance.now() + delay })
+      }
+    })
+  }
   function apply(t: Turn) {
     changePage((previous) => applyTurn(previous, t))
     if (finished(t.status)) {
@@ -518,7 +617,9 @@ function Conversation({
     })
   }
   function open(id: string, fresh?: Branch, reload?: Turn) {
+    hold("")
     cover(false)
+    setRetry(undefined)
     scope.current.abort()
     stream.current.abort()
     scope.current = new AbortController()
@@ -617,10 +718,10 @@ function Conversation({
   }
   function createBoard(t: Turn) {
     if (historical || !branch || !t.result_id || t.committed_version !== branch.version) return
-    run(async (signal) => {
+    submit(async (signal, id) => {
       const ticket = await api.createTurn(
         {
-          ...key(),
+          ...id,
           thread_id,
           body: {
             text: "Make that a dashboard.",
@@ -645,10 +746,10 @@ function Conversation({
       return
     const { board, orientation } = preview
     const next = orientation === "horizontal" ? "vertical" : "horizontal"
-    run(async (signal) => {
+    submit(async (signal, id) => {
       const ticket = await api.reviseDashboard(
         {
-          ...key(),
+          ...id,
           dashboard_id: board.dashboard_id,
           body: {
             thread_id,
@@ -683,6 +784,26 @@ function Conversation({
         </button>
       </section>
     )
+  if (retry && branch)
+    return (
+      <section aria-label="Confirm request" aria-busy={busy}>
+        <h1>{thread.title}</h1>
+        <p role="alert">
+          The request may have been saved. Retry once with the same details or refresh to see what was
+          saved.
+        </p>
+        <button
+          className="primary"
+          disabled={busy || waiting}
+          onClick={() => submit(retry.action, retry)}
+        >
+          {waiting ? "Waiting to retry…" : "Retry same request"}
+        </button>
+        <button disabled={busy} onClick={() => open(branch.branch_id)}>
+          Refresh branch
+        </button>
+      </section>
+    )
   return (
     <>
       <small>SYNTHETIC SALES</small>
@@ -704,8 +825,8 @@ function Conversation({
         <button
           disabled={blocked || !!active}
           onClick={() =>
-            run(async (signal) => {
-              const b = await api.createBranch({ thread_id, ...key(), body: {} }, signal)
+            submit(async (signal, id) => {
+              const b = await api.createBranch({ thread_id, ...id, body: {} }, signal)
               signal.throwIfAborted()
               if (
                 b.thread_id !== thread_id ||
@@ -844,11 +965,11 @@ function Conversation({
           )}
           {t.status === "succeeded" && (
             <button
-              disabled={busy || historical}
+              disabled={busy || historical || !!error}
               onClick={() =>
-                run(async (signal) => {
+                submit(async (signal, id) => {
                   const b = await api.createBranch(
-                    { thread_id, ...key(), body: { from_turn_id: t.turn_id } },
+                    { thread_id, ...id, body: { from_turn_id: t.turn_id } },
                     signal,
                   )
                   signal.throwIfAborted()
@@ -863,11 +984,11 @@ function Conversation({
           )}
           {finished(t.status) ? (
             <button
-              disabled={busy || historical}
+              disabled={busy || historical || !!error}
               onClick={() =>
-                run(async (signal) => {
+                submit(async (signal, id) => {
                   const receipt = await api.submitFeedback(
-                    { turn_id: t.turn_id, ...key(), body: { category: "wrong_value" } },
+                    { turn_id: t.turn_id, ...id, body: { category: "wrong_value" } },
                     signal,
                   )
                   if (receipt.turn_id !== t.turn_id) throw new ProtocolError("wrong_feedback")
@@ -879,12 +1000,12 @@ function Conversation({
             </button>
           ) : (
             <button
-              disabled={busy || historical || !!t.cancel_requested_at}
+              disabled={busy || historical || !!error || !!t.cancel_requested_at}
               onClick={() =>
-                run(async (signal) => {
+                submit(async (signal, id) => {
                   stream.current.abort()
                   try {
-                    await api.cancelTurn({ ...key(), turn_id: t.turn_id }, signal)
+                    await api.cancelTurn({ ...id, turn_id: t.turn_id }, signal)
                   } catch (err) {
                     if (
                       !(
@@ -925,12 +1046,12 @@ function Conversation({
         onSubmit={(e) => {
           e.preventDefault()
           if (blocked || !branch || !draft.trim()) return
-          run(async (signal) => {
+          submit(async (signal, id) => {
             const ticket =
               question && active
                 ? await api.clarifyTurn(
                     {
-                      ...key(),
+                      ...id,
                       turn_id: active.turn_id,
                       body: { clarification_id: question.clarification_id, text: draft },
                     },
@@ -938,7 +1059,7 @@ function Conversation({
                   )
                 : await api.createTurn(
                     {
-                      ...key(),
+                      ...id,
                       thread_id,
                       body: {
                         branch_id: branch.branch_id,

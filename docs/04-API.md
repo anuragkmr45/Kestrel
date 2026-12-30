@@ -50,6 +50,8 @@ The stable key is (tenant, principal, operationId, Idempotency-Key). Include the
 
 On a network timeout, retry the identical request and key. On a state conflict, fetch the current branch, decide whether to fork, and use a new key for changed content. Deduplication protects admission. A separate operation ledger protects each warehouse or Superset effect if a worker restarts.
 
+The synthetic browser allows one explicit replay of a conversation command after transport loss or a documented temporary refusal. It keeps the command and original key only in that view. The browser allows 20 seconds to receive each command response and reserves this time inside a 45-second replay window, matching the local request and upstream timeouts. A 429 or 503 must have the matching problem code and an integer Retry-After that leaves enough time. Refreshing reads the branch without resubmitting. An invalid ticket, a read failure after the ticket, expiry or a second loss requires a branch refresh before further commands. Opening an older result does not settle the write. These limits apply to admission, independently of the worker deadline and event stream.
+
 ## 4. Turn lifecycle and event replay
 
 One branch admits one unfinished turn. `queued`, `running`, `needs_input` and `reconciling` all occupy the slot. A clarification question includes its own UUID and expiry time. Only the matching unanswered question may resume the same turn. An accepted reply transitions to `queued`. The history projection joins questions with replies in time order.
