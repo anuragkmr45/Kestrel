@@ -119,8 +119,8 @@
     "status": "BLOCKED"
   },
   "K36.md": {
-    "blob": "a2d012367e1cba8283a2eab73b9a372cca2ee650",
-    "reviewed_commit": "ef7ecf8dee9b0430054e23254d1730514e1613ae",
+    "blob": "20e2981bfe128d2c93fc4f144599213f8e83ea8c",
+    "reviewed_commit": "50b0ce3eeee71f3c54ede9a1b3551bd97a9de2b9",
     "task": "K36",
     "response": "K36.md",
     "status": "IN_PROGRESS"
