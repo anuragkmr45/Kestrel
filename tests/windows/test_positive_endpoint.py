@@ -544,6 +544,50 @@ class FrozenService(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(list(self.folder.glob("danswer-*.json"))), 2)
         self.assertTrue(self.service.dynamic)
 
+    def local_counts(self, doc):
+        values = {k: doc[k] for k in ("closed", "held", "measured", "validated", "matches", "health",
+                                      "active", "queued", "unavailable", "invalid_inputs",
+                                      "invalid_outputs", "token_mismatches")}
+        values.update(doc["transport"] or {})
+        for pos, (usage, timing, match) in enumerate(zip(doc["tokens"], doc["engine_us"], doc["positions"],
+                                                       strict=True), start=1):
+            values[f"input_{pos}"], values[f"output_{pos}"] = usage
+            values[f"first_{pos}_us"], values[f"elapsed_{pos}_us"] = timing
+            values[f"match_{pos}"] = match
+        return values
+
+    def journal_entries(self):
+        return [(*p.stem.split("-"), p.read_bytes()) for p in self.folder.glob("d*-*.json")]
+
+    async def test_dynamic_journal_reconciles_protected_evidence_without_caller_data(self):
+        from deploy.windows import interactive_audit
+
+        doc, _ = await self.dynamic_pairs(2, role="REVIEW")
+        entries = self.journal_entries()
+        counters = self.local_counts(doc)
+        check = interactive_audit.inspect
+        report = check(self.run.hex, entries, counters)
+        self.assertTrue(report["locally_matched"])
+        for value in (str(self.run), self.token, self.rows[0]["key"], self.rows[2]["key"]):
+            self.assertNotIn(value, str(report))
+        for patch in ({"closed": False}, {"output_1": 101}, {"input_3": 1}, {"dispatches": True},
+                      {"elapsed_1_us": 1}, {"active": 1}):
+            with self.subTest(patch=patch):
+                self.assertFalse(check(self.run.hex, entries, counters | patch)["locally_matched"])
+        self.assertFalse(check(self.run.hex, entries[:-1], counters)["locally_matched"])
+        self.assertFalse(check(self.run.hex, entries, {})["locally_matched"])
+
+        plan = next(v for v in entries if v[0] == "dplan")
+        other = [e for e in entries if e != plan]
+        for change in ({"data": 1}, {"edit": "unrecognized"}, {"position": True}, {"dimensions": -1},
+                       {"runtime": str(uuid4())}, {"changed_measure": 1}):
+            with self.subTest(change=next(iter(change))), self.assertRaises(ValueError):
+                check(self.run.hex, other + [(*plan[:2], fixture.encode(fixture.decode(plan[2]) | change))], counters)
+        with self.assertRaisesRegex(ValueError, "journal_duplicate"):
+            check(self.run.hex, entries + [plan], counters)
+        with self.assertRaisesRegex(ValueError, "journal_correlation"):
+            check(self.run.hex, other + [("dplan", uuid4().hex, plan[2])], counters)
+
     async def test_personal_mode_has_a_distinct_typed_session_and_closes_early(self):
         doc, close = await self.dynamic_pairs(1, role="PERSONAL")
         self.assertTrue(doc["closed"] and not doc["held"])
@@ -621,6 +665,12 @@ class FrozenService(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(summary["terminal"], 6)
         self.assertEqual(summary["comparison"]["unresolved"], 1)
         self.assertFalse(summary["comparison"]["transport_complete"])
+
+        from deploy.windows import interactive_audit
+        report = interactive_audit.inspect(self.run.hex, self.journal_entries(), {})
+        self.assertFalse(report["locally_matched"])
+        self.assertEqual(report["preclose"]["comparison"]["unresolved"], 1)
+        self.assertEqual(report["rows"][3]["danswer"]["refusal"], "invalid_output")
 
     async def test_dynamic_post_dispatch_storage_fault_is_uncertain(self):
         from deploy.windows.admission import Uncertain
