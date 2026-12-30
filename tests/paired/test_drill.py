@@ -1,5 +1,6 @@
 """PG17 owner, separate sender roles, and two isolated mutual TLS listeners."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from unittest import IsolatedAsyncioTestCase
 from uuid import UUID, uuid4
@@ -17,7 +18,7 @@ from tests.contract.test_termination import ISSUER, evidence
 from tests.paired import test_graph_tls
 
 
-class ApplicationDrill(IsolatedAsyncioTestCase):
+class RecoveryCase(IsolatedAsyncioTestCase):
     @classmethod
     def setUpClass(cls):
         test_graph_tls.Peer.setUpClass()
@@ -29,8 +30,14 @@ class ApplicationDrill(IsolatedAsyncioTestCase):
         self.addAsyncCleanup(peer.asyncTearDown)
         return peer
 
-    async def test_recovery_after_deadline_and_held_duplicate(self):
+    async def recover(self, *, under_load):
+        if under_load:
+            from checks.pressure import install_owners, prepared
+
+            install_owners()
         app = await self.enterAsyncContext(application())
+        if under_load:
+            group = await self.enterAsyncContext(prepared(app))
         original = await self.listener()
         original.fault = "drop"
         original.challenges = []
@@ -41,7 +48,7 @@ class ApplicationDrill(IsolatedAsyncioTestCase):
         run = Runtime(*BASELINE, expires, uuid4())
         active = True
         grant = TrialGrant(original.endpoint, run, lambda: active)
-        drill = await Drill.begin(app, grant)
+        drill = await group.admit(grant) if under_load else await Drill.begin(app, grant)
         command = uuid4()
         bound = None
 
@@ -70,12 +77,27 @@ class ApplicationDrill(IsolatedAsyncioTestCase):
         self.assertEqual(original.admitted, 1)
         started = drill.issued(bound)
         self.assertEqual(drill.outstanding(bound)["alerts"].count("reconcile"), 1)
-        # Simulate the two cold starts exceeding the original turn budget.
-        app.owner.execute(
-            """UPDATE kestrel.turns SET lease_until=clock_timestamp()-interval '2 seconds',
-                   deadline_at=clock_timestamp()-interval '1 second' WHERE turn_id=%s""",
-            (drill.pending.turn,),
-        )
+        if under_load:
+            with self.assertRaises(Unavailable):
+                await group.withdraw(bound, fenced=False)
+            await group.withdraw(bound, fenced=True)
+            # The local replacement starts much faster than the GPU. Wait for
+            # actual lease expiry before creating its independent observation.
+            (seconds,) = app.owner.execute(
+                """SELECT extract(epoch FROM lease_until-clock_timestamp())
+                   FROM kestrel.turns WHERE turn_id=%s""",
+                (drill.pending.turn,),
+            ).fetchone()
+            if seconds is not None and seconds > 0:
+                self.assertLessEqual(seconds, 30)
+                await asyncio.sleep(float(seconds) + 0.1)
+        else:
+            # Simulate the two cold starts exceeding the original turn budget.
+            app.owner.execute(
+                """UPDATE kestrel.turns SET lease_until=clock_timestamp()-interval '2 seconds',
+                       deadline_at=clock_timestamp()-interval '1 second' WHERE turn_id=%s""",
+                (drill.pending.turn,),
+            )
         next_peer = await self.listener()
         proposal, _ = evidence(
             challenge=bound.reservation.challenge,
@@ -113,7 +135,19 @@ class ApplicationDrill(IsolatedAsyncioTestCase):
                 authorized=lambda: True,
             )
 
-        self.assertEqual(await close(), "expired")
+        settled = await close()
+        if under_load:
+            self.assertIn(settled, ("failed", "expired"))
+            times = await group.reconcile(settled)
+            self.assertEqual(list(times.values()), sorted(times.values()))
+            self.assertEqual(group.phase, "reconciled")
+        else:
+            self.assertEqual(settled, "expired")
         with self.assertRaises(Unavailable):
             await close()
         self.assertEqual((original.admitted, next_peer.admitted), (1, 0))
+
+
+class ApplicationDrill(RecoveryCase):
+    async def test_recovery_after_deadline_and_held_duplicate(self):
+        await self.recover(under_load=False)

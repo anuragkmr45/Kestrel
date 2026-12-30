@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "eeef86fefe11cbb7429a984c119bfb7d7899f0d0",
+  "peer": "4f61943d700cf181251e51bc5413c25c170fc75e",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -186,6 +186,11 @@
       "mac": "mac-browser-joint-01",
       "gpu": "win-browser-live-01",
       "joint": "10c129e parallel/mac/handoffs/K32.md"
+    },
+    "K34": {
+      "mac": "mac-guard-joint-01",
+      "gpu": "win-guard-live-01",
+      "joint": "1df3bf0 parallel/mac/handoffs/K34.md"
     }
   },
   "holds": {
@@ -207,8 +212,8 @@
     }
   },
   "environment": {
-    "gpu": "K32 closed with one 400-to-64-token 4B turn. Distinct K26 FP8 staging, K34 local guard checks and K36 preparation.",
+    "gpu": "4f61943. K34 matched six generation receipts to the qualified guard controls and the independent Mac effects. K26 candidate bytes verified. Comparison and restoration pending.",
     "mac": "K32 Chrome and all five access checks passed. Keep the two warehouse logins and 20 GiB reserve."
   },
-  "mac": "10c129e6238fd4035817716f20efebd593209684"
+  "mac": "1df3bf0e9aa9150b8d757a2eec70364b07eacc59"
 }

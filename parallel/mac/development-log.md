@@ -1016,3 +1016,7 @@ Mac OPS on f025b10. Python 3.12, ARM64 Docker and headless Chrome. Four receiver
 ## 2026-12-30 · K34 joint disposition
 
 Mac QA compared the frozen cases and validation checks in deploy/windows/guard_replay.py at 7e26fda with GPU-K34-006 at 4f61943. Six positions withheld before execution, six distinct actual calls, 400 + 420 + 421 + 421 + 470 + 472 input tokens, one reviewer outage withheld after dispatch and five correct. MAC-K34-003 reconciles the independent PG17 and BI observations from MAC-K34-002. No new execution needed. Both environments retired. Reopen the hold and investigate any discrepancy before publication. Pass the verified guard result to K37.
+
+## 2026-12-30 · K36 queue and withdrawal
+
+Mac QA and OPS at 1df3bf0. Added checks/pressure.py and reused tests/paired/test_drill.py in tests/paired/load_withdrawal.py. The first local attempt held because a fast replacement arrived before actual lease expiry. Wait for the original lease, without changing the clock. Python 3.12 checks/isolated_pg.py --app-only --loopback --pattern load_withdrawal.py passed in 5.975 s on disposable PG17. See MAC-K36-007 for counts. The cluster stopped. No live credentials. On a live fault hold every unsettled admission until an independent matching retirement and sender fence. Retain the original ledger. No new dispatch. Reviewed K34 pins cover 46 of 52 with no overlap.

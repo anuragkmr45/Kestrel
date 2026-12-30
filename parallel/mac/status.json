@@ -181,7 +181,7 @@
   },
   "K36": {
     "state": "working",
-    "note": "MAC-K36-006 accepted GPU-K36-010. Preserve 216 CPU positions, earlier breach and worker loss. Prepare isolated grants for the serial model waves and a single withdrawal."
+    "note": "MAC-K36-007. GPU-K36-011 accepted. Independent PG17 withdrawal boundary passed at 20 owners. Preserve CPU series and worker loss. Both live grants inactive."
   },
   "R14": {
     "state": "blocked",
