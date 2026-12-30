@@ -1379,3 +1379,7 @@ f8ea359 completed the CPU-only integrated check including baseline, offline depe
 ## I06 · E09 · GPU-RELIABILITY-040
 
 After cce9b75 and 34685cd the second operator ended by agreed revocation at 15:56:20 UTC. Both Windows controllers returned zero. Independent protected audit verified all 72 first-token and terminal records, the retired identity, withdrawn listener, removed permission and absent model. No request replay. Peak 17,199 MiB. Deployment recovery requires the separate joint third preflight. Do not resume the second service.
+
+## I06 · E09 and E10 · GPU-RELIABILITY-044
+
+After MAC-036, warmed the pinned 4B worker once, verified isolated mounts, observed one consent and matched effective permission with MAC-037. One authenticated proof settled at the Windows gateway. Commissioning ended before renewal. Both supervisors exited cleanly and the post-retirement check independently verified the protected closure, rule removal, released GPU, complete first-token record and no missing events. Preserve this attempt. Confirm Mac outcome before identifying a cause. No authority to repeat.
