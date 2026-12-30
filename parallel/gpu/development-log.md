@@ -1359,3 +1359,7 @@ The independent compound edit controls reproduced unrequested metrics, periods a
 ## I06 · GPU-RELIABILITY-032
 
 Added a distinct third resident scope to identity_store, enrollment, Test-KestrelIdentityStore and test_enrollment. The separate authorization remains unused. Second closure, the prior unused preparation and unrelated qualification stores cannot be substituted. PowerShell parsing and all 92 native unittest checks passed. Python 3.12 isolated image ran the same 92 with one skip. No changes to existing identities or access. Rollback is to withhold activation and retain the prior selector. Review found a trailing operand disagreement with the new Mac guard before deployment. Follow up on the planner only.
+
+## I03/I05 · E08/E15 · GPU-RELIABILITY-033
+
+Matched new Mac arithmetic and saved-subject requirements in dynamic_plan and plan_labels with independent regression controls in test_plan_fields and test_plan_edits. The alternate sampler f0b45cf8e826 needs independent approval before selection. Native 114 tests with one dependency skip, offline verify.py and 160 focused Linux tests passed. The 93 grammar controls peaked at 1,449 input and 99 reference tokens. Keep 391aa5c and the second isolated deployment available until the joint decision. No live inference or holdout input used.

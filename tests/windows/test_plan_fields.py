@@ -349,6 +349,24 @@ class Contrasts(TestCase):
                             dict(edit="add", filters=[predicate("c3", "eq", "v1")]))
         self.hold(fragment("Count distinct trips by area"))
 
+    def test_a_shared_postfix_binds_the_complete_list_in_source_order(self):
+        for ask in ("Transit hours and batch size summed", "transit hours aur batch size ka kul",
+                    "transit hours और batch size का योग।", "transit hours, batch size का कुल बताओ।",
+                    "transit hours and batch size, summed"):
+            ctx = fragment(ask)
+            wanted = [measure("c2", "sum"), measure("c8", "sum")]
+            with self.subTest(ask=ask):
+                self.verify(ctx, query(*wanted), dict(measures=wanted[1:]), dict(measures=wanted[:1]),
+                            dict(measures=[measure("c2", "avg"), wanted[1]]))
+                ctx["columns"][1]["aggregates"].remove("sum")
+                self.hold(ctx)
+        self.verify(fragment("Minimum batch size and transit hours total"),
+                    query(measure("c8", "min"), measure("c2", "sum")),
+                    dict(measures=[measure("c8", "sum"), measure("c2", "sum")]))
+        self.verify(fragment("Batch size, summed by area"), query(measure("c8", "sum"), dimensions=["c4"]),
+                    dict(measures=[measure("c2", "sum")]))
+        self.hold(fragment("Vehicle and batch size summed"))
+
     def test_count_lists_preserve_individual_targets_and_distinctness(self):
         for text, operations in (
                 ("Count vehicles and areas by area", ["count", "count"]),

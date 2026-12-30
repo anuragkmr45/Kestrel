@@ -212,8 +212,9 @@ def operations(prefix, suffix):
                 start = left
             return tuple(reversed(selected))
     for op, pattern in AGGREGATION.items():
-        if re.match(rf"^\s+(?:(?:ka|ki|ke|का|की|के) )?(?:{pattern})"
-                    r"(?=\s*(?:$|[,?!.।॥]|(?:by|per|each|from|in|for|and|chahiye|dikhao)\b|दिखाओ))", suffix):
+        if re.match(rf"^(?:\s*,\s*|\s+)(?:(?:ka|ki|ke|का|की|के) )?(?:{pattern})"
+                    r"(?=\s*(?:$|[,?!.।॥]|(?:by|per|each|from|in|for|and|chahiye|dikhao|batao)\b|दिखाओ|बताओ))",
+                    suffix):
             return (op,)
     return ()
 
@@ -222,8 +223,18 @@ def selection(scope, text, hits, metrics, grouped):
     """Explicit measure pairs only. Leave unresolved wording to the model and independent verifier."""
     selected, previous_ops, previous_end = [], (), 0
     allowed = scope.measures()
-    for a, b, keys in measure_hits(text, scope, hits, metrics):
-        ops = operations(text[:a], text[b:])
+    operands = list(measure_hits(text, scope, hits, metrics))
+    bound = [operations(text[:a], text[b:]) for a, b, _ in operands]
+    # An aggregate after a list governs each adjacent unbound operand.
+    # A preceding calculation, qualifier or grouping starts a different clause.
+    for i in range(len(operands)-1, 0, -1):
+        a, _, _ = operands[i]
+        _, end, keys = operands[i-1]
+        between = text[end:a]
+        if (bound[i] and not bound[i-1] and not set(keys).intersection(grouped)
+                and (re.fullmatch(LIST, between) or re.fullmatch(MEASURE_LIST, between))):
+            bound[i-1] = bound[i]
+    for (a, b, keys), ops in zip(operands, bound, strict=True):
         between = text[previous_end:a]
         if (not ops and previous_ops and (re.fullmatch(LIST, between) or re.fullmatch(MEASURE_LIST, between))
                 and not re.match(r"\s*(?:[<>!=]|(?:is|equals?|below|under|above|over|between|from|in|with)\b)",

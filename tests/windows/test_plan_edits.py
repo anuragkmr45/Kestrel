@@ -523,6 +523,23 @@ class Edits(TestCase):
                             dict(date="c1", start="2031-01-01", end_exclusive="2032-01-01"),
                             dict(edit="inherit", filters=[]))
 
+    def test_saved_result_pronouns_do_not_authorize_member_collisions(self):
+        for ask, view in (("इनका ग्राफ दिखाओ।", "auto"), ("उनकी तालिका दिखाओ॥", "table"),
+                          ("Inka bar chart dikhao", "bar"), ("इनकी तालिका बनाओ।", "table"),
+                          ("नतीजों का चार्ट दिखाओ।", "auto"), ("इस उत्तर का ग्राफ बनाओ।", "auto"),
+                          ("Unki line graph dikhao", "line")):
+            ctx = fragment(ask, prior=previous())
+            with self.subTest(ask=ask):
+                self.check_tool(ctx, delta(intent="visualize", chart=view),
+                                dict(chart="histogram"), dict(source="t2"))
+        for label, ask in (("नतीजों", "नतीजों का चार्ट दिखाओ।"), ("Result", "Result ka chart dikhao"),
+                           ("उत्तर", "इस उत्तर का ग्राफ दिखाओ।"), ("नतीजे", "नतीजे के चार्ट दिखाओ।"),
+                           ("Original Result", "Show graph for Original Result")):
+            ctx = fragment(ask, prior=previous())
+            ctx["values"].append(dict(id="v5", column="c3", label=label))
+            self.check_tool(ctx, delta(intent="clarify", reason="ambiguous"),
+                            dict(intent="visualize", reason="none"))
+
     def test_group_edit_is_distinct_from_adding_a_drill_down(self):
         for ask in ("Now group by vehicle", "By vehicle instead", "Break it down by vehicle"):
             ctx = fragment(ask, prior=previous())
