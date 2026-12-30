@@ -4,6 +4,7 @@ import unittest
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
+from unittest.mock import patch
 from uuid import uuid4
 
 from apps.interactive.catalogue import annotation
@@ -15,6 +16,44 @@ from checks.positive_delivery import Receipt
 from src.kestrel.adapters.inference.analysis import BASELINE
 from src.kestrel.adapters.inference.private import Unavailable
 from src.kestrel.http.contract import encode
+
+
+class FailedExchange(unittest.IsolatedAsyncioTestCase):
+    async def test_failure_keeps_original_error_and_redacted_boundary(self):
+        from checks.interactive_operator import exchange
+
+        for failure, kind in [
+            (TimeoutError("private"), "deadline"),
+            (Unavailable("invalid_completion"), "invalid_completion"),
+        ]:
+
+            async def broken(*args, fault=failure):
+                args[-1]("inference")
+                raise fault
+
+            events = []
+            with (
+                patch("checks.interactive_operator._exchange", new=broken),
+                self.assertRaises(type(failure)) as caught,
+            ):
+                await exchange(None, None, None, None, [], 0, record=events.append)
+            self.assertIs(caught.exception, failure)
+            self.assertEqual(
+                events,
+                [
+                    {"position": 1, "stage": "inference"},
+                    {"position": 1, "stage": "held", "boundary": "inference", "kind": kind},
+                ],
+            )
+
+    async def test_failed_sink_cannot_mask_the_original_failure(self):
+        from checks.interactive_operator import exchange
+
+        def failed_sink(_event):
+            raise OSError("journal unavailable")
+
+        with self.assertRaises(Unavailable):
+            await exchange(None, None, None, {}, [], 0, record=failed_sink)
 
 
 def context():

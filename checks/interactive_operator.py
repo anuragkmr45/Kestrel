@@ -227,16 +227,20 @@ async def exchange(pipe, grant, identity, frame, receipts, stop, *, record=None)
     require(len(receipts) % 2 == 0 and 1 <= position <= 10)
     stage = "context"
 
-    def mark(boundary, **counts):
+    def mark(next_stage, /, **counts):
         nonlocal stage
-        stage = boundary
+        stage = next_stage
         if record is not None:
             record({"position": position, "stage": stage, **counts})
 
     try:
         return await _exchange(pipe, grant, identity, frame, receipts, stop, mark)
     except BaseException as error:
-        mark("held", boundary=stage, kind=failure_kind(error))
+        try:
+            mark("held", boundary=stage, kind=failure_kind(error))
+        except Exception as audit_error:
+            # Preserve the original boundary even if the protected sink fails too.
+            raise error from audit_error
         raise
 
 
