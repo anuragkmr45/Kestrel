@@ -1309,3 +1309,7 @@ Fresh identities after both independent retirements. Confirmed reviewed applicat
 ## 2026-12-30 · I06 E09 E10 · QA-only activation
 
 The unissued first preparation remained immutable. A fresh protected identity required the disabled, unused predecessor and independent withdrawal evidence. Native enrollment, identity and audit tests passed 44/44. Python 3.12.16 Docker passed 43 with the native ACL comparison skipped. Verified the original 60 tasks and contracts. On the approved attended path the worker warmed in 162,219 ms including 158,470 ms model loading. One effective elevation matched the restricted interface, logon, program and source. Reviewed 124dd7e and 38c3611. Two readiness generations settled through renewal, aggregate 2,247 input and 180 output tokens, observed peak 16,945 MiB. The active receipt fixes 14:01:23 to 20:01:23 UTC. No score or six-hour uptime inferred. See GPU-RELIABILITY-011.
+
+### E04/E06/E08 · Isolated pre-fix evidence
+
+After two matched commissioning controls and a confirmed QA-only attachment, Mac reported a follow-up failure. Separate offline experiment with a valid grouped checkpoint and 14 independently written short value edits found 11 fresh-query and 10 no-filter alternatives on the served policy. GPU-RELIABILITY-012 covers the v3 boundary and off-service correction. Preserve the single evaluation and both original proof observations.
