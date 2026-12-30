@@ -55,21 +55,28 @@ class InteractiveSession:
     """One bounded proof window, without any expected input, measured length or plan."""
     def __init__(self, end):
         self.cutoff = min(monotonic() + human_profile.INPUT_SECONDS, end - 60)
+        self.finish_by = min(self.cutoff + model_service.TIMEOUT, end - 45)
         self.accepted = 0
+        self.pending = None
 
     def available(self):
         return self.accepted < dynamic_plan.LIMIT and monotonic() < self.cutoff
 
     def bind(self, payload, position):
-        if not self.available() or position != self.accepted:
+        if not self.available() or position != self.accepted or self.pending is not None:
             raise fixture.Rejected("unavailable", 503)
         dynamic_plan.parse(payload)
+        self.pending = position
         # Only the isolated worker owns the tokenizer. Its measured counters bind the response.
         return None
 
     def confirm(self, position, decision):
-        if position != self.accepted or not self.available() or not decision:
+        # The submission cutoff is not a credential extension. An already admitted generation
+        # may drain within its original timeout. Window.verify still checks authority on reply.
+        if (position != self.accepted or position != self.pending or self.accepted >= dynamic_plan.LIMIT
+                or monotonic() >= self.finish_by or not decision):
             raise fixture.Rejected("unavailable", 503)
+        self.pending = None
         self.accepted += 1
 
 

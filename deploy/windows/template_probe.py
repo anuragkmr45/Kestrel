@@ -1,4 +1,4 @@
-"""Two offline CPU template checks. No arbitrary module, directory or receiver input."""
+"""Offline CPU template checks. No arbitrary module, directory or receiver input."""
 import os
 from pathlib import Path
 import subprocess
@@ -8,6 +8,9 @@ COMMON = ("contracts/workflow.json", "examples/agent.json", "deploy/windows/fixt
           "deploy/windows/token_budget.py", "deploy/windows/template_probe.py")
 PROGRAMS = {
     "turn_two": ("deploy/windows/turn_two.py",),
+    "dynamic_budget": ("contracts/agent.schema.json", "deploy/windows/proposal.py",
+                       "deploy/windows/catalogue_scope.py", "deploy/windows/dynamic_plan.py",
+                       "deploy/windows/dynamic_budget.py"),
     "positive_meter": ("deploy/windows/positive_meter.py",),
     "human_meter": ("contracts/agent.schema.json", "deploy/windows/positive_meter.py",
                     "deploy/windows/human_meter.py", "deploy/windows/proposal.py",

@@ -569,6 +569,28 @@ class FrozenService(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await self.call(address, str(uuid4())), 503)
         self.assertFalse(self.worker.calls)
 
+    def test_dynamic_boundary_allows_only_settling_an_existing_request(self):
+        from deploy.windows import dynamic_probe
+        with patch.object(trial, "monotonic", return_value=10):
+            session = trial.InteractiveSession(460)
+            with self.assertRaises(fixture.Rejected):
+                session.confirm(0, dynamic_probe.vector())
+            session.bind(dynamic_probe.request(), 0)
+            with self.assertRaises(fixture.Rejected):
+                session.bind(dynamic_probe.request(), 0)
+        with patch.object(trial, "monotonic", return_value=371):
+            self.assertFalse(session.available())
+            session.confirm(0, dynamic_probe.vector())
+            with self.assertRaises(fixture.Rejected):
+                session.bind(dynamic_probe.request(), 1)
+        with patch.object(trial, "monotonic", return_value=10):
+            other = trial.InteractiveSession(460)
+            other.bind(dynamic_probe.request(), 0)
+        with patch.object(trial, "monotonic", return_value=385):
+            with self.assertRaises(fixture.Rejected):
+                other.confirm(0, dynamic_probe.vector())
+        self.assertEqual(session.accepted, 1)
+
     async def test_dynamic_drift_aborts_and_never_dispatches_again(self):
         from deploy.windows.admission import Uncertain
 
