@@ -109,10 +109,12 @@ class Receipt:
     def label(self):
         return f"{self.call_kind}/{self.status}"
 
-    def private(self):
+    def private(self, *, positions=10):
         require(
             type(self.position) is int
-            and 1 <= self.position <= 10
+            and type(positions) is int
+            and positions in (1, 10, 36)
+            and 1 <= self.position <= positions
             and type(self.transport) is int
             and type(self.call_kind) is str
             and type(self.status) is str
@@ -176,6 +178,7 @@ class Delivery:
     # The positive comparison always covers ten positions. A distinct browser
     # operator uses the same framing for its one separately authorized turn.
     positions = 10
+    packet_limit = 4096
     run: UUID
     receipts: tuple[Receipt, ...]
     matched: bool
@@ -203,7 +206,7 @@ class Delivery:
                     self.receipts[i - 1].correlation == r.correlation
                     and (r.status == "answered" or not self.matched and i == len(self.receipts) - 1)
                 )
-            calls.append(r.private())
+            calls.append(r.private(positions=self.positions))
         ids = (
             {self.run} | {r.attempt for r in self.receipts} | {r.correlation for r in self.receipts[::2]}
         )
@@ -215,19 +218,30 @@ class Delivery:
 
     def packet(self):
         result = "compared_pending" if self.matched else "held_reconcile"
-        return encode({"result": result, "receipts": self._array()}, 4096)
+        return encode({"result": result, "receipts": self._array()}, self.packet_limit)
 
     def compare(self, wire: bytes):
-        require(self.matched and type(wire) is bytes and 0 < len(wire) <= 2048)
+        require(self.matched)
+        self._compare(wire, self.positions)
+
+    def _compare(self, wire: bytes, completed: int):
+        require(type(wire) is bytes and 0 < len(wire) <= 2048)
+        require(
+            type(completed) is int
+            and 1 <= completed <= self.positions
+            and len(self.receipts) == 2 * completed
+            and self.matched == (completed == self.positions)
+            and self.receipts[-1].status == "answered"
+        )
         expected = {
             "run_id": str(self.run),
-            "receipts_sha256": sha256(encode(self._array(), 4096)).hexdigest(),
-            "transport_complete": True,
-            "transport_prefix": self.positions,
-            "arrivals": 2 * self.positions,
-            "dispatches": self.positions,
+            "receipts_sha256": sha256(encode(self._array(), self.packet_limit)).hexdigest(),
+            "transport_complete": self.matched,
+            "transport_prefix": completed,
+            "arrivals": 2 * completed,
+            "dispatches": completed,
             "unresolved": 0,
-            "omitted": 0,
+            "omitted": self.positions - completed,
             "duplicate_generations": 0,
             "active_runtime": True,
             "gateway_covered": True,

@@ -69,7 +69,8 @@ def exchange(frame, seconds):
 class Channel:
     """One application turn. Keep the durable journal in the real worker."""
 
-    def __init__(self, lease, send=exchange):
+    def __init__(self, lease, send=exchange, *, tracer=None):
+        self.tracer = tracer
         self.lease = lease
         self.send = send
         self._slot = asyncio.Lock()
@@ -121,6 +122,12 @@ class Channel:
         return True
 
     async def _call(self, budget, body, cutoff, parse):
+        if self.tracer is None:
+            return await self._exchange(budget, body, cutoff, parse)
+        with self.tracer.worker(budget.correlation, "resolve" if body is None else "execute"):
+            return await self._exchange(budget, body, cutoff, parse)
+
+    async def _exchange(self, budget, body, cutoff, parse):
         generation = body is not None
         before, self.phase = self.phase, "held"
         require(
@@ -189,7 +196,8 @@ class BrowserRoute:
 
     eligible = staticmethod(ModelRoute.eligible)
 
-    def __init__(self, owners):
+    def __init__(self, owners, tracer=None):
+        self.tracer = None if tracer is None else tracer.component("inference")
         self.owners = frozenset(owners)
         self.used = set()
         self.lock = Lock()
@@ -202,7 +210,7 @@ class BrowserRoute:
         require(lease.phase == "running" and lease.attempt == 1)
         with jobs.locked(lease) as (_, row):
             require(row["expected_version"] == 1)
-        channel = Channel(lease)
+        channel = Channel(lease, tracer=self.tracer)
         client = AnalysisClient(channel, channel.observe, FROZEN)
         return ModelRoute(lambda: client, channel.reserve).propose(jobs, warehouse, lease, cancel)
 
@@ -259,7 +267,10 @@ def main():
         attach()
     else:
         require(sys.argv[1:] == ["worker"])
-        asyncio.run(runtime.serve_worker(route=lambda _: BrowserRoute(((TENANT, INDIA),))))
+        from apps.qa_load import owners
+
+        allowed = owners() or ((TENANT, INDIA),)
+        asyncio.run(runtime.serve_worker(route=lambda tracer: BrowserRoute(allowed, tracer)))
 
 
 if __name__ == "__main__":

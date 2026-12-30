@@ -12,7 +12,7 @@ from .http.routes import Problem
 from .telemetry import MAX_DURATION_MS, Tracer, span_line
 
 WINDOW = 512
-COMPONENTS = ("graph", "checkpoint", "warehouse", "simulation", "bi")
+COMPONENTS = ("graph", "checkpoint", "warehouse", "simulation", "inference", "bi")
 
 
 def summarize(values: list[int]):

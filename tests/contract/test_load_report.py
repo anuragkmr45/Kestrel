@@ -11,6 +11,7 @@ from scripts.validation.load_report import (
     CASES,
     KINDS,
     MOCK,
+    PAIRED,
     ROLES,
     STAGES,
     read_series,
@@ -71,31 +72,49 @@ class Reports(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "trace clocks"):
             self.series(measured=True, duration=501)
 
-    def series(self, *, measured, duration=370):
+    def test_paired_stop_must_match_recomputed_breach(self):
+        stopped = self.series(measured=True, stages=(1,), breach=1)
+        pin, rows = read_series(stopped, paired=True, stages=(1,))
+        self.assertEqual(rows[0][1]["simple"]["decision"], "breach")
+        self.assertEqual(len(pin), 64)
+        for switches in ({}, {"paired": True}, {"stages": (1,)}, {"paired": True, "stages": (True,)}):
+            with self.assertRaises(RuntimeError):
+                read_series(stopped, **switches)
+        with self.assertRaisesRegex(RuntimeError, "unexplained stop"):
+            read_series(self.series(measured=True, stages=(1,)), paired=True, stages=(1,))
+        with self.assertRaisesRegex(RuntimeError, "growth after breach"):
+            read_series(self.series(measured=True, stages=(1, 5), breach=1), paired=True, stages=(1, 5))
+
+    def series(self, *, measured, duration=370, stages=None, breach=None):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         baseline = {"free_percent": 70, "free_disk_mib": 29000, "swap_mib": 40}
         setup = {"users": STAGES, "cases": CASES, "baseline": baseline}
         if measured:
             setup["cpu_profile"] = PROFILE
+        if stages:
+            setup["route"] = "paired-qa"
         write(folder, "series.json", setup)
-        for users in STAGES:
+        for users in stages or STAGES:
             n = users * len(CASES)
             waves = []
             for case in CASES:
+                slow = breach == users and case == "T1"
                 positions = []
                 for pos in range(1, users + 1):
                     row = successful()
                     row["position"] = pos
                     row["awaited_ms"] = duration
+                    if slow:
+                        row.update(response_ms=4990, render_ms=10, complete_ms=5000, awaited_ms=5000)
                     if case == "simulation":
                         row.update(answered=1, transports=2, generation_ms=27)
-                        row["stages_ms"].update(dict.fromkeys(MOCK, 15))
+                        row["stages_ms"].update(dict.fromkeys(PAIRED if stages else MOCK, 15))
                     positions.append(row)
                 wave = {
                     "case": case,
                     "class": KINDS[case],
                     "positions": positions,
-                    "wall_ms": 500,
+                    "wall_ms": 5000 if slow else 500,
                     "services": {
                         k: {
                             "peak_bytes": 2048,
@@ -104,26 +123,36 @@ class Reports(unittest.TestCase):
                             "end_bytes": 1024,
                         }
                         for k in ROLES
+                        if not stages or k != "mock"
                     },
                     "warehouse": {"temp_bytes": 0},
                     "host": baseline,
                 }
                 if measured:
                     wave["host_cpu"] = BASE
+                    if slow:
+                        wave["host_cpu"] = {
+                            "count": 4,
+                            "span_us": 5_000_000,
+                            "missing": False,
+                            "points": [[i * 500_000, i * 500_000, 100 * i, 2000 * i] for i in range(11)],
+                        }
                 waves.append(wave)
                 write(folder, f"u{users}-{case}.json", wave)
             result = {
                 "classes": summary(users, waves),
                 "intact": True,
-                "route": "cpu-mock",
+                "route": "paired-qa" if stages else "cpu-mock",
                 "users": users,
-                "accepted": True,
+                "accepted": users != breach,
                 "counts": [n] * 6 + [users * 2, 0] + [n] * 3,
                 "host_after": baseline,
             }
             if measured:
                 result["host_cpu"] = cpu_stage(waves)
             write(folder, f"u{users}-summary.json", result)
+        if stages:
+            return folder
         pin, output = read_series(folder)
         self.assertEqual(len(output), 4)
         if measured:

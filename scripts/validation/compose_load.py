@@ -42,18 +42,21 @@ def write(folder, name, record):
         seal(handle)
 
 
-def observers(run, rows, matched):
+def observers(run, rows, matched, *, paired=False):
     # On an unacknowledged admission look up the original server correlation.
     keys = [{"correlation": matched.get(row["ordinal"], row).get("correlation")} for row in rows]
     with ThreadPoolExecutor(max_workers=2) as pool:
-        a, b = pool.map(lambda service: observations(run, service, keys), ("api", "worker"))
+        a, b = pool.map(
+            lambda service: observations(run, service, keys, paired=paired), ("api", "worker")
+        )
     return a, b
 
 
-async def exercise(trial, users, baseline, waves, folder):
+async def exercise(trial, users, baseline, waves, folder, *, paired_wave=None):
     run = trial.compose
-    refs = containers(run)
-    audit = Audit(users)
+    paired = paired_wave is not None
+    refs = containers(run, paired=paired)
+    audit = Audit(users, paired=paired)
     require(totals(run) == (0,) * 11, "empty workload")
     async with browser(trial, users) as ui:
         for case in CASES:
@@ -61,38 +64,55 @@ async def exercise(trial, users, baseline, waves, folder):
             safe(host(), baseline)
             stats = pg(run)
             left = snapshot(refs)
-            rows, elapsed, cpu = await ui.submit()
-            wave = audit.offered(case, rows, elapsed)
-            wave["host_cpu"] = clean(cpu)
-            waves.append(wave)
+            wave = None
+
+            async def offer(case=case):
+                nonlocal wave
+                rows, elapsed, cpu = await ui.submit()
+                wave = audit.offered(case, rows, elapsed)
+                wave["host_cpu"] = clean(cpu)
+                waves.append(wave)
+                return rows, elapsed, cpu
+
             try:
-                wave["services"] = usage(left, snapshot(refs))
+                if paired and case == "simulation":
+                    # The frozen Chrome script retains its legacy case ID. Only
+                    # this final wave enters the private transport. Preserve the
+                    # caller observations even if later receipt checks fail.
+                    rows, elapsed, _ = await paired_wave(trial, offer)
+                else:
+                    rows, elapsed, _ = await offer()
+                wave["services"] = usage(left, snapshot(refs), paired=paired)
                 wave["host"] = host()
                 safe(wave["host"], baseline)
                 records = ledger(run, rows)
                 matches = audit.attach(wave, rows, records)
-                api, worker = observers(run, rows, matches)
+                api, worker = observers(run, rows, matches, paired=paired)
                 wave["warehouse"] = pg_delta(stats, pg(run))
-                require(containers(run) == refs, "uninterrupted services")
+                require(containers(run, paired=paired) == refs, "uninterrupted services")
                 audit.verify_wave(wave, rows, matches, api, worker)
                 cpu_wave(wave["host_cpu"], elapsed)
                 print("OBS users", users, case, "verified", len(rows), "batch ms", elapsed, flush=True)
             finally:
-                write(folder, f"u{users}-{case}.json", wave)
+                if wave is not None:
+                    write(folder, f"u{users}-{case}.json", wave)
     return refs
 
 
-def measure(users, folder, baseline):
+def measure(users, folder, baseline, *, series=None):
     waves = []
-    result = {"users": users, "route": "cpu-mock", "intact": False}
+    paired = series is not None
+    result = {"users": users, "route": "paired-qa" if paired else "cpu-mock", "intact": False}
     try:
         safe(host(), baseline)
-        with stage(users) as trial:
-            refs = asyncio.run(exercise(trial, users, baseline, waves, folder))
+        with stage(users, paired=paired) as trial:
+            submit = series.prepare(trial, users) if paired else None
+            require((submit is not None) == paired, "explicit period service")
+            refs = asyncio.run(exercise(trial, users, baseline, waves, folder, paired_wave=submit))
             n = users * len(CASES)
             actual = totals(trial.compose)
             require(actual == (n,) * 6 + (2 * users, 0) + (n,) * 3, "exact effect counts")
-            require(containers(trial.compose) == refs, "post sign-out health")
+            require(containers(trial.compose, paired=paired) == refs, "post sign-out health")
             result["counts"] = actual
         result["host_after"] = host()
         safe(result["host_after"], baseline)
@@ -120,6 +140,9 @@ def measure(users, folder, baseline):
                 item["errors"],
                 flush=True,
             )
+    if paired:
+        # A measured breach is valid data. It stops admission of larger stages.
+        return result["accepted"]
     require(result["accepted"], "development latency target")
 
 

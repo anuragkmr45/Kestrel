@@ -123,17 +123,13 @@ async def forward(operator, proc):
         await proc.stdin.drain()
 
 
-async def period(trial, api, grant, identity):
-    """Called once, only from a reviewed operator, on the original QA worker."""
+async def attached(trial, operator, execute, *, limit=70):
+    """One fixed exec stream and one browser action, always joined or held."""
+    require(type(limit) is int and limit in (70, 110), "browser cutoff")
     run = trial.compose
     require(re.fullmatch("kestrel-qa-[a-f0-9]{16}", trial.name), "disposable project")
-    posture(run)
-    require(
-        sql(run, "control", "SELECT count(*) FROM kestrel.inference_attempts") == b"0", "no prior calls"
-    )
     ref = run("ps", "-q", "worker").stdout.strip().decode("ascii")
     require(re.fullmatch("[a-f0-9]{64}", ref), "one worker")
-    operator = Operator(grant, identity, partial(inspect, run))
     process = await asyncio.create_subprocess_exec(
         "docker",
         "exec",
@@ -151,18 +147,18 @@ async def period(trial, api, grant, identity):
         env=trial.env,
     )
     try:
-        async with asyncio.timeout(70):
+        async with asyncio.timeout(limit):
             require(
                 await asyncio.wait_for(process.stdout.readline(), 10) == b"attached\n", "worker channel"
             )
             bridge = asyncio.create_task(forward(operator, process))
             try:
-                browser = asyncio.create_task(asyncio.to_thread(chrome, trial, "period"))
+                browser = asyncio.create_task(execute())
                 done, _ = await asyncio.wait((bridge, browser), return_when=asyncio.FIRST_COMPLETED)
                 if bridge in done:
                     await bridge
                     raise RuntimeError("Browser channel ended early")
-                await browser
+                observed = await browser
                 process.stdin.close()
                 await asyncio.wait_for(bridge, 5)
                 require(await asyncio.wait_for(process.wait(), 5) == 0, "closed operator")
@@ -172,8 +168,7 @@ async def period(trial, api, grant, identity):
                 if not browser.done():
                     browser.cancel()
                 await asyncio.gather(bridge, browser, return_exceptions=True)
-            await readback(trial, api, operator.turn)
-            return operator.finish()
+            return observed
     finally:
         process.stdin.close()
         if process.returncode is None:
@@ -182,3 +177,17 @@ async def period(trial, api, grant, identity):
             except TimeoutError:
                 process.terminate()
                 await process.wait()
+
+
+async def period(trial, api, grant, identity):
+    """Called once, only from a reviewed operator, on the original QA worker."""
+    run = trial.compose
+    require(re.fullmatch("kestrel-qa-[a-f0-9]{16}", trial.name), "disposable project")
+    posture(run)
+    require(
+        sql(run, "control", "SELECT count(*) FROM kestrel.inference_attempts") == b"0", "no prior calls"
+    )
+    operator = Operator(grant, identity, partial(inspect, run))
+    await attached(trial, operator, lambda: asyncio.to_thread(chrome, trial, "period"))
+    await readback(trial, api, operator.turn)
+    return operator.finish()

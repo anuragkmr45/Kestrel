@@ -1,4 +1,4 @@
-"""R14. Reproduce the CPU stage table from a complete, sealed K36 directory."""
+"""R14. Reproduce sealed K36 stages, including a controlled paired stop."""
 
 import argparse
 import hashlib
@@ -12,7 +12,17 @@ from scripts.validation.compose_core import require
 from scripts.validation.host_cpu import PROFILE, cpu_stage
 from scripts.validation.load_browser import CASES
 from scripts.validation.load_resources import ROLES, safe
-from scripts.validation.load_score import API, CLOCKS, KINDS, MOCK, WORKER, integer, summary, within_wave
+from scripts.validation.load_score import (
+    API,
+    CLOCKS,
+    KINDS,
+    MOCK,
+    PAIRED,
+    WORKER,
+    integer,
+    summary,
+    within_wave,
+)
 from scripts.validation.project import ROOT
 from src.kestrel.http.contract import decode
 
@@ -21,14 +31,13 @@ REFS = ("submission_ref", "admitted_ref", "correlation_ref", "receipt_ref", "res
 CHECKS = ("acknowledged", "admitted", "dispatched", "witness", "settled", "verified")
 TIMES = (*CLOCKS, "service_ms", "queue_ms", "warehouse_ms")
 COUNTERS = ("issued", "http", "streams", "transports", "answered", "position")
-FILES = ("series.json", *(f"u{n}-{c}.json" for n in STAGES for c in (*CASES, "summary")))
 
 
 def canonical(value):
     return json.dumps(value, sort_keys=True, allow_nan=False, separators=(",", ":")).encode()
 
 
-def verify_position(case, row, position, seen, *, wall_ms):
+def verify_position(case, row, position, seen, *, wall_ms, paired=False):
     simulation = case == "simulation"
     keys = {*REFS, *TIMES, *CHECKS, *COUNTERS, "status", "failed_at", "stages_ms"}
     if simulation:
@@ -49,8 +58,9 @@ def verify_position(case, row, position, seen, *, wall_ms):
         "successful position",
     )
     stages = row["stages_ms"]
+    calls = PAIRED if paired else MOCK
     require(
-        stages.keys() == API | WORKER | (MOCK if simulation else set())
+        stages.keys() == API | WORKER | (calls if simulation else set())
         and all(integer(value) for value in stages.values())
         and row["warehouse_ms"] == stages["warehouse.execute"]
         and within_wave(row, wall_ms),
@@ -65,9 +75,21 @@ def verify_position(case, row, position, seen, *, wall_ms):
         seen.add(value)
 
 
-def read_series(folder, expected=None, *, require_host=False, cpu_rows=None):
+def read_series(
+    folder, expected=None, *, require_host=False, cpu_rows=None, paired=False, stages=STAGES
+):
+    """Accept a shorter paired series only at its first independently recomputed breach."""
     private(folder)
-    require(exact_entries(folder, FILES), "complete staged workload")
+    require(
+        type(stages) is tuple
+        and all(type(n) is int for n in stages)
+        and stages
+        and stages == STAGES[: len(stages)]
+        and (paired is True or stages == STAGES),
+        "stage order",
+    )
+    files = ("series.json", *(f"u{n}-{c}.json" for n in stages for c in (*CASES, "summary")))
+    require(exact_entries(folder, files), "complete staged workload")
     digest = hashlib.sha256()
 
     def read(name):
@@ -80,12 +102,22 @@ def read_series(folder, expected=None, *, require_host=False, cpu_rows=None):
 
     setup = read("series.json")
     require(setup["cases"] == list(CASES) and setup["users"] == list(STAGES), "series ordering")
+    route = "paired-qa" if paired else "cpu-mock"
+    require(type(paired) is bool and setup.get("route", "cpu-mock") == route, "release route")
     measured = setup.get("cpu_profile") == PROFILE
+    require(measured or not paired, "paired host coverage")
     require(measured or ("cpu_profile" not in setup and not require_host), "CPU measurement profile")
+    if paired:
+        require(
+            measured
+            and set(setup) == {"cases", "users", "baseline", "cpu_profile", "route"}
+            and all(type(n) is int for n in setup["users"]),
+            "paired measurement profile",
+        )
     base = setup["baseline"]
     safe(base, base)
     output, seen, recorded = [], set(), []
-    for users in STAGES:
+    for users in stages:
         waves, peaks, spills = [], {}, 0
         for case in CASES:
             wave = read(f"u{users}-{case}.json")
@@ -94,7 +126,7 @@ def read_series(folder, expected=None, *, require_host=False, cpu_rows=None):
                 wave["case"] == case
                 and wave["class"] == KINDS[case]
                 and len(wave["positions"]) == users
-                and set(wave["services"]) == set(ROLES)
+                and set(wave["services"]) == (set(ROLES) - ({"mock"} if paired else set()))
                 and integer(wave["wall_ms"]),
                 "wave coverage",
             )
@@ -112,7 +144,7 @@ def read_series(folder, expected=None, *, require_host=False, cpu_rows=None):
             require(integer(wave["warehouse"]["temp_bytes"], 2**63 - 1), "spill observation")
             spills += wave["warehouse"]["temp_bytes"]
             for position, value in enumerate(wave["positions"], 1):
-                verify_position(case, value, position, seen, wall_ms=wave["wall_ms"])
+                verify_position(case, value, position, seen, wall_ms=wave["wall_ms"], paired=paired)
             waves.append(wave)
         result = read(f"u{users}-summary.json")
         safe(result["host_after"], base)
@@ -124,7 +156,7 @@ def read_series(folder, expected=None, *, require_host=False, cpu_rows=None):
             == canonical(
                 {
                     "users": users,
-                    "route": "cpu-mock",
+                    "route": route,
                     "intact": True,
                     "host_after": result["host_after"],
                     **({"host_cpu": cpu} if measured else {}),
@@ -135,6 +167,13 @@ def read_series(folder, expected=None, *, require_host=False, cpu_rows=None):
             ),
             "summary mismatch",
         )
+        if paired:
+            decisions = {s["decision"] for s in stats.values()}
+            require(decisions <= {"below", "breach"}, "incomplete paired evidence")
+            if "breach" in decisions:
+                require(users == stages[-1], "growth after breach")
+            elif users == stages[-1]:
+                require(stages == STAGES, "unexplained stop")
         output.append((users, stats, sum(peaks.values()), spills))
         if measured:
             recorded.append((users, cpu))

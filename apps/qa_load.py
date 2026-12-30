@@ -1,4 +1,4 @@
-"""Fixed K36 principals. Only disposable, isolated synthetic CPU stages may select them."""
+"""Fixed K36 principals. Only disposable, isolated synthetic stages may select them."""
 
 import os
 import re
@@ -30,7 +30,7 @@ def roster():
         or os.environ.get("KESTREL_DATA_CLASS") != "synthetic_only"
         or os.environ.get("KESTREL_ENVIRONMENT") != "development"
         or os.environ.get("KESTREL_DASHBOARDS", "off") != "off"
-        or os.environ.get("INFERENCE_MODE") != "mock"
+        or os.environ.get("INFERENCE_MODE") not in ("mock", "paired-qa")
         or os.environ.get("KESTREL_OBSERVE") != "local"
     ):
         raise RuntimeError("Invalid disposable load profile")

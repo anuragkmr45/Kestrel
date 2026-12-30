@@ -11,6 +11,8 @@ services:
     configs:
       - {source: runtime_qa, target: /opt/kestrel/apps/runtime.py}
       - {source: observe_qa, target: /opt/kestrel/apps/monitor.py}
+      - {source: roster_qa, target: /opt/kestrel/apps/qa_load.py}
+      - {source: spans_qa, target: /opt/kestrel/src/kestrel/observations.py}
       - {source: access_qa, target: /opt/kestrel/src/kestrel/control/access.py}
       - {source: result_qa, target: /opt/kestrel/src/kestrel/control/results.py}
   worker:
@@ -21,9 +23,13 @@ services:
       - {source: observe_qa, target: /opt/kestrel/apps/monitor.py}
       - {source: access_qa, target: /opt/kestrel/src/kestrel/control/access.py}
       - {source: result_qa, target: /opt/kestrel/src/kestrel/control/results.py}
+      - {source: roster_qa, target: /opt/kestrel/apps/qa_load.py}
+      - {source: spans_qa, target: /opt/kestrel/src/kestrel/observations.py}
       - {source: worker_qa, target: /opt/kestrel/checks/browser_worker.py}
       - {source: meter_qa, target: /opt/kestrel/checks/model_meter.py}
 configs:
+  roster_qa: {file: ./apps/qa_load.py}
+  spans_qa: {file: ./src/kestrel/observations.py}
   runtime_qa: {file: ./apps/runtime.py}
   observe_qa: {file: ./apps/monitor.py}
   access_qa: {file: ./src/kestrel/control/access.py}

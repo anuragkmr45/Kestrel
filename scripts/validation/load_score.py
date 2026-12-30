@@ -47,6 +47,7 @@ WORKER = {
     "graph.complete",
 }
 MOCK = {"simulation.resolve", "simulation.execute"}
+PAIRED = {"inference.resolve", "inference.execute"}
 OUTCOMES = {
     "succeeded",
     "failed",
@@ -173,6 +174,7 @@ def summary(users, waves, *, healthy=True):
 @dataclass(repr=False)
 class Audit:
     users: int
+    paired: bool = field(default=False, kw_only=True)
     # Only a run-scoped opaque join handle leaves the process. Never persist the blinding value.
     salt: bytes = field(default_factory=lambda: token_bytes(32))
     ids: set = field(default_factory=set)
@@ -302,7 +304,7 @@ class Audit:
             require(
                 [(v["n"], v["call"], v["status"], v["bound"]) for v in calls]
                 == [(1, "health", "probe", True), (2, "analysis", "answered", True)],
-                "single simulated request",
+                "single period request",
             )
             if self.runtime is None:
                 self.runtime = calls[0]["runtime"]
@@ -310,10 +312,11 @@ class Audit:
                 uid(self.runtime)
                 and all(v["runtime"] == self.runtime for v in calls)
                 and integer(calls[1]["elapsed_ms"]),
-                "mock runtime continuity",
+                "period runtime continuity",
             )
             target["generation_ms"] = calls[1]["elapsed_ms"]
         else:
             require(not calls, "deterministic route")
-        observed = spans(api, API) | spans(worker, WORKER | MOCK if calls else WORKER)
+        route = PAIRED if self.paired else MOCK
+        observed = spans(api, API) | spans(worker, WORKER | route if calls else WORKER)
         target.update(stages_ms=observed, warehouse_ms=observed["warehouse.execute"], verified=True)

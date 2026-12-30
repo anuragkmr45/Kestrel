@@ -48,12 +48,27 @@ def utc(value: str) -> datetime:
     return timestamp
 
 
+def _profile(raw: bytes) -> Runtime:
+    info = frame(raw, _RUNTIME)
+    require(uuid4_text(info["run_id"]))
+    review_sampler(info["sampler_sha256"])
+    return observation(encode(info["runtime"], 2048), trusted_run=UUID(info["run_id"]))
+
+
+def capacity_runtime(raw: bytes, *, expires: datetime) -> Runtime:
+    """Only for the separate K36 series. Retain the grant reserve after listener expiry."""
+    runtime = _profile(raw)
+    require(
+        420 < (runtime.expires_at - datetime.now(UTC)).total_seconds() <= 450
+        and runtime.expires_at + timedelta(seconds=40) < expires
+    )
+    return runtime
+
+
 def resident(raw: bytes, *, expires: datetime, minimum: int = 60) -> Runtime:
     """The authenticated operator supplies the independently observed resident ID."""
-    info = frame(raw, _RUNTIME)
-    require(uuid4_text(info["run_id"]) and type(minimum) is int and minimum in (60, 240))
-    review_sampler(info["sampler_sha256"])
-    runtime = observation(encode(info["runtime"], 2048), trusted_run=UUID(info["run_id"]))
+    require(type(minimum) is int and minimum in (60, 240))
+    runtime = _profile(raw)
     require(
         minimum < (runtime.expires_at - datetime.now(UTC)).total_seconds() <= 300
         and runtime.expires_at <= expires

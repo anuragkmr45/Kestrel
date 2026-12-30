@@ -15,7 +15,7 @@ from scripts.validation.compose_drafts import sql
 from scripts.validation.compose_mock import EXCLUDE, KEEP, evidence
 from scripts.validation.compose_monitor import report
 from scripts.validation.compose_received import observed, validate
-from scripts.validation.project import ROOT, disposable, loopback
+from scripts.validation.project import ROOT, Trial, disposable, loopback, resources
 
 OVERLAYS = ("compose.test.yaml", "scripts/validation/load.yaml")
 ISSUE = """from apps.qa_load import roster
@@ -53,23 +53,41 @@ def pinned_builds():
 
 
 @contextmanager
-def pinned_project(count):
+def paired_project(*files, **env):
+    # Do not remove evidence when an offered operation might be unsettled.
+    trial = Trial(files, **env)
+    trial.check_empty()
+    try:
+        yield trial
+    except BaseException:
+        trial.compose("stop", "--timeout", "15", timeout=65)
+        raise
+    else:
+        trial.remove()
+        require(not resources(trial.name) and not trial.compose("ps", "-aq").stdout, "stage retired")
+
+
+@contextmanager
+def pinned_project(count, *, paired=False):
+    extra = ("scripts/validation/browser.yaml",) if paired else ()
     roles = pinned_builds()
     with tempfile.TemporaryDirectory() as private:
         path = Path(private) / "load-images.yaml"
         path.write_bytes(locked_services(roles))
-        with disposable(
-            *OVERLAYS, str(path), KESTREL_QA_USERS=str(count), KESTREL_WEB_PORT=loopback()
+        project = paired_project if paired else disposable
+        with project(
+            *OVERLAYS, *extra, str(path), KESTREL_QA_USERS=str(count), KESTREL_WEB_PORT=loopback()
         ) as trial:
             validate(trial, roles)
             yield trial, roles
 
 
 @contextmanager
-def stage(count, *, check_seed=False, worker=True):
+def stage(count, *, check_seed=False, worker=True, paired=False):
+    require(type(paired) is bool and (not paired or worker), "load route")
     require(type(count) is int and count in STAGES, "approved stage")
     require(shutil.disk_usage(ROOT).free >= 20 * 1024**3, "storage reserve")
-    with pinned_project(count) as (trial, roles):
+    with pinned_project(count, paired=paired) as (trial, roles):
         run = trial.compose
         run("up", "-d", "--no-build", "--pull", "never", "--wait", "control", "warehouse")
         run("run", "--rm", "-T", "--no-deps", "migrate")
@@ -98,12 +116,14 @@ def stage(count, *, check_seed=False, worker=True):
             "never",
             "--wait",
             "web",
-            "mock",
+            *(() if paired else ("mock",)),
             *(("worker",) if worker else ()),
         )
         if worker:
             posture(run)
         expected = {"api", "migrate", "web", "control", "warehouse", "mock"}
+        if paired:
+            expected.remove("mock")
         observed(run, roles, expected | ({"worker"} if worker else set()))
         require(
             run(

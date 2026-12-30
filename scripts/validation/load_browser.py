@@ -163,12 +163,13 @@ from apps.monitor import read
 for index,line in enumerate(sys.stdin.buffer):
     if index>=20: raise SystemExit(1)
     result=read(line)
+    if result["service"]!=sys.argv[1] or result["mode"]!=sys.argv[2]: raise SystemExit(1)
     if "snapshot_unavailable" in result["work"]["alerts"]: raise SystemExit(1)
     print(json.dumps(result["events"],separators=(",",":")))
 """
 
 
-def observations(run, service, rows):
+def observations(run, service, rows, *, paired=False):
     require(service in ("api", "worker") and 1 <= len(rows) <= 20, "match bounds")
     keys = [row["correlation"] for row in rows if row["correlation"]]
     require(len(set(keys)) == len(keys) and all(uid(k) for k in keys), "server correlations")
@@ -182,6 +183,8 @@ def observations(run, service, rows):
         "-B",
         "-c",
         MATCH,
+        service,
+        "paired-qa" if paired else "mock",
         stdin=("\n".join(keys) + "\n").encode(),
         timeout=60,
     )

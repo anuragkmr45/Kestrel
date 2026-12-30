@@ -47,9 +47,10 @@ def safe(current, baseline):
     )
 
 
-def containers(run):
+def containers(run, *, paired=False):
+    roles = set(ROLES) - ({"mock"} if paired else set())
     refs = run("ps", "-q", "--status", "running").stdout.decode().splitlines()
-    require(len(refs) == len(ROLES), "running service count")
+    require(len(refs) == len(roles), "running service count")
     fmt = '{{index .Config.Labels "com.docker.compose.service"}} {{.Id}} {{.State.StartedAt}} {{.RestartCount}} {{.State.Health.Status}} {{.State.OOMKilled}}'
     info = docker("inspect", "--format", fmt, *refs).stdout.decode().splitlines()
     result = {}
@@ -59,7 +60,7 @@ def containers(run):
             flags == ["0", "healthy", "false"] and re.fullmatch("[a-f0-9]{64}", ref), "healthy service"
         )
         result[name] = (ref, started)
-    require(set(result) == set(ROLES), "deployment identities")
+    require(set(result) == roles, "deployment identities")
     return result
 
 
@@ -86,9 +87,11 @@ def snapshot(services):
         return dict(zip(services, executor.map(sample, (p[0] for p in services.values())), strict=True))
 
 
-def usage(before, after):
+def usage(before, after, *, paired=False):
+    roles = tuple(name for name in ROLES if name != "mock" or not paired)
+    require(before.keys() == after.keys() == set(roles), "measured service set")
     result = {}
-    for name in ROLES:
+    for name in roles:
         left = before[name]
         right = after[name]
         elapsed = (right["at_ns"] - left["at_ns"]) // 1000
