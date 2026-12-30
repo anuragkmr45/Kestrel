@@ -19,6 +19,7 @@ from .offline_checks import require
 FILES = identity_store.FILES
 CONFIG = {"protocol", "enabled", "address", "source", "port", "worker"}
 WORKER = "worker.kestrel.test"
+MODEL_WORKER = "model-worker.test"
 PAIRING_SECONDS = 15 * 60
 EXTENSIONS = "subjectAltName,extendedKeyUsage,basicConstraints,keyUsage"
 
@@ -40,6 +41,11 @@ def server_extensions(raw, address):
         leaf_scope(raw, name="IP Address:" + address, role="TLS Web Server Authentication")
     except ValueError:
         raise ValueError("server_scope") from None
+
+
+def check_model_lifetime(start, end):
+    """The pairing allowance includes any issuer clock allowance on the leaf."""
+    require(start <= time() < end and end - start <= PAIRING_SECONDS, "model_certificate_lifetime")
 
 
 class ClientScope:
@@ -65,6 +71,9 @@ class ClientScope:
                 if self.leaf is None:
                     expires = ssl.cert_time_to_seconds(session.getpeercert()["notAfter"])
                     require(expires > time(), "worker_expiry")
+                    if self.worker == MODEL_WORKER:
+                        start = ssl.cert_time_to_seconds(session.getpeercert()["notBefore"])
+                        check_model_lifetime(start, expires)
                     await asyncio.to_thread(self._profile, der)
                     self.expires = expires
                     self.deadline = monotonic() + expires - time()
@@ -95,7 +104,7 @@ def check_config(config, model):
     protocol = "MAC-K21-002" if model else "MAC-R08-001"
     require(type(model) is bool and set(config) == CONFIG and config["enabled"] is True
             and config["protocol"] == protocol, "disabled")
-    require(model or config["worker"] == WORKER, "worker_profile")
+    require(config["worker"] == (MODEL_WORKER if model else WORKER), "worker_profile")
     gateway.private_pair(config["address"], config["source"], config["port"])
 
 
@@ -105,8 +114,7 @@ def parse(config, secret, now, *, model=False, valid_until=None):
             "credential")
     expires = datetime.fromisoformat(secret["expires_at"])
     require(expires.utcoffset() is not None, "expiry")
-    maximum = 3600 if model else PAIRING_SECONDS
-    require(1 <= (expires - now).total_seconds() <= maximum and type(config["worker"]) is str,
+    require(1 <= (expires - now).total_seconds() <= PAIRING_SECONDS and type(config["worker"]) is str,
             "expiry_or_worker")
     # A shorter certificate cannot make an overlong bearer acceptable.
     if valid_until is not None:
@@ -181,7 +189,12 @@ def server_material(folder, address, openssl, *, model=False):
         require((folder / name).read_bytes().split() == canonical.split(), error)
         label, _, value = run("x509", "-in", name, "-noout", "-enddate").strip().partition(b"=")
         require(label == b"notAfter" and value.endswith(b" GMT"), "certificate_time")
-        return datetime.fromtimestamp(ssl.cert_time_to_seconds(value.decode("ascii")), timezone.utc)
+        end = ssl.cert_time_to_seconds(value.decode("ascii"))
+        if model and name == cert:
+            start_label, _, start = run("x509", "-in", name, "-noout", "-startdate").strip().partition(b"=")
+            require(start_label == b"notBefore" and start.endswith(b" GMT"), "certificate_time")
+            check_model_lifetime(ssl.cert_time_to_seconds(start.decode("ascii")), end)
+        return datetime.fromtimestamp(end, timezone.utc)
 
     run("verify", "-x509_strict", "-check_ss_sig", "-verify_depth", "0", "-trusted", root,
         "-purpose", "sslserver", "-verify_ip", address, cert)

@@ -225,7 +225,7 @@ async def pair(backend, peaks, control, initial, seconds):
 
 
 async def serve(seconds):
-    require(type(seconds) is int and 1 <= seconds <= 900, "bounded_window")
+    require(type(seconds) is int and 1 <= seconds <= 300, "bounded_window")
     private = configuration()
     control = qualification_case.read()
     contexts = r08_probe.credentials()

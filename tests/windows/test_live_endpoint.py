@@ -66,6 +66,12 @@ class LiveControls(unittest.IsolatedAsyncioTestCase):
         secret = dict(token=self.token, expires_at=self.window.settings.expires_at.isoformat())
         identity, _ = endpoint.parse(config, secret, self.now, model=True)
         self.assertEqual(identity.worker, template["worker"])
+        with self.assertRaisesRegex(ValueError, "worker_profile"):
+            endpoint.parse(dict(config, worker=endpoint.WORKER), secret, self.now, model=True)
+        for seconds in (901, 3600):
+            stale = dict(secret, expires_at=(self.now + timedelta(seconds=seconds)).isoformat())
+            with self.assertRaisesRegex(ValueError, "expiry_or_worker"):
+                endpoint.parse(config, stale, self.now, model=True, valid_until=self.window.settings.expires_at)
         with self.assertRaises(ValueError):
             endpoint.parse(config, secret, self.now)
         with self.assertRaises(ValueError):
@@ -81,7 +87,7 @@ class LiveControls(unittest.IsolatedAsyncioTestCase):
               patch.object(endpoint, "configured") as configured,
               patch.object(live.resident, "resident") as start,
               patch.object(asyncio, "start_server") as listen):
-            for seconds in (True, 1.25, 0, 901):
+            for seconds in (True, 1.25, 0, 301, 900, 901):
                 with self.assertRaisesRegex(ValueError, "bounded_window"):
                     await live.serve(seconds)
             with self.assertRaisesRegex(ValueError, "K19"):

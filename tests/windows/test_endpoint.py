@@ -48,6 +48,13 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 endpoint.parse(self.config, {**self.secret, **delta}, self.now)
 
+    def test_model_leaf_age_includes_issuer_clock_allowance(self):
+        with patch.object(endpoint, "time", return_value=100):
+            endpoint.check_model_lifetime(95, 995)
+            for start, end in ((95, 996), (101, 130), (75, 100), (98, 99)):
+                with self.subTest(start=start, end=end), self.assertRaisesRegex(ValueError, "model_certificate"):
+                    endpoint.check_model_lifetime(start, end)
+
     def test_pairing_bearer_is_limited_even_if_the_chain_will_expire_first(self):
         cutoff = self.now + timedelta(minutes=2)
         for seconds in (900.000001, 901, 1800, 3600):
@@ -56,14 +63,17 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
             for limit in (None, cutoff):
                 with self.subTest(seconds=seconds, limit=limit), self.assertRaisesRegex(ValueError, "expiry"):
                     endpoint.parse(self.config, secret, self.now, valid_until=limit)
-            # The live service has a different credential and unchanged protocol.
-            live = dict(self.config, protocol="MAC-K21-002")
-            _, end = endpoint.parse(live, secret, self.now, model=True)
-            self.assertEqual(end, expiry)
+            # MAC-K21-007 restricts the separate model identity to the same 15 minutes.
+            live = dict(self.config, protocol="MAC-K21-002", worker=endpoint.MODEL_WORKER)
+            for limit in (None, cutoff):
+                with self.subTest(seconds=seconds, limit=limit), self.assertRaisesRegex(ValueError, "expiry"):
+                    endpoint.parse(live, secret, self.now, model=True, valid_until=limit)
             with self.assertRaisesRegex(ValueError, "disabled"):
                 endpoint.parse(self.config, secret, self.now, model=True)
         short = self.now + timedelta(seconds=900)
         _, end = endpoint.parse(self.config, self.secret, self.now)
+        self.assertEqual(end, short)
+        _, end = endpoint.parse(live, self.secret, self.now, model=True)
         self.assertEqual(end, short)
         excessive = dict(self.secret, expires_at=(self.now + timedelta(seconds=3601)).isoformat())
         with self.assertRaisesRegex(ValueError, "expiry"):
@@ -150,8 +160,9 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
             endpoint.context(folder, "127.0.0.1", openssl, model=True)
         for leaf in ("root.crt", "server.crt", "server.key"):
             shutil.copyfile(folder / leaf, folder / ("model-" + leaf))
-        model = endpoint.context(folder, "127.0.0.1", openssl, model=True)
-        self.assertEqual(model.verify_mode, ssl.CERT_REQUIRED)
+        # Renaming the long-lived synthetic test material cannot qualify a model identity.
+        with self.assertRaisesRegex(ValueError, "model_certificate_lifetime"):
+            endpoint.context(folder, "127.0.0.1", openssl, model=True)
         with self.assertRaises(subprocess.CalledProcessError):
             endpoint.context(folder, private(4), openssl)
         for name in ("endpoint.json", "identity.json"):
@@ -181,6 +192,26 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
             f.write((other / "ca.crt").read_bytes())
         with self.assertRaisesRegex(ValueError, "issuer_scope"):
             endpoint.context(folder, "127.0.0.1", openssl)
+
+    def test_short_model_leaf_requires_a_verified_client(self):
+        folder, openssl, _ = self.issuer()
+        (folder / "index").touch(exist_ok=False)
+        (folder / "short.cnf").write_text(
+            "[ca]\ndefault_ca=local\n[local]\ndatabase=index\nserial=serial\nnew_certs_dir=.\ncertificate=ca.crt\n"
+            "private_key=ca.key\ndefault_md=sha256\npolicy=policy\n[policy]\ncommonName=supplied\n"
+            "[leaf]\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n"
+            "extendedKeyUsage=serverAuth\nsubjectAltName=IP:127.0.0.1\n", encoding="ascii")
+        end = (self.now + timedelta(minutes=12)).replace(microsecond=0)
+        subprocess.run([openssl, "ca", "-config", "short.cnf", "-batch", "-rand_serial", "-notext",
+                        "-extensions", "leaf", "-enddate", end.strftime("%y%m%d%H%M%SZ"),
+                        "-in", "server.csr", "-out", "model-server.crt"],
+                       cwd=folder, stdin=subprocess.DEVNULL, timeout=6, check=True, capture_output=True)
+        for item in ("root.crt", "server.key"):
+            shutil.copyfile(folder / item, folder / ("model-" + item))
+        tls, expires = endpoint.server_material(folder, "127.0.0.1", openssl, model=True)
+        self.assertEqual(expires, end)
+        self.assertEqual(tls.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(tls.verify_flags & ssl.VERIFY_X509_STRICT)
 
     def test_two_real_lifetimes_use_the_first_expiration(self):
         folder, openssl, _ = self.issuer()
@@ -218,7 +249,7 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
         cutoff = self.now + timedelta(minutes=2)
         for model in (False, True):
             names = endpoint.identity_store.MODEL_FILES if model else endpoint.FILES
-            config = dict(self.config, protocol="MAC-K21-002") if model else self.config
+            config = dict(self.config, protocol="MAC-K21-002", worker=endpoint.MODEL_WORKER) if model else self.config
             (folder / names[0]).write_bytes(fixture.encode(config))
             (folder / names[1]).write_bytes(fixture.encode(self.secret))
             for name in names[2:]:

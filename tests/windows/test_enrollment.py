@@ -27,6 +27,65 @@ class Enrollment(unittest.TestCase):
         return en.prepare(folder or self.root, OWNER, address, self.openssl, create=create,
                           expected_request=expected_request)
 
+    def retired(self):
+        self.pending(create=True)
+        template = dict(protocol="MAC-R08-001", enabled=False, address=None, source=None, port=None,
+                        worker="worker.kestrel.test")
+        (self.root / store.FILES[0]).write_bytes(fixture.encode(template))
+        for name in store.FILES[2:4]:
+            (self.root / name).write_bytes(b"retired public metadata")
+        return {file.name: file.read_bytes() for file in self.root.iterdir()}
+
+    def model(self, **kwargs):
+        return en.prepare(self.root, OWNER, ADDRESS, self.openssl, model=True, **kwargs)
+
+    def test_model_enrollment_preserves_retirement_and_rejects_key_or_request_reuse(self):
+        old = self.retired()
+        with self.assertRaisesRegex(ValueError, "no_request"):
+            self.model(create=False)
+        self.assertTrue(self.model(create=True)["key_created"])
+        request = self.root / en.MODEL_REQUEST
+        key = self.root / en.MODEL_KEY
+        raw = request.read_bytes()
+        self.assertTrue(self.model(create=False, expected_request=raw)["request_verified"])
+        self.assertFalse(self.model(create=True)["created"])
+        self.assertEqual({name: (self.root / name).read_bytes() for name in old}, old)
+        with self.assertRaisesRegex(ValueError, "review_existing_store"):
+            self.pending()
+        with self.assertRaisesRegex(ValueError, "request_changed"):
+            self.model(create=False, expected_request=old[en.REQUEST])
+        request.write_bytes(old[en.REQUEST])
+        with self.assertRaisesRegex(ValueError, "request_subject"):
+            self.model(create=False)
+        key.write_bytes(old[en.KEY])
+        with self.assertRaisesRegex(ValueError, "separate_model_key"):
+            self.model(create=False)
+
+    def test_model_enrollment_rejects_a_partial_or_active_store(self):
+        with self.assertRaisesRegex(ValueError, "review_retired_store"):
+            self.model(create=True)
+        old = self.retired()
+        for name in (store.FILES[1], en.MODEL_KEY, en.MODEL_REQUEST, store.MODEL_FILES[1], "stop", "unknown"):
+            with self.subTest(name=name):
+                item = self.root / name
+                item.write_bytes(b"occupied")
+                with self.assertRaisesRegex(ValueError, "review_retired_store"):
+                    self.model(create=True)
+                self.assertEqual(item.read_bytes(), b"occupied")
+                item.unlink()
+        file = self.root / store.FILES[0]
+        file.write_bytes(fixture.encode(dict(fixture.decode(old[file.name]), enabled=True)))
+        with self.assertRaisesRegex(ValueError, "unretired_pair"):
+            self.model(create=True)
+        self.assertEqual(set(old), {p.name for p in self.root.iterdir()})
+
+    def test_model_gate_precedes_inspecting_the_actual_store(self):
+        with (patch.object(en.pilot_gates, "check", side_effect=ValueError("held")) as gate,
+              patch.object(store, "directory") as directory, self.assertRaisesRegex(ValueError, "held")):
+            en.request(model=True, create=True)
+        gate.assert_called_once_with("K21")
+        directory.assert_not_called()
+
     def test_only_one_whole_canonical_request_may_leave_the_store(self):
         self.pending(create=True)
         path = self.root / en.REQUEST

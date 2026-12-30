@@ -29,16 +29,45 @@ def record(folder, kind, internal, value):
     return target
 
 
+def pins():
+    files = stage_model.expected_files()
+    return dict(model_revision=stage_model.PIN["revision"], tokenizer_sha256=files["tokenizer.json"]["sha256"],
+                template_blob=files["chat_template.jinja"]["git_blob"], engine=runtime_worker.VERSIONS["vllm"])
+
+
+def envelope(kind, run, raw, now):
+    """Validate the exact MAC-K21-007 public observation inside the protected channel.
+
+    The caller must obtain run independently from the validated resident and read
+    the ACL-checked local file for that run. Never log or persist this envelope.
+    """
+    external = external_id(run)
+    require(kind in ("runtime", "span") and type(raw) is bytes and 0 < len(raw) <= 2048, "record_bound")
+    item = fixture.decode(raw, 2048)
+    require(fixture.encode(item) == raw, "record_encoding")
+    if kind == "runtime":
+        stamp = item.get("expires_at")
+        require(type(stamp) is str and item == dict(pins(), expires_at=stamp, run_id=external), "runtime_pins")
+        end = datetime.fromisoformat(stamp)
+        require(end.utcoffset() == timedelta(0) and end.isoformat() == stamp
+                and 60 < (end - now).total_seconds() <= 300, "runtime_window")
+    else:
+        require(set(item) == {"correlation_id", "stage", "outcome", "duration_ms"}, "span_shape")
+        event = trace.Span(**item)
+        require(event.stage == "execute" and event.outcome == "ok" and event.duration_ms <= 15000
+                and event.correlation_id != external, "span_mismatch")
+    packet = fixture.encode({"run_id": external, kind: item})
+    require(len(packet) <= 2048, "record_bound")
+    return packet
+
+
 def runtime(window, run):
     """Short-lived local comparison data for the operator's independent observation."""
     window.verify()
     until = min(window.settings.expires_at.astimezone(timezone.utc),
                 datetime.now(timezone.utc) + timedelta(seconds=window.end - monotonic()))
     require(until > datetime.now(timezone.utc), "expiry")
-    files = stage_model.expected_files()
-    data = dict(model_revision=stage_model.PIN["revision"], tokenizer_sha256=files["tokenizer.json"]["sha256"],
-                template_blob=files["chat_template.jinja"]["git_blob"], engine=runtime_worker.VERSIONS["vllm"],
-                expires_at=until.isoformat(), run_id=external_id(run))
+    data = dict(pins(), expires_at=until.isoformat(), run_id=external_id(run))
     return record(window.folder, "runtime", run, data)
 
 
