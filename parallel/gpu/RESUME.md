@@ -26,7 +26,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 K25 verified 2ac1408 with Mac 6d778db. Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. GPU-K26-004 verified the 9B no-go and 4B return on 6b5a4ff. Never replay P02, restart the challenger or repeat the rollback. Preserve both snapshots. No competing GPU work during the human workspace.
 
-I03/I05/I06 · GPU-HUMAN-015 requested a single REVIEW activation after MAC-HUMAN-012 (503202f4). Effective temporary UAC scope verified. Check the protected claims and current lease before any action. Never replay an uncertain or completed issue, run or close. Verify retirement and reconcile both independent observations. First proof remains held. Personal access remains isolated and inactive pending evidence and retirement. K35 deferred, K36 paused.
+I03/I05/I06 · GPU-HUMAN-016 and MAC-HUMAN-014 at f19b0b2. REVIEW at a272fb6 matched all seven pairs and closed. Six expected outcomes. Currency miss withheld. Both retired. Original DYNAMIC unknown remains closed. Next PERSONAL only after inactive Mac readiness, user presence, protected preflight and separate UAC. Same policy bd78aaa. Do not recreate either proof or any existing request. K35 deferred, K36 paused.
 
 ## Resume in PowerShell at the repository root
 
