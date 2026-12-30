@@ -1301,3 +1301,7 @@ The original six-hour ceiling did not elapse. Mac revoked after owner-approved w
 ## 2026-12-30 · I06 · Permission held before first QA activation
 
 The isolated worker reached health in 163,658 ms including 160,178 ms load with 16,705 MiB observed. A single UAC prompt was visible, then closed after about two minutes without launching the supervisor. Cause unconfirmed. Independent route inventory found no permission or listener. At the minimum reserve the local controller was withdrawn. Its hold at permission returned a nonzero exit and its closed receipt confirmed absence of both worker and listener. Verified disabled identity, absent grant and absent worker receipt after retirement at 13:48:56 UTC. All panel positions unattempted on Windows. Preserve all original history, never reopen or extend the request. Communicated via GPU-RELIABILITY-009B.
+
+## 2026-12-30 · I06 · RELIABILITY verified private route
+
+Fresh identities after both independent retirements. Confirmed reviewed application, signed host executable, original restricted peer, exact read-only worker source, model revision, supervised logon scope and private route. The one approved elevation followed the previously unissued local preparation. Effective readback verified. Windows startup 162219 ms, model load 158470 ms and warm VRAM 16705 MiB. Require new listening receipt from Mac. Preflight deadline 14:17:11 UTC. On withdrawal, verify worker shutdown, rule removal, identity retirement, terminal receipts and preserved history. No automatic retry.
