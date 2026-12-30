@@ -5,8 +5,9 @@ from dataclasses import dataclass, replace
 from decimal import Decimal, localcontext
 
 from apps.interactive.catalogue import browse, permit, references, snapshot
-from apps.interactive.changes import all_periods, checkpoint_change, direct_aggregate
+from apps.interactive.changes import all_periods, checkpoint_change, direct_aggregate, operand_slot
 from apps.interactive.constraints import clear_scope, predicate_text
+from apps.interactive.entities import vocabulary
 from apps.interactive.intent import verify_intent
 from apps.interactive.language import cues, folded, literal, noun_forms
 from apps.interactive.period_check import calendar_mentions
@@ -17,6 +18,10 @@ from src.kestrel.http.contract import encode
 
 QUESTIONS = {
     "metric": "Which certified metric or explicit operation on a column should I use?",
+    "operand_missing": "The proposed filter did not match your selection. Specify the field and value to keep or exclude.",
+    "operand_conflict": "This edit would also change another condition. Name the field and the exact replacement.",
+    "edit_measure": "The proposed change would alter the previous measure. Confirm which calculation to keep.",
+    "interrupted": "The last change was not confirmed. Restate the full question with its filters and dates, or choose Branch from here on a verified answer.",
     "date": "Which date field and complete reporting period should I use?",
     "grouping": "Which authorized field should define each group?",
     "filter": "Which field and value should I filter on? You can choose a value from the active analysis.",
@@ -83,15 +88,27 @@ def exclude(ctx, fragment, prior):
         "grouping",
     )
     name = prior.dimensions[0]
-    label = saved["rows"][0][0]
-    check(label and name in ctx.role("filter"), "filter")
+    value = saved["rows"][0][0]
+    check(value and name in ctx.role("filter"), "filter")
+    # Grouped rows contain physical values. Bind their reviewed public names
+    # before checkpointing a rank exclusion, even if no label was typed.
+    choices = list(vocabulary(fragment.columns[name]["rules"]))
+    if choices:
+        names = {label for label, param, _ in choices if param == value}
+        check(len(names) == 1, "filter")
+        label = names.pop()
+        check(all(k != label or param == value for k, param, _ in choices), "filter")
+    else:
+        label = value
     existing = next((x for x in ctx.values if x.column == name and x.label == label), None)
     if not existing:
         check(len(ctx.values) < 20, "filter")
         existing = Value(id=f"v{len(ctx.values) + 1}", column=name, label=label)
         ctx = context_copy(ctx, values=[*ctx.values, existing])
         keys = {**fragment.keys, existing.id: ["v", *fragment.keys[name][1:], label]}
-        fragment = replace(fragment, keys=keys)
+        fragment = replace(fragment, keys=keys, parameters={**fragment.parameters, existing.id: value})
+    else:
+        check(fragment.parameters.get(existing.id, label) == value, "filter")
     return ctx, fragment, Filter(column=name, op="ne", value=existing.id)
 
 
@@ -109,6 +126,28 @@ def filter_change(p, request, fragment):
     prior = request.state
     if p.edit == "clear":
         clear_scope(request, fragment, p)
+        return inherit_fields(p, request, fragment)
+    slot = operand_slot(request, fragment)
+    if slot:
+        target = Filter(column=slot[0], op=slot[1], value=slot[2])
+        old = set(prior.filters)
+        declared = set(p.filters)
+        # A fresh broad query must never stand in for a requested filter.
+        check(target in declared or target in old and p.edit == "inherit", "operand_missing")
+        check(declared <= old | {target}, "operand_conflict")
+        same_field = [f for f in old if f.column == target.column]
+        if p.edit == "replace":
+            check(
+                len(same_field) == 1 and target.op == same_field[0].op == "eq",
+                "operand_conflict",
+            )
+        if set(cues(request.question).split()) & {"switch", "change", "replace", "instead"}:
+            check(p.edit == "replace" and same_field, "operand_conflict")
+        if p.edit == "replace":
+            # A partial echo of earlier filters on a different column may
+            # not delete the rest of that column's exclusions or bounds.
+            echoed = {f.column for f in declared} - {target.column}
+            check(all(f in declared for f in old if f.column in echoed), "operand_conflict")
         return inherit_fields(p, request, fragment)
     if not prior or not fragment.saved or p.edit not in ("add", "replace") or not p.filters:
         return p
@@ -217,7 +256,7 @@ def inherit_fields(p, request, fragment):
     prior = request.state
     check(prior and fragment.saved and not fragment.ambiguous, "ambiguous")
     check(not p.source or p.source == prior.source, "scope")
-    check(not p.measures or p.measures == prior.measures, "metric")
+    check(not p.measures or p.measures == prior.measures, "edit_measure")
     check(not p.dimensions or p.dimensions == prior.dimensions, "grouping")
     check(not p.links or p.links == prior.links, "scope")
     reporting = p.edit == "clear" and any(calendar_mentions(cues(request.question)))
@@ -753,7 +792,7 @@ def answer(proposal, request, fragment, warehouse, actor, *, scope, cancel):
         if p.intent == "unsupported":
             return clarification("unavailable")
         if p.intent == "clarify":
-            return clarification(p.reason)
+            return clarification("interrupted" if fragment.interrupted else p.reason)
         if p.intent == "schema":
             return schema(p, request, fragment, warehouse, actor)
         if p.intent in ("visualize", "explain", "sql", "dashboard"):
@@ -778,6 +817,9 @@ def answer(proposal, request, fragment, warehouse, actor, *, scope, cancel):
         data = execute(warehouse, actor, ctx, fragment, plan, cancel=cancel)
         return present(ctx, fragment, plan, data)
     except Clarify as exc:
-        return clarification(str(exc))
+        reason = str(exc)
+        if fragment.interrupted and reason in {"scope", "ambiguous", "metric"}:
+            reason = "interrupted"
+        return clarification(reason)
     except (KeyError, ValueError, OverflowError):
         return clarification("calculation")

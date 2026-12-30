@@ -210,8 +210,11 @@ def time_evidence(ctx, p, raw, words):
         check(dated or p.grain != "none", "date")
 
 
-def previous_reference(words):
-    return words & {
+def previous_reference(text):
+    # An independently validated numeric comparator has no historical
+    # referent. Other uses, including "those above 5", still need a checkpoint.
+    rest = re.sub(r"\babove(?=\s+-?\d+(?:\.\d+)?\b)", " ", text)
+    return set(re.findall(r"[\w\u0900-\u097f]+", rest)) & {
         "that",
         "those",
         "them",
@@ -244,7 +247,7 @@ def verify_intent(ctx, fragment, p, raw):
     if fragment.interrupted:
         # A fresh proposal still needs a self-contained, authorized subject.
         # Do not trust a missing continuation flag or an inferred count.
-        check(not previous_reference(words) and bound and not raw.follow_up, "ambiguous")
+        check(not previous_reference(text) and bound and not raw.follow_up, "interrupted")
 
     wants_count = bool(words & {"count", "counts", "many", "number"})
 

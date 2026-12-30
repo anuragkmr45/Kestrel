@@ -6,7 +6,7 @@ from itertools import pairwise
 
 from apps.interactive.language import cues, literal, noun_forms
 from apps.interactive.period_check import calendar_mentions, calendar_numbers, period_offset
-from apps.interactive.query import NUMERIC, check, typed
+from apps.interactive.query import NUMERIC, Clarify, check, typed
 from apps.interactive.ranking import direction
 from apps.interactive.wire import Column, Table, ordered_links
 
@@ -22,6 +22,23 @@ _NULL = re.compile(
     r"\b(?:missing|absent|nulls?|unrecorded|unknown|incomplete|present|nonnull|populated|blank|empty)\b"
 )
 _GROUP = r"(?:by|per|for each|each|every|across|breakdown of|grouped on)"
+
+
+def _terms(words):
+    return frozenset(words.split())
+
+
+SELECTION = _terms(
+    "keep retain include select focus restrict narrow limit filter show use exclude excluding "
+    "except without skip omit omitting remove drop only just replace change switch instead "
+    "not including wahi dikhana dikhao rakho रखो दिखाओ"
+)
+SELECTION_GLUE = _terms(
+    "now again then please me the on in with to from for of at as a an also it this these "
+    "those them results result rows that same and or what how about is equals equal where "
+    "particular but all remaining everything row leave out add too give ko ka ki ke liye "
+    "ab aur भी अब को का की के लिए और में"
+)
 
 
 def check_conjunction(ctx, filters, parameters=None):
@@ -209,16 +226,30 @@ def local_fields(text, fields, start, end):
     return [hit for hit in fields if lo <= hit[0] and hit[1] <= hi]
 
 
-def operator(before, after):
+def operator(before, after, *, another_operand=False):
     # Comparators belong to the adjacent value. Reject unsupported alternatives.
+    if re.search(
+        r"\b(?:not|never|without|don't|do not|मत|mat)\s+(?:exclude|excluding|drop|skip|omit|omitting|remove|except|without|not)\b",
+        before,
+    ) or re.match(r"\s+(?:ko |को )?(?:not (?:excluded|omitted)|(?:except|remove) not)\b", after):
+        raise Clarify("operand_conflict")
     for op, cue in _RANGE:
         if re.search(cue + r"\s*$", before) or re.match(r"\s+(?:or )?" + cue + r"\b", after):
             return op
     if re.search(r"(?:!=|<>|≠)\s*$", before):
         return "ne"
     clause = re.split(r"(?:\b(?:but|and|where|while|then)\b|[,;])", before)[-1]
-    if re.search(r"\b" + _NEG + r"\b", clause) or re.match(
-        r"\s+(?:ko |को )?(?:except|without|not|remove)\b", after
+    # A connective before another value starts that next condition. In
+    # "in A except B" the first value is positive, the second is negative.
+    # Keep explicit postpositions and terminal suffixes on their own value.
+    suffix = re.match(r"\s+(?:ko |को )(?:except|without|not|remove)\b", after)
+    terminal = not another_operand and re.fullmatch(r"\s+(?:except|without|not|remove)[\s?.!,।]*", after)
+    if (
+        re.search(r"\b" + _NEG + r"\b", clause)
+        or re.search(r"\b(?:everything|everyone|all|anything) but\s+$", before)
+        or re.match(r"\s+not (?:included|allowed|kept)\b", after)
+        or suffix
+        or terminal
     ):
         return "ne"
     return "eq"
@@ -505,6 +536,39 @@ def require_explicit_operands(ctx, fragment, raw, text, fields, literals, visibl
             ):
                 continue
             require_at(end, nouns)
+    # An inclusion request cannot vanish just because the bounded vocabulary
+    # does not contain its value. Leave time, rank and named calculations to
+    # their own independent checks.
+    if ctx.state:
+        introduced = re.match(
+            r"^(?:(?:now|please|then|show|use|me|the|ab|अब)\s+)*"
+            r"(?:only|just|keep|retain|focus on|restrict to|limit to|filter to|narrow to|"
+            r"what about|how about|for|including|include|select)\s+",
+            text,
+        )
+        if introduced or literals and raw.follow_up:
+            # Mask every identified phrase independently. A single good match
+            # cannot cover another, unregistered value in the same selection.
+            remaining = list(text)
+            for a, b in [*literals, *((a, b) for a, b, _ in fields)]:
+                remaining[a:b] = " " * (b - a)
+            tail = "".join(remaining)
+            analytical = (
+                any(direction(tail))
+                or calendar_numbers(tail)
+                or any(re.search(literal(cues(m.name)), text) for m in ctx.metrics)
+                or re.search(
+                    r"\b(?:top|bottom|first|last|previous|current|years?|months?|weeks?|quarters?|"
+                    r"days?|yesterday|today|by|per|group|compare|count|sum|total|"
+                    r"minimum|min|maximum|max|avg|average|mean|median|distinct|between|above|below|over|under)\b",
+                    tail,
+                )
+            )
+            if not analytical and not _NULL.search(text):
+                residue = set(re.findall(r"[\w\u0900-\u097f]+", tail))
+                check(residue <= SELECTION | SELECTION_GLUE, "operand_missing")
+                check(literals or fields, "operand_missing")
+
     # Only registered units or an explicit scoped literal can support a
     # requested denomination. Never guess an exchange rate or drop a code.
     units = {
@@ -690,7 +754,11 @@ def verify_predicates(ctx, fragment, p, raw):
             options = {pair for pair in options if pair[0] in candidates}
         check(len(options) == 1, "ambiguous")
         key, label = next(iter(options))
-        op = intervals[(start, end)][1] if (start, end) in intervals else operator(gap, post)
+        op = (
+            intervals[(start, end)][1]
+            if (start, end) in intervals
+            else operator(gap, post, another_operand=pos + 1 < len(items))
+        )
         if last and last[1] == "ne" and re.fullmatch(r"\s*(?:and|,|nor|, and|&)\s*", gap):
             op = "ne"
         if (

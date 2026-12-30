@@ -6,7 +6,7 @@ only carry forward verified slots, or ask for clarification when a slot disagree
 
 import re
 
-from apps.interactive.constraints import find_fields, names_for
+from apps.interactive.constraints import SELECTION, SELECTION_GLUE, find_fields, names_for, operator
 from apps.interactive.language import cues, literal
 from apps.interactive.period_check import calendar_mentions, period_offset
 from apps.interactive.query import check
@@ -88,6 +88,65 @@ def group_slots(text, ctx, fragment):
         selected.append(group)
         chars[a:b] = " " * (b - a)
     return selected, "".join(chars)
+
+
+def operand_slot(ctx, fragment):
+    """Identify a short change using a single authorized value, independently of the model.
+
+    Do not infer a predicate from a pronoun, an arbitrary noun or a partial list.
+    The original wording must select a value. The proposal must supply the same
+    field, polarity and value before the other accepted slots can carry over.
+    """
+    prior = ctx.state
+    if not prior or not fragment.saved:
+        return None
+    text = cues(ctx.question)
+    refs = ctx.refs()
+    active = {prior.source}
+    for link in prior.links:
+        active.update((refs[refs[link].left].table, refs[refs[link].right].table))
+    hits = {}
+    for value in ctx.values:
+        if refs[value.column].table not in active or refs[value.column].type != "text":
+            continue
+        # An earlier filter in the same projection is not evidence of a new edit.
+        for label in (value.label, *fragment.mentions.get(value.id, ())):
+            if not label.strip():
+                continue
+            for match in re.finditer(literal(cues(label)), text):
+                hits.setdefault(match.span(), set()).add(value.id)
+    if len(hits) != 1:
+        return None
+    (left, right), matches = next(iter(hits.items()))
+    rest = list(text)
+    rest[left:right] = " " * (right - left)
+    labels = find_fields("".join(rest), names_for(ctx, fragment, active))
+    for a, b, keys in labels:
+        if not any(refs[v].column in keys for v in matches):
+            return None
+        rest[a:b] = " " * (b - a)
+    wording = "".join(rest)
+    words = set(re.findall(r"[\w\u0900-\u097f]+", wording))
+    if words - SELECTION - SELECTION_GLUE or re.search(
+        r"""[^\w\u0900-\u097f\s"'“”‘’,.?!।=<>≠]""", wording
+    ):
+        return None
+    if labels:
+        matches = {v for v in matches if all(refs[v].column in ids for _, _, ids in labels)}
+    check(len(matches) == 1 and not fragment.ambiguous, "ambiguous")
+    key = next(iter(matches))
+    col = refs[key].column
+    # A leading conjunction continues the conversation. A conjunction
+    # following the operand can announce a second, missing value.
+    how = operator(text[:left], text[right:])
+    check(
+        "or" not in words
+        and not re.search(r"\band\b", text[right:])
+        and not re.search(r"\bnot\s+(?:only|just|exclude|remove|omit|except|without)\b", wording)
+        and not (how == "ne" and words & {"only", "just", "keep", "include"}),
+        "operand_conflict",
+    )
+    return col, how, key
 
 
 def checkpoint_change(p, ctx, fragment):

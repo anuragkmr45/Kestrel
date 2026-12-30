@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 
+from apps.interactive.catalogue import annotation
 from apps.interactive.language import cues, folded, literal
 from apps.interactive.period_check import calendar_numbers
 from apps.interactive.wire import Value, clean, valid
@@ -92,6 +93,58 @@ def phrases(text, quoted, labels):
     return list(candidates)[:36]
 
 
+def prior_operands(text, saved, columns, public, closed, quoted):
+    """Rebind only named, displayed text dimensions in the current permission scope.
+
+    A previous result is never a replacement dictionary for a restricted field. Do
+    not add its measures, dates, hidden identifiers or unmentioned rows to a prompt.
+    """
+    if not saved or saved.get("kind") != "query" or saved.get("truncated"):
+        return
+    rows = saved.get("rows", [])
+    if not 0 < len(rows) <= 100:
+        return
+    state = saved["state"]
+    plan = state["plan"]
+    shift = int(plan["grain"] != "none")
+    if len(plan["dimensions"]) + shift != saved.get("dimensions"):
+        return
+    reserved = {folded(n) for c in public for n in [c.name, *columns[c.id]["rules"].get("aliases", [])]}
+    quoted = {folded(s) for s in quoted}
+    authorized = {
+        (columns[c.id]["id"], columns[c.id]["att"]): c.id
+        for c in public
+        if c.type == "text" and {"group", "filter"} <= set(c.roles) and not closed.get(c.id)
+    }
+    for pos, name in enumerate(plan["dimensions"], shift):
+        kind, oid, att = state["bindings"][name]
+        key = authorized.get((oid, att))
+        if kind != "c" or not key or saved["types"][pos] != "text":
+            continue
+        for label in dict.fromkeys(row[pos] for row in rows):
+            if not isinstance(label, str) or not label.strip() or len(label) > 80:
+                continue
+            word = folded(label)
+            if not word or not any(c.isalpha() for c in word) or word not in text:
+                continue
+            if not re.search(literal(word), text) or annotation(label, 80) != label:
+                continue
+            # A displayed word such as "Total" must not capture the operation
+            # in a later request. Require quotes for an overlapping name.
+            if word not in quoted and (
+                word in reserved
+                or re.fullmatch(
+                    r"(?:in|by|on|is|me|at|for|with|or|and|a|all|only|the|any|now|it|please|"
+                    r"show|filter|group|except|without|not|exclude|include|compare|top|bottom|"
+                    r"first|last|previous|next|year|month|week|day|quarter|total|count|sum|"
+                    r"avg|average|mean|min|minimum|max|maximum|rank|median|missing|empty|null)",
+                    cues(word),
+                )
+            ):
+                continue
+            yield word, (key, label, label)
+
+
 def value_candidates(question, saved, columns, public, cap):
     result = Choices(cap)
     text = folded(question)
@@ -128,10 +181,26 @@ def value_candidates(question, saved, columns, public, cap):
         for value in saved["state"]["bindings"].values():
             if value[0] == "v":
                 for key, c in columns.items():
-                    if [c["id"], c["att"]] == value[1:3]:
+                    if key in names and [c["id"], c["att"]] == value[1:3]:
+                        # Do not resurrect an unlisted member after a vocabulary
+                        # change. A missing binding stops Fragment.restore.
+                        if by_key[key] and value[3] not in by_key[key]:
+                            continue
                         param = by_key[key].get(value[3], value[3])
                         valid(param is not None)
                         result.put(key, value[3], param)
+    # Only exact references to previously displayed groups. Keep them out of the
+    # fuzzy vocabulary. A case-folded collision must not choose either spelling.
+    displayed = defaultdict(set)
+    for word, entry in prior_operands(text, saved, columns, public, by_key, quoted):
+        displayed[word].add(entry)
+    for word, items in displayed.items():
+        choices = set(aliases[word]) | items
+        if len(choices) != 1:
+            result.ambiguous = True
+        else:
+            aliases[word] = list(choices)
+
     occupied = []
     for word in sorted(aliases, key=len, reverse=True):
         for hit in re.finditer(literal(word), text):
@@ -154,7 +223,10 @@ def value_candidates(question, saved, columns, public, cap):
         if not hits:
             continue
         matches = {
-            entry for alias, entries in aliases.items() if near(token, alias) for entry in entries
+            entry
+            for alias, entries in aliases.items()
+            if alias not in displayed and near(token, alias)
+            for entry in entries
         }
         if matches:
             occupied.extend(hit.span() for hit in hits)
@@ -176,6 +248,10 @@ def value_candidates(question, saved, columns, public, cap):
             continue
         if item.type == "text" and not by_key[item.id]:
             for label in quoted:
+                # A uniquely rebound display label already has a canonical
+                # spelling and physical column. Do not invent new candidates.
+                if folded(label) in displayed:
+                    continue
                 result.put(item.id, label, label)
         if item.type in ("number", "integer") and any(
             re.search(literal(n), text) for n in names[item.id]
