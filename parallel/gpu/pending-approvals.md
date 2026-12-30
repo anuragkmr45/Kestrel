@@ -11,7 +11,7 @@ Review on return. Anurag Kumar owns the project decisions. Windows OPS and the M
 | K25 | Closed on both hosts. | Ten frozen pairs matched and retired. | Preserve the original records. Never repeat the comparison. |
 | K32 | One approved session closed. | Both sides retired and matched one follow-up. | No further action. Never reactivate. |
 | K26 | Closed. No further action. | 9B no-go and 4B restored. | No replay or further acquisition. |
-| I03 and I06 | One fresh six-hour testing attempt approved by owner after joint follow-up checks. | Original attempt retired before service start. Require new independent identity, permission and browser proof. | Prompt once for scoped UAC after both preflights. Do not reactivate an old grant. |
+| I03 and I06 | Fresh replacement UAC effective. One grant only. | Await MAC-RESIDENT-008 and the supervised live checks. | No other prompt for renewal. Withdraw on loss, revoke or expiry. No extension or reuse. |
 | K35 | Independent clean-host installation deferred by owner. | Preserve existing media and results. | No repeat drill. |
 | K36 and R14 | Two bounded 15-minute grants approved after K32 and joint checks. | MAC-K36-009. Both inactive until a fresh idle notice. | Separate UAC for each at readiness. No reuse or automatic retry. |
 
