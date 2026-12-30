@@ -1213,3 +1213,7 @@ Reviewed 25486c755 and independently verified peer continuity, old retirement, p
 ### I03/I05/I06 · Supervised live service, GPU-CONTINUOUS-008
 
 Bound the effective route and one-use control to the reviewed Mac activation, retained local and peer enrollment restrictions, and verified two ordered proof turns on the same worker. Both PostgreSQL results, rotation, client reconnect and review after browser reopen passed at MAC-RESIDENT-009. First token 2,108.04 and 468.65 ms, respectively. The lease started at 11:50:17 UTC on 2026-12-30 with fixed end 17:50:17 UTC. Personal attachment confirmed independently. No change to the original pilot or earlier incomplete observations. Preserve live traffic and record retirement separately. No competing GPU, K35 or load work. Withdraw using the protected controls if health fails, verify closure and retain partial records without retries.
+
+### I04/I05 · E17 independent Windows QA
+
+Added tests/windows/test_sql_witnesses.py. Three tests passed on Windows and in the isolated Python 3.12 image. Fixed synthetic statements only. Six reference projections matched independent arithmetic on seven distributions. All 15 mutations were detected across 105 comparisons, 59 differences in total. The first five distributions missed mixed-unit MIN because both answers were zero. Added separate nonzero and zero distributions and a physical column rename. No application or PostgreSQL execution credit. No change to the resident deployment. Omit this test on rollback and preserve reference evidence.
