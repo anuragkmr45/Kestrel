@@ -28,6 +28,7 @@ class Binding(GraphPeerCase):
         )
         self.command_id = uuid4()
         self.exchanges = 0
+        self.confirmations = 0
         self.bound = None
         self.worker.model = replace(self.route, reserve=self.reserve)
 
@@ -51,12 +52,18 @@ class Binding(GraphPeerCase):
         self.assertEqual(probe[0], "GET /health HTTP/1.1")
         return UUID(probe[1])
 
+    def confirm(self, command):
+        self.assertEqual(self.operator.info.transaction_status, TransactionStatus.IDLE)
+        self.confirmations += 1
+        return command == self.command_id
+
     def register(self, gate):
         return gate.once(
             self.operator,
             probe_correlation=self.witnessed_probe(),
             exchange=self.exchange,
             observed_command=lambda: self.command_id,
+            confirm=self.confirm,
         )
 
     def reserve(self, r):
@@ -65,9 +72,10 @@ class Binding(GraphPeerCase):
         self.assertTrue(self.bound.reservation == r)
         return True
 
-    async def refused(self, expected=1):
+    async def refused(self, expected=1, confirmed=0):
         self.assertEqual(await self.worker.once(), "failed")
         self.assertEqual(self.exchanges, expected)
+        self.assertEqual(self.confirmations, confirmed)
         self.assertIsNone(self.bound)
         self.assertEqual(self.attempts(), [("health", "probe"), ("analysis", "not_sent")])
         self.assertEqual((len(self.peer.calls), self.peer.admitted), (1, 0))
@@ -140,6 +148,24 @@ class Binding(GraphPeerCase):
         self.exchange = lost
         await self.refused()
 
+    async def test_no_dispatch_after_lost_or_expired_confirmation(self):
+        def lost(command):
+            self.confirmations += 1
+            raise TimeoutError
+
+        self.confirm = lost
+        await self.refused(confirmed=1)
+
+    async def test_no_dispatch_after_grant_changes_during_confirmation(self):
+        confirm = self.confirm
+
+        def late(command):
+            self.allowed = False
+            return confirm(command)
+
+        self.confirm = late
+        await self.refused(confirmed=1)
+
     async def test_wrong_turn_does_not_leave_the_operator(self):
         self.gate = replace(self.gate, turn=uuid4())
         await self.refused(0)
@@ -172,8 +198,10 @@ class Binding(GraphPeerCase):
                     probe_correlation=r.correlation,
                     exchange=self.exchange,
                     observed_command=lambda: self.command_id,
+                    confirm=self.confirm,
                 )
         self.assertEqual(self.exchanges, 1)
+        self.assertEqual(self.confirmations, 1)
         doc, view = evidence(
             challenge=r.challenge, correlation=r.correlation, original=r.run_id, ordinal=2
         )

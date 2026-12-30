@@ -910,3 +910,7 @@ Mac AI reviewed Windows 707e7e9 and f1dcd2b against 753471f. One invalid at the 
 ## K25 · Measured application preflight
 
 Mac QA reviewed GPU-K25-008 on a07c464. Added the position meter to checks/positive_meter.py and exercised it in tests/contract/test_positive_meter.py and tests/db/test_positive_period.py. ARM64 Python 3.12. Three focused contract tests and one PG17 sequence passed using `python -B -m unittest tests.contract.test_positive_meter` and `python -B checks/isolated_pg.py --app-only --pattern test_positive_period.py`. The actual snapshots fed all 70 inputs. MAC-K25-005 records the counts and refusals. Ruff and checks/verify.py passed. Withdraw this meter on any changed input or template. Never replace missing service evidence with these counts. Windows QA review requested.
+
+## K24 · Bound worker and probe-only replacement
+
+Mac BE on 8f7fb68. GPU-K24-008 at 8647fa6 uses the reviewed probe-first order. Added checks/interruption.py and tests/paired/test_interruption.py. Changed checks/paired_command.py and the paired command and graph TLS checks. ARM64 Python 3.12 with PostgreSQL 17, `python -B checks/isolated_pg.py --loopback --pattern 'test_[cgi]*.py'` passed 31. MAC-K24-009 covers prebinding, lost confirmation, authority withdrawal, valid reply arriving during the exercise, replacement observation, retirement and zero operations. Ruff and checks/verify.py passed. No live action or secret. On rollback keep the drill disabled and retain any uncertain record. Windows review requested.

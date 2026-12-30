@@ -133,7 +133,7 @@
   },
   "K24": {
     "state": "blocked",
-    "note": "MAC-K24-007/008. Committed PG17 reply dropped. Recovered original INR 180 with stale summary withheld. Regrant held the same unknown. Need K23, R09, operator authority and real interruption."
+    "note": "MAC-K24-008/009. PG17 socket loss recovered INR 180. GPU-K24-008 sequence matched. Two local TLS listeners, one prebound attempt and one replacement probe. Need K23, R09 and authorized live interruption."
   },
   "K28": {
     "state": "verified",

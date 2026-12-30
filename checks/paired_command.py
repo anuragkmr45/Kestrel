@@ -123,6 +123,7 @@ class Prebind:
         probe_correlation: UUID,
         exchange: Callable[[bytes], tuple[bytes, bytes]],
         observed_command: Callable[[], UUID],
+        confirm: Callable[[UUID], bool],
     ) -> Bound:
         """Use an independently witnessed probe and the owner's committed rows.
 
@@ -143,5 +144,12 @@ class Prebind:
         require(_distinct(command, probe, self.turn, r.challenge, r.correlation, r.run_id))
         bound = Bound(r, command)
         require(all(bound._matches(record) for record in pair))
+        require(self._issued(owner, probe_correlation) == (r, probe, original))
+        try:
+            # GPU-K24-008. A confirmed reservation permits only this POST.
+            # No confirmation or local acknowledgement may be repeated.
+            require(confirm(command) is True)
+        except OSError:
+            raise Unavailable("confirmation_uncertain") from None
         require(self._issued(owner, probe_correlation) == (r, probe, original))
         return bound

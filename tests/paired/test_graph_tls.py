@@ -451,6 +451,7 @@ class Integrated(GraphPeerCase):
                     probe_correlation=UUID(probe[1]),
                     exchange=exchange,
                     observed_command=lambda: command,
+                    confirm=lambda witnessed: witnessed == command,
                 )
             self.peer.challenges.append(bound.reservation)
             issuing.stdin.write(b"ok\n")
