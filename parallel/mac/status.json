@@ -177,7 +177,7 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "K32 K33 R05 verified. GPU-K35-013 confirms same-host evidence. Need clean-host proof, egress review and a combined restoration report. Mac OPS checking gateway counters."
+    "note": "MAC-K35-011. Reopened four answers, 8 accepted connections, 0 TCP active opens and no datagram change. K32 and K33 passed. Need independent clean-host restore and egress through install and rollback."
   },
   "K36": {
     "state": "working",

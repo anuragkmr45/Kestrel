@@ -70,7 +70,9 @@ For attended development the same launcher accepts `--open` in place of `--check
 
 The packaged `--check` reads Docker health and network settings before Chrome opens and after it signs out. The boards trial also checks the final configuration after worker recovery. Expect eight healthy services. Only the web gateway may join the project bridge, with one loopback binding, IP masquerading and inter-container communication disabled. The other seven services have no IP network. The check reads the gateway's TCP and UDP tables locally and reports counts only. It makes no external request.
 
-Stop if the gateway changes during the browser check, a service is missing or unhealthy, or a socket or network attachment is unexpected. Preserve the reviewed inputs and diagnose the project in isolation. These point-in-time observations can miss short-lived connections and activity elsewhere on the host. K35 still needs independent egress observation through installation, restore and rollback on a clean host.
+Stop if the gateway changes during the browser check, a service is missing or unhealthy, or a socket or network attachment is unexpected. Preserve the reviewed inputs and diagnose the project in isolation. The headless workspace also compares cumulative TCP, UDP, UDP-Lite, ICMP and routing counters in the same Linux network namespace across the browser session. Each new active TCP open must correspond to a successful pinned loopback health check. The Docker health histories must overlap, the gateway must have received inbound traffic and the other monitored outbound counters must remain unchanged. An incomplete interval fails closed.
+
+This measurement covers the gateway during the bounded browser check. It cannot establish isolation during installation or exclude activity elsewhere on the host. K35 still requires independent egress observation through installation, restore and rollback on a clean host.
 
 ### Additional receiver checks
 

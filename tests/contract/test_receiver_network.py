@@ -104,3 +104,28 @@ class ReceiverNetwork(TestCase):
         for rows in ([], [accepted], [listener] + [health] * 512):
             with self.assertRaises(ValueError):
                 sockets(rows)
+
+    def test_brief_egress_is_not_hidden_between_snapshots(self):
+        from dataclasses import replace
+
+        from scripts.validation.gateway_window import Window, compare
+
+        start = Window("same", "boot", ("a", "b", "c"), 8, (14, 19, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+        end = Window("same", "boot", ("b", "c", "d", "e", "f"), 8, (17, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+        self.assertEqual(compare(start, end), (3, 3))
+        for mutation in (
+            {"gateway": "replacement"},
+            {"started": "later"},
+            {"namespace": 9},
+            {"health": ("b", "c", "d", "e")},
+            {"health": ("x", "c", "d", "e", "f")},
+            {"health": ("d", "e", "f")},
+            {"counters": (17, 22, 0, 0, 0, 0, 0, 0, 0, 0, 0)},
+        ):
+            with self.assertRaises(ValueError):
+                compare(start, replace(end, **mutation))
+        for i in (0, 2, 3, 4, 5, 6, 7, 8, 9, 10):
+            values = list(end.counters)
+            values[i] += 1
+            with self.assertRaises(ValueError):
+                compare(start, replace(end, counters=tuple(values)))

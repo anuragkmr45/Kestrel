@@ -1008,3 +1008,7 @@ Mac QA on ef04b5d with GPU-K32-015 at 3ec0540. Read-only reconciliation of the p
 ## 2026-12-30 · K34 independent tool observations
 
 Mac QA on 10c129e. K23 and K32 verified. Rechecked the changed authorization with Python 3.12 and PG17 using checks/isolated_pg.py --app-only --pattern test_tool_guards.py. Six passed. Ran scripts.validation.compose_guards.verify with the isolated paired overlay on ARM64 Docker and private Superset. Expected no effect from denials, missing review or withdrawal. Observed the same three independent censuses as MAC-K34-001. See MAC-K34-002. No extra service, permission, publication or production write. Disposable projects gone. Keep remote effects and guard outcomes separate. The reviewed tracker recognizes MAC-K32-015 and GPU-K32-015.
+
+## 2026-12-30 · K35 gateway counters on verified release media
+
+Mac OPS on f025b10. Python 3.12, ARM64 Docker and headless Chrome. Four receiver network tests and scripts.bootstrap.workspace --check with the original media and independently retained receipt digest passed. See MAC-K35-011 for expected, observed and remaining evidence. The check does not install agents or make outbound probes. The project stopped and released only its own new resources. Existing media and original recovery timings stand. On a failed interval preserve the hold, check the service identities and health history, and investigate before another run.

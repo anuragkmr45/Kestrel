@@ -19,7 +19,10 @@ async def workspace(project, *, interactive, inspect_network=None):
         require((await api.getTurn(turn_id=prior["turn_id"]))["result_id"] == str(saved.fixed), "T4")
         totals(project.compose, 0)
         if inspect_network:
+            from scripts.validation.gateway_window import compare, snapshot
+
             gateway = inspect_network(project)
+            before = snapshot(gateway)
         if interactive:
             print("Opening the private comparison in a fresh Chrome session.", flush=True)
             print("Choose Create private dashboard under the fourth answer to try the editor.")
@@ -29,6 +32,14 @@ async def workspace(project, *, interactive, inspect_network=None):
         if not interactive:
             if inspect_network:
                 require(inspect_network(project) == gateway, "same private gateway through sign out")
+                health, inbound = compare(before, snapshot(gateway))
+                print(
+                    "PASS K35 gateway interval,",
+                    health,
+                    "local health checks,",
+                    inbound,
+                    "accepted TCP connections beyond health, no unexplained active opens or datagrams",
+                )
             totals(project.compose, 0)
             require(
                 sql(project.compose, "control", "SELECT count(*) FROM kestrel.turns") == b"4",
