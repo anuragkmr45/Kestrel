@@ -27,6 +27,41 @@ def releases():
 
 
 class ReaderRelease(TestCase):
+    def test_admission_overlay_replaces_only_the_browser(self):
+        _, _, prior = releases()
+        prior["rollback_overlay"] = check.BACKPORT
+        page = check.media.WEB[0]
+        doc = prior | dict(source=check.WEB_SOURCE, images=roles("admission", {"web"}),
+                           web_overlay=sorted([*prior["web_overlay"], check.WEB_CLIENT]),
+                           inputs=prior["inputs"] | {page: "updated", check.WEB_CLIENT: "transport"})
+        prior["images"] = roles("prior", {"web"})
+        check.admission_delta(prior, doc)
+        for edit in ({"source": check.OLDER}, {"web_overlay": prior["web_overlay"]},
+                     {"inputs": doc["inputs"] | {page: "new"}},
+                     {"inputs": doc["inputs"] | {check.TRANSPORT: "unexpected"}},
+                     {"rollback_overlay": check.BACKPORT + [check.WEB_CLIENT]},
+                     {"images": prior["images"]}, {"images": roles("admission", {"web", "api"})}):
+            with self.subTest(fields=list(edit)), self.assertRaises(check.peer.Invalid):
+                check.admission_delta(prior, doc | edit)
+
+    def test_client_bytes_are_bound_even_when_the_two_readers_differ(self):
+        name = check.WEB_CLIENT
+        current = {k: b"now" for k in (*check.ROLLBACK, *check.BOTH, *check.media.RECOVERY, name, check.WINDOW)}
+        doc = dict(inputs={k: sha256(v).hexdigest() for k, v in current.items()},
+                   rollback_overlay=check.BACKPORT, web_overlay=[name])
+        pins = {k: sha256(b"old").hexdigest() for k in check.ROLLBACK}
+        earlier = (pins.keys() | {name}) - set(check.BACKPORT)
+        fallback = {k: b"old" if k in earlier else v for k, v in current.items() if k != check.WINDOW}
+        with (patch.object(check, "ROLLBACK", pins), patch.object(check.history, "contract"),
+              patch.object(check, "OLD_CLIENT_PIN", sha256(b"old").hexdigest()),
+              patch.object(check.media, "inventory", return_value=[])):
+            self.assertEqual(check.verify_pair(doc, current, fallback, repaired=True), 0)
+            for data, expected in ((b"now", "reader_scope"), (b"different", "rollback_source")):
+                with self.assertRaisesRegex(check.peer.Invalid, expected):
+                    check.verify_pair(doc, current, fallback | {name: data}, repaired=True)
+            with self.assertRaisesRegex(check.peer.Invalid, "admission_overlay"):
+                check.verify_pair(doc | {"web_overlay": []}, current, fallback, repaired=True)
+
     def test_exact_overlay_and_retained_differences_are_distinct(self):
         previous = {k: b"prior" for k in (*check.ROLLBACK, *check.BOTH, *check.media.RECOVERY)}
         current = previous | {k: b"now" for k in (*check.ROLLBACK, *check.BOTH, check.WINDOW)}

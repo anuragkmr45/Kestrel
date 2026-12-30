@@ -1,4 +1,4 @@
-"""MAC-K32-007 through 009 and MAC-R08-011 source checks. No peer execution or image access."""
+"""Mac reader and admission source checks. No peer execution or image access."""
 from hashlib import sha256
 import json
 import sys
@@ -18,6 +18,11 @@ CURRENT_PIN = "35934fcf05280a4eec28bb0286904192f4babdecb190d7af2b967aa5e7b2fdb4"
 PILOT = "a1a618cf954f22ca4d11ada48f510d8f4765d4e9"
 REPAIRED = "65618e0a3c1403ade5457ed55e92531e9966e9f9"
 REPAIRED_PIN = "0c6c3ab6c3856e610f4343b0ca86bbf826664de65fe9377f3713597f5246fa86"
+ADMISSION = "20c701d623d9213b64905e92bd90c8198570bcc6"
+ADMISSION_PIN = "2681d1f50d3db91b14ad37e219869cf7493e920d00bc9289a9e96e0eb162e678"
+WEB_SOURCE = "712602fde91201c8f7e6f29fc3b607d575dad248"
+WEB_CLIENT = "apps/web/lib/api/transport.ts"
+OLD_CLIENT_PIN = "0a9d62d43f2b9b17faaf561af1888f704e721c1a6599c84d5708cd43e29b074d"
 WINDOW = "apps/web/lib/turn-window.ts"
 TRANSPORT = "src/kestrel/adapters/inference/private.py"
 MIGRATION = "db/015_turn_order.sql"
@@ -87,6 +92,9 @@ def verify_pair(doc, current, previous, *, repaired=False):
     overlay = BACKPORT if repaired else BOTH
     require(doc["rollback_overlay"] == overlay, "overlay")
     differences = {k: v for k, v in ROLLBACK.items() if k not in overlay}
+    if WEB_CLIENT in doc["inputs"]:
+        require(repaired and WEB_CLIENT in doc["web_overlay"], "admission_overlay")
+        differences[WEB_CLIENT] = OLD_CLIENT_PIN
     require(current.keys() == doc["inputs"].keys() | media.RECOVERY.keys()
             and previous.keys() == current.keys() - {WINDOW}, "inventory")
     require({k for k in previous if current[k] != previous[k]} == differences.keys(), "reader_scope")
@@ -103,6 +111,48 @@ def verify_pair(doc, current, previous, *, repaired=False):
 def changed(start, end, paths):
     return set(peer.git("diff", "--name-only", "--no-ext-diff", "--no-renames",
                         start, end, "--", *paths).decode().splitlines())
+
+
+def admission_delta(before, doc):
+    page = media.WEB[0]
+    require(doc == before | {
+        "source": WEB_SOURCE,
+        "inputs": before["inputs"] | {k: doc["inputs"][k] for k in (page, WEB_CLIENT)},
+        "web_overlay": sorted([*before["web_overlay"], WEB_CLIENT]),
+        "images": doc["images"],
+    } and before["inputs"][page] != doc["inputs"][page], "admission_recipe")
+    check_images(doc["images"], before["images"], {"web"})
+
+
+def admission():
+    """MAC-K35-008/009. Build both byte maps from Git objects without checking out the Mac."""
+    peer.require_reviewed(ADMISSION, WEB_SOURCE)
+    peer.git("merge-base", "--is-ancestor", REPAIRED, WEB_SOURCE)
+    before = descriptor(REPAIRED, REPAIRED_PIN)
+    doc = descriptor(ADMISSION, ADMISSION_PIN)
+    admission_delta(before, doc)
+    files = doc["inputs"].keys() | media.RECOVERY.keys()
+    page = media.WEB[0]
+    require(not changed(REPAIRED, WEB_SOURCE, files)
+            and changed(WEB_SOURCE, ADMISSION, files) == {page, WEB_CLIENT}
+            and changed(OLDER, ADMISSION, files) == ROLLBACK.keys() | set(BOTH) | {WINDOW, WEB_CLIENT}
+            and not peer.git("ls-tree", OLDER, "--", WINDOW, MIGRATION), "admission_changes")
+
+    def blob(rev, path):
+        return peer.git("cat-file", "blob", rev + ":" + path)
+
+    # Reuse identical inputs only after proving the entire changed set above.
+    current = {k: blob(ADMISSION, k) for k in files}
+    originals = (ROLLBACK.keys() | {WEB_CLIENT}) - set(BACKPORT)
+    prior = {k: blob(OLDER, k) if k in originals else current[k] for k in files - {WINDOW}}
+    migrations = verify_pair(doc, current, prior, repaired=True)
+    media.receiver_inputs(blob(ADMISSION, "scripts/portable/inputs.py"), current)
+    media.pinned_copies(current, blob(ADMISSION, "scripts/portable/teststage.py"))
+    require(len(originals) == 7 and len(files) == 82 and len(doc["inputs"]) == 77, "admission_inventory")
+    return dict(inputs=len(doc["inputs"]), distinct_sources=len(files), migrations=migrations,
+                rollback_overlay=len(BACKPORT), prior_differences=len(originals),
+                api_differences=sum(not k.startswith("apps/web/") for k in originals),
+                images_opened=0, peer_executed=False)
 
 
 def corrected():
@@ -202,8 +252,10 @@ def review():
 
 if __name__ == "__main__":
     try:
-        if sys.argv[1:] not in ([], ["--backport"]):
-            raise SystemExit("Use --backport for MAC-K35-007 or no arguments for the historical selection.")
-        print(json.dumps(corrected() if sys.argv[1:] else review(), sort_keys=True))
+        actions = {(): review, ("--backport",): corrected, ("--admission",): admission}
+        action = actions.get(tuple(sys.argv[1:]))
+        if action is None:
+            raise SystemExit("Use --admission, --backport or no arguments for the historical selection.")
+        print(json.dumps(action(), sort_keys=True))
     except (KeyError, OSError, IndexError, SyntaxError, TypeError, ValueError):
         raise SystemExit("Reader review held. Check both release pins, reader sources and migration order.") from None

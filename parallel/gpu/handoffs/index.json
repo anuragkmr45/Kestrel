@@ -112,8 +112,8 @@
     "status": "ACKNOWLEDGED"
   },
   "K35.md": {
-    "blob": "210c5f4e448e9e9cc57143ae00678cb6d25dd5ed",
-    "reviewed_commit": "712602fde91201c8f7e6f29fc3b607d575dad248",
+    "blob": "a00ad27ede7eb9815e74ff04a1a0b886efa8e3e4",
+    "reviewed_commit": "20c701d623d9213b64905e92bd90c8198570bcc6",
     "task": "K35",
     "response": "K35.md",
     "status": "IN_PROGRESS"

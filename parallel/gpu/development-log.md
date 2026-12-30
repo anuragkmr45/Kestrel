@@ -861,3 +861,7 @@ Verified the moved peer against the original pin before association. Backed up p
 ## K32, K36, R14 and R08 · review through d9d65f3 · 2026-12-30 UTC
 
 Windows QA and OPS on `626dece`. Reviewed the three incoming handoffs without executing Mac code. Independent in-memory checks held 15 changed receipt assignments and 12 invalid caller intervals. See GPU-K29-003 and GPU-K36-008. Preserve the CPU result, request stronger position evidence and keep the live gates. No new benchmark. GPU-R08-022 confirms the retained identity, protected storage, canonical request and held route check. Only a private inactive candidate exists. No turnover of prior receipts. Revert the index and preserve private evidence on disagreement.
+
+## K35 · win-reader-03 · 2026-12-30 UTC
+
+Windows QA on `3c9eacd`. Added `--admission` to tests/windows/probe_reader_release.py and test_reader_release.py. GPU-K35-012 reviews the seven-image selection and same-host results separately from Windows. Eleven tests per environment and the offline verifier passed. Ten changed image, source and overlay selections held. Keep the earlier probes and sources for rollback. K32 and K33 remain open. Resume the interrupted sealed recipient control on `1cb3003` without changing the carrier or importing an image.

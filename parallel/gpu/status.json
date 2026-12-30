@@ -89,7 +89,7 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "MAC-K35-007 review at 712602f. win-reader-02 verified four backports, 81 distinct inputs and 8 holds. Need fresh seven-image receipt, K32, K33, clean host, egress and joint restore."
+    "note": "MAC-K35-008/009 and ARM64 same-host recovery reviewed at 20c701d. win-reader-03 verified 82 distinct paths and four backports. K32, K33, independent clean host, egress and joint restore pending."
   },
   "R14": {
     "state": "blocked",
