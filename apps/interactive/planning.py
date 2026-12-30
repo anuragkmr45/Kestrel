@@ -491,18 +491,22 @@ def semantic_check(ctx, fragment, plan, raw):
     verify_intent(ctx, fragment, plan, raw)
 
 
-def charts(result):
+def charts(result, measure=0):
+    """Eligible views for a zero-based measure, independent of grouping width."""
     if result.get("kind") != "query" or not result.get("rows"):
         return []
     count = result["dimensions"]
     types = result["types"]
     rows = result["rows"]
-    possible = ["table"]
+    if type(measure) is not int or not 0 <= measure < len(types) - count:
+        return []
+    index = count + measure
+    possible = [] if measure else ["table"]
     if count == 0 and len(rows) == 1 and len(types) == 1 and rows[0][0] is not None:
         possible.append("kpi")
-    if not count or types[count] not in NUMERIC or len(rows) > 60:
+    if not count or types[index] not in NUMERIC or len(rows) > 60:
         return possible
-    if not any(row[count] is not None for row in rows):
+    if not any(row[index] is not None for row in rows):
         return possible
     # Never imply a common numerical axis across different or unknown currencies.
     for key in result.get("currency_groups", []):

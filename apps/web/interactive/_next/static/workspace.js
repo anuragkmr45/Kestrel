@@ -54,6 +54,8 @@ function leave(message="") {
   delete $("workspace").dataset.renew
   delete $("workspace").dataset.signed
   $("pin").close()
+  $("chart").onchange=null
+  $("plotted").textContent=""
   closeReport()
   for (const id of ["log","objects","cards","threads","names","chart","notice","model","database","mode","title"]) $(id).replaceChildren()
   for (const id of ["ask","login","search","save"]) $(id).reset()
@@ -230,13 +232,23 @@ function formatExpiry() {
       countdown+" left · Ends "+through:status.service_state==="expired"?"Ended "+through:"Service stopped"
   }
 }
-function saveDialog(item,kind,edit){
-  selection={item,edit}
+function saveDialog(item,kind,edit,measure){
+  selection={item,edit,measure}
   $("names").replaceChildren(...Array.from(boards,v=>new Option(v,v)))
   $("board").value=edit?.board || Array.from(boards)[0] || ""
   $("pin-title").textContent=edit?"Edit private card":"Save to dashboard"
-  $("chart").replaceChildren(...item.result.charts.map(c=>new Option(c,c)))
+  const result=item.result
+  const allowed=measure?["table",...result.series[measure]]:result.charts
+  $("chart").replaceChildren(...allowed.map(c=>new Option(c,c)))
   $("chart").value=kind
+  const label=$("plotted")
+  const index=result.dimensions+measure
+  $("chart").onchange=()=>{
+    label.hidden=!result.series || $("chart").value==="table"
+    label.textContent=label.hidden?"":"Plotted measure · "+result.columns[index]+
+      (result.units[index]?" ("+result.units[index]+")":"")
+  }
+  $("chart").onchange()
   $("pin").showModal()
 }
 const issueLabels={
@@ -352,8 +364,8 @@ function response(item,edit) {
   if(item.phase==="rejected" || item.phase==="unknown")return card
   const result=item.result
   if(!result) return card
-  let kind=edit?.chart || result.chart
-  card.append(visual(result,kind,(choice)=>{kind=choice}))
+  let kind=edit?.chart || result.chart, measure=edit?.measure??0
+  card.append(visual(result,kind,(choice,offset)=>{kind=choice;measure=offset},measure))
   if(result.plan){
     const meta=el("div",result.rows.length+" rows · "+result.elapsed+" ms SQL · "+result.plan.source,"meta")
     card.append(meta)
@@ -368,7 +380,7 @@ function response(item,edit) {
       if(edit)pendingEdit=edit
     }))
     if(status.edit_dashboard && result.charts.length)actions.append(button(edit?"Edit card":pendingEdit?"Update card":"Save to dashboard",
-      ()=>saveDialog(item,kind,edit||pendingEdit)))
+      ()=>saveDialog(item,kind,edit||pendingEdit,measure)))
     card.append(actions)
   }
   return card
@@ -688,16 +700,22 @@ $("domain").onchange=run(()=>explore())
 $("query").oninput=()=>{op++;$("objects").replaceChildren()}
 $("search").onsubmit=(event)=>{event.preventDefault();run(()=>explore())()}
 $("dismiss").onclick=()=>$("pin").close()
+$("pin").onclose=()=>{
+  selection=null
+  $("chart").onchange=null
+  $("plotted").textContent=""
+}
 $("save").onsubmit=(event)=>{
   event.preventDefault()
   if(!selection)return
-  const {item,edit}=selection
+  const {item,edit,measure}=selection
   selection=null
   $("pin").close()
   const board=$("board").value.trim()
   if(!board)return
   run(async()=>{
     const payload={board,command:item.command,card:edit?.card||uuid(),chart:$("chart").value}
+    if(measure && payload.chart!=="table")payload.measure=measure
     if(edit)payload.revision=edit.revision
     await api(edit?"revise":"pin",payload)
     pendingEdit=null

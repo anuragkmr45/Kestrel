@@ -259,6 +259,24 @@ class DynamicTests(unittest.TestCase):
         self.assertNotIn("stacked", charts(dict(data, aggregates=["count_distinct"])))
         self.assertEqual(charts(dict(data, currency_groups=[1])), ["table"])
         self.assertEqual(charts(dict(single, rows=[])), [])
+
+        paired = dict(
+            series,
+            types=["integer", "number", "number", "number", "date"],
+            rows=[["1", "2", None, None, "2026-03-01"], ["2", None, "4", None, None]],
+        )
+        self.assertEqual(charts(paired, 1), ["bar", "line"])
+        self.assertEqual(charts(dict(paired, currency_groups=[0]), 1), [])
+        for offset in (-1, True, 1.0, 2, 3, 4):
+            self.assertEqual(charts(paired, offset), [])
+        stacked = dict(
+            data,
+            types=["text", "text", "number", "integer"],
+            aggregates=["sum", "count"],
+            rows=[["Lake", "A", "7", "1"], ["Lake", "B", "8", "4"]],
+        )
+        self.assertEqual(charts(stacked, 1), ["bar", "stacked"])
+        self.assertEqual(charts(dict(stacked, truncated=True), 1), ["bar"])
         self.assertIn("No groups", describe(dict(single, rows=[])))
 
     def test_calendar(self):

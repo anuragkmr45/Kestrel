@@ -73,7 +73,12 @@ def visible(result, source):
     hidden = {"state"}
     if not source.inspect:
         hidden.update(("sql", "parameters"))
-    return {k: v for k, v in result.items() if k not in hidden}
+    view = {k: v for k, v in result.items() if k not in hidden}
+    if result.get("kind") == "query" and result.get("rows"):
+        width = len(result["types"]) - result["dimensions"]
+        if width > 1 and result["dimensions"]:
+            view["series"] = [charts(result, i) for i in range(width)]
+    return view
 
 
 def current(c, mode, source):
@@ -278,13 +283,14 @@ def history(c, actor, source, data):
 
 def pin(c, actor, source, data):
     check(
-        set(data)
+        set(data) - {"measure"}
         in ({"board", "card", "command", "chart"}, {"board", "card", "command", "chart", "revision"})
     )
     board = text(data["board"], 64)
     command, card = uid(data["command"]), uid(data["card"])
     chart = data["chart"]
-    check(type(chart) is str)
+    measure = data.get("measure", 0)
+    check(type(chart) is str and type(measure) is int and 0 <= measure <= 8)
     c.execute("SELECT pg_advisory_xact_lock(196023,57)")
     answer = c.execute(
         """SELECT result FROM kestrel.live_requests WHERE command_id=%s
@@ -294,31 +300,43 @@ def pin(c, actor, source, data):
         (command, actor.policy_revision, source.scope_version, source.release),
     ).fetchone()
     check(answer and answer[0].get("rows") and answer[0].get("plan"), "result_unavailable", 404)
-    check(chart in charts(answer[0]))
+    check(chart in charts(answer[0], measure))
     if "revision" in data:
         revision = data["revision"]
         check(type(revision) is int and 0 < revision < 1000000)
         current = c.execute(
-            """SELECT board,command_id,chart,revision FROM kestrel.live_cards
-                          WHERE card_id=%s AND kestrel.live_source_open(command_id) FOR UPDATE""",
-            (card,),
+            """SELECT a.board,a.command_id,a.chart,a.revision,a.measure
+            FROM kestrel.live_cards a JOIN kestrel.live_requests r USING(tenant_id,owner_id,command_id)
+            WHERE a.card_id=%s AND kestrel.live_source_open(a.command_id)
+              AND r.expires_at>clock_timestamp() AND r.policy_revision=%s
+              AND r.scope_version=%s AND r.catalogue_id=%s FOR UPDATE OF a""",
+            (card, actor.policy_revision, source.scope_version, source.release),
         ).fetchone()
-        if current == (board, command, chart, revision + 1):
+        if current == (board, command, chart, revision + 1, measure):
             return {"saved": True}
         check(current and current[3] == revision, "stale_dashboard", 409)
+        check(
+            not c.execute(
+                """SELECT 1 FROM kestrel.live_cards
+                WHERE command_id=%s AND board=%s AND card_id<>%s""",
+                (command, board, card),
+            ).fetchone(),
+            "already_pinned",
+            409,
+        )
         c.execute(
-            """UPDATE kestrel.live_cards SET chart=%s,board=%s,command_id=%s,
+            """UPDATE kestrel.live_cards SET chart=%s,board=%s,command_id=%s,measure=%s,
                    revision=revision+1 WHERE card_id=%s AND revision=%s""",
-            (chart, board, command, card, revision),
+            (chart, board, command, measure, card, revision),
         )
         return {"saved": True}
     existing = c.execute(
-        """SELECT card_id,board,command_id,chart FROM kestrel.live_cards
+        """SELECT card_id,board,command_id,chart,measure FROM kestrel.live_cards
                         WHERE card_id=%s OR (command_id=%s AND board=%s) LIMIT 2""",
         (card, command, board),
     ).fetchall()
     if existing:
-        check(existing == [(card, board, command, chart)], "already_pinned", 409)
+        check(existing == [(card, board, command, chart, measure)], "already_pinned", 409)
     else:
         check(
             not c.execute("SELECT 1 FROM kestrel.live_cards OFFSET 19 LIMIT 1").fetchone(),
@@ -326,9 +344,9 @@ def pin(c, actor, source, data):
             409,
         )
         c.execute(
-            """INSERT INTO kestrel.live_cards(tenant_id,owner_id,card_id,command_id,board,chart)
-                    VALUES(%s,%s,%s,%s,%s,%s)""",
-            (actor.tenant_id, actor.principal_id, card, command, board, chart),
+            """INSERT INTO kestrel.live_cards(tenant_id,owner_id,card_id,command_id,board,chart,measure)
+                    VALUES(%s,%s,%s,%s,%s,%s,%s)""",
+            (actor.tenant_id, actor.principal_id, card, command, board, chart, measure),
         )
     return {"saved": True}
 
@@ -336,7 +354,7 @@ def pin(c, actor, source, data):
 def cards(c, actor, source, data):
     check(set(data) == {"offset"} and type(data["offset"]) is int and 0 <= data["offset"] <= 20)
     rows = c.execute(
-        """SELECT a.board,a.chart,r.question,r.result,r.message,r.command_id,a.card_id,a.revision,r.mode,
+        """SELECT a.board,a.chart,a.measure,r.question,r.result,r.message,r.command_id,a.card_id,a.revision,r.mode,
                NOT kestrel.live_source_open(r.command_id)
         FROM kestrel.live_cards a JOIN kestrel.live_requests r USING(tenant_id,owner_id,command_id)
         WHERE r.phase='answered' AND r.expires_at>clock_timestamp() AND r.policy_revision=%s
@@ -346,8 +364,10 @@ def cards(c, actor, source, data):
     ).fetchall()
     items = []
     size = 0
-    for name, chart, q, result, message, command, card, revision, mode, locked in rows:
+    for name, chart, measure, q, result, message, command, card, revision, mode, locked in rows:
+        check(chart in charts(result, measure), "result_unavailable", 404)
         item = {
+            "measure": measure,
             "board": name,
             "chart": chart,
             "question": q,

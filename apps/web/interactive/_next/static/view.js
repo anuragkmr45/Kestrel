@@ -157,15 +157,19 @@ function inspection(result) {
   }
   return info
 }
-export function visual(result, initial, change) {
+export function visual(result, initial, change, measure=0) {
   const box = el("div",undefined,"panel-body")
   const controls = el("div",undefined,"switch")
   const body = el("div")
-  let index = result.dimensions, chart = initial
+  let index = result.dimensions + measure, chart = initial
   const update = (kind) => {
     chart = kind
-    change(chart)
-    for (const btn of controls.querySelectorAll("button")) btn.setAttribute("aria-pressed",String(btn.textContent===kind))
+    const offset=index-result.dimensions
+    change(chart,offset)
+    for (const btn of controls.querySelectorAll("button")) {
+      btn.setAttribute("aria-pressed",String(btn.textContent===kind))
+      btn.disabled=btn.textContent!=="table" && !options[offset].includes(btn.textContent)
+    }
     if (kind==="table") body.replaceChildren(table(result.columns,result.rows,result.types,result.units))
     else if (kind==="kpi") {
       const kpi = el("div",(result.rows[0][0]??"No value")+" "+result.units[0],"kpi")
@@ -173,15 +177,24 @@ export function visual(result, initial, change) {
       body.replaceChildren(kpi)
     } else body.replaceChildren(plot(result,kind,index))
   }
-  for (const kind of result.charts) controls.append(button(kind,()=>update(kind)))
+  // The server validates each series, including all-null columns and mixed currencies.
+  const options=result.series ?? [result.charts]
+  const types=[...new Set(options.flat())]
+  for (const kind of types) controls.append(button(kind,()=>update(kind)))
   if (result.dimensions && result.columns.length-result.dimensions>1) {
     const picker = el("select")
     picker.setAttribute("aria-label","Plotted measure")
     result.columns.forEach((name,i)=>{
-      if (i>=result.dimensions && ["number","integer"].includes(result.types[i])) picker.add(new Option(name,String(i)))
+      const hasPlot=options[i-result.dimensions]?.some(c=>c!=="table")
+      if(i===result.dimensions || hasPlot) picker.add(new Option(name,String(i)))
     })
     if(picker.options.length>1){
-      picker.onchange=()=>{index=Number(picker.value); update(chart)}
+      picker.value=String(index)
+      picker.onchange=()=>{
+        index=Number(picker.value)
+        const enabled=options[index-result.dimensions]
+        update(enabled.includes(chart)?chart:"table")
+      }
       controls.append(picker)
     }
   }
