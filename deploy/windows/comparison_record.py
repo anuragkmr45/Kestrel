@@ -2,7 +2,8 @@
 from hashlib import sha256
 from uuid import UUID
 
-from . import fixture, positive_cases as cases, positive_review as review, private_record, termination_record, trace
+from . import (fixture, human_profile, positive_cases as cases, positive_review as review, private_record,
+               termination_record, trace)
 from .gpu_kit import require
 
 BOUND = 4096
@@ -14,7 +15,8 @@ CLOSE = ("transport_complete", "transport_prefix", "arrivals", "dispatches", "un
 
 def read(raw, *, positions=cases.COUNT):
     """Accept a complete single frame including held prefixes. Keep order and original receipt bytes."""
-    require(type(positions) is int and positions in (1, cases.COUNT, review.POSITIONS), "comparison_scope")
+    require(type(positions) is int and positions in (1, cases.COUNT, review.POSITIONS, human_profile.LIMIT),
+            "comparison_scope")
     limit = SERIES_BOUND if positions == review.POSITIONS else BOUND
     require(type(raw) is bytes and 0 < len(raw) <= limit + 1 and raw.endswith(b"\n"), "result_bound")
     packet = fixture.decode(raw[:-1], limit)
@@ -35,11 +37,18 @@ def compare(service, run, raw):
     name = private_record.external_id(run)
     positions = service.count
     state, receipts, digest = read(raw, positions=positions)
+    human = getattr(service, "trial", None) == "HUMAN"
+    if human:
+        # Use the gateway count. Preserve the trailing probe on an interrupted submission.
+        positions = max(1, service.gate.dispatched)
     report = review.compare(service, receipts, UUID(name), positions=positions)
     require(service.backend.run_id == run, "worker_changed")
     empty = not service.connections and not service.gate.active and not service.gate.depth
     claims = {k: report[k] for k in CLOSE}
     complete = state == "compared_pending" and report["transport_complete"] and empty
+    if human:
+        complete = (complete and not service.stopped and service.human.accepted == positions
+                    and service.validated == [True] * positions and len(service.keys) == positions)
     frame = None
     prefix = claims["transport_prefix"]
     # A controlled growth stop can acknowledge only the independently matched pairs. A dangling

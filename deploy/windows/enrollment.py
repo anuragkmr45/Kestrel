@@ -168,12 +168,20 @@ def request(*, create=False, expected_request=None, model=False, trial=None):
     # Offline only. No trial may enroll using an earlier gate or store.
     store.scope(model, trial)
     task = "K36" if trial == "K36-fault" else trial
-    pilot_gates.check(task or ("K21" if model else "K19"))
+    if trial == "HUMAN":
+        pilot_gates.human()
+    else:
+        pilot_gates.check(task or ("K21" if model else "K19"))
     folder, owner = store.directory(model=model, trial=trial)
     previous = None
     retired = []
     if trial is not None:
-        for earlier in store.PREVIOUS[trial]:
+        # Neither load trial is a prerequisite for interactive use, or vice versa.
+        # An existing alternate store must nevertheless prove retirement before switching.
+        others = {"HUMAN": ("K36", "K36-fault"), "K36": ("HUMAN",), "K36-fault": ("HUMAN",)}
+        alternate = tuple(role for role in others.get(trial, ())
+                          if os.path.lexists(folder.parent / store.scope(True, role)))
+        for earlier in (*store.PREVIOUS[trial], *alternate):
             item, prior_owner = store.directory(model=True, trial=earlier)
             require(owner == prior_owner, "owner_changed")
             retired.append(item)

@@ -470,6 +470,157 @@ class FrozenService(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.service.token_mismatches, 1)
         self.assertFalse(self.service.validated)
 
+    def interactive(self):
+        from deploy.windows import human_meter as meter
+        from tests.windows.test_period_cases import control
+
+        # Independent placeholder projections with test-only pins. None are application input.
+        packet = control()
+        seed = trial.qualification_case
+        self.enterContext(patch.dict(seed.HASHES, adapter=sha256(fixture.encode(packet) + b"\n").hexdigest()))
+        self.enterContext(patch.object(seed, "read", return_value=packet))
+        examples = tuple(period_cases.examples(packet))
+        self.enterContext(patch.object(period_cases, "FROZEN", period_cases.digest(examples)))
+        wires = [p for _, p in meter.positions(packet)]
+        raw = b"".join(fixture.encode(p) + b"\n" for p in wires)
+        self.enterContext(patch.object(meter, "WIRES", sha256(raw).hexdigest()))
+        self.enterContext(patch.object(meter, "WIRE_BYTES", len(raw)))
+        selected = (0, 19, 28, 33, 44, 57)
+        self.packets = [wires[i] for i in selected]
+        rows = meter.readings()["rows"]
+        measured = {sha256(fixture.encode(p)).digest(): r[-1] for p, r in zip(wires, rows, strict=True)}
+
+        async def observed(packet):
+            if packet["op"] != "generate":
+                return await self.worker.exchange(packet)
+            payload = packet["payload"]
+            state = proposal.servable(payload)["state"]
+            year = state["year"] if self.wrong_year else 4049 - state["year"]
+            self.worker.changes.update(period=period_cases.calendar(year))
+            reply = await self.worker.exchange(packet)
+            count = measured[sha256(fixture.encode(payload)).digest()]
+            reply["stats"]["input_tokens"] = count + int(self.wrong_count)
+            return reply
+
+        self.worker.backend.exchange = observed
+        settings = replace(self.window.settings, expires_at=datetime.now(UTC) + timedelta(seconds=640))
+        self.window = live_endpoint.Window(settings, self.folder, self.window.expected, monotonic() + 450)
+        self.service = trial.Comparison(self.window, self.worker.backend, metrics.ResourcePeaks(), None, trial="HUMAN")
+        return wires
+
+    async def human_pairs(self, number, *, omit=False):
+        self.interactive()
+        channel = Channel()
+        async with self.supervised(channel, self.window.settings), asyncio.timeout(10):
+            task = asyncio.create_task(trial.run(channel, trial="HUMAN"))
+            frame = await channel.outgoing.get()
+            self.assertTrue(frame["ready"])
+            for i in range(number):
+                key = str(uuid4())
+                self.assertEqual(await self.call(channel.address, key), 200)
+                self.receipt(key)
+                self.assertEqual(await self.call(channel.address, key, i), 200)
+                self.receipt(key, status="answered")
+            if omit:
+                del self.rows[-2:]
+            channel.incoming.put_nowait(self.frame())
+            close = await channel.outgoing.get()
+            if "held" not in close:
+                channel.incoming.put_nowait(True)
+            doc = await task
+        self.assertTrue(doc["retired"])
+        self.assertEqual(self.worker.calls.count("generate"), number)
+        self.assertNotIn(str(self.run), str(doc))
+        self.assertNotIn("request", str(doc))
+        return doc, close
+
+    async def test_human_early_deliberate_finish_and_full_scope(self):
+        doc, frame = await self.human_pairs(2)
+        self.assertTrue(doc["closed"] and not doc["held"])
+        self.assertEqual(tuple(frame[k] for k in record.CLOSE), (True, 2, 4, 2, 0, 0, 0, True, True))
+        self.assertEqual(frame["receipts_sha256"], sha256(fixture.encode(self.rows)).hexdigest())
+
+    async def test_human_six_alternating_proposals_consume_all_capacity(self):
+        doc, frame = await self.human_pairs(6)
+        self.assertTrue(doc["closed"] and not doc["held"])
+        self.assertEqual(tuple(frame[k] for k in record.CLOSE), (True, 6, 12, 6, 0, 0, 0, True, True))
+        self.assertEqual([pair[0] for pair in doc["tokens"]], [400, 417, 424, 421, 420, 422])
+        self.assertFalse(self.service.human.available())
+
+    async def test_human_cannot_shorten_a_completed_series_or_claim_zero(self):
+        doc, close = await self.human_pairs(2, omit=True)
+        self.assertEqual(close, {"held": True})
+        self.assertEqual(doc["dispatches"], 2)
+        self.assertTrue(doc["held"] and not doc["closed"])
+
+    async def test_human_empty_session_is_never_a_live_result(self):
+        doc, close = await self.human_pairs(0)
+        self.assertTrue(doc["held"] and not doc["closed"])
+        self.assertEqual(close, {"held": True})
+        self.assertEqual(doc["dispatches"], 0)
+
+    async def test_human_year_error_or_measured_drift_withholds_the_answer(self):
+        for condition in ("wrong_count", "wrong_year"):
+            self.wrong_count = condition == "wrong_count"
+            self.wrong_year = condition == "wrong_year"
+            # Each failure is checked on its own worker with a fresh stats buffer.
+            if self.wrong_year:
+                self.worker = Simulated()
+                await self.worker.backend.start()
+                self.worker.backend.run_id = self.run.hex
+            self.interactive()
+            async with self.service.loopback(self.server) as address:
+                key = str(uuid4())
+                self.assertEqual(await self.call(address, key), 200)
+                self.assertEqual(await self.call(address, key, 0), 503)
+                self.assertEqual(await self.call(address, str(uuid4())), 503)
+            self.assertEqual(self.worker.calls.count("generate"), 1)
+            self.assertEqual(self.service.human.accepted, 0)
+            self.assertEqual(self.service.token_mismatches, int(self.wrong_count))
+
+    async def test_human_rejects_pasted_text_old_projection_and_unguarded_inputs(self):
+        wires = self.interactive()
+        session = self.service.human
+        self.assertEqual(sum(session.bind(p, 0) > 0 for p in wires[:10]), 10)
+        base = proposal.servable(wires[0])
+        changes = (dict(request=base["request"] + " more"), dict(summary=""),
+                   dict(state=dict(base["state"], excluded=[])), dict(editable=["products"]))
+        for p in [*wires[10:], *(proposal.request(base | v) for v in changes), dict(wires[0], max_tokens=1)]:
+            with self.assertRaises(fixture.Rejected):
+                session.bind(p, 0)
+        async with self.service.loopback(self.server) as address:
+            key = str(uuid4())
+            self.assertEqual(await self.call(address, key), 200)
+            self.assertEqual(await self.call(address, key, 1), 422)
+            self.assertEqual(await self.call(address, key, 0), 503)
+        self.assertNotIn("generate", self.worker.calls)
+
+    async def test_human_expiry_and_repeat_key_stop_before_dispatch(self):
+        self.interactive()
+        async with self.service.loopback(self.server) as address:
+            key = str(uuid4())
+            self.assertEqual(await self.call(address, key), 200)
+            with patch.object(trial.human_profile, "monotonic", return_value=self.service.human.cutoff):
+                self.assertEqual(await self.call(address, key, 0), 503)
+        self.assertNotIn("generate", self.worker.calls)
+        self.interactive()
+        async with self.service.loopback(self.server) as address:
+            key = str(uuid4())
+            self.assertEqual(await self.call(address, key), 200)
+            self.assertEqual(await self.call(address, key, 0), 200)
+            self.assertEqual(await self.call(address, key), 503)
+        self.assertEqual(self.worker.calls.count("generate"), 1)
+
+    def test_human_gate_and_identity_are_distinct(self):
+        with (patch.object(trial.pilot_gates, "human") as gate, patch.object(private_endpoint, "configured") as cfg):
+            trial.settings("HUMAN")
+            gate.assert_called_once_with()
+            cfg.assert_called_once_with(model=True, trial="HUMAN")
+            for other in ("human", "HUMAN-fault", "interactive"):
+                with self.assertRaisesRegex(ValueError, "comparison_scope"):
+                    trial.settings(other)
+            cfg.assert_called_once()
+
     def test_browser_requires_its_own_gate_and_identity(self):
         with patch.object(trial.pilot_gates, "check") as gate, patch.object(private_endpoint, "configured") as cfg:
             trial.settings("K32")

@@ -56,6 +56,32 @@ class PilotGates(unittest.TestCase):
         self.assertEqual(gates.missing("K30", self.rows, self.done),
                          ["K15/mac", "K27/gpu", "K28/mac", "K29/mac", "R12/gpu"])
 
+    def test_human_checks_both_verified_statuses_and_an_exact_reviewed_tip(self):
+        import json
+
+        head, mac = "a" * 40, "b" * 40
+        def git(*args):
+            if args[0] == "rev-parse":
+                return mac.encode()
+            role = args[2].split("/")[1]
+            return json.dumps({key: {"state": value} for key, value in self.done[role].items()}).encode()
+
+        with (patch.object(gates, "check", return_value=(head, mac)) as gate,
+              patch.object(gates.peer, "git", side_effect=git),
+              patch.object(gates.peer, "gpu_commit", return_value=head)):
+            self.assertEqual(gates.human(), (head, mac))
+            gate.assert_called_once_with("K34")
+            for host, task in (("mac", "K34"), ("gpu", "K21"), ("mac", "K24"), ("gpu", "R08")):
+                with (patch.dict(self.done[host], {task: "working"}),
+                      self.assertRaisesRegex(ValueError, "human_prerequisites")):
+                    gates.human()
+            with (patch.object(gates.peer, "git", return_value=b"c" * 40),
+                  self.assertRaisesRegex(ValueError, "review_required")):
+                gates.human()
+            with (patch.object(gates.peer, "gpu_commit", return_value="c" * 40),
+                  self.assertRaisesRegex(ValueError, "human_heads_changed")):
+                gates.human()
+
     def test_bad_task_plan_and_wrong_branch_fail_closed(self):
         with self.assertRaisesRegex(ValueError, "unassigned_action"):
             gates.missing("K01", self.rows, self.done)

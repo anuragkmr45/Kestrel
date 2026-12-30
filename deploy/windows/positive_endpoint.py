@@ -1,11 +1,12 @@
-"""Restricted K25, K32 and K36 serial comparisons. No public launcher or automatic activation."""
+"""Authenticated serial model sessions. No public launcher or automatic activation."""
 import asyncio
 from datetime import UTC, datetime
 from time import monotonic, monotonic_ns
 
-from . import (comparison_record, fixture, gateway, live_endpoint, metrics, model_service, observations,
+from . import (comparison_record, fixture, gateway, human_profile, live_endpoint, metrics, model_service, observations,
                period_cases, pilot_gates, positive_cases as cases, positive_review as review,
-               private_endpoint, private_record, proposal, qualification_case, resident, runtime_worker, termination_record as wire, worker_pipe)
+               private_endpoint, private_record, proposal, qualification_case, resident, runtime_worker,
+               termination_record as wire, worker_pipe)
 from .gpu_kit import require
 
 
@@ -50,31 +51,37 @@ class Waves:
 
 
 class Comparison(gateway.Gateway):
-    """A serial frozen family with a separate health and model admission per position."""
+    """One distinct, ordered health and model admission per turn."""
 
     def __init__(self, window, backend, peaks, raw, *, trial="K25"):
         require(type(backend) is worker_pipe.Backend and not backend.stats and not backend.stats_dropped,
                 "fresh_worker")
-        require(trial in ("K25", "K32", "K36"), "comparison_scope")
-        self.waves = Waves(peaks) if trial == "K36" else None
-        if trial in ("K32", "K36"):
-            count = review.POSITIONS if trial == "K36" else 1
-            controls = [qualification_case.validate(raw, "adapter")] * count
-            self.rendered = (400,) * count
-            raw = raw * count
-        else:
-            controls = cases.packets(raw)
-            self.rendered = cases.RENDERED
+        require(trial in ("K25", "K32", "K36", "HUMAN"), "comparison_scope")
         self.trial = trial
-        self.count = len(self.rendered)
-        require(len(controls) == self.count, "frozen_count")
-        require(b"".join(fixture.encode(packet) + b"\n" for packet in controls) == raw, "frozen_input")
+        self.waves = Waves(peaks) if trial == "K36" else None
+        self.human = human_profile.Session(window.end) if trial == "HUMAN" else None
+        if self.human:
+            require(raw is None, "no_frozen_inputs")
+            self.count = human_profile.LIMIT
+            self.controls = self.rendered = ()
+        else:
+            if trial in ("K32", "K36"):
+                count = review.POSITIONS if trial == "K36" else 1
+                controls = [qualification_case.validate(raw, "adapter")] * count
+                self.rendered = (400,) * count
+                raw = raw * count
+            else:
+                controls = cases.packets(raw)
+                self.rendered = cases.RENDERED
+            self.count = len(self.rendered)
+            require(len(controls) == self.count, "frozen_count")
+            require(b"".join(fixture.encode(packet) + b"\n" for packet in controls) == raw, "frozen_input")
+            self.controls = tuple(raw.splitlines())
         super().__init__(window.settings.identity, backend, waiting=0, timeout_ms=model_service.TIMEOUT * 1000,
                          client_scope=window.settings.client_scope)
         observations.Window(self, 2 * self.count)
         self.window, self.peaks = window, peaks
         self.run = backend.run_id
-        self.controls = tuple(raw.splitlines())
         self.keys = []
         self.validated = []
         self.generated = set()
@@ -108,6 +115,9 @@ class Comparison(gateway.Gateway):
             raise fixture.Rejected("unavailable", 503) from None
 
     async def execute(self, request, reader, deadline):
+        if self.human and not self.human.available():
+            self.freeze()
+            raise fixture.Rejected("unavailable", 503)
         if self._drained % 2 == 0:
             if (request.route != "GET /health" or request.key in self.keys or len(self.keys) >= self.count
                     or len(self.keys) != self._drained // 2 or len(self.validated) != len(self.keys)
@@ -131,6 +141,11 @@ class Comparison(gateway.Gateway):
 
     def decode(self, raw):
         position = self._drained // 2
+        if self.human:
+            payload = super().decode(raw)
+            if fixture.encode(payload) != raw:
+                raise fixture.Rejected("invalid_fields")
+            return payload
         if position >= self.count or raw != self.controls[position]:
             raise fixture.Rejected("invalid_fields")
         return super().decode(raw)
@@ -139,14 +154,16 @@ class Comparison(gateway.Gateway):
         position = self._drained // 2
         if (self._drained % 2 != 1 or position in self.generated or position != len(self.validated)
                 or not all(self.validated) or len(self.keys) != position + 1
-                or request.key != self.keys[position] or fixture.encode(payload) != self.controls[position]):
+                or request.key != self.keys[position]
+                or (not self.human and fixture.encode(payload) != self.controls[position])):
             self.freeze()
             raise fixture.Rejected("unavailable", 503)
+        expected = self.human.bind(payload, position) if self.human else self.rendered[position]
         action = self.backend.prepare(payload)
 
         async def once():
             self.current(request)
-            if position in self.generated:
+            if position in self.generated or (self.human and not self.human.available()):
                 self.freeze()
                 raise fixture.Rejected("unavailable", 503)
             if self.waves:
@@ -157,13 +174,16 @@ class Comparison(gateway.Gateway):
             # Missing or invalid engine evidence remains an uncertain operation.
             if (len(self.backend.stats) == position + 1 and not self.backend.stats_dropped
                     and self.backend.stats[-1]["valid"] is True
-                    and self.backend.stats[-1]["input_tokens"] != self.rendered[position]):
+                    and self.backend.stats[-1]["input_tokens"] != expected):
                 self.token_mismatches += 1
                 self.freeze()
                 raise fixture.Rejected("unavailable", 503)
-            model_service.last_stat(self.backend, position + 1, self.rendered[position])
+            model_service.last_stat(self.backend, position + 1, expected)
             decision = proposal.verify(payload, answer)
-            if self.trial in ("K32", "K36"):
+            if self.human:
+                self.human.confirm(position, decision)
+                correct = True
+            elif self.trial in ("K32", "K36"):
                 correct = qualification_case.assess(decision)
             else:
                 context = proposal.servable(payload)
@@ -201,8 +221,11 @@ class Comparison(gateway.Gateway):
 
 
 def settings(trial):
-    require(trial in ("K25", "K32", "K36"), "comparison_scope")
-    pilot_gates.check(trial)
+    require(trial in ("K25", "K32", "K36", "HUMAN"), "comparison_scope")
+    if trial == "HUMAN":
+        pilot_gates.human()
+    else:
+        pilot_gates.check(trial)
     return private_endpoint.configured(model=True, trial=trial)
 
 
@@ -237,7 +260,8 @@ async def await_comparison(service, channel):
             channel.emit(wire.frame(dict(ready=True, run_id=private_record.external_id(service.run),
                                          sampler_sha256=runtime_worker.ANNUAL_MASK)))
             while not receive.done():
-                if not service.connections and (service.stopped or service.accepted >= 2 * service.count):
+                cutoff = service.human and not service.human.available()
+                if not service.connections and (service.stopped or service.accepted >= 2 * service.count or cutoff):
                     break
                 await tick()
         while not receive.done():
@@ -274,7 +298,12 @@ async def paired(service, channel):
 async def run(channel, *, trial="K25"):
     """Entry only from an independent restricted operator. Neither CLI nor provisioner."""
     config = settings(trial)
-    raw = fixture.encode(qualification_case.read()) + b"\n" if trial in ("K32", "K36") else cases.read()
+    if trial == "HUMAN":
+        raw = None
+    elif trial in ("K32", "K36"):
+        raw = fixture.encode(qualification_case.read()) + b"\n"
+    else:
+        raw = cases.read()
     watch = model_service.Watch()
     async with (live_endpoint.watch_authority(config, watch) as permission,
                 metrics.monitor(required=True, active=watch.withdraw) as peaks):
@@ -285,7 +314,7 @@ async def run(channel, *, trial="K25"):
             _, folder, stamps = await asyncio.to_thread(settings, trial)
             require((folder, stamps) == config[1:], "configuration_changed")
             await backend.check()
-            duration, reserve = (450, 490) if trial == "K36" else (300, 365)
+            duration, reserve = (450, 490) if trial in ("K36", "HUMAN") else (300, 365)
             window = live_endpoint.Window(*config, monotonic() + duration)
             require((window.settings.expires_at - datetime.now(UTC)).total_seconds() > reserve,
                     "insufficient_listener_time")

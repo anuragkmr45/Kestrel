@@ -79,6 +79,19 @@ def check(task):
     return head, reviewed
 
 
+def human():
+    """Development-only use of the verified pilot. This check never creates access."""
+    head, reviewed = check("K34")
+    peer.require(peer.git("rev-parse", peer.PEER).strip().decode("ascii") == reviewed, "review_required")
+    for owner, commit, tasks in (("gpu", head, ("K19", "K21", "R08", "K25", "K32", "K33", "K34")),
+                                 ("mac", reviewed, ("R08", "K24", "K25", "K32", "K33", "K34"))):
+        data = peer.document(peer.git("cat-file", "blob", f"{commit}:parallel/{owner}/status.json"))
+        peer.require(all(data.get(key, {}).get("state") == "verified" for key in tasks), "human_prerequisites")
+    peer.require(peer.gpu_commit() == head and peer.git("rev-parse", peer.PEER).strip().decode("ascii") == reviewed,
+                 "human_heads_changed")
+    return head, reviewed
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("task", choices=ACTIONS + SUPPORT)

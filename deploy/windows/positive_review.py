@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import json
 from uuid import UUID
 
-from . import fixture, metrics, positive_cases as cases, trace
+from . import fixture, human_profile, metrics, positive_cases as cases, trace
 from .gpu_kit import require
 
 MAX_ATTEMPTS = json.loads((fixture.ROOT / "contracts/workflow.json").read_bytes())["limits"][
@@ -57,11 +57,16 @@ def checked_window(service, receipts, runtime_id, positions):
 
 
 def compare(service, receipts, runtime_id, *, positions=cases.COUNT):
-    """The local service fixes the count before any admission. A missing suffix cannot shorten it."""
-    series = getattr(service, "trial", None) == "K36"
-    require(type(positions) is int and positions in (1, cases.COUNT, POSITIONS)
-            and positions == getattr(service, "count", cases.COUNT)
-            and series == (positions == POSITIONS), "comparison_scope")
+    """Only an interactive session has a variable count. Never trust a caller's reported length."""
+    scope = getattr(service, "trial", None)
+    if scope == "HUMAN":
+        require(service.count == human_profile.LIMIT and type(positions) is int
+                and 1 <= positions <= service.count and positions == max(1, service.gate.dispatched),
+                "comparison_scope")
+    else:
+        require(type(positions) is int and positions in (1, cases.COUNT, POSITIONS)
+                and positions == getattr(service, "count", cases.COUNT)
+                and (scope == "K36") == (positions == POSITIONS), "comparison_scope")
     window, counts = checked_window(service, receipts, runtime_id, positions)
     clean = (counts["covered"] and not counts["unattributed"] and not counts["reconciliation_required"])
     active = all(r.runtime_id == runtime_id for r in receipts)
