@@ -26,7 +26,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 K25 verified 2ac1408 with Mac 6d778db. Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. GPU-K26-004 verified the 9B no-go and 4B return on 6b5a4ff. Never replay P02, restart the challenger or repeat the rollback. Preserve both snapshots. No competing GPU work during the human workspace.
 
-I03/I05/I06 · Windows browser proof handoff GPU-HUMAN-011 after MAC-HUMAN-008 at 75dc27ac. The temporary supervisor has a hard deadline. No duplicate activation, issuance, generation or replay. Check live operator, protected evidence, exact peer handoff and retirement first. Use the existing one-use scope only. Both sides must reconcile and close before any separate personal interval. K35 deferred, K36 paused. Policy 6245ee7 and personal isolation 7e20c8e.
+I03/I05/I06 · First proof 241ba3a held and retired on both sides. MAC-HUMAN-010 at 6416fe4 reports the first database answer with three independent SQL matches, then clarification and unknown. GPU-HUMAN-012 records the lack of durable per-turn evidence. No live service, no effective rule. Never replay, reset or reissue this grant. Next persist bounded held evidence, diagnose the failure and coordinate a separate new proof. Personal scope 7e20c8e dormant. K35 deferred, K36 paused.
 
 ## Resume in PowerShell at the repository root
 
