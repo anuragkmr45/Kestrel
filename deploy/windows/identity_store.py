@@ -80,7 +80,9 @@ def check_route(address, addresses, profiles):
     require(len(active) == 1 and type(active[0]) is int and active[0] in (1, 2), "private_profile")
 
 
-TRIALS = {"K24": "interruption-service", "K25": "comparison-service"}
+# Only these fixed profiles can select a separate application identity.
+TRIALS = {"K24": "interruption-service", "K25": "comparison-service", "K32": "browser-service"}
+PREVIOUS = {"K24": (None,), "K25": (None, "K24"), "K32": (None, "K24", "K25")}
 
 
 def scope(model, trial):

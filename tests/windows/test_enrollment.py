@@ -74,12 +74,14 @@ class Enrollment(unittest.TestCase):
             start()
 
     def test_trial_scope_has_no_fallback_or_early_enrollment(self):
-        names = [store.scope(False, None), store.scope(True, None), store.scope(True, "K24"), store.scope(True, "K25")]
-        self.assertEqual(len(set(names)), 4)
+        names = [store.scope(False, None), store.scope(True, None),
+                 *(store.scope(True, trial) for trial in store.TRIALS)]
+        self.assertEqual(len(set(names)), 5)
+        self.assertEqual(store.PREVIOUS["K32"], (None, "K24", "K25"))
         for trial in ("K21", "k24", "K24/..", "K26", "", True, []):
             with self.assertRaisesRegex(ValueError, "invalid_identity_scope"):
                 store.scope(True, trial)
-        for trial in ("K24", "K25"):
+        for trial in ("K24", "K25", "K32"):
             with self.assertRaisesRegex(ValueError, "invalid_identity_scope"):
                 en.request(trial=trial)
             with (patch.object(en.pilot_gates, "check", side_effect=ValueError("held")) as check,
@@ -87,6 +89,20 @@ class Enrollment(unittest.TestCase):
                 en.request(model=True, trial=trial, create=True)
             check.assert_called_once_with(trial)
             directory.assert_not_called()
+
+    def test_browser_checks_every_prior_store_before_key_creation(self):
+        seen = []
+
+        def directory(*, model=False, trial=None):
+            seen.append((model, trial))
+            return self.root / store.scope(model, trial), OWNER if trial != "K25" else "other"
+
+        with (patch.object(en.pilot_gates, "check") as gate, patch.object(store, "directory", directory),
+              patch.object(en, "prepare") as prepare, self.assertRaisesRegex(ValueError, "owner_changed")):
+            en.request(model=True, trial="K32", create=True)
+        self.assertEqual(seen, [(True, "K32"), (True, None), (True, "K24"), (True, "K25")])
+        gate.assert_called_once_with("K32")
+        prepare.assert_not_called()
 
     def test_model_enrollment_preserves_retirement_and_rejects_key_or_request_reuse(self):
         old = self.retired()

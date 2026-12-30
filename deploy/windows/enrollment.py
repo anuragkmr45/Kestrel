@@ -172,7 +172,7 @@ def request(*, create=False, expected_request=None, model=False, trial=None):
     previous = None
     retired = []
     if trial is not None:
-        for earlier in ((None,) if trial == "K24" else (None, "K24")):
+        for earlier in store.PREVIOUS[trial]:
             item, prior_owner = store.directory(model=True, trial=earlier)
             require(owner == prior_owner, "owner_changed")
             retired.append(item)

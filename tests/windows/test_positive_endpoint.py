@@ -1,4 +1,4 @@
-"""K25 ordered authenticated controls. No model, peer access or durable settlement."""
+"""K25 and K32 ordered authenticated controls. No model, peer access or durable settlement."""
 import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -14,7 +14,8 @@ import unittest
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
-from deploy.windows import (comparison_record as record, fixture, gateway, identity_store, live_endpoint,
+from deploy.windows import (comparison_record as record, development_cases, fixture, gateway,
+                            identity_store, live_endpoint,
                             loopback_client, metrics, period_cases, positive_cases as cases, positive_endpoint as trial,
                             private_endpoint, proposal, r08_probe)
 from tests.windows import test_positive_cases as placeholders
@@ -272,3 +273,99 @@ class FrozenService(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises((ValueError, fixture.Rejected)):
                 record.read(bad)
         self.assertIsInstance(record.read(raw)[1][0].runtime_id, UUID)
+
+    def browser(self):
+        packet = proposal.request(development_cases.exclusion())
+        self.packets = [packet]
+        raw = fixture.encode(packet) + b"\n"
+        self.enterContext(patch.dict(trial.qualification_case.HASHES, adapter=sha256(raw).hexdigest()))
+        self.enterContext(patch.object(trial.qualification_case, "read", return_value=packet))
+        self.worker.backend.exchange = self.worker.exchange
+        self.service = trial.Comparison(self.window, self.worker.backend, metrics.ResourcePeaks(), raw, trial="K32")
+        return raw
+
+    async def test_one_scoped_browser_turn_receipt_and_retirement(self):
+        self.browser()
+        channel = Channel()
+        async with self.supervised(channel, self.window.settings), asyncio.timeout(6):
+            task = asyncio.create_task(trial.run(channel, trial="K32"))
+            ready = await channel.outgoing.get()
+            self.assertEqual(ready, dict(ready=True, run_id=str(self.run),
+                                         sampler_sha256=trial.runtime_worker.ANNUAL_MASK))
+            key = str(uuid4())
+            self.assertEqual(await self.call(channel.address, key), 200)
+            self.receipt(key)
+            self.assertEqual(await self.call(channel.address, key, 0), 200)
+            self.receipt(key, status="answered")
+            channel.incoming.put_nowait(self.frame())
+            close = await channel.outgoing.get()
+            self.assertEqual(tuple(close), ("run_id", "receipts_sha256") + record.CLOSE + ("empty",))
+            self.assertEqual(tuple(close[k] for k in record.CLOSE), (True, 1, 2, 1, 0, 0, 0, True, True))
+            self.assertTrue(close["empty"])
+            self.assertEqual(close["receipts_sha256"], sha256(fixture.encode(self.rows)).hexdigest())
+            channel.incoming.put_nowait(True)
+            result = await task
+        self.assertTrue(result["closed"] and result["retired"] and self.worker.backend.retired)
+        self.assertEqual(result["positions"], [True])
+        self.assertEqual(result["tokens"][0][0], 400)
+        self.assertEqual(self.worker.calls.count("generate"), 1)
+        self.assertNotIn(key, str(result))
+
+    async def test_browser_receipt_cannot_shorten_family_or_invent_a_second_turn(self):
+        with self.assertRaisesRegex(ValueError, "comparison_scope"):
+            record.review.compare(self.service, [], self.run, positions=1)
+        raw = self.browser()
+        with self.assertRaisesRegex(ValueError, "fixture_identity"):
+            trial.Comparison(self.window, self.worker.backend, metrics.ResourcePeaks(), raw + raw, trial="K32")
+        with self.assertRaisesRegex(ValueError, "comparison_scope"):
+            trial.Comparison(self.window, self.worker.backend, metrics.ResourcePeaks(), raw, trial="K26")
+        for pos in range(2):
+            key = str(uuid4())
+            self.receipt(key)
+            self.receipt(key, status="answered")
+        with self.assertRaisesRegex(ValueError, "receipt_count"):
+            record.read(self.frame(), positions=1)
+        self.rows = self.rows[2:]
+        with self.assertRaisesRegex(ValueError, "invalid_receipt"):
+            record.read(self.frame(), positions=1)
+        self.assertNotIn("generate", self.worker.calls)
+
+    async def test_browser_lost_reply_never_generates_again(self):
+        self.browser()
+        async with self.service.loopback(self.server) as address:
+            key = str(uuid4())
+            self.assertEqual(await self.call(address, key), 200)
+            self.receipt(key)
+            self.assertEqual(await self.call(address, key, 0), 200)
+            self.receipt(key, status="unknown")
+            self.assertEqual(await self.call(address, str(uuid4())), 503)
+        seen, close = record.compare(self.service, self.run.hex, self.frame("held_reconcile"))
+        self.assertEqual((seen["unresolved"], seen["omitted"], close), (1, 0, None))
+        self.assertEqual(self.worker.calls.count("generate"), 1)
+
+    async def test_browser_rejects_substitution_and_invalid_meter(self):
+        other = self.packets[0]
+        self.browser()
+        async with self.service.loopback(self.server) as address:
+            key = str(uuid4())
+            self.assertEqual(await self.call(address, key), 200)
+            reply = await loopback_client.exchange(address, self.client, self.token, other, key=key)
+            self.assertEqual(reply.status, 422)
+        self.assertNotIn("generate", self.worker.calls)
+        self.browser()
+        self.worker.bad_count = True
+        async with self.service.loopback(self.server) as address:
+            key = str(uuid4())
+            self.assertEqual(await self.call(address, key), 200)
+            self.assertEqual(await self.call(address, key, 0), 503)
+        self.assertEqual(self.service.token_mismatches, 1)
+        self.assertFalse(self.service.validated)
+
+    def test_browser_requires_its_own_gate_and_identity(self):
+        with patch.object(trial.pilot_gates, "check") as gate, patch.object(private_endpoint, "configured") as cfg:
+            trial.settings("K32")
+            gate.assert_called_once_with("K32")
+            cfg.assert_called_once_with(model=True, trial="K32")
+            with self.assertRaisesRegex(ValueError, "comparison_scope"):
+                trial.settings("K24")
+            gate.assert_called_once()

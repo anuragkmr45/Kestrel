@@ -284,3 +284,9 @@ Use `python -B -m deploy.windows.pilot_gates K25` after joint K24. Preserve each
 4. Require an idle service, confirmed close, worker retirement, disabled configuration and verified permission removal before accepting the run. Preserve the private records on a hold. Do not reuse any session. The operator must check final authorization even after a provisional match.
 
 Run `python -B -m unittest tests.windows.test_positive_endpoint tests.windows.test_positive_review tests.windows.test_positive_cases` for isolated controls. Measure the full committed run with the approved operator only. Report per-position model input, output and timing without payloads or identifiers. Ten observations support a median. Keep the larger K36 and R14 workloads separate.
+
+## K32 browser turn
+
+After `python -B -m deploy.windows.pilot_gates K32` succeeds, use the separate operator and `python -B -m deploy.windows.enrollment --model --trial K32 --check` for the pending request. This checks the previous retirements without contacting the issuer. No service session or authority survives from K25. The operator must verify all readiness and permission conditions before using fresh limited authority.
+
+The approved K32 projection is a single year edit on the F-exclusion thread. The active receiver admits one health request followed by one original proposal under the same correlation and worker. It verifies the input bytes, 400 rendered tokens, annual sampler, typed response, final authority and exactly two receipts. The Mac verifies scoped INR 350 and 180, visibility, the separate T1–T7 replay and all fifteen operations. The browser and database stay on the Mac. Stop and hold on an unknown outcome. Do not infer a successful comparison from a single worker observation or run it twice.

@@ -3,7 +3,7 @@
    Never edit existing ACLs or bind an interface. #>
 [CmdletBinding()]
 param([switch]$Create, [switch]$Endpoint, [switch]$Model,
-      [ValidateSet('K24','K25',IgnoreCase=$false)][string]$Trial)
+      [ValidateSet('K24','K25','K32',IgnoreCase=$false)][string]$Trial)
 
 $ErrorActionPreference = 'Stop'
 $store = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Kestrel\development'
@@ -15,7 +15,12 @@ if ($Model) {
 }
 if ($Trial) {
     if (!$Model) { throw 'A model trial needs a separate store.' }
-    $leaf = if ($Trial -ceq 'K24') { 'interruption-service' } else { 'comparison-service' }
+    $leaf = switch -CaseSensitive ($Trial) {
+        'K24' { 'interruption-service' }
+        'K25' { 'comparison-service' }
+        'K32' { 'browser-service' }
+        default { throw 'Unexpected trial.' }
+    }
     $folder = Join-Path $store $leaf
 }
 $owner = [Security.Principal.WindowsIdentity]::GetCurrent().User

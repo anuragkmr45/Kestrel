@@ -24,7 +24,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 ## Next executable action
 
-K25 verified at `2ac1408` and Mac `6d778db`, both retired. Do not repeat. K32 and K26 prerequisites passed. Prepare GPU-K32-012 without activating until ready. Check for existing K26 media before continuing approved resumable staging. Never overlap live work. K34, K35 and K36 need K32. R14 needs K36. See GPU-K36-009 for the two conditional grants. Mac owns R15 and K37. No production or holdout tuning.
+K25 verified at `2ac1408` and Mac `6d778db`. Both retired. K32 gate, dedicated request, local public continuity, operator and permission preview passed. See GPU-K32-013. No K32 issuance, UAC or activation yet. Confirm Mac readiness before the temporary permission. Never repeat a one-shot claim. K26 staging started. Check for an active writer before resuming. Only the 4B service may pair. K34, K35 and K36 await K32. R14 needs K36. See GPU-K36-009 for conditional grants. Mac owns R15 and K37.
 
 ## Resume in PowerShell at the repository root
 

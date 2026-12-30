@@ -1,4 +1,4 @@
-"""K25 and K36 transport accounting. In-memory observations only. No authority to advance or retry."""
+"""K25, K32 and K36 transport accounting. In-memory observations only. No authority to advance or retry."""
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 import json
@@ -54,9 +54,11 @@ def checked_window(service, receipts, runtime_id, positions):
     return window, counts
 
 
-def compare(service, receipts, runtime_id):
-    """Compare a single ordered window to caller evidence without exporting trace identities."""
-    window, counts = checked_window(service, receipts, runtime_id, cases.COUNT)
+def compare(service, receipts, runtime_id, *, positions=cases.COUNT):
+    """The local service fixes the count before any admission. A missing suffix cannot shorten it."""
+    require(type(positions) is int and positions in (1, cases.COUNT)
+            and (positions == cases.COUNT or getattr(service, "count", None) == 1), "comparison_scope")
+    window, counts = checked_window(service, receipts, runtime_id, positions)
     clean = (counts["covered"] and not counts["unattributed"] and not counts["reconciliation_required"])
     active = all(r.runtime_id == runtime_id for r in receipts)
     generation = [r for r in receipts if r.call_kind != "health"]
@@ -67,7 +69,7 @@ def compare(service, receipts, runtime_id):
     prefix = 0
     keys = set()
     if clean:
-        for i in range(cases.COUNT):
+        for i in range(positions):
             offset = 2 * i
             if min(len(receipts), len(window.rows)) < offset + 2:
                 break
@@ -83,14 +85,14 @@ def compare(service, receipts, runtime_id):
                 break
             keys.add(probe.key)
             prefix += 1
-    complete = (prefix == cases.COUNT and len(receipts) == counts["seen"] == 2 * cases.COUNT
-                and service.gate.dispatched == cases.COUNT and service.gate.peak_running == 1)
+    complete = (prefix == positions and len(receipts) == counts["seen"] == 2 * positions
+                and service.gate.dispatched == positions and service.gate.peak_running == 1)
     # Preserve the cost of rejected work, uncredited replies and observed duplicate dispatches.
     # An omitted service interval never becomes a zero-valued sample.
-    return dict(transport_complete=complete, eligible=cases.COUNT, transport_prefix=prefix,
+    return dict(transport_complete=complete, eligible=positions, transport_prefix=prefix,
                 probes=len(receipts) - len(generation), generation_records=len(generation),
                 answered=sum(r.status == "answered" for r in generation), unresolved=unresolved,
-                omitted=cases.COUNT - len({r.position for r in generation}),
+                omitted=positions - len({r.position for r in generation}),
                 duplicate_generations=len(generation) - len({r.position for r in generation}),
                 generation_outcomes=dict(Counter(r.status for r in generation)),
                 without_trusted_arrival=(requested - observed).total() if counts["covered"] else None,
