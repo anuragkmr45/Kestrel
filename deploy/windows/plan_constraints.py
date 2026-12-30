@@ -6,10 +6,11 @@ resolve new entities, grant an operation, execute SQL or write accepted state.
 from dataclasses import dataclass
 import re
 
-from .plan_labels import (COUNT, DISTINCT, INTERVAL, LIST, OPERATOR, SUFFIX_INCLUDE, SUFFIX_NEGATIVE,
+from .plan_labels import (AGGREGATION, COUNT, DISTINCT, GROUP, INCLUDE, INTERVAL, LIST, NEGATIVE,
+                          OPERATOR, SUFFIX_INCLUDE, SUFFIX_NEGATIVE,
                           after, before, cohort, comparison, fields, folded, group_fields, has, mentions,
                           measure_delta, operator_hits, phrase,
-                          ranked_change, ranking as requested_ranking, selection)
+                          ranked_change, ranking as requested_ranking, selection, table_terms)
 from .plan_periods import POINT, calendar_window, calendar_years, time_signal
 from .proposal import require
 
@@ -47,23 +48,116 @@ def inconsistent(conditions):
 # "Minimum A for X" does not bind X to A. Only an explicit comparator
 # adjacent to an attribute provides independent evidence for that link.
 ATTRIBUTE_COMPARISON = (r"(?:(?:is|was|are|were) )?(?:is|equals?|equal to|"
-                        r"is not|not equal to|does not equal|"
+                        r"is not|not equal to|does not equal|named|called|set to|:|"
                         + "|".join(words for op, words, _ in OPERATOR if op in {"ge", "le", "gt", "lt"})
                         + r"|==?|!=|<>|≠|[<>]=?|[≥≤])")
 
 
+OPERAND_CUE = rf"(?:{NEGATIVE})|for|with|where|in|from|only|just|include|including|sirf|keval|सिर्फ|केवल"
+SYNTAX = re.compile("|".join((INCLUDE, NEGATIVE, SUFFIX_INCLUDE, GROUP, LIST, COUNT, DISTINCT, DISJUNCTION,
+                              *AGGREGATION.values(), r"and|number|please|plus|where|top|bottom|by|year|month|day")))
+
+
+VALUE_LIST = rf"(?:{LIST}|\s+plus\s+)"
+
+
+def exclusion_field(text, names, qualified, offset, scope):
+    """A final reserved word may name one more member of the same explicit exclusion."""
+    field = None
+    for a, b, ids in reversed(names):
+        if not re.fullmatch(LIST, text[b:offset]) or len(ids) != 1:
+            break
+        current = scope.values[ids[0]]["column"]
+        if field and field != current:
+            break
+        if a in qualified:
+            return current if qualified[a][1] == "ne" else None
+        if before(NEGATIVE, text[:a]):
+            return current
+        field, offset = current, a
+    return None
+
+
 def value_occurrences(text, scope, years, hits):
+    """Qualify projected aliases by one adjacent field, never by catalogue order."""
     date_spans = [m.span() for m in (*years, *POINT.finditer(text))]
+    names, qualified = [], {}
     for a, b, ids in mentions(text, scope.values, "label"):
         if any(left <= a and b <= right for left, right in date_spans):
             continue
-        for _, end, columns, short in reversed(hits):
-            if end > a:
+        quoted = a and b < len(text) and (text[a-1], text[b]) in (
+            ('"', '"'), ("'", "'"), ("“", "”"), ("‘", "’"))
+        if quoted:
+            a, b = a - 1, b + 1
+        elif SYNTAX.fullmatch(text[a:b]):
+            # Saved aliases may also occur as prepositions or operators.
+            # Treat them as members only in an explicit comparison or a
+            # continuation of the same projected exclusion.
+            rest = text[b:].strip(" .?!।")
+            if rest and not after(r"and|by|aur|और|in|for|where|with", rest):
                 continue
-            if not short and re.fullmatch(ATTRIBUTE_COMPARISON, text[end:a].strip()):
-                ids = [key for key in ids if scope.values[key]["column"] in columns]
-            break
-        yield a, b, ids
+            col = exclusion_field(text, names, qualified, a, scope)
+            if col:
+                ids = [key for key in ids if scope.values[key]["column"] == col]
+            elif not before(r"equals?|equal to|is", text[:a]) and not text[:a].rstrip().endswith("="):
+                continue
+        prior = next((h for h in reversed(hits) if h[1] <= a), None)
+        following = next((h for h in hits if h[0] >= b), None)
+        field = None
+        if prior and not prior[3]:
+            start, end, _, _ = prior
+            outer = before(rf"(?:{NEGATIVE})(?: the)?", text[:start])
+            gap = text[end:a].strip()
+            if re.fullmatch(ATTRIBUTE_COMPARISON, gap):
+                field, op = prior, comparison(gap, "") or "eq"
+                if outer:
+                    if op != "eq":
+                        ids = []  # A negated comparison needs clarification.
+                    op = "ne"
+            elif not gap and before(rf"(?:{OPERAND_CUE})(?: the)?", text[:start]):
+                field, op = prior, "ne" if outer else "eq"
+        if (following and not following[3] and not text[b:following[0]].strip()
+                and (field or before(rf"(?:{OPERAND_CUE})(?: the)?", text[:a]))):
+            if field:
+                ids = []  # Conflicting qualifiers cannot resolve one another.
+            field, op = following, "ne" if before(rf"(?:{NEGATIVE})(?: the)?", text[:a]) else "eq"
+        if field:
+            ids = [key for key in ids if scope.values[key]["column"] in field[2]]
+            qualified[a] = field[0], op
+        names.append((a, b, ids))
+    return names, qualified
+
+
+def retained_frame(text, hits, names, state):
+    """Remove only a whole retention clause, checked against the accepted grouping."""
+    if not state or len(names) != 1:
+        return text, False
+    # Mask projected fields without changing any lexical offsets.
+    masked = list(text)
+    for i, j, _, short in hits:
+        if not short:
+            masked[i:j] = "\0" * (j-i)
+    directive = (r"(?:(?:keep(?:ing)?|retain(?:ing)?|preserv(?:e|ing)|maintain(?:ing)?) (?:it )?"
+                 r"(?:the )?(?:(?:same|existing|current|previous) )?|(?:with|using) (?:the )?(?:same|existing) )"
+                 r"(?:(\0+) )?(?:grouping|split|breakdown|groups|grouped)(?: by (\0+))?")
+    phrase_text = "".join(masked)
+    connector = r"(?:[,;] *(?:and )?| (?:and|but|while) )"
+    a, b, _ = names[0]
+    match = re.match(directive + connector, phrase_text[:a])
+    if not match:
+        tail = re.compile(r"(?:" + connector + r"| (?=with |using ))" + directive + r"[ .?!।]*$")
+        match = tail.search(phrase_text, b)
+    if not match:
+        return text, False
+    dims = state["dimensions"]
+    if not dims and state["grain"] == "none":
+        return text, True
+    for slot in (1, 2):
+        if match[slot] and not any((i, j) == match.span(slot) and len(ids) == 1 and ids[0] in dims
+                                   for i, j, ids, _ in hits):
+            return text, True
+    start, end = match.span()
+    return text[:start] + " " * (end-start) + text[end:], False
 
 
 def interval_operators(text, hits, scope, years):
@@ -91,7 +185,7 @@ def interval_operators(text, hits, scope, years):
     return result
 
 
-def predicates(text, scope, found, intervals):
+def predicates(text, scope, found, intervals, qualified):
     # No interpolation of names in the system prompt. Only request-scoped aliases leave this pass.
     if intervals is None or set(intervals) - {(a, b) for a, b, _ in found}:
         return (), True, False
@@ -136,18 +230,24 @@ def predicates(text, scope, found, intervals):
         tail = text[b:found[i+1][0] if i+1 < len(found) else None]
         if len(aliases) != 1:
             # Leave ambiguous names to entity resolution. Do not choose by list order.
-            if comparison(gap, tail):
+            if a in qualified or comparison(gap, tail):
                 return (), True, False
             continue
         alias, = aliases
         row = scope.values[alias]
         col = row["column"]
         op = comparison(gap, tail)
+        if a in qualified:
+            field, expected = qualified[a]
+            outer = before(rf"(?:{NEGATIVE})(?: the)?", text[:field])
+            if op and expected != op and not (outer and expected == "ne" and op == "eq"):
+                return (), True, False
+            op = expected
         if (op == "eq" and scope.columns[col]["type"] in ("number", "integer", "date", "timestamp")
                 and not has(re.escape(folded(scope.columns[col]["name"])), gap + " " + tail)
                 and not gap.rstrip().endswith("=")):
             op = None
-        joined = i and re.fullmatch(LIST, gap)
+        joined = i and re.fullmatch(VALUE_LIST, gap)
         if (not op and joined and clauses and clauses[-1][2] in found[i-1][2]
                 and clauses[-1][1] in {"eq", "ne"}
                 and (clauses[-1][1] == "ne" or scope.columns[col]["type"] == "text")):
@@ -158,7 +258,7 @@ def predicates(text, scope, found, intervals):
             previous_items = []
             for n in reversed(range(i)):
                 _, end, ids = found[n]
-                if len(ids) != 1 or not re.fullmatch(LIST, text[end:found[n+1][0]]):
+                if len(ids) != 1 or not re.fullmatch(VALUE_LIST, text[end:found[n+1][0]]):
                     break
                 key = ids[0]
                 field = scope.values[key]["column"]
@@ -195,10 +295,15 @@ def single_change(scope, text, hits, names):
     if len(names) != 1:
         return None, None
     (a, b, aliases), = names
-    label = text[a:b]
+    label = folded(scope.values[aliases[0]]["label"]) if aliases else text[a:b]
     if not any(ch.isalpha() for ch in label):
         return None, None
     left, right = text[:a], text[b:]
+    following = next((h for h in hits if h[0] >= b), None)
+    if (following and not following[3] and not text[b:following[0]].strip()
+            and before(rf"(?:{OPERAND_CUE})(?: the)?", left)):
+        aliases = [k for k in aliases if scope.values[k]["column"] in following[2]]
+        right = text[following[1]:]
     attributes = [(i, j, keys) for i, j, keys, short in hits if not short and j <= a]
     if len(attributes) > 1:
         return None, None
@@ -333,6 +438,8 @@ class Evidence:
                     and not any(plan[k] for k in ("date", "start", "end_exclusive"))
                     and plan["rank"] == plan["comparison"] == plan["grain"] == plan["calculation"] == "none"
                     and plan["order"] == "auto", "invalid_plan_edit")
+        if self.simple_aggregate:
+            require(plan["rank"] == "none", "invalid_plan_edit")
         if self.ranking:
             side, limit = self.ranking
             require((plan["rank"], plan["limit"]) == self.ranking and
@@ -410,6 +517,96 @@ ROW_NAME = r"rows?|records?|पंक्तियों|पंक्तिया
 # A multiword negation takes precedence over its parts.
 MISSING_CUE = rf"not present|not populated|not recorded|not available|{MISSING}|nulls"
 PRESENT_CUE = rf"not missing|not absent|{PRESENT}"
+
+
+def unresolved_target(scope, text, names, hits, metrics):
+    """Do not execute a partial selection or silently drop an unprojected grouping."""
+    if has(r"unless|except when|not in", text) or names and has(DISJUNCTION, text):
+        return True
+    targets = {a for a, *_ in (*names, *hits, *metrics)}
+    # A noun after a selection marker can be a relation, a calendar
+    # expression, an analytical operation or an actual projected member.
+    for row in scope.tables.values():
+        for term in table_terms(row):
+            targets.update(m.start() for m in re.finditer(phrase(re.escape(term)), text))
+    cues = phrase(r"for|in|within|from|where|with|by|and not") + r" (?:the )?"
+    syntax = rf"(?:{MISSING_CUE}|{PRESENT_CUE}|{EMPTY}|{COUNT}|{GROUP}|{ROW_NAME}|{SYNTAX.pattern}|"
+    syntax += r"all|same|those|these|remaining|both|this|prior|each|every|each of|current|a|an|the)"
+    spans = (*names, *hits, *metrics)
+    for cue in re.finditer(cues, text):
+        if cue.end() in targets or any(i <= cue.start() < j for i, j, *_ in spans):
+            continue
+        right = text[cue.end():]
+        if scope.context["state"] and after(REFERENCE, right):
+            continue
+        if re.match(r"[\w\u0900-\u097f]", right) and not after(syntax, right):
+            # Do not use a later, unrelated date to satisfy this operand.
+            head = re.split(r",| " + phrase(r"and|or|by|for|in|where|with"), right, maxsplit=1)[0]
+            if not time_signal(scope, head):
+                return True
+    return False
+
+
+def incomplete_members(text, hits, names, metrics, qualified):
+    """Hold a partial value list or an explicit comparison without its operand.
+
+    Public names are data. Ignore connectors and polarity words inside them.
+    A second predicate may be a field test, a projected value or a nullness test.
+    """
+    masked = list(text)
+    anchors = set()
+    for a, b, *_ in (*names, *metrics, *hits):
+        anchors.add(a)
+        masked[a:b] = " " * (b - a)
+    outside = "".join(masked)
+    if has(r"(?:don['’]t|do not|not|without) (?:only|except|skip|exclud(?:e|ed|ing)|omit|ignore|not)", outside):
+        return True
+    labels = {a for a, _, _ in names}
+    fields_with_value = {a for a, _ in qualified.values()}
+    # An explicit comparison sign must bind to a projected field. Do not
+    # reinterpret an unavailable field as the owner of a known value.
+    for sign in re.finditer(r"[<>=≠≥≤!]+", outside):
+        if sign.group() != "!" and not any(a in fields_with_value and b <= sign.start()
+                                           and text[b:sign.start()].strip() in ("", "is", "was", "are", "were")
+                                           for a, b, *_ in hits):
+            return True
+    for a, b, _, short in hits:
+        if short or a in fields_with_value or any(i <= a and b <= j for i, j, _ in names):
+            continue
+        suffix = text[b:].lstrip()
+        if re.match(r"^(?::|(?:set to|equals?|equal to|is|does not equal) )", suffix):
+            if not after(rf"(?:is )?(?:{MISSING_CUE}|{PRESENT_CUE}|{EMPTY})", suffix):
+                return True
+        member_slot = before(r"for|in|with|where", text[:a]) or any(
+            j <= a and re.fullmatch(LIST, text[j:a]) for _, j, _ in names)
+        if (suffix and member_slot
+                and not after(rf"(?:{MISSING_CUE}|{PRESENT_CUE}|{EMPTY})|by|per|filter|in|between|from|"
+                              r"except|excluding|not|and|where|is|for|above|below|over|under", suffix)
+                and re.match(r"[\w\u0900-\u097f]", suffix)):
+            return True
+    for m in re.finditer(r"""(?<!\w)(?:"[^"]*"|'[^']*'|“[^”]*”|‘[^’]*’)(?!\w)""", text):
+        if m.start() not in labels and not any(a == m.start()+1 and b == m.end()-1 for a, b, *_ in (*hits, *metrics)):
+            return True
+    for cue in re.finditer(phrase(r"except(?: for)?|skip|leave out|exclud(?:e|ing)|omit|without|ignor(?:e|ing)|but not")
+                           + r"(?: (?:both|all|the))? *", text):
+        if any(a <= cue.start() < b for a, b, _ in names):
+            continue
+        if cue.end() in labels | fields_with_value:
+            continue
+        if not names and after(rf"the|first|largest|highest|top|{MISSING_CUE}|{PRESENT_CUE}", text[cue.end():]):
+            continue
+        return True
+    for _, end, _ in names:
+        connection = re.match(r"\s*(?:, *|(?:and|aur|और|&) +)(?:(?:and|aur|और) +)?", text[end:])
+        if not connection:
+            continue
+        other = end + connection.end()
+        if other not in anchors and not after(
+                rf"(?:{NEGATIVE})|but|with|for|in|by|where|{MISSING_CUE}|{PRESENT_CUE}|"
+                r"(?:group|order|sort|rank)(?:ed)? by|(?:retain|keep|preserve|show|find|calculate|display|retaining|keeping|preserving)",
+                text[other:]):
+            return True
+    return False
 
 
 def null_bindings(text, scope, hits, names, values, *, rows):
@@ -492,9 +689,17 @@ def inspect(scope):
     state = scope.context["state"]
     years = calendar_years(scope, text)
     hits = fields(text, scope)
-    names = list(value_occurrences(text, scope, years, hits))
+    names, qualified = value_occurrences(text, scope, years, hits)
+    text, invalid_frame = retained_frame(text, hits, names, state)
+    # Literal content is never a second aggregation, grouping, time or negation cue.
+    masked = list(text)
+    for a, b, _ in names:
+        if a in qualified or text[a] in "\"'‘“" or SYNTAX.fullmatch(text[a:b]):
+            masked[a:b] = "\0" * (b-a)
+    text = "".join(masked)
+    hits = [hit for hit in hits if text[hit[0]:hit[1]].strip(" \0")]
     intervals = interval_operators(text, hits, scope, years)
-    values, ambiguous, changes = predicates(text, scope, names, intervals)
+    values, ambiguous, changes = predicates(text, scope, names, intervals, qualified)
     replacing = bool(changes)
     follow = None
     foreign = False
@@ -504,6 +709,8 @@ def inspect(scope):
     ranking, exclude_first, invalid_rank = requested_ranking(text, state, retain)
     change, conflicted = ranked_change(text) if ranking else (None, False)
     metrics = list(mentions(text, scope.metrics))
+    ambiguous |= invalid_frame or incomplete_members(text, hits, names, metrics, qualified)
+    ambiguous |= unresolved_target(scope, text, names, hits, metrics)
     delta = bool(state and not metrics and not calculate and not has(RESET, text))
     period, grain, invalid_time = calendar_window(scope, text, years, delta=delta,
                                                   grounded=bool(state or metrics or calculate or ranking))
@@ -519,7 +726,7 @@ def inspect(scope):
             if replacing or has(REFERENCE, text) or modification or edit:
                 follow = True
 
-    grouped, targets, uncertain_group = group_fields(text, scope, hits)
+    grouped, targets, uncertain_group = group_fields(text, scope, hits, {a for a, _ in qualified.values()})
     group_edit = bool(delta and not foreign and grouped and not (values or ranking or period or grain)
                       and (follow or after(r"now|group|split|by|per|break|drill|grouping|ab|अब", text)))
     drill = group_edit and has(r"drill|further break|subdivide", text)
@@ -580,7 +787,8 @@ def inspect(scope):
                         or period and period[3] == "none")
     group_words = (r"group|groups|grouped|per|by|each|every|har|हर|प्रति|प्रत्येक|"
                    r"breakdown|split|across|according|wise|वार|अनुसार|hisab|hisaab|anusar|mutabik")
-    exact_groups = bool(group_edit or (simple and (values or count or measures) and not has(group_words, text))
+    exact_groups = bool(group_edit or (simple and exact and grouped)
+                        or (simple and (values or count or measures) and not has(group_words, text))
                         or (grouped and not has(r"and|then|aur|और", text) and "," not in text)
                         or len(grouped) > 1)
     calculations = (r"running|rolling|cumulative|moving|growth|decline|drop|increase|decrease|percentage|percent|"

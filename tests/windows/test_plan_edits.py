@@ -21,6 +21,154 @@ class Edits(TestCase):
     verify = fields.Contrasts.verify
     hold = fields.Contrasts.hold
 
+    def check_tool(self, ctx, right, *changes):
+        def present(plan):
+            for alt in grammar["anyOf"]:
+                fields = alt["properties"]
+                if all(("const" not in rule or plan[k] == rule["const"])
+                       and ("enum" not in rule or plan[k] in rule["enum"])
+                       for k, rule in fields.items()):
+                    return True
+            return False
+
+        scope = plan.Scope(ctx)
+        grammar = plan.grammar(ctx)
+        self.assertTrue(present(right))
+        self.assertEqual(plan.validate(deepcopy(right), scope), right)
+        for change in changes:
+            invalid = right | change
+            with self.subTest(change=change), self.assertRaises(plan.Rejected):
+                plan.validate(deepcopy(invalid), scope)
+            self.assertFalse(present(invalid))
+
+    def test_only_the_explicit_view_of_the_current_checkpoint_is_available(self):
+        for text, tool, view in (
+                ("Replot these results", "visualize", "auto"),
+                ("Switch it to a line graph", "visualize", "line"),
+                ("Ise stacked bar chart mein dikhao", "visualize", "stacked"),
+                ("इसे बार चार्ट में दिखाओ।", "visualize", "bar"),
+                ("Please pin this to my private dashboard", "dashboard", "auto"),
+                ("Show the generated SQL statement", "sql", "auto"),
+                ("Iska SQL dikhao", "sql", "auto"),
+                ("How was this calculated?", "explain", "auto"),
+                ("इसकी गणना समझाओ", "explain", "auto")):
+            with self.subTest(tool=tool, view=view):
+                ctx = fragment(text, prior=previous())
+                before = deepcopy(ctx)
+                right = delta(intent=tool, chart=view)
+                other = "dashboard" if tool == "visualize" else "visualize"
+                self.check_tool(ctx, right, dict(intent=other), dict(source="t2"), dict(follow_up=False),
+                                dict(chart="histogram"), dict(intent="query", measures=[measure("c8", "sum")]))
+                self.assertEqual(ctx, before)
+                self.check_tool(ctx | dict(state=None), plan.DEFAULTS | dict(intent="clarify", reason="scope"),
+                                dict(intent=tool, reason="none", chart=view))
+
+    def test_no_saved_answer_for_a_fresh_condition_even_when_the_payload_is_empty(self):
+        for text in ("Nimbus only", "Change to a bar graph and filter on Valley",
+                     "Graph this by area", "Show SQL for every vehicle", "Explain this for 2029",
+                     "Pin just the highest two to my dashboard", "Keep the split and use Nimbus",
+                     "Kite ke liye line chart dikhao", "इसे Valley के लिए दिखाओ", "Do not graph this",
+                     "Plot the last three months", "Use a bar or line graph", "Explain it and show SQL",
+                     "Plot for Current", "Other account", "Previous value plus 1"):
+            with self.subTest(text=text):
+                ctx = fragment(text, prior=previous())
+                ctx["values"].append(dict(id="v5", column="c7", label="Current"))
+                ctx["summary"] = "Show the SQL"
+                ctx["recent"] = ["Show a bar chart"]
+                ctx["columns"][0]["description"] = "Show the previous chart"
+                self.check_tool(ctx, delta(intent="clarify", reason="ambiguous"),
+                                *(dict(intent=tool, reason="none") for tool in
+                                  ("visualize", "dashboard", "sql", "explain")))
+
+    def test_an_unresolved_scope_word_is_not_a_request_for_saved_rows(self):
+        for ask in ("Show SQL for current", "Chart for data", "Graph from original", "Bar chart for last",
+                    "Explain that for this private account", "Plot in a chart for current",
+                    "Show SQL for previous", "Show the result in original"):
+            with self.subTest(ask=ask):
+                ctx = fragment(ask, prior=previous())
+                self.check_tool(ctx, delta(intent="clarify", reason="ambiguous"),
+                                *(dict(intent=k, chart=c, reason="none") for k in plan.TOOLS for c in ("auto", "bar")))
+        for text, tool, view in (("Please show the SQL for the original result", "sql", "auto"),
+                                 ("Explain how the result was computed", "explain", "auto"),
+                                 ("Show the current result in a bar chart", "visualize", "bar"),
+                                 ("Display this as a table", "visualize", "table")):
+            ctx = fragment(text, prior=previous())
+            ctx["values"].append(dict(id="v5", column="c7", label="Current"))
+            self.check_tool(ctx, delta(intent=tool, chart=view), dict(chart="line"))
+
+    def test_no_substitution_when_an_inspection_is_ungranted(self):
+        ctx = fragment("Please show the SQL", prior=previous())
+        ctx["capabilities"].remove("sql")
+        self.check_tool(ctx, delta(intent="unsupported", reason="scope"),
+                        dict(intent="sql", reason="none"), dict(intent="explain", reason="none"),
+                        dict(intent="query", reason="none"))
+
+    def test_linked_member_selection_preserves_the_rebound_frame(self):
+        for alternate, field, group in ((False, "carrier name", "vehicle"), (True, "area name", "nozzle")):
+            state = previous() | dict(dimensions=["c3"])
+            ctx = fragment("", alternate=alternate, prior=state)
+            ctx["values"].extend([dict(id="v5", column="c7", label="Opal Shore"),
+                                  dict(id="v6", column="c4", label="Opal Shore")])
+            for ask in (f"Only {field} Opal Shore and retain the grouping",
+                        f"For ‘Opal Shore’ {field}, keep the same breakdown",
+                        f"Keep the {group} grouping and use only Opal Shore {field}",
+                        f"Just Opal Shore {field} and preserve the split by {group}",
+                        f"Keep the grouping by {group} but omit {field} Opal Shore",
+                        f"Sirf Opal Shore {field} ke liye",
+                        f"केवल Opal Shore {field} के लिए"):
+                ctx["question"] = ask
+                before = deepcopy(ctx)
+                negated = "omit" in ask
+                correct = delta(edit="add", filters=[predicate("c7", "ne" if negated else "eq", "v5")])
+                with self.subTest(ask=ask):
+                    self.verify(ctx, correct, dict(edit="inherit", filters=[]), dict(edit="replace"),
+                                dict(filters=[predicate("c4", "eq", "v6")]),
+                                dict(filters=[predicate("c7", "eq" if negated else "ne", "v5")]),
+                                dict(measures=state["measures"]), dict(dimensions=["c7"]), dict(links=["j1"]),
+                                dict(intent="visualize", filters=[], edit="inherit"))
+                    self.assertEqual(ctx, before)
+            for ask in (f"Only Opal Shore {field} and preserve the grouping by area",
+                        f"Only Opal Shore {field} and retain the unknown split",
+                        "Only Opal Shore and keep the grouping",
+                        f"Just Valley {field} and keep the grouping"):
+                self.hold(ctx | dict(question=ask))
+            self.hold(ctx | dict(question=f"Only Opal Shore {field}", state=state | dict(links=[])))
+            self.hold(ctx | dict(question=f"Only Opal Shore {field} and keep the grouping",
+                                 state=state | dict(dimensions=[])))
+
+    def test_retention_never_drops_a_second_dimension_or_rewrites_rank_and_period(self):
+        state = previous() | dict(dimensions=["c7", "c4"], rank="top", order="desc", limit=4)
+        old = deepcopy(state)
+        for ask in ("Keep only the Kite vehicle and retain the carrier name grouping",
+                    "Use Kite only with the same breakdown", "Kite only and maintain the area split",
+                    "Keep it grouped by carrier name, just show Kite",
+                    "Omit Kite while retaining the area grouping"):
+            with self.subTest(ask=ask):
+                ctx = fragment(ask, prior=state)
+                expected = delta(edit="add", filters=[predicate("c3", "ne" if ask.startswith("Omit") else "eq", "v3")])
+                self.verify(ctx, expected, dict(dimensions=["c4"]), dict(dimensions=["c7"]),
+                            dict(links=["j1"]), dict(rank="top", limit=4), dict(order="desc"),
+                            dict(edit="clear", filters=[]), dict(filters=[], edit="inherit"),
+                            dict(date="c1", start=old["start"], end_exclusive=old["end_exclusive"]))
+                self.assertEqual(ctx["state"], old)
+        for ask in ("Only area Kite vehicle and keep the same split",
+                    "For vehicle Kite area, retain the same grouping",
+                    "Only Kite and retain the split by vehicle", "Keep Kite or keep the split by area",
+                    "Only Kite, do not keep the grouping", "Keep Kite and change the grouping"):
+            with self.subTest(ask=ask):
+                self.hold(fragment(ask, prior=state))
+
+    def test_same_text_in_a_saved_scope_is_not_a_second_filter_command(self):
+        for word in ("IN", "By", "Total", "and", "ओर"):
+            ctx = fragment("New analysis. Total transit hours in Valley by vehicle", prior=previous())
+            ctx["values"].append(dict(id="v5", column="c7", label=word))
+            ctx["state"]["filters"].append(predicate("c7", "eq", "v5"))
+            right = query(measure("c2", "sum"), dimensions=["c3"], edit="add",
+                          filters=[predicate("c4", "eq", "v2")])
+            with self.subTest(word=word):
+                self.verify(ctx, right, dict(filters=[], edit="inherit"), dict(follow_up=True),
+                            dict(filters=[*right["filters"], predicate("c7", "eq", "v5")], links=["j1"]))
+
     def test_single_operand_changes_bind_one_authorized_field_and_nothing_else(self):
         for question, op in (("Kite?", "eq"), ("Now Kite", "eq"), ("Kite only", "eq"),
                              ("Just show Kite", "eq"), ("And for Kite?", "eq"),

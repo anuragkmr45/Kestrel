@@ -3,11 +3,11 @@ import re
 from unicodedata import normalize
 
 BOUNDARY = r"[\w\u0900-\u097f]"
-NEGATIVE = (r"except(?: for)?|excluding|exclude|without|omit(?:ting)?|other than|leave out|"
-            r"does not equal|is not|not equal to|not including|not|bina|बिना")
+NEGATIVE = (r"except(?: for)?|excluding|exclude|without|omit(?:ting)?|skip|ignor(?:e|ing)|other than|leave out|"
+            r"(?:all|everything|everyone|anything) but|does not equal|is not|not equal to|not including|not|bina|बिना")
 SUFFIX_NEGATIVE = (r"(?:(?:ko|को|भी|bhi|दोनों|dono)\s+)*(?:chhod(?:kar| kar| ke)|chod kar|"
                    r"hata(?:o| kar| do)|nikal do|छोड़कर|छोड़ के|हटा(?:एँ|ओ| कर| दें)|के अलावा)")
-INCLUDE = (r"for|only|within|in|include|including|with|equals?|equal to|is|of|using|restricted to|"
+INCLUDE = (r"for|only|within|in|from|include|including|with|equals?|equal to|is|of|using|restricted to|"
            r"limited to|sirf|keval|सिर्फ|केवल")
 SUFFIX_INCLUDE = r"ke liye|ka|ki|mein|me|wale|wali|में|के लिए|का|की|वाले|वाली"
 GROUP = r"by|per|each|every|across|according to|group(?:ed)? on|har|हर|प्रति|प्रत्येक"
@@ -111,7 +111,7 @@ def fields(text, scope):
             for a, b, keys in named_hits(text, names | short)]
 
 
-def group_fields(text, scope, hits):
+def group_fields(text, scope, hits, qualifiers):
     active = set()
     ranked = [end for _, _, end in rank_matches(text)]
     for i, (a, b, _, _) in enumerate(hits):
@@ -123,7 +123,7 @@ def group_fields(text, scope, hits):
         if (before(rf"(?:{GROUP})(?: the)?|(?:{WHICH})(?: (?:{RANK_SIZE}))?", prefix)
                 or re.match(r"^[- ]wise\b", suffix)):
             active.add(i)
-        if i and i - 1 in active and re.fullmatch(LIST, text[hits[i-1][1]:a]):
+        if i and i - 1 in active and a not in qualifiers and re.fullmatch(LIST, text[hits[i-1][1]:a]):
             active.add(i)
         if after(GROUP_AFTER, suffix):
             active.add(i)
@@ -317,13 +317,13 @@ def measure_delta(scope, text, metrics, measures):
 
 def comparison(prefix, suffix):
     left, right = prefix.rstrip(), suffix.lstrip()
-    if after(SUFFIX_NEGATIVE, right):
+    if after(SUFFIX_NEGATIVE + r"|(?:ko |को )?(?:nahi[n]?|नहीं)|excluded|omitted|removed|not included", right):
         return "ne"
     if after(r"se zyada|se adhik|से अधिक|से ज्यादा", right):
         return "gt"
     if after(r"se kam|से कम", right):
         return "lt"
-    if left.endswith(("!=", "<>", "≠")):
+    if left.endswith(("!=", "<>", "≠")) or before(rf"(?:{NEGATIVE}) (?:both|all)", left):
         return "ne"
     for op, clause, signs in OPERATOR:
         if before(clause, left) or left.endswith(signs):

@@ -1345,3 +1345,9 @@ Following GPU-RELIABILITY-020 the Mac revoked the active lease. Verified both su
 ### I03/I05/I06 · Second RELIABILITY commissioning
 
 After independent retirements, verified the inactive releases and local identity, warm worker and permission in GPU-RELIABILITY-022 through 024. Matched Mac operator aba9e4a before the sole enrollment. The lease and private journal passed read-only inspection through both commissioning turns. See GPU-RELIABILITY-025. The terminal audit requires actual shutdown. On revocation stop admissions, retire the permission and confirm both hosts closed. Preserve unanswered work without retry.
+
+### E04/E06/E08/E15 · Bound analytical edits and prevent stale inspection
+
+QA-RELIABILITY-020 identified presentation reuse. Reproduced the unguarded path with independently constructed Edits and Contrasts tests. Corrected dynamic_plan, plan_labels and plan_constraints. Updated only the explanation input in the offline dynamic_probe self-check so it exercises the explicit subject rule. No frozen evaluation changes. New preposition checks initially rejected retained references and clause separators. Corrected those and verified original inheritance without changing expected results.
+
+GPU-RELIABILITY-028 records the candidate, not a deployed fix. Ran Python 3.12 checks/verify.py and nine targeted unittest modules in the offline checks image. Windows Python ran 104 cases with 103 passes and one JSON Schema skip covered in Docker. CPU-only tokenizer tests exercised 96 analytical plans, 13 inspections, 125 clarifications and one refusal. The cumulative historical panel stays held. Independent review and fresh authority are needed before any future live comparison.

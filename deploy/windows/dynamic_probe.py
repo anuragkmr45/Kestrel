@@ -67,7 +67,8 @@ def measure(tokenizer, compiler):
         (request(**linked), vector(dimensions=["c4"], links=["j1"])),
         (request(state=vector()), vector(**(empty | {"edit": "add", "filters": vector()["filters"]}))),
         (request(), vector()),
-        (request(state=vector(), recent=["context"]), vector(**empty, intent="explain", reason="calculation")),
+        (request(state=vector(), recent=["context"], question="Explain this result"),
+         vector(**empty, intent="explain", reason="calculation")),
         (request(question="\u0935\u0930\u094d\u0937"), vector(**(empty | {"follow_up": False}),
                                                       intent="clarify", reason="date")),
     ):

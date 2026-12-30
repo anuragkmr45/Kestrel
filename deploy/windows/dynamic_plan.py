@@ -133,8 +133,74 @@ def base_fields(scope, base, connected, edges, cue):
     return available, filters
 
 
+# Existing-result tools may return saved rows without running analytical
+# validation. Require a complete presentation request on *this* turn alone.
+# This vocabulary limits only these tools, never what a new query can ask.
+FRAME = frozenset((
+    "please can could would you me i want to see show display give use put make turn change switch this that it "
+    "these those my our the a an as in into of for on from current prior previous last same result results answer "
+    "analysis view data output original format now yeh ye is iska iski ise isko uska uski usse iss pichla pichle "
+    "ka ki ko mein me mujhe dikhao dikhaiye karo kar do kripya यह ये इसे इसका इसकी इस उस उसका उसकी पिछला पिछले "
+    "का की को में मुझे दिखाओ दिखाइए करो कर दो कृपया"
+).split())
+VIEWS = {word: mode for mode, labels in {
+    "bar": "bar bars बार", "line": "line लाइन", "table": "table tabular तालिका टेबल",
+    "stacked": "stacked स्टैक्ड", "kpi": "kpi", "histogram": "histogram",
+}.items() for word in labels.split()}
+PLOT = set(("visualize visualise visualization visualisation plot replot graph chart charts graphical "
+            "चार्ट ग्राफ").split()) | VIEWS.keys()
+TOOLS = {
+    "visualize": (PLOT, set("बनाओ banao".split())),
+    "dashboard": ({"dashboard", "डैशबोर्ड"}, PLOT | set("save pin add private सेव पर par बनाओ banao".split())),
+    "sql": ({"sql", "एसक्यूएल"}, set("query generated used parameterized statement code क्वेरी".split())),
+    "explain": (set("explain describe explanation calculated computed calculation samjhao समझाओ समझाइए".split()),
+                set("how did was is what does mean method hai kaise कैसे है गणना".split())),
+}
+
+
+def saved_subject(text):
+    """An unresolved prepositional object is not a reference to saved rows."""
+    for location in re.finditer(r"\b(for|from|of|in|on) ", text):
+        tail = text[location.end():]
+        if plan_labels.after(r"(?:it|this|that|these|those)|(?:(?:the|my|our) )?"
+                             r"(?:current|last|previous|original|same|prior) "
+                             r"(?:results?|analysis|answer|output|view|data)", tail):
+            continue
+        if location[1] in ("in", "on") and plan_labels.after(
+                r"(?:(?:a|an|the|my|our) )?(?:private )?(?:bar|stacked|line|histogram|kpi|table|chart|dashboard|graph)",
+                tail):
+            continue
+        return False
+    return True
+
+
+def inspection(scope):
+    """Return one tool and view, or leave the question on the analytical path."""
+    text = plan_labels.folded(scope.context["question"]).strip(" .?!।")
+    if not re.fullmatch(r"[\w\u0900-\u097f ]+", text) or not saved_subject(text):
+        return None
+    words = set(text.split())
+    for intent, (signals, modifiers) in TOOLS.items():
+        if not words & signals or words - FRAME - signals - modifiers:
+            continue
+        # Even an ordinary presentation word can be an authorized member.
+        # Never use an empty payload to resolve an ambiguous condition.
+        for a, b, _ in plan_labels.mentions(text, scope.values, "label"):
+            if (plan_labels.before(r"for|from|of|in|on", text[:a])
+                    or plan_labels.after(plan_labels.SUFFIX_INCLUDE, text[b:])):
+                return None
+        views = {VIEWS[word] for word in words if word in VIEWS}
+        if "stacked" in views:
+            views.discard("bar")
+        if len(views) <= 1:
+            return intent, next(iter(views), "auto")
+    return None
+
+
 def query_shapes(scope):
     state = scope.context["state"]
+    if inspection(scope):
+        return
     cue = plan_constraints.inspect(scope)
     if cue.blocked:
         return
@@ -288,11 +354,15 @@ def grammar(context):
                    date=options([""]), grain=options(["none"]), start=options([""]), end_exclusive=options([""]),
                    edit=options(["inherit"]), filters=empty, rank=options(["none"]), limit=options([0]),
                    order=options(["auto"]), comparison=options(["none"]), calculation=options(["none"]))
-    for actions, reasons in ((["schema"], "tables columns relationships metric date scope units"),
+    view = inspection(scope)
+    if view and has_state and view[0] in intents:
+        tool, chart = view
+        detail = ("calculation", "none", "metric") if tool in ("explain", "sql") else ("none",)
+        include(**(neutral | dict(intent=options([tool]), chart=options([chart]), reason=options(detail),
+                                 source=options(["", context["state"]["source"]]), follow_up=options([True]))))
+    for actions, reasons in (([] if view else ["schema"], "tables columns relationships metric date scope units"),
                              (["clarify"], "ambiguous metric date grouping filter scope units"),
-                             (["unsupported"], "unavailable scope units metric"),
-                             (["explain", "sql"], "calculation none metric"),
-                             (["visualize", "dashboard"] if has_state else [], "none")):
+                             (["unsupported"], "unavailable scope units metric")):
         allowed = [v for v in actions if v in intents]
         if allowed:
             include(**neutral, intent=options(allowed), reason=options(reasons.split()))
@@ -357,10 +427,17 @@ def validate(plan, scope, *, previous=False):
         require(not previous)
         require(all(plan[k] == v for k, v in DEFAULTS.items()
                     if k not in ("intent", "source", "chart", "follow_up", "reason")))
-        if plan["intent"] in ("visualize", "dashboard"):
-            require(scope.context["state"] is not None)
+        if plan["intent"] in TOOLS:
+            state = scope.context["state"]
+            require(state and plan["follow_up"] and base in ("", state["source"])
+                    and inspection(scope) == (plan["intent"], plan["chart"]), "invalid_plan_edit")
+            require(plan["reason"] == "none" or plan["intent"] in ("explain", "sql")
+                    and plan["reason"] in ("calculation", "metric"), "invalid_plan_edit")
+        elif plan["intent"] == "schema":
+            require(not inspection(scope), "invalid_plan_edit")
         return plan
 
+    require(previous or not inspection(scope), "invalid_plan_edit")
     require(plan["reason"] == "none")
     prior = scope.context["state"] if not previous and plan["follow_up"] else None
     if prior is not None:

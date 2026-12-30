@@ -63,6 +63,106 @@ class Contrasts(TestCase):
         self.assertFalse(list(planner.query_shapes(scope)))
         planner.validate(planner.DEFAULTS | dict(intent="clarify", reason="ambiguous"), scope)
 
+    def test_projected_public_values_qualify_the_named_field_even_with_quotes(self):
+        for field, key, token in (("area", "c4", "v5"), ("vehicle", "c3", "v3")):
+            for pattern in ("where {} is ‘Kite’", "for {} = \"Kite\"", "in {} Kite", "where {}: Kite",
+                            "for {} 'Kite'", "where {} equals Kite", "with {} set to Kite"):
+                ctx = fragment("Minimum transit hours " + pattern.format(field))
+                ctx["values"].append(dict(id="v5", column="c4", label="Kite"))
+                other = ("c3", "v3") if key == "c4" else ("c4", "v5")
+                right = query(measure("c2", "min"), edit="add", filters=[predicate(key, "eq", token)])
+                with self.subTest(pattern=pattern, field=field):
+                    self.verify(ctx, right, dict(edit="inherit", filters=[]), dict(dimensions=[key]),
+                                dict(filters=[predicate(other[0], "eq", other[1])]),
+                                dict(filters=[predicate(key, "ne", token)]))
+        self.hold(fragment("Maximum batch size for vehicle 'Valley'"))
+        self.hold(fragment("Maximum batch size where area: Nimbus"))
+
+    def test_predicate_in_a_grouped_list_stays_out_of_the_group_keys(self):
+        for clause in ("by vehicle, area = 'Valley'", "by vehicle and area is Valley",
+                       "by vehicle and for area Valley", "by vehicle, area: Valley",
+                       "by vehicle in “Valley”", "by vehicle in area Valley"):
+            ctx = fragment("Minimum transit hours " + clause)
+            right = query(measure("c2", "min"), edit="add", dimensions=["c3"],
+                          filters=[predicate("c4", "eq", "v2")])
+            with self.subTest(clause=clause):
+                self.verify(ctx, right, dict(dimensions=["c3", "c4"]), dict(dimensions=["c4"]),
+                            dict(dimensions=[]), dict(filters=[], edit="inherit"))
+        # An actual list with a predicate applying to one dimension still requests both.
+        ctx = fragment("Minimum transit hours by area and vehicle in Valley")
+        self.verify(ctx, right | dict(dimensions=["c4", "c3"]), dict(dimensions=["c4"]), dict(dimensions=["c3"]))
+
+    def test_joined_members_require_their_own_link_and_the_current_member_grant(self):
+        for other, agg, field in ((False, "transit hours", "carrier name"),
+                                  (True, "dispensed volume", "area name")):
+            ctx = fragment(f"Average {agg} for {field} 'Indigo Bay'", alternate=other)
+            ctx["values"].extend([dict(id="v5", column="c7", label="Indigo Bay"),
+                                  dict(id="v6", column="c4", label="Indigo Bay")])
+            right = query(measure("c2", "avg"), edit="add", links=["j1"], filters=[predicate("c7", "eq", "v5")])
+            self.verify(ctx, right, dict(filters=[predicate("c4", "eq", "v6")]), dict(links=[]),
+                        dict(filters=[], edit="inherit"), dict(dimensions=["c7"]))
+            self.hold(ctx | {"links": []})
+            # Removing a grant compacts this request's aliases. Retain only the other field.
+            self.hold(ctx | {"values": ctx["values"][:4] + [ctx["values"][-1] | {"id": "v5"}]})
+            self.hold(ctx | {"capabilities": [op for op in ctx["capabilities"] if op != "join"]})
+
+    def test_multi_member_negation_has_consistent_polarity_across_languages(self):
+        correct = [predicate("c4", "eq", "v2"), predicate("c3", "ne", "v3")]
+        for clause in ("for Valley but skip Kite", "for Valley except vehicle Kite",
+                       "for Valley with Kite not included", "in Valley, leave out Kite",
+                       "for Valley with Kite excluded", "for Valley ignoring Kite",
+                       "for Valley but not Kite", "in Valley, vehicle is not Kite",
+                       "Valley mein Kite nahi", "Valley me Kite ko chhod kar",
+                       "Valley में Kite नहीं", "Valley के लिए Kite को छोड़कर"):
+            ctx = fragment("Average transit hours " + clause)
+            with self.subTest(clause=clause):
+                self.verify(ctx, query(measure("c2", "avg"), edit="add", filters=correct),
+                            dict(filters=correct[:1]), dict(filters=correct[1:]),
+                            dict(filters=[correct[0], predicate("c3", "eq", "v3")]))
+        for clause, grouping in (("for all but", []), ("for every vehicle except", ["c3"]),
+                                  ("excluding both", []), ("skip", [])):
+            ctx = fragment("Average transit hours " + clause + " Kite and Nimbus")
+            pair = [correct[1], predicate("c3", "ne", "v1")]
+            self.verify(ctx, query(measure("c2", "avg"), edit="add", filters=pair, dimensions=grouping),
+                        dict(dimensions=[] if grouping else ["c3"]), dict(filters=pair[1:]), dict(filters=pair[:1]),
+                        dict(filters=[pair[0], predicate("c3", "eq", "v1")]))
+
+    def test_partial_or_double_negations_do_not_admit_a_broader_query(self):
+        for clause in ("for Valley, but don't exclude Kite", "for Valley but do not exclude Kite",
+                       "for Valley, not only Kite", "excluding Kite not excluded",
+                       "for Valley without excluding Kite", "for Valley and Aurora",
+                       "for Valley except Aurora", "where vehicle is Kite and area = Aurora",
+                       "where area = 'Aurora'", "for Valley except ‘No Such Value’",
+                       "for Valley and without Aurora", "for Valley except vehicle Aurora",
+                       "for 'Red Quarry' and Kite", "for Valley or Kite", "for Valley but not 'Aurora'",
+                       "excluding both Kite and Aurora", "for Valley and vehicle: Aurora"):
+            with self.subTest(clause=clause):
+                self.hold(fragment("Average transit hours " + clause))
+
+    def test_unresolved_member_never_shrinks_to_a_partial_label_or_an_adjacent_predicate(self):
+        for clause in ("where vehicle is Aurora", "where area = 'Valley Gate'",
+                       "where area = ‘Valley Peak’ and vehicle is Nimbus",
+                       "where vehicle = Nimbus and area = 'Valley Gulf'",
+                       "in Valley but not Aurora", "in Valley excluding Aurora",
+                       "for Valley and vehicle Aurora", "for Valley and vehicle is not Aurora",
+                       "where vehicle is Aurora and area is Valley", "except Aurora",
+                       "for vehicle Aurora", "in Valley and area is not Valley",
+                       "for Valley except 'New Kite'", "for Valley except for Aurora",
+                       "in Valley and vehicle != Aurora", "in Valley and unknown field = Kite"):
+            with self.subTest(clause=clause):
+                self.hold(fragment("Minimum transit hours " + clause))
+
+    def test_new_authorized_member_retains_literal_text_and_does_not_change_operator(self):
+        for label in ("Dune & Coast", "Not Only Ice", "Meadow, Valley", "O'Neill", "Cedar (East)"):
+            ctx = fragment(f"Maximum batch size by vehicle where area = “{label}”")
+            ctx["values"].append(dict(id="v5", column="c4", label=label))
+            right = query(measure("c8", "max"), edit="add", dimensions=["c3"],
+                          filters=[predicate("c4", "eq", "v5")])
+            with self.subTest(label=label):
+                self.verify(ctx, right, dict(dimensions=["c3", "c4"]), dict(filters=[], edit="inherit"),
+                            dict(filters=[predicate("c4", "ne", "v5")]),
+                            dict(filters=[predicate("c4", "eq", "v2")]))
+
     def test_coordinated_filter_values_are_not_alternative_groupings(self):
         conditions = [predicate("c4", "eq", "v2"), predicate("c3", "eq", "v1")]
         for ask in ("Minimum transit hours for Valley and Nimbus",
@@ -73,6 +173,75 @@ class Contrasts(TestCase):
                         dict(filters=conditions[:1]), dict(filters=conditions[1:]),
                         dict(dimensions=["c3"]))
         self.hold(fragment("Minimum transit hours for Kite and Nimbus"))
+
+    def test_literal_operators_belong_to_their_explicit_member_slot_only(self):
+        for word in ("IN", "or", "Only", "BY", "Total", "NOT", "top", "Month", "में", "और", "या",
+                     "Orchid or Mint", "Total and Minimum"):
+            ctx = fragment(f'Maximum batch size by area where vehicle = "{word}"')
+            ctx["values"].append(dict(id="v5", column="c3", label=word))
+            right = query(measure("c8", "max"), dimensions=["c4"], edit="add",
+                          filters=[predicate("c3", "eq", "v5")])
+            with self.subTest(word=word):
+                self.verify(ctx, right, dict(filters=[], edit="inherit"), dict(dimensions=["c3"]),
+                            dict(filters=[predicate("c3", "ne", "v5")]), dict(rank="top", limit=1),
+                            dict(measures=[measure("c8", "sum")]))
+                self.hold(ctx | dict(question=ctx["question"] + " or Valley"))
+
+    def test_unbound_compound_operands_and_group_targets_cannot_disappear(self):
+        for suffix in ("for Hillcrest", "in Hillcrest and Valley", "for Valley or Hillcrest",
+                       "for the area Nimbus", "where station is Kite", "by district",
+                       "for Valley by district", "for Valley with Aurora", "for Valley and not Hillcrest",
+                       "from Hillcrest to Valley", "in Valley unless Nimbus", "in Valley not in Nimbus",
+                       "in Valley unless vehicle is Nimbus", "for Valley except when vehicle = Kite",
+                       "excluding vehicle is not Kite", "excluding vehicle != Kite", "in Valley or area is missing"):
+            with self.subTest(suffix=suffix):
+                self.hold(fragment("Average transit hours " + suffix))
+
+    def test_named_comparisons_bind_the_outer_polarity_without_inversion(self):
+        for clause, op in (("where vehicle named Kite", "eq"), ("for the vehicle Kite", "eq"),
+                           ("excluding vehicle = Kite", "ne"), ("except vehicle is Kite", "ne"),
+                           ("excluding the vehicle Kite", "ne"), ("where vehicle is not Kite", "ne"),
+                           ("where vehicle called Kite", "eq")):
+            ctx = fragment("Mean transit hours " + clause)
+            expected = query(measure("c2", "avg"), edit="add", filters=[predicate("c3", op, "v3")])
+            with self.subTest(clause=clause):
+                self.verify(ctx, expected, dict(filters=[], edit="inherit"),
+                            dict(filters=[predicate("c3", "eq" if op == "ne" else "ne", "v3")]))
+
+    def test_distinct_payload_units_and_exclusion_list_do_not_change_each_other(self):
+        def select(text):
+            ctx = fragment(text)
+            ctx["columns"][1].update(name="lease_amount", unit="monetary")
+            ctx["columns"][2]["name"] = "plan_kind"
+            ctx["columns"][3]["name"] = "unit_code"
+            ctx["values"][1]["label"] = "MXN"
+            ctx["values"].extend([dict(id="v5", column="c4", label="ZAR"),
+                                  dict(id="v6", column="c3", label="Plus")])
+            return ctx
+
+        unit = predicate("c4", "eq", "v2")
+        exclusions = [predicate("c3", "ne", "v3"), predicate("c3", "ne", "v6")]
+        without_other = predicate("c4", "ne", "v5")
+        for text, conditions in (
+                ("Minimum lease amount in MXN excluding Kite and Plus", [unit, *exclusions]),
+                ("Minimum lease amount in MXN except plan kind Kite and Plus", [unit, *exclusions]),
+                ('Minimum lease amount in MXN excluding "Kite" and "Plus"', [unit, *exclusions]),
+                ("Minimum lease amount excluding Kite and Plus in MXN", [*exclusions, unit]),
+                ("Minimum lease amount in MXN but not ZAR", [unit, without_other]),
+                ("Minimum lease amount in MXN, omitting ZAR", [unit, without_other]),
+                ("Minimum lease amount ZAR ko chhod kar, in MXN", [without_other, unit])):
+            with self.subTest(text=text):
+                correct = query(measure("c2", "min"), edit="add", filters=conditions)
+                wrong = [dict(filters=conditions[:i] + conditions[i+1:]) for i in range(len(conditions))]
+                self.verify(select(text), correct, *wrong, dict(dimensions=["c4"]),
+                            dict(filters=[unit, predicate("c4", "eq", "v5")]))
+        for text in ("Minimum lease amount in MXN and ZAR excluding Kite",
+                     "Minimum lease amount in MXN plus ZAR except Kite",
+                     "Minimum lease amount excluding Kite in MXN and ZAR"):
+            self.hold(select(text))
+        split = query(measure("c2", "min"), dimensions=["c4"], edit="add", filters=exclusions)
+        self.verify(select("Minimum lease amount per unit code except Kite and Plus"), split,
+                    dict(dimensions=[]), dict(filters=exclusions[:1]))
 
     def test_group_conjunction_requires_each_requested_field_only(self):
         for ask in ("Average transit hours by area and vehicle", "Average transit hours per area, vehicle",
