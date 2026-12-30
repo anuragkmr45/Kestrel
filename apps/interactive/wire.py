@@ -392,6 +392,30 @@ class Usage(BaseModel):
         return self
 
 
+class SettledRejection(Exact):
+    """GPU-CONTINUOUS-010. This receipt can never be interpreted as a plan."""
+
+    status: Literal["rejected"]
+    reason: Literal["invalid_plan"]
+    usage: Usage
+
+    @classmethod
+    def read(cls, document, context):
+        rejection = cls.model_validate(document)
+        valid(rejection.usage.prompt_tokens <= context.budget.input)
+        valid(rejection.usage.completion_tokens <= context.budget.output)
+        return rejection
+
+
+def receipt_bytes(correlation, *, rejected=False):
+    """Committed personal pairs are ordered. Valid and rejected outcomes cannot collide."""
+    from uuid import UUID
+
+    valid(type(correlation) is str and str(UUID(correlation, version=4)) == correlation)
+    valid(type(rejected) is bool)
+    return (("rejected:" if rejected else "") + correlation + "\n").encode("ascii")
+
+
 class Completion(ModelReply):
     usage: Usage
 

@@ -130,6 +130,36 @@ def plan(**patch):
 
 
 class DynamicTests(unittest.TestCase):
+    def test_rejected_is_exact_metered_and_personal_only(self):
+        from checks.interactive_operator import read_terminal
+
+        ctx = context()
+        usage = {"prompt_tokens": 500, "completion_tokens": 38, "total_tokens": 538}
+        msg = {"status": "rejected", "reason": "invalid_plan", "usage": usage}
+        body = encode(msg)
+        reply, counters, summary = read_terminal(body, ctx, personal=True)
+        self.assertEqual((reply, counters.model_dump(), summary), (msg, usage, {"intent": "rejected"}))
+        with self.assertRaises(ValueError):
+            read_terminal(body, ctx, personal=False)
+        for change in [
+            {"choices": []},
+            {"status": "ok"},
+            {"extra": "field"},
+            {"reason": "unavailable"},
+            {"usage": {**usage, "total_tokens": 537}},
+            {"usage": {**usage, "prompt_tokens": True}},
+            {"usage": {**usage, "completion_tokens": 0, "total_tokens": 500}},
+            {"usage": {**usage, "total_tokens": 538.0}},
+        ]:
+            with self.assertRaises(ValueError):
+                read_terminal(encode({**msg, **change}), ctx, personal=True)
+        with self.assertRaises(ValueError):
+            read_terminal(b'{"status":"rejected",' + body[1:], ctx, personal=True)
+        for cap in ({"input": 499}, {"output": 37}):
+            restricted = ctx.model_copy(update={"budget": ctx.budget.model_copy(update=cap)})
+            with self.assertRaises(ValueError):
+                read_terminal(body, restricted, personal=True)
+
     def test_projection(self):
         ctx = context()
         self.assertEqual(Context.read(ctx.payload()), ctx)

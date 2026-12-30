@@ -83,12 +83,13 @@ def exercise(project, port, issue):
                         proposal = Proposal.model_validate(data).scoped(ctx)
                     key = req["correlation"]
                     require(worker.call("dispatch", correlation=key)["event"] == "reserved")
-                    result = worker.call(
-                        "commit", correlation=key, elapsed_ms=1, reply=local_response(proposal)
-                    )
-                    require(result["phase"] == ("clarify" if n == 12 else "answered"))
+                    reply = local_response(proposal)
+                    if n == 5:
+                        reply = {"status": "rejected", "reason": "invalid_plan", "usage": reply["usage"]}
+                    result = worker.call("commit", correlation=key, elapsed_ms=1, reply=reply)
+                    require(result["phase"] == {5: "rejected", 12: "clarify"}.get(n, "answered"))
+                    digest.update((("rejected:" if n == 5 else "") + key + "\n").encode("ascii"))
                     n += 1
-                    digest.update((key + "\n").encode("ascii"))
                 require(test.wait(timeout=8) == 0 and n == 13)
             finally:
                 if test.poll() is None:

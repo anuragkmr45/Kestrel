@@ -6,7 +6,8 @@ from time import monotonic
 
 from apps.interactive.bridge import Bridge
 from apps.interactive.catalogue import permit, source
-from src.kestrel.store import bind, transaction
+from apps.interactive.wire import SettledRejection, receipt_bytes
+from src.kestrel.store import bind, scoped, transaction
 
 
 def stamp(text):
@@ -139,6 +140,53 @@ class Resident(Bridge):
         permit(self.room())
         return super().step(frame)
 
+    def commit(self, frame):
+        reply = frame.get("reply")
+        if type(reply) is not dict or reply.get("status") != "rejected":
+            return super().commit(frame)
+        # Only the resident operator can confirm this receipt, after the idle
+        # transcript agrees. Never route rejected output through the planner.
+        permit(
+            self.room()
+            and self.claim
+            and self.pending
+            and set(frame) == {"action", "correlation", "elapsed_ms", "reply"}
+            and type(frame["elapsed_ms"]) is int
+            and 0 <= frame["elapsed_ms"] <= 120000
+            and frame["correlation"] == str(self.claim["correlation_id"])
+        )
+        usage = SettledRejection.read(reply, self.pending[0]).usage
+        source(self.warehouse, self.actor, self.claim)
+        with scoped(self.pool, self.actor, "createTurn") as c:
+            self.beat(c)
+            permit(
+                c.execute(
+                    """UPDATE kestrel.live_requests SET phase='failed',model_rejected=true,
+                    accounted=true,input_tokens=%s,output_tokens=%s,model_ms=%s,
+                    message='The AI could not produce a valid analysis. No analytical query ran. Your previous result is unchanged.',
+                    finished_at=clock_timestamp()
+                    WHERE command_id=%s AND correlation_id=%s AND runtime_id=%s
+                    AND phase='generating' AND dispatched AND NOT accounted
+                    AND NOT cancel_requested AND deadline>clock_timestamp()""",
+                    (
+                        usage.prompt_tokens,
+                        usage.completion_tokens,
+                        frame["elapsed_ms"],
+                        self.claim["command_id"],
+                        self.claim["correlation_id"],
+                        self.runtime,
+                    ),
+                ).rowcount
+                == 1
+            )
+        self.clear()
+        return {
+            "event": "done",
+            "phase": "rejected",
+            "input": usage.prompt_tokens,
+            "output": usage.completion_tokens,
+        }
+
     def finish(self, frame):
         permit(
             not self.claim
@@ -155,15 +203,15 @@ class Resident(Bridge):
         with c.cursor(name="settled_service_calls") as rows:
             rows.itersize = 32
             rows.execute(
-                """SELECT correlation_id,accounted FROM kestrel.live_requests
+                """SELECT correlation_id,accounted,model_rejected FROM kestrel.live_requests
                     WHERE runtime_id=%s AND dispatched ORDER BY admitted_at,position""",
                 (self.runtime,),
             )
-            for correlation, accounted in rows:
+            for correlation, accounted, rejected in rows:
                 issued += 1
                 if accounted:
                     complete += 1
-                    digest.update((str(correlation) + "\n").encode("ascii"))
+                    digest.update(receipt_bytes(str(correlation), rejected=rejected))
         reason = self.close_reason if issued == complete else "unsettled"
         permit(
             c.execute(

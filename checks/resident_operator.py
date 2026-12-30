@@ -11,6 +11,7 @@ import time
 from contextlib import suppress
 from hashlib import sha256
 
+from apps.interactive.wire import receipt_bytes
 from checks.continuous import Control, Window
 from checks.interactive_journey import checked_rows, start_browser
 from checks.interactive_operator import Pipe, exchange
@@ -53,10 +54,15 @@ async def one(pipe, frame, connection, operator, credentials):
     # Exactly one pair per budget. Never retain a six-hour list in the worker.
     grant, identity = credentials
     ordinal = connection.ledger.count + 1
+    epoch = connection.epoch
     receipts = []
 
     def record(event):
-        operator.record("exchange", {**event, "position": ordinal, "epoch": connection.epoch})
+        operator.record("exchange", {**event, "position": ordinal, "epoch": epoch})
+
+    async def confirm_rejection(key):
+        require(key == frame["correlation"])
+        await connection.rejected(key, ordinal, epoch)
 
     row, latency = await exchange(
         pipe,
@@ -66,9 +72,12 @@ async def one(pipe, frame, connection, operator, credentials):
         receipts,
         time.monotonic() + min(27, connection.window.remaining()),
         record=record,
+        confirm_rejection=confirm_rejection if connection.committed else None,
     )
     require(len(receipts) == 2 and row[0] == frame["correlation"])
-    connection.ledger.add(row[0])
+    if row[2] != "rejected":
+        connection.ledger.add(row[0])
+    require(connection.ledger.count == ordinal and connection.ledger.previous == row[0])
     return row, latency
 
 
@@ -210,7 +219,7 @@ async def personal(connection, operator, credentials):
                 continue
             require(frame["event"] == "request")
             row, _ = await one(pipe, frame, connection, operator, credentials)
-            digest.update((row[0] + "\n").encode("ascii"))
+            digest.update(receipt_bytes(row[0], rejected=row[2] == "rejected"))
             delivered += 1
         report = pipe.call("retire", reason=reason)
         require(

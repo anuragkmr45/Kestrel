@@ -87,6 +87,7 @@ def install(c):
             ).rowcount
             migrate.expect(count == 1, "Ambiguous workspace subject")
         extension(c, "resident")
+        extension(c, "terminal")
         return c.execute("SELECT tenant_id,owner_id,scope_ref FROM kestrel.live_operator").fetchone()
 
 

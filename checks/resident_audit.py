@@ -29,6 +29,7 @@ class Journal:
     last_time: int = 0
     stage: str = "context"
     sample: tuple = ()
+    rejecting: bool = False
     completed: int = 0
     proof: list = field(default_factory=list)
     browser: list = field(default_factory=list)
@@ -198,28 +199,34 @@ class Journal:
         elif stage == "inference":
             fields(row, "")
         elif stage == "application":
-            fields(
-                row,
-                "input output latency intent follow measure_change predicates groups relationships edit",
-            )
+            self.rejecting = row.get("intent") == "rejected"
+            if self.rejecting:
+                require(pos > 2 and self.attached)
+                fields(row, "input output latency intent")
+            else:
+                fields(
+                    row,
+                    "input output latency intent follow measure_change predicates groups relationships edit",
+                )
             require(
                 natural(row["input"], 1, 6144)
                 and natural(row["output"], 1, 2048)
                 and natural(row["latency"], 0, 120000)
             )
-            require(all(type(row[k]) is bool for k in ("follow", "measure_change")))
-            require(
-                natural(row["predicates"], 0, 6)
-                and natural(row["groups"], 0, 4)
-                and natural(row["relationships"], 0, 8)
-            )
-            require(all(type(row[k]) is str for k in ("intent", "edit")))
+            if not self.rejecting:
+                require(all(type(row[k]) is bool for k in ("follow", "measure_change")))
+                require(
+                    natural(row["predicates"], 0, 6)
+                    and natural(row["groups"], 0, 4)
+                    and natural(row["relationships"], 0, 8)
+                )
+                require(all(type(row[k]) is str for k in ("intent", "edit")))
             self.sample = tuple(row[k] for k in ("input", "output", "latency"))
         else:
             fields(row, "phase local_clarification")
             phase = row["phase"]
             require(
-                phase in ("answered", "unsupported", "clarify")
+                phase in (("rejected",) if self.rejecting else ("answered", "unsupported", "clarify"))
                 and type(row["local_clarification"]) is bool
             )
             require(phase == "clarify" or not row["local_clarification"])
@@ -229,6 +236,7 @@ class Journal:
                 self.outcomes[phase] += 1
                 self.tokens.update(dict(zip(("input", "output", "total_ms"), self.sample, strict=True)))
             self.sample = ()
+            self.rejecting = False
             self.completed += 1
             stage = "context"
         self.stage = stage

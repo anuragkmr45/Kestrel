@@ -78,6 +78,43 @@ class ResidentAudit(unittest.TestCase):
         )
         self.assertEqual(report["termination"], "withdrawn")
 
+    def test_negative_receipt_is_counted_separately_and_cannot_supply_an_answer(self):
+        rejected = question(3, 2, "rejected")
+        rejected[2] = row(
+            "exchange",
+            stage="application",
+            position=3,
+            epoch=2,
+            input=321,
+            output=43,
+            latency=1180,
+            intent="rejected",
+        )
+        report = review(ready() + rejected + question(4, 2))
+        self.assertEqual(report["personal_phases"], {"rejected": 1, "answered": 1})
+        self.assertEqual(report["personal_measurements"], {"input": 621, "output": 88, "total_ms": 2280})
+        for bad in [
+            ready() + rejected[:-1] + question(3, 2)[-1:],
+            ready() + question(3, 2, "rejected"),
+            ready() + rejected[:-1] + question(3, 2, "clarify")[-1:],
+            issue(1)
+            + question(1, 1)[:2]
+            + [
+                row(
+                    "exchange",
+                    stage="application",
+                    position=1,
+                    epoch=1,
+                    input=321,
+                    output=43,
+                    latency=1180,
+                    intent="rejected",
+                )
+            ],
+        ]:
+            with self.assertRaises(Unavailable):
+                review(bad)
+
     def test_interrupted_prefix_is_neither_a_delivery_nor_a_retry(self):
         for i, stage in enumerate(("context", "probe", "inference", "application")):
             prefix = (

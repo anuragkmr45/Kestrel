@@ -2,7 +2,7 @@ import { button, el, table, visual } from "./view.js"
 
 const $ = (id) => document.getElementById(id)
 const uuid = () => crypto.randomUUID()
-const done = new Set(["answered","clarify","unsupported","withdrawn","failed","unknown","cancelled"])
+const done = new Set(["answered","clarify","unsupported","withdrawn","failed","rejected","unknown","cancelled"])
 const progress = {
   queued: "Waiting for the worker…", preparing:"Checking access and retrieving schema…",
   probing:"Verifying the private model connection…", generating:"Planning your analysis…",
@@ -251,10 +251,13 @@ function response(item,edit) {
   }
   card.append(head)
   const message=item.phase==="withdrawn"?"This result is no longer authorized for the current catalogue.":
+      item.phase==="rejected" ? "The AI could not produce a valid analysis. No analytical query ran. Your previous result is unchanged. You can ask another question." :
       item.message || progress[item.phase] || "No confirmed result."
   const body=el("p",message)
   body.dataset.testid="answer"
   card.append(body)
+  // A settled rejection is terminal for this turn only. It cannot supply a result.
+  if(item.phase==="rejected" || item.phase==="unknown")return card
   const result=item.result
   if(!result) return card
   let kind=edit?.chart || result.chart

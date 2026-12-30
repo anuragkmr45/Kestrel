@@ -11,6 +11,7 @@ from hashlib import sha256
 from time import monotonic
 from uuid import UUID
 
+from apps.interactive.wire import receipt_bytes
 from checks.ordered import require, uuid4_text
 from checks.paired_model import observation
 from src.kestrel.adapters.inference.analysis import BASELINE
@@ -76,14 +77,17 @@ class Ledger:
     def __init__(self):
         self.digest = sha256()
         self.count = 0
+        self.rejected = 0
         self.last = (0, 0, 0)
         self.previous = None
 
-    def add(self, correlation):
+    def add(self, correlation, *, rejected=False):
+        require(type(rejected) is bool and (not rejected or self.count >= 2))
         require(uuid4_text(correlation) and correlation != self.previous)
         self.previous = correlation
-        self.digest.update((correlation + "\n").encode("ascii"))
+        self.digest.update(receipt_bytes(correlation, rejected=rejected))
         self.count += 1
+        self.rejected += int(rejected)
 
     def reconcile(self, response, run, epoch, *, idle):
         expect(
@@ -208,11 +212,33 @@ class Control:
         async with self.guard:
             await self._ping(idle)
 
+    async def rejected(self, correlation, position, epoch):
+        """Confirm the same settled terminal response on the independent control channel."""
+        async with self.guard:
+            require(
+                self.committed
+                and self.window.end
+                and self.current()
+                and type(epoch) is int
+                and epoch == self.epoch
+                and type(position) is int
+                and position == self.ledger.count + 1
+                and position > 2
+            )
+            self.ledger.add(correlation, rejected=True)
+            try:
+                await self._ping(True)
+                require(self.current())
+            except BaseException:
+                self.active = False
+                raise
+
     async def commit(self, proof):
         async with self.guard:
             require(
                 not self.committed
                 and self.ledger.count == 2
+                and not self.ledger.rejected
                 and self.epoch == 2
                 and set(proof) == {"browser", "sql", "follow_up", "reopened"}
                 and all(x is True for x in proof.values())

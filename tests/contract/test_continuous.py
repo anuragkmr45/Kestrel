@@ -122,6 +122,50 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
         await self.service.revoke()
         self.assertFalse(self.service.current())
 
+    async def arm_resident(self):
+        await self.issue()
+        self.add()
+        await self.issue()
+        self.add()
+        with self.assertRaises(Unavailable):
+            await self.service.rejected(str(uuid4()), 3, 2)
+        await self.service.commit(self.proof)
+
+    async def test_independently_tagged_rejections_with_next_answers(self):
+        await self.arm_resident()
+        for index in range(7):
+            key = str(uuid4())
+            position = self.stream.count + 1
+            for ordinal, epoch in ((position + 1, 2), (position, 1), (position, True)):
+                with self.assertRaises(Unavailable):
+                    await self.service.rejected(key, ordinal, epoch)
+            self.stream.count += 1
+            self.stream.pairs.update(("rejected:" + key + "\n").encode("ascii"))
+            await self.service.rejected(key, position, 2)
+            self.assertEqual(self.stream.calls[-1], "ping")
+            self.assertTrue(self.service.current())
+            self.assertEqual(self.service.ledger.rejected, index + 1)
+            if index % 2:
+                self.add()
+        self.add()
+        await self.issue()
+        self.assertEqual(self.service.ledger.count, 13)
+        self.assertEqual(self.service.ledger.rejected, 7)
+        self.assertEqual(self.service.epoch, 3)
+
+    async def test_untagged_digest_revokes_instead_of_accepting_failure(self):
+        await self.arm_resident()
+        key = str(uuid4())
+        self.stream.pairs.update((key + "\n").encode("ascii"))
+        self.stream.count += 1
+        before = len(self.stream.calls)
+        with self.assertRaises(Unavailable):
+            await self.service.rejected(key, 3, 2)
+        self.assertFalse(self.service.current())
+        with self.assertRaises(Unavailable):
+            await self.service.ping()
+        self.assertEqual(self.stream.calls[before:], ["ping"])
+
     async def test_identity_loss_and_digest(self):
         for patch in (
             {"sampler_sha256": "0" * 64},

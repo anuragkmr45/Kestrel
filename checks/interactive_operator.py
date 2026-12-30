@@ -10,7 +10,7 @@ from hashlib import sha256
 from time import monotonic, time
 from uuid import UUID, uuid4
 
-from apps.interactive.wire import Completion, Context
+from apps.interactive.wire import Completion, Context, SettledRejection
 from checks.one_turn import SingleTurn
 from checks.ordered import TrialGrant, require, uuid4_text
 from checks.paired_model import observation
@@ -221,7 +221,7 @@ def decision_summary(proposal, ctx):
     }
 
 
-async def exchange(pipe, grant, identity, frame, receipts, stop, *, record=None):
+async def exchange(pipe, grant, identity, frame, receipts, stop, *, record=None, confirm_rejection=None):
     """A held request keeps an ordered, content-free prefix and the failing boundary."""
     position = len(receipts) // 2 + 1
     require(len(receipts) % 2 == 0 and 1 <= position <= 10)
@@ -234,7 +234,7 @@ async def exchange(pipe, grant, identity, frame, receipts, stop, *, record=None)
             record({"position": position, "stage": stage, **counts})
 
     try:
-        return await _exchange(pipe, grant, identity, frame, receipts, stop, mark)
+        return await _exchange(pipe, grant, identity, frame, receipts, stop, confirm_rejection, mark)
     except BaseException as error:
         try:
             mark("held", boundary=stage, kind=failure_kind(error))
@@ -244,7 +244,15 @@ async def exchange(pipe, grant, identity, frame, receipts, stop, *, record=None)
         raise
 
 
-async def _exchange(pipe, grant, identity, frame, receipts, stop, mark):
+def read_terminal(raw, ctx, *, personal):
+    reply = decode(raw, 16384)
+    if personal and type(reply) is dict and reply.get("status") == "rejected":
+        return reply, SettledRejection.read(reply, ctx).usage, {"intent": "rejected"}
+    proposed, usage = Completion.read(raw, ctx)
+    return reply, usage, decision_summary(proposed, ctx)
+
+
+async def _exchange(pipe, grant, identity, frame, receipts, stop, confirm_rejection, mark):
     require(
         set(frame) == {"event", "correlation", "payload"}
         and frame["event"] == "request"
@@ -275,8 +283,7 @@ async def _exchange(pipe, grant, identity, frame, receipts, stop, mark):
 
     def parse(raw):
         try:
-            proposed, usage = Completion.read(raw, ctx)
-            return decode(raw, 16384), usage, decision_summary(proposed, ctx)
+            return read_terminal(raw, ctx, personal=confirm_rejection is not None)
         except ValueError:
             raise Unavailable("invalid_completion") from None
 
@@ -304,6 +311,11 @@ async def _exchange(pipe, grant, identity, frame, receipts, stop, mark):
         and channel.observed(("resolve", "ok"), ("execute", "ok"))
         and grant.check().run_id == run
     )
+    rejected = summary["intent"] == "rejected"
+    if rejected:
+        require(confirm_rejection is not None and monotonic() < budget.deadline)
+        await confirm_rejection(str(key))
+        require(grant.check().run_id == run and monotonic() < budget.deadline)
     mark(
         "application",
         input=usage.prompt_tokens,
@@ -314,7 +326,7 @@ async def _exchange(pipe, grant, identity, frame, receipts, stop, mark):
     result = pipe.call("commit", correlation=str(key), elapsed_ms=elapsed, reply=reply)
     require(
         result["event"] == "done"
-        and result["phase"] in ("answered", "clarify", "unsupported")
+        and result["phase"] in (("rejected",) if rejected else ("answered", "clarify", "unsupported"))
         and result["input"] == usage.prompt_tokens
         and result["output"] == usage.completion_tokens
     )

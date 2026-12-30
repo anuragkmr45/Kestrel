@@ -26,7 +26,16 @@ try {
         assert.equal((await page.context().cookies()).length,0)
       }
       await at("send").click()
-      await page.waitForFunction(i=>document.querySelectorAll("#log .response[data-phase=answered]").length===i&&!document.getElementById("question").disabled,n)
+      const phase=n===6?"rejected":"answered"
+      await page.waitForFunction(({n,phase})=>{
+        const responses=document.querySelectorAll("#log .response")
+        return responses.length===n && responses[n-1].dataset.phase===phase && !document.getElementById("question").disabled
+      },{n,phase})
+      if(n===6) {
+        const denied=at("log").locator(".response").last()
+        assert.match(await denied.innerText(),/unchanged/i)
+        assert.equal(await denied.locator("button, table, details").count(),0)
+      }
     }
     step="independent edit validation"
     for(const [text,phase] of [["Restrict these results to Cable.","answered"],["Only Panel please.","clarify"]]){
@@ -47,6 +56,8 @@ try {
     await page.locator("#threads button").filter({hasText:query}).first().click()
     await page.getByRole("button",{name:"Show older messages"}).click()
     await page.locator("#log .response").nth(12).waitFor({state:"attached"})
+    assert.equal(await page.locator("#log article.response[data-phase=rejected]").count(),1)
+    assert.equal(await page.locator("#log article.response[data-phase=answered]").count(),11)
     const last=page.locator("#log article.response[data-phase=answered]").last()
     assert.equal(await page.locator("#log article.response[data-phase=clarify]").count(),1)
     await last.locator("summary").click()
@@ -56,7 +67,7 @@ try {
     assert.deepEqual(await last.locator("tbody tr").evaluateAll(rows=>rows.map(r=>Array.from(r.cells,c=>c.textContent))),[["Cable","47"]])
     await page.locator("#logout").click()
   },{first:async()=>fresh})
-  console.log("PASS controlled proposals, twelve SQL results, withheld wrong measure, private sign-in rotation, draft, close and reopen")
+  console.log("PASS controlled proposals, eleven SQL results, one settled rejection, withheld wrong measure, private sign-in rotation, draft, close and reopen")
 }catch(err){
   console.error("Isolated browser held at "+step+" ("+err.name+")")
   process.exitCode=1

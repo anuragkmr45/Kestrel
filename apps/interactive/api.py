@@ -198,7 +198,8 @@ def history(c, actor, source, data):
     with c.cursor(name="private_history") as cursor:
         cursor.itersize = 2
         cursor.execute(
-            """SELECT position,command_id,question,phase,cancel_requested,
+            """SELECT position,command_id,question,
+              CASE WHEN model_rejected THEN 'rejected' ELSE phase END,cancel_requested,
               result,message,input_tokens,output_tokens,model_ms,mode,
               expires_at>clock_timestamp() AND policy_revision=%s AND scope_version=%s
               AND catalogue_id=%s
