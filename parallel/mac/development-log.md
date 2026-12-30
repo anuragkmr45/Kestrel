@@ -980,3 +980,7 @@ Mac BE and OPS at 91636c8 reviewed GPU-K24-017 on the restricted peer at 880b137
 ## K33 · Joint incident acceptance · 2026-12-30 UTC
 
 Mac OPS at f553e86 reviewed GPU-K33-006 at ebde763. Matched the successful trace, local queue, BI and unavailable controls and private K24 observations against win-incident-live-01. See mac-incident-joint-01 and MAC-K33-007. Both warnings survived the independent replacement probe. Keep the disabled route on evidence loss. Reuse this trace without another outage. K35 and K36 still need K32.
+
+## K25 · Real 4B comparison and ten matched pairs · 2026-12-30 UTC
+
+Mac QA and OPS at 2582991 with GPU-K25-013 on c00a79a. An initial private input copy failed integrity before any activation file or grant was created. Preserved the unused copy and corrected the local staging reference to select only the pinned K25 sources. All 134 application files and four operator programs matched before the single authorization. Followed MAC-K25-006 and 008. checks.positive_trial.compare on PG17 compared actual stored values and source sets. See mac-live-positive-01 and MAC-K25-010. The private audit checked every arrival, ordered digest, sampler, runtime, terminal disposition, grant expiry and removal. Ten exact answers on each route. Keep the operator retired and preserve all one-use claims. Windows final evidence required. K32 preparation remains inactive.

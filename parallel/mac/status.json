@@ -169,7 +169,7 @@
   },
   "K25": {
     "state": "working",
-    "note": "MAC-K25-009 active once for GPU-K25-013 at c00a79a. Latest cutoff 08:11:30 UTC on 2026-12-30. No extension or replay."
+    "note": "MAC-K25-010. Both routes matched 10/10, 90/90 fields, 70/70 facts. Twenty paired receipts matched. Mac retired. Await Windows service measurements and final cleanup."
   },
   "K34": {
     "state": "blocked",
