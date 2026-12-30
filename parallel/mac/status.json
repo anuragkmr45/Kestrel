@@ -161,7 +161,7 @@
   },
   "K32": {
     "state": "working",
-    "note": "MAC-K32-012. Isolated operator, 15 operations, one simulated year change and both viewer denials verified. Await GPU-K32-013 follow-up after effective permission. No active access."
+    "note": "MAC-K32-013 active once for GPU-K32-014 at 2a4718b. Latest cutoff 08:41:24 UTC on 2026-12-30. No extension or replay."
   },
   "K33": {
     "state": "verified",
