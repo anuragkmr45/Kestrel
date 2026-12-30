@@ -1243,3 +1243,7 @@ Changed processor_time.py, metrics.py, continuous_service.py, tests/windows/ente
 ### I06 · GPU-CONTINUOUS-015
 
 Reviewed Mac settlement and freeze 73e2c72 and quantity revision 9e1aa89. The new profile is disjoint and operator-only, with eight checked helper files outside Git. Historical credentials and requests remain retired. Fresh local key and scoped request verified offline. The private route and identity readback and isolated cutoff exercises passed. python -B deploy/windows/checks_image.py test at 96b9ba8 ran the verifier and 867 cases, 28 skipped with zero failures. Native queue with the peer and isolated Python 3.12 queue on checked status data agreed. Live transfer, load work and K35 remain inactive. Continue only under the single coordinated recovery. Withhold UAC until explicit Mac readiness and local warm checks.
+
+### I06 · GPU-CONTINUOUS-017 · Guarded readiness
+
+Reviewed MAC-RESIDENT-015 at 086f0c162. Windows 96b9ba8, policy GPU-CONTINUOUS-012. The UAC supervisor is active. Effective readback matches only the designated peer, program, logon, interface and private route. One healthy resident, startup 168103 ms including 164493 ms model load. Whole-device 16705 MiB when warm. No issuer contact, application credentials, live requests or lease yet. Verify before 2026-12-30 12:40:42 UTC, earlier cutoff governs. Require a distinct operator activation. Withdraw the controller, confirm effective permission removal and verify the worker retired on failure. Preserve all observations.

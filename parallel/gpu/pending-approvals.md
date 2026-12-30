@@ -11,7 +11,7 @@ Review on return. Anurag Kumar owns the project decisions. Windows OPS and the M
 | K25 | Closed on both hosts. | Ten frozen pairs matched and retired. | Preserve the original records. Never repeat the comparison. |
 | K32 | One approved session closed. | Both sides retired and matched one follow-up. | No further action. Never reactivate. |
 | K26 | Closed. No further action. | 9B no-go and 4B restored. | No replay or further acquisition. |
-| I03 and I06 | OWNER-RECOVERY-001 requests a single new attempt. Earlier approvals are consumed. | Confirm a fresh guarded scope and operational checks on both hosts. | One owner UAC confirmation for the temporary restricted route after readiness. Never replay the historical unknown, reopen prior grants or auto-extend. |
+| I03 and I06 | One guarded UAC effective after both preflights. | Require separate Mac activation, paired receipts and personal attachment. | Automatic cleanup on expiry or withdrawal. Never retry or extend. |
 | K35 | Independent clean-host installation deferred by owner. | Preserve existing media and results. | No repeat drill. |
 | K36 and R14 | Two bounded 15-minute grants approved after K32 and joint checks. | MAC-K36-009. Both inactive until a fresh idle notice. | Separate UAC for each at readiness. No reuse or automatic retry. |
 
