@@ -6,7 +6,7 @@ Review on return. Anurag Kumar owns the project decisions. Windows OPS and the M
 |---|---|---|---|
 | K19 | Complete. No further operator action. | Owner restart confirmed. Original pair closed and both device controls passed. | Retain the existing driver and rollback media. |
 | R08 | Closed after the approved single operation. | Both final receipts and retirement matched. | No further action, retry or extension. |
-| K21 | One separate synthetic model pairing approved. Windows UAC for one narrowly scoped rule at activation. | Local real 4B and tokenizer controls passed. No model route active. | Wait for the new preflight and Mac readiness. Confirm only the supervised temporary rule. No reuse, additional turn or automatic replay. |
+| K21 | First session closed before a turn. One replacement approved after the fix and both retirement checks. | Windows withdrew, reconciled the worker and verified rule and bearer removal. Mac confirmation requested. | New UAC only for a verified separate replacement. No reuse or automatic retry. |
 | K26 | Separate authorization would be needed for the optional 9B acquisition once K21, K25 and R11 pass. | Only the approved 4B and vLLM 0.33.0 were acquired. No current request for a download. | Defer until live baseline fit, quality and rollback measurements exist. Retain one model at a time. |
 
 The authorized restricted peer repair passed. No further action on Git access, downloads, installations or policies. Mac owns publication. Windows pushes remain disabled. Operator notified of the clean restart and conditional temporary route elevation together on 2026-12-30.

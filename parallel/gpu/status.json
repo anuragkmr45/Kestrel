@@ -21,7 +21,7 @@
   },
   "K21": {
     "state": "working",
-    "note": "Real 4B passed both controls. Separate identity, private preflight and supervised permission verified. GPU-K21-016 requests one activation per MAC-K21-011. Require final evidence and verified removal."
+    "note": "Local 4B passed both controls. win-preturn-hold-01 closed before a turn. Windows retired. GPU-K21-017 requests Mac confirmation. One separate replacement allowed after fix, tests and both retirement checks."
   },
   "R08": {
     "state": "verified",
