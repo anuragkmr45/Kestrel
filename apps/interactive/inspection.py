@@ -173,9 +173,30 @@ _EXTRA = {
 }
 
 
+_SAVED = re.compile(
+    r"(?:(?:this|these|that|those|it)|(?:(?:the|my|our) )?"
+    r"(?:current|last|previous|original|same|prior) (?:results?|answer|analysis|view|output|data))"
+    r"(?= |$)"
+)
+_DISPLAY = re.compile(
+    r"(?:(?:a|an|the|my|our) )?(?:private )?"
+    r"(?:bar|line|stacked|chart|graph|table|dashboard|histogram|kpi)(?= |$)"
+)
+
+
+def verify_subjects(request, text):
+    """A presentation word alone can also denote a member, even outside the projection."""
+    labels = {folded(v.label) for v in request.values if v.label.strip()}
+    for match in re.finditer(r"(?<!\S)(for|from|of|in|on)(?: |$)", text):
+        tail = text[match.end() :]
+        check(not any(tail == name or tail.startswith(name + " ") for name in labels), "ambiguous")
+        check(_SAVED.match(tail) or match[1] in {"in", "on"} and _DISPLAY.match(tail), "ambiguous")
+
+
 def verify_inspection(request, proposal):
     text = folded(request.question).strip(" .?!।")
     check(re.fullmatch(r"[\w\u0900-\u097f ]+", text), "ambiguous")
+    verify_subjects(request, text)
     words = set(text.split())
     action = _ACTION[proposal.intent]
     check(

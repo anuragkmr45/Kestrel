@@ -77,3 +77,21 @@ class InspectionTests(unittest.TestCase):
                     self.assertEqual(result.phase, "clarify")
                     self.assertIsNone(result.result)
         self.assertEqual(self.call("Use a line chart").phase, "clarify")
+
+    def test_unresolved_presentation_words_are_not_an_operand(self):
+        for word in ("Current", "Original", "Last", "Previous"):
+            for prep in ("from", "for", "of"):
+                with self.subTest(word=word, prep=prep):
+                    self.assertEqual(self.call(f"Graph {prep} {word}").phase, "clarify")
+        self.assertEqual(self.call("Plot the previous answer in a bar chart").phase, "answered")
+        self.assertEqual(self.call("Show SQL for the original result", "sql").phase, "answered")
+        self.assertEqual(self.call("Explain how the result was computed", "explain").phase, "answered")
+
+    def test_member_collision_requires_clarification(self):
+        from apps.interactive.inspection import verify_subjects
+        from apps.interactive.query import Clarify
+
+        request = SimpleNamespace(values=[SimpleNamespace(label="Original Result")])
+        with self.assertRaises(Clarify):
+            verify_subjects(request, "plot for original result")
+        verify_subjects(request, "plot for the previous answer")
