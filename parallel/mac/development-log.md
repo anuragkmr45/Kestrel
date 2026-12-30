@@ -806,3 +806,7 @@ Compared the final local receipt from MAC-R08-017 with GPU-R08-025 from caeb833 
 ## R08 · Independent confirmation and tracker · 2026-12-30 UTC
 
 Windows confirmed both receipts and retirements in GPU-R08-026 at ca8f257. Its offline comparison rejected 26 mutations. Pinned mac-joint-pair-01 and win-compare-01 with MAC-R08-018. The private working register and reviewed dependency graph now count 37 verified pilot tasks. K21 can enter its local GPU checks. The closed R08 grant conveys no model access.
+
+## K21 · Compare the private record to the actual worker reservation · 2026-12-30 UTC
+
+Mac integration on ef000fc for Windows AI. Added checks/paired_model.py, tests/contract/test_paired_model.py and the database assertion in tests/paired/test_ordered.py. Python 3.12, two focused contract cases and 16 ordered TLS cases on disposable PostgreSQL 17 passed using unittest and `python -B checks/isolated_pg.py --loopback --pattern test_ordered.py`. A matching disposable execution span and actual worker rows passed. Different runs, challenges, wrong or additional spans, unknown receipts and changed pins held. Shared verification passed. No remote call or model claim. On drift, hold the trial and retain private records. The comparator can be removed with its tests without changing application state. MAC-K21-006 requests independent review and only the remaining tokenizer measurements.

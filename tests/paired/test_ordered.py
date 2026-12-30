@@ -8,6 +8,7 @@ from dataclasses import replace
 from unittest.mock import patch
 from uuid import uuid4
 
+from checks.paired_model import match_delivery
 from src.kestrel.adapters.inference.analysis import AnalysisClient
 from src.kestrel.adapters.inference.private import Unavailable
 from src.kestrel.domain.proposal import BYTE_FIXTURE
@@ -115,6 +116,31 @@ class OrderedGraph(GraphPeerCase):
         self.assertEqual(
             [json.loads(s)["correlation_id"] for s in self.peer.trace], [str(self.correlation)] * 2
         )
+        # Exercise the operator comparator with real local receipts and a
+        # disposable peer span. No run IDs leave this isolated cluster.
+        (challenge,) = self.peer.challenges
+        attempts = self.admin.execute(
+            """SELECT attempt_id,runtime_id,correlation_id,transport,call_kind,status
+               FROM kestrel.inference_attempts WHERE turn_id=%s ORDER BY transport""",
+            (self.turn,),
+        ).fetchall()
+        span = json.dumps(
+            {
+                "correlation_id": self.peer.calls[-1][1],
+                "stage": "execute",
+                "outcome": "ok",
+                "duration_ms": 1,
+            }
+        ).encode()
+        records = {
+            "attempts": attempts,
+            "worker": self.peer.trace,
+            "peer_run": self.runtime.run_id,
+            "execution": span,
+        }
+        self.assertTrue(match_delivery(challenge, **records))
+        self.assertFalse(match_delivery(replace(challenge, challenge=uuid4()), **records))
+        self.assertFalse(match_delivery(challenge, **(records | {"peer_run": uuid4()})))
         self.assertIn("180.00", (await self.status())["answer"])
         self.assertEqual(await self.api.createTurn(**self.args), self.ticket)
         self.assertIsNone(await self.worker.once())
