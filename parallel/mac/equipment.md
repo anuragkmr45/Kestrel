@@ -4,7 +4,7 @@
 
 | Resource | Current observations | Constraint on sizing |
 |---|---|---|
-| Application and warehouse | mac-load-01 at ecaa205 reached 802 MiB summed service peaks at 20 users, excluding browser and virtual machine. 40 simple and 80 standard turns. The largest simple wave p95 was 4,999 ms. | Preserve two warehouse sessions. Measure client, VM, working-set pressure, spill, BI refresh and competing work over longer runs. |
+| Application and warehouse | In mac-host-01 the largest combined container sample was 803.5 MiB. At 20 users the host CPU averaged 42.51% by observed ticks and peaked at 63.49% over a sampled interval. No swap growth or database spill was observed. | Preserve two warehouse sessions. Measure client, VM, working-set pressure, spill, BI refresh and competing work over longer runs. The earlier simple p95 breach remains open. |
 | Inference | Windows GPU-K19-REPEAT-004 reported native BF16 and 19,243 of 20,474 MiB free in a **no-model** device check. GPU-K21-008 measured a 330 MiB hypothetical planner boundary. | Neither observation measures a resident engine. Keep 8,192 total, 6,144 input, 2,048 output, one generation and one model. Require K19, R08, K21 and K26 before recommending serving hardware. |
 | Recovery | The application, both analytical stores and BI share one host. The gateway and sole proposed model share the other. | K38 must inventory actual site dependencies. Either host can break the integrated path. No redundancy credit. |
 

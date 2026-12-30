@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "626decef2d8b3ae9d1d48b3240a65c2c0ac8aa9c",
+  "peer": "6d09884df7309dc624b689120be45f5dc58a503b",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -147,10 +147,10 @@
   "holds": {
     "R08": {
       "severity": "P1",
-      "owner": "gpu",
+      "owner": "mac/gpu",
       "problem": "Private inference tests gated",
-      "cause": "K19 pending",
-      "action": "Retain disabled MAC-R08-001 until K19 is verified",
+      "cause": "GPU-R08-022 confirms the enrollment identity. K19 and temporary route permission remain open.",
+      "action": "Keep provisioning inactive until both checks pass. Require fresh activation, matching receipts and retirement.",
       "intervention": false
     },
     "K21": {
@@ -206,5 +206,5 @@
     "gpu": "Driver and model artifacts retained. The unexpected boot was held before a second CUDA observation.",
     "mac": "ARM64 CPU synthetic dashboard and recovery tests. Preserve 20 GiB free and two warehouse sessions."
   },
-  "mac": "76bab301906d56df21481db9959370b9878946d6"
+  "mac": "4fdeca75f4c9b3858107d6efda21752999cbd9db"
 }
