@@ -24,7 +24,7 @@ K25 and K36 are gated. Continue the isolated Windows transport checks without we
 
 ## Next executable action
 
-GPU-K24-016 requested one fresh activation following separate UAC. Check current permissions, claims and peer receipt first. Arm only the matching active receipt and use the private K24 operator once. On any claim verify both retirements and reconcile before advancing. The first session closed before issuance and must stay closed. Never repeat a claim, activation or lost operation. Keep K25 separate and inactive until joint K24.
+GPU-K24-017 reconciled MAC-K24-017 at `9f71e15`. Windows `6b9141d` produced one cancellation, one replacement health and one verified settlement. Both hosts retired. Preserve both K24 sessions and never replay. After Mac K24 sign-off check `python -B -m deploy.windows.pilot_gates K25` and K33. Keep K25 on separate fresh authority with its own UAC.
 
 ## Resume in PowerShell at the repository root
 

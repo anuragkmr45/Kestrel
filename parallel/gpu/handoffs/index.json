@@ -42,11 +42,11 @@
     "status": "COMPLETED"
   },
   "K24.md": {
-    "blob": "3186b33464af2b9f0dae23ad1a72a3c6ed398cf9",
-    "reviewed_commit": "83c07c305f4105a07424e14aa6071a987dd536fe",
+    "blob": "1fc5b62aa7b510045c1a8d7e296d338e2a36ed00",
+    "reviewed_commit": "9f71e158217b1383bb440521bf7d52e19b27300e",
     "task": "K24",
     "response": "K24.md",
-    "status": "IN_PROGRESS"
+    "status": "COMPLETED"
   },
   "K25.md": {
     "blob": "7115d8fd2af0ed98f7dffae8ceed36f66a4b54aa",

@@ -7,7 +7,7 @@ Review on return. Anurag Kumar owns the project decisions. Windows OPS and the M
 | K19 | Complete. No further operator action. | Owner restart confirmed. Original pair closed and both device controls passed. | Retain the existing driver and rollback media. |
 | R08 | Closed after the approved single operation. | Both final receipts and retirement matched. | No further action, retry or extension. |
 | K21 | Closed after one authenticated real model turn. | GPU-K21-021 and MAC-K21-017 matched. Windows and Mac both retired. | No replay, extension or new enrollment. |
-| K24 | Fresh UAC confirmed following both retirements and the tested timing correction. | Explicit activation requested for the single interruption. | No further permission or replay. Require independent settlement and cleanup. |
+| K24 | Both hosts retired. No further permission. | One interruption, one distinct replacement probe, matching close and independent removal confirmed. | Do not repeat. Mac owns K24 acceptance. |
 | K25 | Separate owner approval for ten frozen turns. A distinct UAC prompt is needed only after joint K24. | No new enrollment or test active. | Confirm only the scoped temporary test permission at that time. No combined grant or retry. |
 | K26 | Separate authorization would be needed for the optional 9B acquisition once K21, K25 and R11 pass. | Only the approved 4B and vLLM 0.33.0 were acquired. No current request for a download. | Defer until live baseline fit, quality and rollback measurements exist. Retain one model at a time. |
 
