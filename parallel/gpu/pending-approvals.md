@@ -11,7 +11,7 @@ Review on return. Anurag Kumar owns the project decisions. Windows OPS and the M
 | K25 | Closed on both hosts. | Ten frozen pairs matched and retired. | Preserve the original records. Never repeat the comparison. |
 | K32 | One approved session closed. | Both sides retired and matched one follow-up. | No further action. Never reactivate. |
 | K26 | Closed. No further action. | 9B no-go and 4B restored. | No replay or further acquisition. |
-| I03 and I06 | Both proof windows and personal interval retired. No extension. | GPU-HUMAN-018. Empty personal interval, no human score. | New interactive access requires separate authority. No active request. Continue offline work. |
+| I03 and I06 | Dedicated six-hour development service approved by owner. No old window may be reopened. | No permission created. Wait for independent readiness, then one scoped Windows UAC for the private route. | Signed gateway and logon, verified Mac source, private interface only. At most 20 minutes to validate plus 21,600 seconds from joint readiness, with independent automatic removal and earlier revocation. |
 | K35 | Independent clean-host installation deferred by owner. | Preserve existing media and results. | No repeat drill. |
 | K36 and R14 | Two bounded 15-minute grants approved after K32 and joint checks. | MAC-K36-009. Both inactive until a fresh idle notice. | Separate UAC for each at readiness. No reuse or automatic retry. |
 

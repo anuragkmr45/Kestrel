@@ -168,7 +168,7 @@ def request(*, create=False, expected_request=None, model=False, trial=None):
     # Offline only. No trial may enroll using an earlier gate or store.
     store.scope(model, trial)
     task = "K36" if trial == "K36-fault" else trial
-    if trial in store.INTERACTIVE:
+    if trial in store.HUMAN_STORES:
         pilot_gates.human()
     else:
         pilot_gates.check(task or ("K21" if model else "K19"))
@@ -179,7 +179,7 @@ def request(*, create=False, expected_request=None, model=False, trial=None):
         # Neither load trial is a prerequisite for interactive use, or vice versa.
         # An existing alternate store must nevertheless prove retirement before switching.
         # The personal grant has its own key and requires proof that the browser test retired.
-        interactive = store.INTERACTIVE
+        interactive = store.HUMAN_STORES
         loads = ("K36", "K36-fault")
         others = {key: tuple(k for k in interactive if k != key and k not in store.PREVIOUS[key]) + loads
                   for key in interactive}

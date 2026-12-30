@@ -214,8 +214,9 @@ def snapshot(previous=None):
 
 
 @asynccontextmanager
-async def monitor(*, required, active=None):
+async def monitor(*, required, active=None, interval=0.25):
     """Bounded-frequency polling during a foreground test or service lifetime only."""
+    require(type(interval) in (int, float) and 0.25 <= interval <= 1, "sampling_interval")
     measured = ResourcePeaks()
     if os.name != "nt":
         require(not required, "windows_required")
@@ -251,7 +252,7 @@ async def monitor(*, required, active=None):
     async def sample():
         while not done.is_set():
             try:
-                await asyncio.wait_for(done.wait(), 0.25)
+                await asyncio.wait_for(done.wait(), interval)
             except TimeoutError:
                 await read()
             if measured.fault:
