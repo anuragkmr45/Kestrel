@@ -160,8 +160,8 @@
     "note": "MAC-R13-002. Mac c64c798 and Windows 863f145 matched 72 observations across two sessions and both revisions, delayed reads, withdrawal, expiry and disabled cache. K32 to repeat after K25."
   },
   "K32": {
-    "state": "working",
-    "note": "MAC-K32-014. Live browser replay, two scoped receipts and Mac retirement passed. Complete remaining R13 checks and reconcile published Windows evidence."
+    "state": "verified",
+    "note": "MAC-K32-015 accepted GPU-K32-015 at 3ec0540. T1–T7, 15/15, separate real 4B correction 350/180, private closure, both retirements and all five R13 deployments."
   },
   "K33": {
     "state": "verified",
@@ -172,16 +172,16 @@
     "note": "MAC-K25-011 matched GPU-K25-014 at 2ac1408. Both 10/10 answers, 90/90 state, 70/70 facts. Ten paired generations, 652 tokens, no replay or omissions. Both retired."
   },
   "K34": {
-    "state": "blocked",
-    "note": "d09cf90 mac-guard-01 PG17, TLS and Docker BI controls passed. 17 operations independently reconciled by Windows c6086df. K23, K32 and qualified model replay pending."
+    "state": "working",
+    "note": "K23 and K32 passed. Recheck the revised result authority and compare effects with the Windows local qualified guard sequence. Preserve MAC-K34-001."
   },
   "K35": {
     "state": "blocked",
-    "note": "MAC-K35-009/010. 77 inputs and 82 paths reviewed by GPU 6d09884. Restore 80042 ms, rollback 32292 ms. Three network snapshots passed. Need K32 K33 clean host, egress and joint recovery."
+    "note": "K32 K33 R05 verified. GPU-K35-013 confirms same-host evidence. Need clean-host proof, egress review and a combined restoration report. Mac OPS checking gateway counters."
   },
   "K36": {
-    "state": "blocked",
-    "note": "MAC-K36-005 reviewed GPU-K36-009. K33 passed. K32 and two independent live series remain. Preserve 216 CPU positions, prior breach and worker interruption."
+    "state": "working",
+    "note": "MAC-K36-006 accepted GPU-K36-010. Preserve 216 CPU positions, earlier breach and worker loss. Prepare isolated grants for the serial model waves and a single withdrawal."
   },
   "R14": {
     "state": "blocked",
