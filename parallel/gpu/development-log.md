@@ -1375,3 +1375,7 @@ The Mac 7d7f615 test contract exposed a group replacement instead of addition, a
 ## I03/I05/I06 · GPU-RELIABILITY-037
 
 f8ea359 completed the CPU-only integrated check including baseline, offline dependency rejection, 969 passes and 29 skips. Reviewed 7d7f615, d9c8f50 and the provisional opener by Git object identity. Tracked the saved-subject collision separately with 104 isolated tests, 32 real-tokenizer controls and 32 invalid variants rejected outside the deployed candidate. Hold that experiment outside the frozen sampler. Keep the original second worker and publication controls. Wait for the Mac operator decision, joint drain and both closures.
+
+## I06 · E09 · GPU-RELIABILITY-040
+
+After cce9b75 and 34685cd the second operator ended by agreed revocation at 15:56:20 UTC. Both Windows controllers returned zero. Independent protected audit verified all 72 first-token and terminal records, the retired identity, withdrawn listener, removed permission and absent model. No request replay. Peak 17,199 MiB. Deployment recovery requires the separate joint third preflight. Do not resume the second service.

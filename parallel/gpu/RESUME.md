@@ -26,7 +26,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 K25 verified 2ac1408 with Mac 6d778db. Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. GPU-K26-004 verified the 9B no-go and 4B return on 6b5a4ff. Never replay P02, restart the challenger or repeat the rollback. Preserve both snapshots. No competing GPU work during the human workspace.
 
-I03/I05/I06 · RELIABILITY-SECOND supervised through 20:58:11 UTC on Dec 30 or joint early release. 72 settled. One new third QA interval authorized on Windows only after both retirements and joint preflight. GPU-RELIABILITY-037, QA-029 and QA-030 cover f8ea359, selector 98e6300, integrated checks and the separate collision experiment. No enrollment, release or UAC before Mac operator authority and candidate confirmation. Third operator inactive. Twenty minutes maximum setup, six hours from joint proof and one 70-position side QA panel. No replay, personal submissions, K35, K36 or R14.
+I03/I05/I06 · RELIABILITY-SECOND retired after MAC-034 and GPU-039. GPU-040 confirms all 72 records and both controllers closed at 15:56:20 UTC on Dec 30. Preserve the order and history. One third interval authorized on both hosts. Verify Mac retirement and the new inactive promotion before enrollment, cold start and single UAC. Selected f8ea359, 98e6300, d9c8f50, expected opener 62ddac13617e per MAC-033. Twenty minutes maximum setup, six hours after joint proof, one 70-position side QA panel only. No personal admissions, replay, K35, K36 or R14.
 
 ## Resume in PowerShell at the repository root
 
