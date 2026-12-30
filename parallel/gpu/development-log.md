@@ -1217,3 +1217,7 @@ Bound the effective route and one-use control to the reviewed Mac activation, re
 ### I04/I05 · E17 independent Windows QA
 
 Added tests/windows/test_sql_witnesses.py. Three tests passed on Windows and in the isolated Python 3.12 image. Fixed synthetic statements only. Six reference projections matched independent arithmetic on seven distributions. All 15 mutations were detected across 105 comparisons, 59 differences in total. The first five distributions missed mixed-unit MIN because both answers were zero. Added separate nonzero and zero distributions and a physical column rename. No application or PostgreSQL execution credit. No change to the resident deployment. Omit this test on rollback and preserve reference evidence.
+
+### I06/E09 · Interrupted six-hour interval
+
+All seven local groups reconciled with the terminal receipt. Two proof and four valid personal drains, fifth personal generation invalid with unavailable result. Five personal measurements total 6,097 input and 480 output tokens. Model p50 4,047.987 ms. Whole-device peak 17,031 MiB, 708 samples including preparation, no pressure or measurement fault. Control stream lost. Both foreground supervisors completed with zero exit status, no listener, rule, service authorization, pending worker or named container. Previous start and maximum end remain evidence only. No six-hour uptime claim or replay. Investigate whether this specific failure can be proven settled by both hosts.

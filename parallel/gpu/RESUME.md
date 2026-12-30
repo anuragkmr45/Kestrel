@@ -26,7 +26,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 K25 verified 2ac1408 with Mac 6d778db. Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. GPU-K26-004 verified the 9B no-go and 4B return on 6b5a4ff. Never replay P02, restart the challenger or repeat the rollback. Preserve both snapshots. No competing GPU work during the human workspace.
 
-I03/I05/I06 · GPU-CONTINUOUS-008. Single lease committed 2026-12-30 11:50:17 UTC through 17:50:17 UTC. Never extend, restart, replace or replay. Reviewed MAC-RESIDENT-008 and 009 at 33892cb and 0bb313b. Mac personal app c4f3074 attached. Browser, SQL, filtered edit, renewal and reopen proof matched. Check python -B -m deploy.windows.resident status, protected controller pulse, identity epoch and independent supervisor first. Observe the sole service in place. K35 deferred. No GPU, workload, fault or deployment changes during use. On withdrawal or expiry confirm worker, credential, route, listener and thread power release. Reconcile continuous_audit and the Mac proof and personal counts separately. Investigate unknown work without automatic replay.
+I03/I05/I06 · GPU-CONTINUOUS-009. Closed early after control loss. Joint start 2026-12-30 11:50:17 UTC, final personal dispatch settled unavailable on Windows by 11:55:50. Terminal receipt 11:56:07. Control, route, credentials, worker and power assertion retired. Two valid proofs, four successful personal drains and one invalid measured generation. Reconcile Mac before any decision. No automatic reactivation, repeated turn or UAC. Inspect E09 terminal evidence and improve request-level fault isolation offline. K35 deferred, no load grants active.
 
 ## Resume in PowerShell at the repository root
 
