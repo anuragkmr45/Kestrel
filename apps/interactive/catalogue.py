@@ -72,38 +72,165 @@ def terms(text):
     )[:32]
 
 
-def rank(db, text, count=6, domain=""):
-    """Rank identifiers, certified aliases, descriptions and domains. Fuzzy is a rescue path."""
-    keys = terms(text)
-    if not keys:
+# Suppress low-information operation words in free text only. Exact authorized
+# identifiers (including these words) always use the independent B-tree path.
+_GLUE = frozenset(
+    {
+        "show",
+        "give",
+        "tell",
+        "list",
+        "where",
+        "which",
+        "this",
+        "that",
+        "those",
+        "with",
+        "from",
+        "do",
+        "you",
+        "what",
+        "when",
+        "who",
+        "have",
+        "been",
+        "per",
+        "each",
+        "all",
+        "and",
+        "the",
+        "into",
+        "for",
+        "are",
+        "some",
+        "please",
+        "after",
+        "over",
+        "last",
+        "year",
+        "prior",
+        "only",
+        "without",
+        "many",
+        "how",
+        "sum",
+        "total",
+        "totals",
+        "mean",
+        "average",
+        "count",
+        "minimum",
+        "maximum",
+        "breakdown",
+        "group",
+        "grouped",
+        "distinct",
+        "day",
+        "month",
+        "previous",
+        "compare",
+        "comparison",
+        "chart",
+        "graph",
+        "table",
+        "column",
+        "columns",
+        "data",
+        "tables",
+        "across",
+        "every",
+        "same",
+        "remaining",
+        "next",
+        "through",
+        "would",
+        "can",
+        "could",
+        "like",
+        "our",
+    }
+)
+
+
+def identifiers(text):
+    """Keep literal identifiers, then look up short multi-word names such as order_date."""
+    raw = terms(text)
+    words = re.findall(r"[^\W_]+", text.casefold())[:48]
+    phrases = ["_".join(words[i : i + n]) for n in (2, 3) for i in range(len(words) - n + 1)]
+    return list(dict.fromkeys(raw + phrases))[:96]
+
+
+def query_keys(text):
+    return [k for k in terms(text) if (len(k) > 1 or k.isdecimal()) and k.isalnum() and k not in _GLUE][
+        :24
+    ]
+
+
+def rank(db, text, count=6, domain="", *, suggest=False):
+    """Lookup with leakproof equality under RLS, then score the visible fragments."""
+    exact = identifiers(text)
+    if not exact:
         return []
-    valid(1 <= count <= 12)
-    search = "|".join(k for k in keys if len(k) > 1 and k.isalnum()) or "''"
+    valid(1 <= count <= 12 and len(domain) <= 80)
+    keys = query_keys(text)
+    search = "|".join(keys)
+    intersect = "&".join(keys) if len(keys) > 1 else ""
     rows = db.execute(
-        """WITH q AS (SELECT to_tsquery('english',%s) AS ts), matches AS (
-          SELECT relation,category,item,
-            (CASE WHEN lower(label)=ANY(%s) THEN 9 ELSE 0 END
-             +CASE WHEN lower(domain)=ANY(%s) THEN 3 ELSE 0 END
-             +CASE WHEN category='metric' AND terms @@ ts THEN 3 ELSE 0 END
-             +CASE WHEN category='table' AND terms @@ ts THEN 2 ELSE 0 END
-             +ts_rank_cd(terms,ts)*8) AS relevance
-          FROM insight.document, q WHERE (%s='' OR domain=%s)
-            AND (lower(label)=ANY(%s) OR terms @@ ts)
-        ) SELECT relation, sum(least(relevance,12)) AS total FROM matches
-          GROUP BY relation ORDER BY total DESC,relation LIMIT %s""",
-        (search, keys, keys, domain, domain, keys, count),
+        """WITH needles AS (
+              SELECT 'i:'||s AS needle FROM unnest(%s::text[]) s
+              UNION ALL
+              SELECT 'w:'||s FROM unnest(tsvector_to_array(to_tsvector('english',%s))) s
+           ), ids AS MATERIALIZED (
+              SELECT DISTINCT p.relation,p.category,p.item
+              FROM needles CROSS JOIN LATERAL (
+                SELECT relation,category,item FROM insight.posting WHERE term=needle
+                ORDER BY relation,category,item LIMIT 96
+              ) p
+           ), query AS (
+              SELECT to_tsquery('english',%s) AS ts,to_tsquery('english',%s) AS whole
+           ), best AS (
+             SELECT d.relation,
+               CASE WHEN lower(label)=ANY(%s) THEN
+                   CASE d.category WHEN 'metric' THEN 25 WHEN 'table' THEN 33 ELSE 12 END
+               WHEN terms @@ whole THEN CASE d.category WHEN 'table' THEN 22 ELSE 12 END
+               ELSE (CASE WHEN lower(domain)=ANY(%s) THEN 3 ELSE 0 END
+               + CASE d.category WHEN 'metric' THEN 3 WHEN 'table' THEN 2 ELSE 1 END
+               + least(ts_rank_cd(terms,ts)*8,8)) END AS relevance
+             FROM ids, query, LATERAL (
+                SELECT relation,category,label,terms,domain FROM insight.document d
+                WHERE (d.relation,d.category,d.item)=(ids.relation,ids.category,ids.item)
+                  AND (%s='' OR d.domain=%s) LIMIT 1
+             ) d
+           ) SELECT relation, (max(relevance)+least(14,sum(relevance)-max(relevance))) AS total
+             FROM best GROUP BY relation ORDER BY total DESC,relation LIMIT %s""",
+        (exact, " ".join(keys), search, intersect, exact, keys, domain, domain, count),
     ).fetchall()
     if rows:
         return [(oid, float(score)) for oid, score in rows]
-    hints = sorted((k for k in keys if len(k) >= 4), key=len, reverse=True)[:5]
+    hints = sorted((k for k in terms(text) if len(k) >= 4 and k not in _GLUE), key=len, reverse=True)[:5]
     if not hints:
         return []
-    db.execute("SET LOCAL pg_trgm.similarity_threshold=0.48")
+    # A catalogue suggestion needs explicit selection. Do not auto-bind an
+    # analysis merely because two words shared a prefix or suffix.
+    db.execute(
+        "SET LOCAL pg_trgm.similarity_threshold=0.30"
+        if suggest
+        else "SET LOCAL pg_trgm.similarity_threshold=0.48"
+    )
     return db.execute(
-        """SELECT d.relation,max(insight.similarity(lower(d.label),key)) AS score
-           FROM unnest(%s::text[]) key JOIN insight.document d
-           ON lower(d.label) OPERATOR(insight.%%) key
-           WHERE (%s='' OR domain=%s) GROUP BY d.relation ORDER BY score DESC,d.relation LIMIT %s""",
+        """WITH seeds AS (
+          SELECT k,unnest(array['p:'||left(k,3),'s:'||right(k,3)]) AS needle FROM unnest(%s::text[]) k
+        ), hits AS MATERIALIZED (
+          SELECT DISTINCT k,p.* FROM seeds CROSS JOIN LATERAL (
+              SELECT relation,category,item FROM insight.posting WHERE term=needle
+              ORDER BY relation,category,item LIMIT 96
+          ) p
+        ) SELECT h.relation,max(insight.similarity(lower(d.label),h.k)) AS score
+          FROM hits h CROSS JOIN LATERAL (
+              SELECT label FROM insight.document d
+              WHERE (d.relation,d.category,d.item)=(h.relation,h.category,h.item)
+                  AND (%s='' OR domain=%s) AND lower(d.label) OPERATOR(insight.%%) h.k LIMIT 1
+          ) d GROUP BY h.relation ORDER BY score DESC,h.relation LIMIT %s""",
         (hints, domain, domain, count),
     ).fetchall()
 
@@ -138,8 +265,9 @@ def entries(db, relation, category, *, cap=16, after="", prefer=None, labels=Non
         """SELECT item,label,detail FROM insight.document
         WHERE relation=%s AND category=%s AND item>%s
         ORDER BY (item=ANY(%s::text[])) DESC,(lower(label)=ANY(%s::text[])) DESC,
-           CASE WHEN category='column' THEN item::int END,item LIMIT %s""",
-        (relation, category, after, prefer or [], labels or [], cap),
+            (coalesce(detail->'rules'->'aliases',detail->'aliases','[]'::jsonb) ?| %s::text[]) DESC,
+            CASE WHEN category='column' THEN item::int END,item LIMIT %s""",
+        (relation, category, after, prefer or [], labels or [], labels or [], cap),
     ).fetchall()
 
 
@@ -171,19 +299,30 @@ def browse(db, *, query, domain, after, table, category):
         start = int(after or 0)
         if query:
             # Stable bounded keyword pages for exploration, independent of model reranking.
-            keys = terms(clean(query, 100))
-            expr = "|".join(k for k in keys if k.isalnum()) or "''"
+            keys = identifiers(clean(query, 100))
+            words = " ".join(query_keys(query))
             ids = [
-                r[0]
-                for r in db.execute(
-                    """SELECT DISTINCT relation FROM insight.document WHERE (%s='' OR domain=%s)
-                   AND relation>%s::oid AND (lower(label)=ANY(%s) OR terms @@ to_tsquery('english',%s))
-                   ORDER BY relation LIMIT 13""",
-                    (domain, domain, start, keys, expr),
+                item[0]
+                for item in db.execute(
+                    """WITH needles AS (
+                       SELECT 'i:'||s AS needle FROM unnest(%s::text[]) s
+                       UNION ALL
+                       SELECT 'w:'||s FROM unnest(tsvector_to_array(to_tsvector('english',%s))) s
+                    )
+                    SELECT DISTINCT matched.relation FROM needles
+                    CROSS JOIN LATERAL (
+                       SELECT DISTINCT p.relation FROM insight.posting p
+                       WHERE term=needle AND p.relation>%s::oid AND
+                         (%s='' OR EXISTS(SELECT 1 FROM insight.document d
+                          WHERE d.relation=p.relation AND category='table' AND domain=%s))
+                       ORDER BY p.relation LIMIT 13
+                    ) matched ORDER BY matched.relation LIMIT 13""",
+                    (keys, words, start, domain, domain),
                 )
             ]
             if not ids and not start:
-                ids = [i for i, _ in rank(db, query, 12, domain)]
+                ids = [i for i, _ in rank(db, query, 12, domain, suggest=True)]
+
         else:
             ids = [
                 r[0]

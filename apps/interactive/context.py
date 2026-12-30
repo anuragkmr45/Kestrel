@@ -1,14 +1,16 @@
 """Build a small authorized projection, never a database dump or a list of answer keys."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from zoneinfo import ZoneInfo
 
 from apps.interactive.catalogue import (
     Access,
     annotation,
     entries,
+    identifiers,
     permit,
+    query_keys,
     rank,
     relations,
     relationships,
@@ -114,11 +116,20 @@ def memory(control, actor, claim):
             AND result ? 'state' ORDER BY position DESC LIMIT 1""",
             (thread, position),
         ).fetchone()
-        if not last and claim["parent_id"]:
+        branch = claim["parent_id"]
+        if not last and not branch and position > 1:
+            parent = c.execute(
+                """SELECT parent_id FROM kestrel.live_requests
+                    WHERE thread_id=%s AND position=1 AND policy_revision=%s AND scope_version=%s
+                    AND catalogue_id=%s AND expires_at>clock_timestamp()""",
+                (thread, *scope),
+            ).fetchone()
+            branch = parent[0] if parent else None
+        if not last and branch:
             last = c.execute(
                 """SELECT result,policy_revision,scope_version,catalogue_id,expires_at>clock_timestamp()
                  FROM kestrel.live_requests WHERE command_id=%s AND phase='answered' AND result ? 'state'""",
-                (claim["parent_id"],),
+                (branch,),
             ).fetchone()
             permit(last and last[1:] == (*scope, True))
         recent = c.execute(
@@ -144,7 +155,8 @@ def memory(control, actor, claim):
 
 
 def select_tables(db, question, focus, saved, bounds):
-    ranked = rank(db, question)
+    """Hydrate a short path only when there is evidence for both ends."""
+    ranked = rank(db, question, count=min(12, 2 * bounds.tables))
     old = saved["state"]["bindings"] if saved else {}
     ids = []
 
@@ -162,32 +174,97 @@ def select_tables(db, question, focus, saved, bounds):
     head = ids[0] if ids else None
     if ranked and not focus:
         add(ranked[0][0])
-    if ids:
-        neighbours = relationships(db, ids, both=False)
-        # Bring in relevant neighbors before expanding to another domain.
-        related = {k for link in neighbours for k in (link[0], link[2])}
-        for k, _ in ranked:
-            if k in related:
-                add(k)
+    # Expand at most two hops. Use an undirected search for candidates only.
+    # The plan validator separately requires a directed, non-duplicating join.
+    if ids and len(ids) < bounds.tables:
+        paths = {oid: (oid,) for oid in ids}
+        direction = {oid: 0 for oid in ids}
+        frontier = list(ids)
+        for _ in range(min(2, bounds.tables - 1)):
+            found = []
+            for a, _, b, _, kind, _ in relationships(db, frontier, both=False):
+                for src, dst, way in ((a, b, 1), (b, a, -1)):
+                    if src in frontier and dst not in paths:
+                        # A shared parent is not an authorized path between two facts.
+                        if kind != "one_one" and direction[src] not in (0, way):
+                            continue
+                        direction[dst] = direction[src] if kind == "one_one" else way
+                        paths[dst] = (*paths[src], dst)
+                        found.append(dst)
+            if not found:
+                break
+            frontier = found[:12]
+        for oid, score in ranked:
+            path = paths.get(oid)
+            if not path or score < min(11, ranked[0][1] * 0.40):
+                continue
+            if len(set(ids).union(path)) <= bounds.tables:
+                for k in path:
+                    add(k)
         if not focus:
             for k, score in ranked[:3]:
-                if score >= ranked[0][1] * 0.55:
+                if score >= ranked[0][1] * 0.70:
                     add(k)
-        if len(ids) < bounds.tables:
-            for link in neighbours:
-                if link[0] in ids:
-                    add(link[2])
+        if set(terms(question)) & {
+            "relationships",
+            "relationship",
+            "links",
+            "joins",
+            "related",
+            "connected",
+        }:
+            for path in paths.values():
+                if len(path) == 2:
+                    add(path[-1])
+    if not head and len(ids) > 1:
+        # Tie-break equally relevant entities in the permitted direction. The
+        # planner must still choose its source and supply the necessary edges.
+        links = relationships(db, ids)
+        parents = {right for _, _, right, _, kind, _ in links if kind == "many_one"}
+        facts = {left for left, _, _, _, kind, _ in links if kind == "many_one"} - parents
+        if len(facts) == 1 and ids[0] in parents:
+            anchor = next(iter(facts))
+            if dict(ranked).get(anchor, 0) >= ranked[0][1] * 0.9:
+                ids.remove(anchor)
+                ids.insert(0, anchor)
     if not ids:
+        # No evidence. Give the planner only a small catalogue starting point,
+        # and refuse numerical guessing in resolve() unless a source matches.
         ids = [
             r[0]
             for r in db.execute(
                 "SELECT relation FROM insight.document WHERE category='table' ORDER BY relation LIMIT %s",
-                (bounds.tables,),
+                (min(2, bounds.tables),),
             )
         ]
     docs = relations(db, ids)
     permit(docs and (not head or docs[0]["id"] == head))
-    return docs, tuple([focus] if focus else [k for k, _ in ranked])
+    return docs, tuple([focus] if focus else [k for k, _ in ranked if k in ids])
+
+
+def relevant_metrics(question, metrics, old, oid):
+    """Keep certified choices that can help this turn, plus any referenced by the active state."""
+    words = set(query_keys(question))
+    keys = set(identifiers(question))
+    if not words or keys & {
+        "measure",
+        "measures",
+        "metric",
+        "metrics",
+        "definition",
+        "definitions",
+        "calculate",
+    }:
+        return metrics
+    required = {v[2] for v in old if v[0] == "m" and v[1] == oid}
+    selected = []
+    for item, name, body in metrics:
+        identifiers_for_metric = [name, *body.get("aliases", [])]
+        labels = set(terms(" ".join(identifiers_for_metric)))
+        meaningful = labels | set(query_keys(body["description"]))
+        if item in required or keys & labels or words & meaningful:
+            selected.append((item, name, body))
+    return selected
 
 
 def value_candidates(question, saved, columns, public, cap):
@@ -211,7 +288,14 @@ def value_candidates(question, saved, columns, public, cap):
             if re.search(r"(?<!\w)" + re.escape(label) + r"(?!\w)", question, re.IGNORECASE):
                 put(item.id, label)
     quoted = re.findall(r"""["“‘']([^"”’']{1,80})["”’']""", question)
-    numbers = re.findall(r"(?<![\w-])-?[0-9]{1,18}(?:\.[0-9]{1,8})?(?![\w-])", question)
+    calendar_numbers = set(
+        re.findall(r"(?i)\b(?:in|during|year|until|since|through|from|fy)\s+(\d{4})\b", question)
+    )
+    numbers = [
+        n
+        for n in re.findall(r"(?<![\w-])-?[0-9]{1,18}(?:\.[0-9]{1,8})?(?![\w-])", question)
+        if n not in calendar_numbers
+    ]
     for item in public:
         if "filter" not in item.roles:
             continue
@@ -237,7 +321,7 @@ def project(
     keys = {key: ["t", row["id"]] for key, row in tables.items()}
     edges = relationships(db, list(ids))[: bounds.links]
     old = list(saved["state"]["bindings"].values()) if saved else []
-    labels = terms(question)
+    labels = identifiers(question)
     projected = []
     columns = {}
     registry = {}
@@ -257,6 +341,7 @@ def project(
             labels=labels,
             prefer=[a[2] for a in old if a[0] == "m" and a[1] == oid],
         )
+        metrics = relevant_metrics(question, metrics, old, oid)
         registry[k] = metrics
         required = [s.lower() for _, _, m in metrics for s in m["requires"]]
         share = max(len(preferred), bounds.columns // len(tables))
@@ -265,9 +350,12 @@ def project(
         limit = min(share, bounds.columns - len(projected))
         if limit <= 0:
             break
-        for att, name, detail in entries(
+        allocated = entries(
             db, oid, "column", cap=limit, prefer=sorted(preferred), labels=labels + required
-        ):
+        )
+        # Use stable physical order within each projection. A follow-up should not
+        # renumber every measure just because the question contains a different noun.
+        for att, name, detail in sorted(allocated, key=lambda row: int(row[0])):
             c = f"c{len(projected) + 1}"
             rules = detail["rules"]
             columns[c] = dict(detail, id=oid, att=int(att), name=name, table=k)
@@ -372,7 +460,23 @@ def project(
             if c.description and not columns[c.id]["rules"].get("currency"):
                 metadata["columns"][int(c.id[1:]) - 1] = c.model_copy(update={"description": ""})
         result = Context.model_validate({**result.model_dump(), **metadata})
-    valid(len(encode(result.model_dump(include=fields))) <= bounds.schema_bytes)
+    if len(encode(result.model_dump(include=fields))) > bounds.schema_bytes:
+        # Only trim optional fields. A saved reference must still rebind in
+        # Fragment.restore, otherwise the request stops before dispatch.
+        if bounds.columns <= 8:
+            raise ValueError("projection_too_large")
+        smaller = replace(bounds, columns=max(8, bounds.columns // 2))
+        return project(
+            db,
+            access,
+            question=question,
+            today=today,
+            focus=focus,
+            saved=saved,
+            summary=summary,
+            recent=prior,
+            bounds=smaller,
+        )
     return result, fragment
 
 

@@ -10,8 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from src.kestrel.adapters.inference.projection import MODEL, ModelReply
 from src.kestrel.http.contract import decode, encode
 
-# Planner candidate 6245ee7. The pin covers the two reviewed planner sources, never a question.
-MASK = "fdfe5ea35e3a85c19f92bde19351c9adf3b70be332df95c629c59b666c5bb6ec"
+# Planner candidate bd78aaa. The pin covers the two reviewed planner sources, never a question.
+MASK = "9e7ad0f392a420116fd02d18c201e07ba4594dca5ba4b740a673685bd74eda67"
 ISO = r"^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"
 # No credentials, pasted queries, connection strings or model control tags.
 PRIVATE = re.compile(

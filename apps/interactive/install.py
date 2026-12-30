@@ -73,7 +73,25 @@ def install(c):
         return c.execute("SELECT tenant_id,owner_id,scope_ref FROM kestrel.live_operator").fetchone()
 
 
+def search_index(c):
+    """Install once inside the private publisher transaction. No grants on startup replay."""
+    c.execute("SET LOCAL ROLE k_warehouse_owner")
+    c.execute("SELECT pg_advisory_xact_lock(196023,58)")
+    raw = (BASE / "search.sql").read_bytes()
+    tag = "interactive-search-" + sha256(raw).hexdigest()
+    installed = c.execute(
+        "SELECT id FROM installation.seeds WHERE id LIKE 'interactive-search-%' LIMIT 2"
+    ).fetchall()
+    if not installed:
+        c.execute(raw.decode())
+        c.execute("INSERT INTO installation.seeds(id) VALUES(%s)", (tag,))
+        return True
+    migrate.expect(installed == [(tag,)], "Unexpected search release")
+    return False
+
+
 def sync(c):
+    search_index(c)
     c.execute((BASE / "sync.sql").read_text())
     migrate.expect(c.execute("SELECT NOT dirty FROM insight.epoch").fetchone() == (True,), "Unpublished")
 
@@ -87,6 +105,8 @@ def warehouse(c, subject):
                    VALUES(%s,%s,%s,clock_timestamp()+interval '14 days','en-US','UTC',true)""",
                 subject,
             )
+            sync(c)
+        elif search_index(c):
             sync(c)
         migrate.expect(
             c.execute("SELECT tenant,principal,scope FROM insight.subject").fetchone() == subject,
