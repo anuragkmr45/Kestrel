@@ -26,7 +26,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 K25 verified 2ac1408 with Mac 6d778db. Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. GPU-K26-004 verified the 9B no-go and 4B return on 6b5a4ff. Never replay P02, restart the challenger or repeat the rollback. Preserve both snapshots. No competing GPU work during the human workspace.
 
-I03/I05/I06 · GPU-CONTINUOUS-003. Old proof and personal intervals closed. Keep their evidence, never replay. Separate continuous-run service in deploy/windows/continuous_{control,endpoint,service}.py. No lease, permission or inference yet. Finish protected adapter preflight, review Mac readiness, prewarm once, then one temporary UAC and explicit activation. Use the new supervised service only. The six-hour interval begins at a verified commit of two authenticated browser turns across a renewal, SQL and reopen. E13 development references frozen separately, K35 deferred, K36 paused.
+I03/I05/I06 · GPU-CONTINUOUS-004. Single approved rule effective. Pinned b3c6639 resident, Mac 7bb0c5f reviewed, app a5129cc. Inspect protected controller, pulse, worker binding and one-use markers first. No second activation, prompt, new identity, replay, benchmark or restart. Review MAC-RESIDENT-004 before the sole continuous-run. If already activated, observe in place. Require independent joint browser results before announcing the six hours. Old personal and proof roles retired. K35 deferred.
 
 ## Resume in PowerShell at the repository root
 
