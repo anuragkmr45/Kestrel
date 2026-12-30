@@ -89,3 +89,7 @@ The restart check still finds one open pair on the same Windows boot. No matchin
 ## Recovery · 2026-12-30 05:02 UTC
 
 Driver 621.47, RTX 4000 Ada, 20,475 MiB total and 20,169 MiB free, zero percent GPU utilization. Free RAM 20.34 GiB and disk 240.72 GiB during isolated regression. Docker Linux AMD64 recovered. Existing runtime and model receipts retained. No downloads or new GPU observation. [K19](K19.md#gpu-k19-repeat-007--later-boot-rejected-before-the-repeat) requires an orderly restart. [R08](inference-contract.md#gpu-r08-021--coordination-recovered-provisioning-still-closed) still closed. No service, credentials issued or inference.
+
+## Media readback · 2026-12-30 05:17 UTC
+
+[Windows sender](portable.md) verification matched all 55 original media entries and 232 source files. Verified media total 19,184,799,745 bytes. No restaging or tag changes. The CPU controls retired successfully. The original K19 observation is preserved pending a clean restart. No live model, pairing or new certificate.

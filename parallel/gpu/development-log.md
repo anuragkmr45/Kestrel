@@ -869,3 +869,7 @@ Windows QA on `3c9eacd`. Added `--admission` to tests/windows/probe_reader_relea
 ## K25 and K32 · win-positive-stop-01 and win-receipt-04 · 2026-12-30 UTC
 
 Windows QA on `6d09884`. Reviewed the Mac receipts at `3b1835b` and `2c8e6b3`. Added `--interrupt` to tests/windows/probe_positive.py using probe_worker_pipe.py and sdk_pipe_child.py. Eleven native tests in test_positive_review.py passed. The standalone interrupt command in [model service](../../docs/windows/model-service.md) settled the single CPU dispatch and retired the guest with no retry. The Docker Compose test job passed the repository checks and 613 tests with 28 skips. Revert the isolated test mode to roll back. Keep the hold on uncertain generations. Independent K32 comparisons rejected 39 changes. See GPU-K25-007, GPU-K29-004 and GPU-K32-010. Next live step remains the orderly K19 repeat.
+
+## K35 · win-portable-08 · 2026-12-30 UTC
+
+Windows OPS resumed the interrupted verification of `1cb3003` with verify_package, a temporary source copy, Compose validate, tests and transport, probe_worker_pipe --from-kit and schema_probe --from-kit --stream. GPU-R05-PORTABLE-008 records results and rollback limits. No release mutation or application launch. Reviewed Mac network evidence in GPU-K35-013. Keep the previous versions, current qualification code and rollback media separate. The inactive R08 preparation passed 11 exchange and seven lifecycle checks. A scoped permission dry run left both stores unchanged. No activation or live authorization test. Next K19 step remains the owner restart.

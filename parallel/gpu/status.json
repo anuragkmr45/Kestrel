@@ -89,7 +89,7 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "MAC-K35-008/009 and ARM64 same-host recovery reviewed at 20c701d. win-reader-03 verified 82 distinct paths and four backports. K32, K33, independent clean host, egress and joint restore pending."
+    "note": "MAC-K35-010 observations reviewed. win-portable-08 verifies 232 sources and 55 media records on the existing sender. Need K32, K33, clean host, independent egress and joint recovery."
   },
   "R14": {
     "state": "blocked",
