@@ -24,7 +24,7 @@ K25 and K36 are gated. Continue the isolated Windows transport checks without we
 
 ## Next executable action
 
-Check `python -B -m deploy.windows.resident status`, the private operation summary and any active Windows supervisor. If the current replay has not started, run `python -B -m deploy.windows.pilot_gates K23` then `python -B -m deploy.windows.model_replay --local-history` once from a clean tree. Preserve all 109 positions, instruction outcomes, failures and omissions. Do not rerun on ambiguous evidence. Keep external routes closed.
+K23 win-live-period-01 on `384f7a6` retired cleanly. History turn three failed validation. Preserve one match, one invalid and 107 omissions. Isolate the failed position before another full run. No holdout, serving grant, replay of any Mac operation or change to shared contracts.
 
 ## Resume in PowerShell at the repository root
 

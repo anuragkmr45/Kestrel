@@ -37,7 +37,7 @@
   },
   "K23": {
     "state": "working",
-    "note": "Joint R11 passed. MAC-K23-008 matched the six adverse inputs. Gate then replay the existing 109 positions plus separate six controls on 67459e9. No holdout."
+    "note": "GPU-K23-009 on 384f7a6. First live history attempt held at turn 3. One match, one invalid output, 107 omissions. Worker retired, no pressure. Diagnose locally. No external effects."
   },
   "R09": {
     "state": "blocked",

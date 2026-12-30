@@ -949,3 +949,7 @@ Windows AI at `67459e9` reviewed K21, K22, frozen Mac evidence through `adb4e02`
 ## R11 · win-fallback-join-01 · 2026-12-30 UTC
 
 Windows AI on `6a91573` reviewed Mac `cfbbcc4`. MAC-R11-003 matches GPU-R11-003 and closes R11. No optional purchase, acquisition or new service. MAC-K33-003 may reuse the successful K21 trace. MAC-K23-008 confirms the Mac application rejected the three compound requests before admission and the three summary edits before saving. Windows measures a different boundary with fixed edit rights. Next run the gated Windows K23 controls from a clean tree.
+
+## K23 · win-live-period-01 · 2026-12-30 UTC
+
+Windows AI at `384f7a6` ran `python -B -m deploy.windows.model_replay --local-history` after the joint gate. Exit 1. GPU-K23-009 records a genuine held result at history turn 3. 400 and 410 input tokens. Two dispatches, one validated. End to end 4,449.954 and 2,778.340 ms. No lost reply or outstanding worker. 753 samples, 16,767 MiB peak VRAM, 20,379 MiB peak host RAM. No pressure, fault or timeout. Deterministic path retained. No retries. Diagnose the invalid result without exporting private generated data.
