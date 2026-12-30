@@ -2,7 +2,9 @@
 import re
 from unicodedata import normalize
 
-BOUNDARY = r"[\w\u0900-\u097f]"
+# Keep Devanagari letters and vowel marks in a word. Danda and double
+# danda are punctuation, not part of a projected identifier.
+BOUNDARY = r"[\w\u0900-\u0903\u093a-\u094f\u0951-\u0957\u0962\u0963]"
 NEGATIVE = (r"except(?: for)?|excluding|exclude|without|omit(?:ting)?|skip|ignor(?:e|ing)|other than|leave out|"
             r"(?:all|everything|everyone|anything) but|does not equal|is not|not equal to|not including|not|bina|बिना")
 SUFFIX_NEGATIVE = (r"(?:(?:ko|को|भी|bhi|दोनों|dono)\s+)*(?:chhod(?:kar| kar| ke)|chod kar|"
@@ -198,7 +200,9 @@ def operations(prefix, suffix):
         start, end, op = found[-1]
         if op == "sum" and before(r"(?:share|percent|percentage) of(?: the)?", prefix[:start]):
             return ()
-        if re.fullmatch(r"(?:\(\s*)?(?:of )?(?:the )?(?:number of )?", prefix[end:].lstrip()):
+        quantifier = r"(?:all )?" if op == "count" else ""
+        if re.fullmatch(r"(?:\(\s*)?(?:of )?" + quantifier + r"(?:the )?(?:number of )?",
+                        prefix[end:].lstrip()):
             selected = [op]
             for left, right, more in reversed(found[:-1]):
                 between = prefix[right:start]
@@ -209,7 +213,7 @@ def operations(prefix, suffix):
             return tuple(reversed(selected))
     for op, pattern in AGGREGATION.items():
         if re.match(rf"^\s+(?:(?:ka|ki|ke|का|की|के) )?(?:{pattern})"
-                    r"(?=\s*(?:$|[,?!.]|(?:by|per|each|from|in|for|and|chahiye|dikhao)\b|दिखाओ))", suffix):
+                    r"(?=\s*(?:$|[,?!.।॥]|(?:by|per|each|from|in|for|and|chahiye|dikhao)\b|दिखाओ))", suffix):
             return (op,)
     return ()
 

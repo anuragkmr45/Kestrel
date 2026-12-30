@@ -96,6 +96,54 @@ class Edits(TestCase):
             ctx["values"].append(dict(id="v5", column="c7", label="Current"))
             self.check_tool(ctx, delta(intent=tool, chart=view), dict(chart="line"))
 
+    def test_danda_finishes_an_operand_without_splitting_a_vowel_mark(self):
+        for phrase, op in (("केवल कली।", "eq"), ("सिर्फ कली॥", "eq"),
+                           ("कली को छोड़कर।", "ne"), ("कली नहीं॥", "ne")):
+            ctx = fragment(phrase, prior=previous())
+            ctx["values"][2]["label"] = "कली"
+            ctx["values"].append(dict(id="v5", column="c3", label="कल"))
+            previous_state = deepcopy(ctx["state"])
+            with self.subTest(phrase=phrase):
+                self.verify(ctx, delta(edit="add", filters=[predicate("c3", op, "v3")]),
+                            dict(edit="inherit", filters=[]), dict(filters=[predicate("c3", op, "v5")]),
+                            dict(filters=[predicate("c3", "eq" if op == "ne" else "ne", "v3")]))
+                self.assertEqual(ctx["state"], previous_state)
+                self.hold(ctx | dict(question="केवल कलीदार।"))
+                self.hold(ctx | dict(question="केवल कली।", values=ctx["values"][:2] + [
+                    dict(id="v3", column="c3", label="कल")]))
+
+    def test_inspection_needs_a_subject_even_without_a_projected_name(self):
+        for projected in (False, True):
+            for ask in ("Previous का चार्ट दिखाओ", "Chart ka SQL", "Data ki table", "Current का SQL",
+                        "Original mein graph", "current ko chart mein dikhao", "Data के लिए ग्राफ दिखाओ।",
+                        "डैशबोर्ड पर Current की तालिका दिखाओ", "Current के results ka chart",
+                        "Show the SQL for last", "Results for Current ka chart"):
+                ctx = fragment(ask, prior=previous())
+                if projected:
+                    ctx["values"].extend(dict(id=f"v{i}", column="c7", label=word)
+                                         for i, word in enumerate(("Current", "Previous", "Data", "Original"), 5))
+                with self.subTest(projected=projected, ask=ask):
+                    self.check_tool(ctx, delta(intent="clarify", reason="ambiguous"),
+                                    *(dict(intent=k, chart=c, reason="none") for k in plan.TOOLS
+                                      for c in ("auto", "table")))
+
+    def test_explicit_result_subjects_in_three_languages(self):
+        for ask, intent, view in (("Show SQL for the results", "sql", "auto"),
+                                  ("Explain the calculation of my answer", "explain", "auto"),
+                                  ("How was this value calculated?", "explain", "auto"),
+                                  ("इस नतीजे का चार्ट दिखाओ।", "visualize", "auto"),
+                                  ("इन परिणामों का ग्राफ बनाओ।", "visualize", "auto"),
+                                  ("पिछले नतीजों की तालिका दिखाओ।", "visualize", "table"),
+                                  ("उन नतीजों का SQL दिखाओ।", "sql", "auto"),
+                                  ("इसका SQL दिखाओ॥", "sql", "auto"),
+                                  ("पिछले परिणाम की तालिका दिखाओ।", "visualize", "table"),
+                                  ("Is result ka SQL dikhao", "sql", "auto"),
+                                  ("Ise line graph mein dikhao", "visualize", "line"),
+                                  ("Convert these results into a bar chart", "visualize", "bar")):
+            with self.subTest(ask=ask):
+                self.check_tool(fragment(ask, prior=previous()), delta(intent=intent, chart=view),
+                                dict(chart="histogram"), dict(source="t2"))
+
     def test_no_substitution_when_an_inspection_is_ungranted(self):
         ctx = fragment("Please show the SQL", prior=previous())
         ctx["capabilities"].remove("sql")
@@ -447,6 +495,33 @@ class Edits(TestCase):
             right = delta(date="c1", start=start, end_exclusive=end)
             ctx = fragment(ask, prior=previous())
             self.verify(ctx, right, dict(start="2031-05-20"), dict(edit="clear"), dict(grain="month"))
+
+    def test_compound_group_and_period_edits_preserve_the_measure_and_predicates(self):
+        for ask, start, end, comparison in (
+                ("Compare that with the previous year by vehicle", "2028-01-01", "2029-01-01", "prior_year"),
+                ("By vehicle instead in 2030", "2030-01-01", "2031-01-01", "none"),
+                ("Now group by vehicle for last month", "2032-01-01", "2032-02-01", "none"),
+                ("Now by vehicle for 2026 versus 2025", "2026-01-01", "2027-01-01", "prior_year")):
+            with self.subTest(ask=ask):
+                ctx = fragment(ask, prior=previous())
+                prior = deepcopy(ctx["state"])
+                change = delta(dimensions=["c3"], date="c1", start=start,
+                               end_exclusive=end, comparison=comparison)
+                self.verify(ctx, change, dict(dimensions=[]), dict(dimensions=["c3", "c7"]),
+                            dict(edit="clear"), dict(measures=[measure("c2", "min")]),
+                            dict(edit="add", filters=[predicate("c3", "eq", "v1")]),
+                            dict(comparison="prior_period"), dict(calculation="running_total"))
+                self.assertEqual(ctx["state"], prior)
+
+    def test_group_and_member_changes_cannot_substitute_a_measure_or_new_period(self):
+        for ask, op in (("Now group by vehicle and exclude Kite", "ne"),
+                        ("For Kite by vehicle instead", "eq")):
+            ctx = fragment(ask, prior=previous())
+            with self.subTest(ask=ask):
+                self.verify(ctx, delta(dimensions=["c3"], edit="add", filters=[predicate("c3", op, "v3")]),
+                            dict(measures=[measure("c2", "max")]), dict(dimensions=["c3", "c4"]),
+                            dict(date="c1", start="2031-01-01", end_exclusive="2032-01-01"),
+                            dict(edit="inherit", filters=[]))
 
     def test_group_edit_is_distinct_from_adding_a_drill_down(self):
         for ask in ("Now group by vehicle", "By vehicle instead", "Break it down by vehicle"):

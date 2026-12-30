@@ -243,6 +243,33 @@ class Contrasts(TestCase):
         self.verify(select("Minimum lease amount per unit code except Kite and Plus"), split,
                     dict(dimensions=[]), dict(filters=exclusions[:1]))
 
+    def test_indic_identifiers_and_literals_keep_their_boundaries(self):
+        for mark in ("।", "॥"):
+            for ask, group, filters in ((f"लंबाई का अधिकतम{mark}", [], []),
+                                        (f"अधिकतम लंबाई हर दिशा{mark}", ["c3"], []),
+                                        (f"अधिकतम लंबाई केवल उड़ान{mark}", [], [predicate("c3", "eq", "v3")])):
+                ctx = fragment(ask)
+                ctx["columns"][1]["name"] = "लंबाई"
+                ctx["columns"][2]["name"] = "दिशा"
+                ctx["columns"][7]["name"] = "लंबा"
+                ctx["values"][2]["label"] = "उड़ान"
+                with self.subTest(ask=ask):
+                    right = query(measure("c2", "max"), dimensions=group, filters=filters,
+                                  edit="add" if filters else "inherit")
+                    self.verify(ctx, right, dict(measures=[measure("c8", "max")]),
+                                dict(dimensions=[] if group else ["c3"]),
+                                dict(filters=[] if filters else [predicate("c3", "eq", "v3")],
+                                     edit="inherit" if filters else "add"))
+
+    def test_unfiltered_aggregate_cannot_borrow_a_value_from_the_projection(self):
+        for question in ("Mean transit hours by vehicle", "हर vehicle का औसत transit hours।",
+                         "Har vehicle ka ausat transit hours", "Average transit hours per vehicle"):
+            with self.subTest(question=question):
+                self.verify(fragment(question), query(measure("c2", "avg"), dimensions=["c3"]),
+                            dict(edit="add", filters=[predicate("c4", "eq", "v2")]),
+                            dict(edit="add", filters=[predicate("c4", "is_null")]),
+                            dict(edit="add", filters=[predicate("c3", "ne", "v3")]))
+
     def test_group_conjunction_requires_each_requested_field_only(self):
         for ask in ("Average transit hours by area and vehicle", "Average transit hours per area, vehicle",
                     "Har area aur vehicle ka average transit hours",
@@ -310,6 +337,17 @@ class Contrasts(TestCase):
         self.verify(fragment("Just Nimbus", prior=state), planner.DEFAULTS | dict(
             follow_up=True, edit="add", filters=[predicate("c3", "eq", "v1")]),
             dict(measures=[subject]), dict(measures=[extra]))
+
+    def test_quantifier_does_not_orphan_a_count_subject_or_authorize_an_extra_filter(self):
+        for text, key in (("Count all trips by area", "t1"), ("How many of the trips per area?", "t1"),
+                          ("Count all vehicles by area", "c3"), ("Count all the vehicles by area", "c3"),
+                          ("Number of all trips per area", "t1")):
+            with self.subTest(text=text):
+                self.verify(fragment(text), query(measure(key, "count"), dimensions=["c4"]),
+                            dict(measures=[measure("c4", "count")]),
+                            dict(measures=[measure("t1" if key == "c3" else "c3", "count")]),
+                            dict(edit="add", filters=[predicate("c3", "eq", "v1")]))
+        self.hold(fragment("Count distinct trips by area"))
 
     def test_count_lists_preserve_individual_targets_and_distinctness(self):
         for text, operations in (

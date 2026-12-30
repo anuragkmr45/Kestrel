@@ -6,10 +6,10 @@ resolve new entities, grant an operation, execute SQL or write accepted state.
 from dataclasses import dataclass
 import re
 
-from .plan_labels import (AGGREGATION, COUNT, DISTINCT, GROUP, INCLUDE, INTERVAL, LIST, NEGATIVE,
+from .plan_labels import (AGGREGATION, BOUNDARY, COUNT, DISTINCT, GROUP, INCLUDE, INTERVAL, LIST, NEGATIVE,
                           OPERATOR, SUFFIX_INCLUDE, SUFFIX_NEGATIVE,
                           after, before, cohort, comparison, fields, folded, group_fields, has, mentions,
-                          measure_delta, operator_hits, phrase,
+                          measure_delta, measure_hits, operator_hits, phrase,
                           ranked_change, ranking as requested_ranking, selection, table_terms)
 from .plan_periods import POINT, calendar_window, calendar_years, time_signal
 from .proposal import require
@@ -93,7 +93,7 @@ def value_occurrences(text, scope, years, hits):
             # Saved aliases may also occur as prepositions or operators.
             # Treat them as members only in an explicit comparison or a
             # continuation of the same projected exclusion.
-            rest = text[b:].strip(" .?!।")
+            rest = text[b:].strip(" .?!।॥")
             if rest and not after(r"and|by|aur|और|in|for|where|with", rest):
                 continue
             col = exclusion_field(text, names, qualified, a, scope)
@@ -145,7 +145,7 @@ def retained_frame(text, hits, names, state):
     a, b, _ = names[0]
     match = re.match(directive + connector, phrase_text[:a])
     if not match:
-        tail = re.compile(r"(?:" + connector + r"| (?=with |using ))" + directive + r"[ .?!।]*$")
+        tail = re.compile(r"(?:" + connector + r"| (?=with |using ))" + directive + r"[ .?!।॥]*$")
         match = tail.search(phrase_text, b)
     if not match:
         return text, False
@@ -321,7 +321,7 @@ def single_change(scope, text, hits, names):
             aliases = [k for k in aliases if scope.values[k]["column"] in keys]
             left = left[:i] + " " + left[j:]
     left = re.sub(r"\b(?:do not|don['’]t) (?:show|include|keep)\b", "exclude", left)
-    rest = " ".join((left + " " + right).split()).strip(" .,?:")
+    rest = " ".join((left + " " + right).split()).strip(" .,?:।॥")
     if re.search(r"\b(?:not only|not excluding|do not exclude|don['’]t exclude)\b", rest):
         return None, "hold"
     words = set(re.sub(r"!=|<>|≠|==?|[,!?“”‘’\"']", " ", rest).split())
@@ -338,7 +338,7 @@ def single_change(scope, text, hits, names):
     linked = scope.graph(state["source"], state["links"])
     if scope.columns[column]["table"] not in linked:
         return None, "hold"
-    tail = right.strip(" .,!?:“”‘’\"'")
+    tail = right.strip(" .,!?:।॥“”‘’\"'")
     if tail and not re.fullmatch(r"only|instead|please|too|nahi|नहीं|rakho|रखें|dikhao|दिखाओ|"
                                  + SUFFIX_INCLUDE + "|" + SUFFIX_NEGATIVE, tail):
         return None, "hold"
@@ -461,12 +461,13 @@ class Evidence:
                     and not any(plan[k] for k in ("date", "start", "end_exclusive"))
                     and plan["grain"] == plan["comparison"] == "none", "invalid_plan_edit")
         if self.period_edit or self.group_edit:
-            require(prior and plan["edit"] == "inherit" and not plan["filters"]
+            require(prior and plan["edit"] == (self.filter_edit or "inherit")
+                    and (self.required or not plan["filters"])
                     and plan["order"] == "auto" and plan["rank"] == ("same" if self.retain else "none")
                     and plan["calculation"] == ("drill" if self.drill else "none"), "invalid_plan_edit")
-        if self.period_edit:
+        if self.period_edit and not self.group_edit:
             require(not plan["dimensions"] or plan["dimensions"] == prior["dimensions"], "invalid_plan_edit")
-        if self.group_edit:
+        if self.group_edit and not self.period:
             require(not any(plan[k] for k in ("date", "start", "end_exclusive")) and plan["grain"] == "none"
                     and plan["comparison"] == "none", "invalid_plan_date")
         seen = {(x["column"], x["op"], x["value"]) for x in plan["filters"]}
@@ -539,7 +540,7 @@ def unresolved_target(scope, text, names, hits, metrics):
         right = text[cue.end():]
         if scope.context["state"] and after(REFERENCE, right):
             continue
-        if re.match(r"[\w\u0900-\u097f]", right) and not after(syntax, right):
+        if re.match(BOUNDARY, right) and not after(syntax, right):
             # Do not use a later, unrelated date to satisfy this operand.
             head = re.split(r",| " + phrase(r"and|or|by|for|in|where|with"), right, maxsplit=1)[0]
             if not time_signal(scope, head):
@@ -582,7 +583,7 @@ def incomplete_members(text, hits, names, metrics, qualified):
         if (suffix and member_slot
                 and not after(rf"(?:{MISSING_CUE}|{PRESENT_CUE}|{EMPTY})|by|per|filter|in|between|from|"
                               r"except|excluding|not|and|where|is|for|above|below|over|under", suffix)
-                and re.match(r"[\w\u0900-\u097f]", suffix)):
+                and re.match(BOUNDARY, suffix)):
             return True
     for m in re.finditer(r"""(?<!\w)(?:"[^"]*"|'[^']*'|“[^”]*”|‘[^’]*’)(?!\w)""", text):
         if m.start() not in labels and not any(a == m.start()+1 and b == m.end()-1 for a, b, *_ in (*hits, *metrics)):
@@ -684,6 +685,16 @@ def counting(scope, text, hits, targets, names, metrics, values):
     return (field, op), nulls, op not in scope.columns[field]["aggregates"]
 
 
+def projection_only(scope, text, hits, metrics):
+    """Recognize a complete measure/group expression with no selection clause."""
+    remaining = list(text)
+    subjects = measure_hits(text, scope, hits, metrics)
+    for start, end, *_ in (*hits, *subjects, *metrics, *operator_hits(text)):
+        remaining[start:end] = " " * (end-start)
+    modifiers = phrase(rf"{GROUP}|{DISTINCT}|{ROW_NAME}|the|all|of|and|plus|का|की|के|और|ka|ki|ke|aur|show|please")
+    return not re.sub(modifiers, "", "".join(remaining)).strip(" .?!,()&।॥")
+
+
 def inspect(scope):
     text = folded(scope.context["question"])
     state = scope.context["state"]
@@ -727,7 +738,8 @@ def inspect(scope):
                 follow = True
 
     grouped, targets, uncertain_group = group_fields(text, scope, hits, {a for a, _ in qualified.values()})
-    group_edit = bool(delta and not foreign and grouped and not (values or ranking or period or grain)
+    group_edit = bool(delta and not foreign and grouped and not (ranked or grain or retain or exclude_first)
+                      and not has(r"clear|reset|remove|unfiltered|drop", text)
                       and (follow or after(r"now|group|split|by|per|break|drill|grouping|ab|अब", text)))
     drill = group_edit and has(r"drill|further break|subdivide", text)
     rank_edit = bool(delta and ranking and not (foreign or hits or values or grain or period or retain or change)
@@ -763,6 +775,10 @@ def inspect(scope):
     exact = bool(values and len(values) - len(nulls) + changes == len(names)
                  and (intervals or not has("between", text))
                  and not has(r"unless|except when", text) and not has(DISJUNCTION, text))
+    # A compound change may edit grouping together with a period or a
+    # resolved predicate. Do not fill other slots from unrelated aliases.
+    if group_edit and (values or names) and not (required_edit and exact):
+        blocked = True
     keep = bool(follow and not metrics and not calculate and not grouped
                 and (values or period or has(r"period|year|week|month|quarter|वर्ष|साल|mahina|saal", text))
                 and not has(r"metric|measure|another|different|compare|comparison|ratio|change to", text))
@@ -771,6 +787,8 @@ def inspect(scope):
     period_edit = bool(keep and period and not values and not ranked and not has(
         r"remove|clear|exclude|reset|without|except|missing|only|drop|unfiltered|हटाएँ|हटाओ|बिना|hatao", text))
     simple = calculate and not ranked and state is None
+    if simple and (count or measures) and not (names or values) and projection_only(scope, text, hits, metrics):
+        exact = True
     untimed = bool(state is None and period is None and (calculate or metrics or ranking)
                    and not time_signal(scope, text))
     blocked |= bool(unclear or unknown_count or invalid_time or invalid_cohort or (grain and "date" not in scope.grants)

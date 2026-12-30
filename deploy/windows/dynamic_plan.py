@@ -139,6 +139,7 @@ def base_fields(scope, base, connected, edges, cue):
 FRAME = frozenset((
     "please can could would you me i want to see show display give use put make turn change switch this that it "
     "these those my our the a an as in into of for on from current prior previous last same result results answer "
+    "convert परिणाम परिणामों नतीजा नतीजे नतीजों जवाब इन उन isi us iske इसी के "
     "analysis view data output original format now yeh ye is iska iski ise isko uska uski usse iss pichla pichle "
     "ka ki ko mein me mujhe dikhao dikhaiye karo kar do kripya यह ये इसे इसका इसकी इस उस उसका उसकी पिछला पिछले "
     "का की को में मुझे दिखाओ दिखाइए करो कर दो कृपया"
@@ -154,21 +155,30 @@ TOOLS = {
     "dashboard": ({"dashboard", "डैशबोर्ड"}, PLOT | set("save pin add private सेव पर par बनाओ banao".split())),
     "sql": ({"sql", "एसक्यूएल"}, set("query generated used parameterized statement code क्वेरी".split())),
     "explain": (set("explain describe explanation calculated computed calculation samjhao समझाओ समझाइए".split()),
-                set("how did was is what does mean method hai kaise कैसे है गणना".split())),
+                set("how did was is what does mean method value hai kaise कैसे है गणना".split())),
 }
 
 
 def saved_subject(text):
-    """An unresolved prepositional object is not a reference to saved rows."""
+    """Unresolved prepositions and possessives may introduce an analytical operand."""
     for location in re.finditer(r"\b(for|from|of|in|on) ", text):
         tail = text[location.end():]
-        if plan_labels.after(r"(?:it|this|that|these|those)|(?:(?:the|my|our) )?"
-                             r"(?:current|last|previous|original|same|prior) "
+        if plan_labels.after(r"it|this|that|these|those|(?:the|my|our) (?:results?|answer|analysis|output|view)|"
+                             r"(?:(?:the|my|our) )?(?:current|last|previous|original|same|prior) "
                              r"(?:results?|analysis|answer|output|view|data)", tail):
             continue
         if location[1] in ("in", "on") and plan_labels.after(
-                r"(?:(?:a|an|the|my|our) )?(?:private )?(?:bar|stacked|line|histogram|kpi|table|chart|dashboard|graph)",
-                tail):
+                r"(?:(?:a|an|the|my|our) )?(?:private )?"
+                r"(?:bar|stacked|line|histogram|kpi|table|chart|dashboard|graph)", tail):
+            continue
+        return False
+    for position in re.finditer(plan_labels.phrase(r"ka|ki|ke|ko|mein|का|की|के|को|में"), text):
+        head = text[:position.start()].rstrip()
+        if plan_labels.before(r"(?:is|us|iss|iska|iske|pichl[ae]|this|that|previous|इस|उस|इन|उन|पिछल[ाे]) "
+                              r"(?:results?|answer|view|output|analysis|परिणाम(?:ों)?|नतीजा|नतीजे|नतीजों|जवाब)"
+                              r"|ise|isko|इसे|इसी|यह|ये", head):
+            continue
+        if position[0] in ("mein", "में") and head and head.split()[-1] in PLOT:
             continue
         return False
     return True
@@ -176,8 +186,8 @@ def saved_subject(text):
 
 def inspection(scope):
     """Return one tool and view, or leave the question on the analytical path."""
-    text = plan_labels.folded(scope.context["question"]).strip(" .?!।")
-    if not re.fullmatch(r"[\w\u0900-\u097f ]+", text) or not saved_subject(text):
+    text = plan_labels.folded(scope.context["question"]).strip(" .?!।॥")
+    if not re.fullmatch(rf"(?:{plan_labels.BOUNDARY}| )+", text) or not saved_subject(text):
         return None
     words = set(text.split())
     for intent, (signals, modifiers) in TOOLS.items():
@@ -292,17 +302,18 @@ def query_shapes(scope):
                 filters = []
             if cue.period_edit or cue.group_edit or cue.rank_edit:
                 projection.update(calculation=options(["drill" if cue.drill else "none"]), order=options(["auto"]))
-                if cue.period_edit or cue.rank_edit:
+                if cue.rank_edit or (cue.period_edit and not cue.group_edit):
                     projection["dimensions"] = {"const": []}
-                if cue.group_edit or cue.rank_edit:
+                if cue.rank_edit or (cue.group_edit and not cue.period):
                     projection.update(date=options([""]), start=options([""]), end_exclusive=options([""]),
                                       grain=options(["none"]), comparison=options(["none"]))
-                filters = []
+                if not cue.required:
+                    filters = []
             if follow and "filter" in scope.grants and not (cue.period_edit or cue.group_edit or cue.rank_edit
                                                             or cue.exclude_first):
                 unchanged.extend(["clear", "exclude_first"])
             edits = [] if cue.required else [(unchanged, {"const": []})]
-            if filters:
+            if filters and (cue.required or not cue.exact_filters):
                 actions = ["add", "replace"] if follow else ["add"]
                 if cue.filter_edit:
                     actions = [cue.filter_edit]
