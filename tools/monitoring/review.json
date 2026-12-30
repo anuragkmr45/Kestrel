@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "ebde7636ca7ff2341c072556f35f2629ac2bcfc6",
+  "peer": "2ac1408011063e5a09aaa054e5eedf1989224941",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -176,21 +176,34 @@
       "mac": "mac-incident-joint-01",
       "gpu": "win-incident-live-01",
       "joint": "ac7a531 parallel/mac/handoffs/K33.md"
+    },
+    "K25": {
+      "mac": "mac-accuracy-joint-01",
+      "gpu": "win-positive-live-01",
+      "joint": "6d778db parallel/mac/handoffs/K25.md"
     }
   },
   "holds": {
-    "K25": {
+    "K32": {
       "owner": "mac",
       "severity": "P2",
-      "problem": "Live comparison",
-      "cause": "K18 and K24 passed. The independent K25 permission and paired results are outstanding.",
-      "action": "Windows OPS to verify its scoped permission. Match the frozen ten positions on both hosts and confirm cleanup.",
+      "problem": "Live browser evidence",
+      "cause": "K25 passed. GPU-K32-011 and MAC-K32-011 agree on the separate paired browser turn.",
+      "action": "Windows OPS to coordinate the separate approval and temporary permission. Match the 15 browser operations and the year-only receipt.",
+      "intervention": true
+    },
+    "K26": {
+      "owner": "gpu",
+      "severity": "P2",
+      "problem": "Challenger fit",
+      "cause": "K21, K25 and R11 passed. No second model is authorized.",
+      "action": "Review existing compatibility and capacity evidence with the measured 4B fallback before considering a model request.",
       "intervention": false
     }
   },
   "environment": {
-    "gpu": "The 4B service and matched incident are verified. Earlier trial permissions retired. Separate K25 permission and evaluation pending.",
+    "gpu": "Qwen3.5-4B BF16 passed 10/10 frozen corrections. All prior permissions closed. K26 fit review and K32 separate authorization pending.",
     "mac": "ARM64 CPU synthetic dashboard and recovery tests. Preserve 20 GiB free and two warehouse sessions."
   },
-  "mac": "ac7a531b8607b592d008d9c376b90789a5b67bab"
+  "mac": "6d778db6671e0c142c8012948ea36534fa77de00"
 }
