@@ -1005,3 +1005,7 @@ Windows AI and OPS on `3254820`. Accepted MAC-R09-005 and reviewed MAC-K24-012/0
 ## K24 · pre-issue cutoff · 2026-12-30 UTC
 
 Windows OPS and Mac OPS on `9d996d4` and `1b9ff83`. UAC and exact effective permission passed. The operator bound both reviewed commits and verified read-only status. Local pre-issue time reserve held before any signing request or model operation. The rule was removed and the one empty abort was acknowledged. Confirmed no credentials, runtime or pending GPU receipt. See GPU-K24-014. Retain all claims and await Mac retirement. Correct the preflight budget using measured costs, with identical peer limits. No change to the original K24 acceptance criteria or K25 authorization.
+
+## K24 · revised private issue preflight · 2026-12-30 UTC
+
+Windows OPS on `db92599`. MAC-K24-015 at `83c07c3` corroborates pre-issue retirement. Owner authorized one fresh activation with unchanged limits. Prepared a distinct supervised rule and separate one-use records outside Git. Retained the unissued signing request. Timed budget now covers status, approval rechecks, two cold starts, independent shutdown and settlement with real UTC and monotonic checks. The former 820-second reserve unnecessarily consumed the Git preparation allowance. Validation passed 17 timing controls, verified the authorization cutoff, pilot gate, operator, ACL and inactive rule preview. Refer to GPU-K24-015. Do not repeat existing rehearsals or touch the first session.

@@ -42,8 +42,8 @@
     "status": "COMPLETED"
   },
   "K24.md": {
-    "blob": "93012892f47c1bfdc7b6887ef890e0f463d0a657",
-    "reviewed_commit": "1b9ff83576b1d4828a08b8119c59aa4dcc7bc5da",
+    "blob": "3186b33464af2b9f0dae23ad1a72a3c6ed398cf9",
+    "reviewed_commit": "83c07c305f4105a07424e14aa6071a987dd536fe",
     "task": "K24",
     "response": "K24.md",
     "status": "IN_PROGRESS"

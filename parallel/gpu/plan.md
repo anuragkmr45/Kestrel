@@ -175,3 +175,7 @@ Use the two independently retired and authenticated K21 starts for the R11 compa
 ## K23 · Annual edits after the first held output
 
 The isolated diagnosis reproduced an invalid exclusive end. Use the union of both approved annual deltas in the private vLLM sampling grammar. Leave the original rendered decoder and both validators intact. Verify the full MAC-K23-009 grid and wrong-year control before a fresh, separately scored live replay. Never infer a target from the incoming state or turn. Keep all previous holds.
+
+## K24 · Share one fixed deadline across the whole exchange
+
+The protected operator uses the earlier of the local and authenticated peer deadlines. Check for over 760 seconds on status and over 725 again at issue, preserving the peer minimum of over 720. Reserve 650 at service preparation and over 375 before the original. Prior complete Windows trials took 234 to 254 seconds rounded up including shutdown. Keep the actual admission, probe and receipt deadlines independent and clip every operation to the remaining grant. Abort on clock uncertainty or insufficient time. Never restart the clock or resubmit an operation.
