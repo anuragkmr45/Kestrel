@@ -161,7 +161,7 @@
   },
   "K32": {
     "state": "working",
-    "note": "MAC-K32-013 active once for GPU-K32-014 at 2a4718b. Latest cutoff 08:41:24 UTC on 2026-12-30. No extension or replay."
+    "note": "MAC-K32-014. Live browser replay, two scoped receipts and Mac retirement passed. Complete remaining R13 checks and reconcile published Windows evidence."
   },
   "K33": {
     "state": "verified",
