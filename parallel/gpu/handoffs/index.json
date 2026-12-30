@@ -42,8 +42,8 @@
     "status": "COMPLETED"
   },
   "K24.md": {
-    "blob": "c9b4cf44e70ed205bac35c66d10369300fb7420f",
-    "reviewed_commit": "b6e97bc05974b3858ff2f1b15c6744e9dfc9a4bf",
+    "blob": "79376bd4332ab343c36becfd01e13b29f616c7c3",
+    "reviewed_commit": "0f416dfd8f75ef9de0bba1ca9d6234e4a5e06d41",
     "task": "K24",
     "response": "K24.md",
     "status": "IN_PROGRESS"
@@ -140,8 +140,8 @@
     "status": "COMPLETED"
   },
   "R09.md": {
-    "blob": "adfd9bb80a977f3cb2dcb869e1a6e9610841a1b9",
-    "reviewed_commit": "b6e97bc05974b3858ff2f1b15c6744e9dfc9a4bf",
+    "blob": "679a3cc1e0c2899bafb9177a1712c0d8309314f7",
+    "reviewed_commit": "0f416dfd8f75ef9de0bba1ca9d6234e4a5e06d41",
     "task": "R09",
     "response": "R09.md",
     "status": "COMPLETED"

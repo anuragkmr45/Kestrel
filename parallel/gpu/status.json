@@ -41,7 +41,7 @@
   },
   "R09": {
     "state": "verified",
-    "note": "Windows AI win-live-delay-01 on 09f5b92. GPU-R09-005 agrees with MAC-R09-004. Five real proposals, two current deliveries, three stale held, no protected changes. Mac reviews the combined evidence before K24."
+    "note": "Joint GPU-R09-005 at 51fda73 and MAC-R09-005 at 5ec38ff. Five real delayed proposals, two current deliveries, three stale held and no protected changes. K24 prerequisites pass."
   },
   "K27": {
     "state": "verified",
