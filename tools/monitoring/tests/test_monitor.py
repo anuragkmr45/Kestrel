@@ -147,6 +147,29 @@ class Accounting(unittest.TestCase):
         with self.assertRaises(ValueError):
             owned_runs("gpu", rows, raw.replace("Q7 open", "Q7 closed"))
 
+    def test_both_windows_interruption_preflights_supply_no_mac_credit(self):
+        header = (
+            (Path(__file__).resolve().parents[3] / "parallel/mac/cases.csv").read_text().splitlines()[0]
+        )
+        probe = 'K24,win-probe-order-01,f1dcd2b,0.3,synthetic,,,,,,1,1,development,MAC-K24-007 local mTLS with isolated CPU worker and independently observed pipe command,"One drained probe before claim, exact dual record confirmation, one dispatch, no implicit replacement","GPU-K24-008. Early POST, stale ack, changed and repeated claim held. One interrupted child retired and replacement could not generate",,,,0,,,,,,,PASS local sequence only,,'
+        sdk = 'K24,win-interrupt-sdk-01,a6712b3,0.3,synthetic,,,,,,1,1,development,Pinned offline SDK plus separate synthetic pipe behind local mutual TLS,"Only a nonterminal in-flight command can be interrupted, no answer, bounded K24 frames and one replacement health","GPU-K24-010. One SDK abort. Cancelled execution after a matching health. Changed claims, ordinary answer and stale time held. No live retirement",,,,0,,,,,,,PASS controls only,,'
+        rows = {"K24": {"owners": ("mac",)}}
+
+        def report(*records):
+            return "\n".join((header, *records))
+
+        self.assertEqual(owned_runs("gpu", rows, report(probe, sdk)), {})
+        for altered in (
+            report(sdk),
+            report(sdk, probe),
+            report(probe, sdk.replace("controls only", "live settlement")),
+            report(probe, sdk, sdk.replace("sdk-01", "sdk-02")),
+        ):
+            with self.assertRaises(ValueError):
+                owned_runs("gpu", rows, altered)
+        with self.assertRaises(ValueError):
+            claims('{"K24":{"state":"verified","note":"unsupported"}}', rows, "gpu")
+
     def test_reviewed_cache_advances_only_on_the_same_history(self):
         old = {"sha": "old"}
         new = {"sha": "new"}

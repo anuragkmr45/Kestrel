@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "384f7a6065a1a8d403d0853b0bb385588e9ccc8a",
+  "peer": "aa3fe29637be892bf51631e7f3a54c532de4b8fa",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -158,31 +158,28 @@
       "mac": "mac-fallback-joint-01",
       "gpu": "win-fallback-join-01",
       "joint": "cfbbcc4 parallel/mac/handoffs/R11.md"
+    },
+    "K23": {
+      "mac": "mac-period-joint-01",
+      "gpu": "win-live-period-02",
+      "joint": "bb754d9 parallel/mac/handoffs/K23.md"
     }
   },
   "holds": {
-    "K23": {
-      "owner": "mac/gpu",
-      "severity": "P2",
-      "problem": "Proposal validation",
-      "cause": "Both application freezes passed. Windows live evidence pending.",
-      "action": "Reconcile the 109 frozen inputs and six additional controls with state, measurements, failures and retirement.",
-      "intervention": false
-    },
     "R09": {
       "owner": "mac/gpu",
       "severity": "P2",
       "problem": "Summary protection",
-      "cause": "K23 pending",
-      "action": "Verify live summary replay and expiry",
+      "cause": "K23 passed. The Mac fork and scope tests await the delayed 4B evidence.",
+      "action": "Compare all five Windows deliveries and the two reload refusals against MAC-R09-003 and 004.",
       "intervention": false
     },
     "K24": {
       "owner": "mac",
       "severity": "P2",
       "problem": "Graph recovery",
-      "cause": "K23 and R09 pending",
-      "action": "Repeat interruption drill with private service and independent operator evidence",
+      "cause": "R09 and the independent supervised interruption remain open.",
+      "action": "Retain the dropped COMMIT recovery. Review operator evidence, interrupt once and check the replacement only after prerequisites.",
       "intervention": false
     }
   },
@@ -190,5 +187,5 @@
     "gpu": "K19 and R08 verified. K21 4B BF16 paired application turn verified with 17,031 MiB peak device use. R11 verified on two separate cold starts. Both grants retired.",
     "mac": "ARM64 CPU synthetic dashboard and recovery tests. Preserve 20 GiB free and two warehouse sessions."
   },
-  "mac": "cfbbcc4d1faab4636b00b52118ba74fe0eabbc92"
+  "mac": "bb754d99c519da5bca4eddf6081ce201af6e5909"
 }
