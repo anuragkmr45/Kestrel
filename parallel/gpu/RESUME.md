@@ -4,7 +4,7 @@ Continue the Kestrel synthetic pilot on `dev/gpu`. Windows owns local GPU qualif
 
 ## Current state
 
-- Last verified implementation `d3cc95a` on `dev/gpu`. Protected backups and scoped Git repair completed. Original host pin confirmed before moving the alias. `87c52e3` confirms reverse LAN fetch of Windows `1cb3003`. Inspect `712602f..87c52e3` as data for MAC-K29-003 and MAC-K36-004. [Status](status.json), [log](development-log.md), [cases](cases.csv) and [plan](plan.md).
+- Last verified implementation `d3cc95a` on `dev/gpu`. Scoped Git repair backed up and verified. Mac `d9d65f3` confirms reverse read of `626dece`. Windows accepted MAC-K36-004 and requested position checks for MAC-K29-003. GPU-R08-022 confirms local enrollment readiness only. [Status](status.json), [log](development-log.md), [cases](cases.csv) and [plan](plan.md).
 - Jointly verified K03, R03, K12, R05, K22, K27, K28, R12, K30 and R13. Mac CPU BI approved for synthetic development. Keep the lexical baseline, frozen cases and the 400, 350, 180 and independent 270 checks.
 - **K19 blocked on an orderly Windows restart.** The later boot had events 41 and 6008 with no orderly sequence. `win-boot-hold-01` corrected the false resume suggestion. The only before record is `win-cuda-before-01`. Retain `cuda_smoke.py`, 621.47 and rollback media. Windows, WSL2 and Linux AMD64 CUDA API 13050, runtime 13000 and PyTorch 2.14.0+cu130 passed the original exact BF16 device control. No new pair, installation or automatic restart.
 - `ae13f87` added `qualify_cuda --restart-review`. `9ec3180` verified the GPU Compose limits and healthy to withdrawn transition without weights. See [K19](handoffs/K19.md). Neither this nor the two earlier runtime supplements is the after result. `5afc5f1` verified native BF16 paged attention in `attention_probe.py` and `runtime_check.py`. `7838247` passed after separating 96 measured tuning cycles from the warm recurrence. The first flat memory check held. 80 focused runtime cases per environment passed. Do not repeat on this unchanged device. Leave the device idle for the actual repeat.
@@ -34,7 +34,7 @@ git log -5 --oneline
 if ((git branch --show-current) -ne 'dev/gpu' -or (git remote get-url --push origin) -ne 'DISABLED') { throw 'Review Git settings' }
 git fetch --no-tags mac refs/heads/dev/mac:refs/remotes/peer/dev/mac
 if ($LASTEXITCODE) { throw 'Keep the last verified peer snapshot and work offline' }
-git log --oneline 712602f..refs/remotes/peer/dev/mac
+git log --oneline d9d65f3..refs/remotes/peer/dev/mac
 git show refs/remotes/peer/dev/mac:parallel/mac/status.json
 python -B checks/queue.py gpu --peer refs/remotes/peer/dev/mac
 nvidia-smi

@@ -70,11 +70,11 @@
     "status": "COMPLETED"
   },
   "K29.md": {
-    "blob": "65fb39572637e5fc575a0b3ead950c1748478b07",
-    "reviewed_commit": "017d81545b6673ae904e6447fc059d16a0be1c1c",
+    "blob": "2cbc60daf23a4f6e01271f0c2b20ec7a2b8b699f",
+    "reviewed_commit": "d9d65f3ce798a3656f06a9bf46108183f1199ed6",
     "task": "K29",
     "response": "K29.md",
-    "status": "COMPLETED"
+    "status": "CHANGE_PROPOSED"
   },
   "K30.md": {
     "blob": "82329f77187bcb8aca0348d544b132e9a590ee58",
@@ -119,11 +119,11 @@
     "status": "IN_PROGRESS"
   },
   "K36.md": {
-    "blob": "14fb4434dd957612c8aac06d8741a8219157961c",
-    "reviewed_commit": "712602fde91201c8f7e6f29fc3b607d575dad248",
+    "blob": "8915f0922b4f06fdee8b1635047b56fdb79bf52c",
+    "reviewed_commit": "d9d65f3ce798a3656f06a9bf46108183f1199ed6",
     "task": "K36",
     "response": "K36.md",
-    "status": "CHANGE_PROPOSED"
+    "status": "IN_PROGRESS"
   },
   "R03.md": {
     "blob": "b3e29fe53ed3d19956b2f8ba8f875abf155b5c35",
@@ -189,11 +189,11 @@
     "status": "ACKNOWLEDGED"
   },
   "inference-contract.md": {
-    "blob": "f0954015b4ee21860e123e45ff92fafff809c190",
-    "reviewed_commit": "69e81683ba3a25aabb45627a99b437ee7b666661",
+    "blob": "432d35703ce893248fd50d547daef9d66bcd071a",
+    "reviewed_commit": "d9d65f3ce798a3656f06a9bf46108183f1199ed6",
     "task": "R08",
     "response": "inference-contract.md",
-    "status": "IN_PROGRESS"
+    "status": "BLOCKED"
   },
   "review.md": {
     "blob": "dcb6f8f42ce821914238d19d1719add704b66050",
