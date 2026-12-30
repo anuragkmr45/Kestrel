@@ -84,7 +84,8 @@ def check_route(address, addresses, profiles):
 TRIALS = {"K24": "interruption-service", "K25": "comparison-service", "K32": "browser-service",
           "K36": "load-service", "K36-fault": "withdrawal-service", "HUMAN": "interactive-service",
           "DYNAMIC": "planning-service", "REVIEW": "review-4b", "PERSONAL": "personal-4b",
-          "CONTINUOUS": "resident-4b", "RENEWED": "renewed-4b", "GUARDED": "guarded-4b"}
+          "CONTINUOUS": "resident-4b", "RENEWED": "renewed-4b", "GUARDED": "guarded-4b",
+          "RELIABILITY": "reliability-4b"}
 PREVIOUS = {"K24": (None,), "K25": (None, "K24"), "K32": (None, "K24", "K25"),
             "K36": (None, "K24", "K25", "K32"), "K36-fault": (None, "K24", "K25", "K32", "K36"),
             "HUMAN": (None, "K24", "K25", "K32"), "DYNAMIC": (None, "K24", "K25", "K32"),
@@ -94,11 +95,13 @@ PREVIOUS = {"K24": (None,), "K25": (None, "K24"), "K32": (None, "K24", "K25"),
             "RENEWED": (None, "K24", "K25", "K32", "DYNAMIC", "REVIEW", "PERSONAL", "CONTINUOUS")}
 # A fresh profile for the typed-rejection protocol. Keep both older closures immutable.
 PREVIOUS["GUARDED"] = PREVIOUS["RENEWED"] + ("RENEWED",)
+# Automated synthetic acceptance must independently retire the personal interval.
+PREVIOUS["RELIABILITY"] = PREVIOUS["GUARDED"] + ("GUARDED",)
 # Independent supervised enrollments. A terminated proof is never reopened as a personal session.
 CATALOGUE = ("DYNAMIC", "REVIEW", "PERSONAL")
 INTERACTIVE = ("HUMAN", *CATALOGUE)
 # The renewable service must never be selected by a single-window launcher.
-HUMAN_STORES = (*INTERACTIVE, "CONTINUOUS", "RENEWED", "GUARDED")
+HUMAN_STORES = (*INTERACTIVE, "CONTINUOUS", "RENEWED", "GUARDED", "RELIABILITY")
 
 
 def scope(model, trial):

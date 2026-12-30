@@ -122,6 +122,10 @@ class Enrollment(unittest.TestCase):
                                ("GUARDED", "CONTINUOUS"), ("CONTINUOUS", "GUARDED"),
                                ("GUARDED", "K36"), ("K36", "GUARDED"),
                                ("GUARDED", "K36-fault"), ("K36-fault", "GUARDED"),
+                               ("GUARDED", "RELIABILITY"), ("RELIABILITY", "GUARDED"),
+                               ("K36", "RELIABILITY"), ("RELIABILITY", "K36"),
+                               ("K36-fault", "RELIABILITY"), ("RELIABILITY", "K36-fault"),
+                               ("PERSONAL", "RELIABILITY"), ("RELIABILITY", "PERSONAL"),
                                ("PERSONAL", "K36-fault"), ("K36-fault", "PERSONAL"), ("HUMAN", "PERSONAL"),
                                ("DYNAMIC", "PERSONAL"), ("PERSONAL", "HUMAN"),
                                ("REVIEW", "DYNAMIC"), ("PERSONAL", "REVIEW"), ("K36", "REVIEW"),
@@ -144,11 +148,12 @@ class Enrollment(unittest.TestCase):
     def test_trial_scope_has_no_fallback_or_early_enrollment(self):
         names = [store.scope(False, None), store.scope(True, None),
                  *(store.scope(True, trial) for trial in store.TRIALS)]
-        self.assertEqual(len(names), 14)
+        self.assertEqual(len(names), 15)
         self.assertEqual(store.PREVIOUS["CONTINUOUS"], store.PREVIOUS["PERSONAL"] + ("PERSONAL",))
         self.assertEqual(store.PREVIOUS["RENEWED"], store.PREVIOUS["CONTINUOUS"] + ("CONTINUOUS",))
         self.assertEqual(store.PREVIOUS["GUARDED"], store.PREVIOUS["RENEWED"] + ("RENEWED",))
-        for scope in ("CONTINUOUS", "RENEWED", "GUARDED"):
+        self.assertEqual(store.PREVIOUS["RELIABILITY"], store.PREVIOUS["GUARDED"] + ("GUARDED",))
+        for scope in ("CONTINUOUS", "RENEWED", "GUARDED", "RELIABILITY"):
             self.assertNotIn(scope, store.INTERACTIVE)
             with (patch.object(en.pilot_gates, "human", side_effect=ValueError("held")) as human,
                   patch.object(store, "directory") as folders, self.assertRaisesRegex(ValueError, "held")):
