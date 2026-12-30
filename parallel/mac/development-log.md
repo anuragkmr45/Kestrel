@@ -802,3 +802,7 @@ Mac bd85c02. One Windows-initiated issue and one smoke through the dedicated han
 ## R08 · Joint acceptance · 2026-12-30 UTC
 
 Compared the final local receipt from MAC-R08-017 with GPU-R08-025 from caeb833 using `python -B -m checks.paired_inference`. MATCH on five successes, four distinct fixtures and dispatches, single correlation and completion. Reviewed the independent final dispositions, identity, denial, timeout, rotation, cancellation, overload, interruption, settlement and cleanup evidence in MAC-R08-018. Both temporary permissions retired. No second request. Rollback keeps admission closed and reopens the gate on a conflicting receipt. Windows to review both statuses before the separate K21 control. No model evidence inferred.
+
+## R08 · Independent confirmation and tracker · 2026-12-30 UTC
+
+Windows confirmed both receipts and retirements in GPU-R08-026 at ca8f257. Its offline comparison rejected 26 mutations. Pinned mac-joint-pair-01 and win-compare-01 with MAC-R08-018. The private working register and reviewed dependency graph now count 37 verified pilot tasks. K21 can enter its local GPU checks. The closed R08 grant conveys no model access.

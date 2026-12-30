@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "4c3ef8519cd4083d7d1a0c05a2bdcb32cfb24f81",
+  "peer": "ca8f257500f228f2fba452727e7bce58603ae67d",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -145,23 +145,20 @@
     },
     "K19": {
       "gpu": "win-cuda-after-01"
+    },
+    "R08": {
+      "mac": "mac-joint-pair-01",
+      "gpu": "win-compare-01",
+      "joint": "fc9e1d1 parallel/mac/handoffs/inference-contract.md"
     }
   },
   "holds": {
-    "R08": {
-      "severity": "P1",
-      "owner": "mac/gpu",
-      "problem": "Private inference tests gated",
-      "cause": "K19 passed. The retained enrollment profile passed on this boot. Windows temporary permission awaits readback.",
-      "action": "Confirm the restricted route before activating once. Reconcile both receipts and retire the session.",
-      "intervention": false
-    },
     "K21": {
       "owner": "gpu",
       "severity": "P1",
-      "problem": "Model benchmarks gated",
-      "cause": "R08 pending",
-      "action": "Require paired R08 and separate live readiness checks before the 4B trial.",
+      "problem": "4B qualification required",
+      "cause": "K19, R08 and R05 passed. No accepted model response or paired model trace.",
+      "action": "Verify the gated local model, exact tokenizer boundary and peak memory. Require separate live identities and matched traces.",
       "intervention": false
     },
     "R11": {
@@ -192,14 +189,14 @@
       "owner": "mac",
       "severity": "P2",
       "problem": "Graph recovery",
-      "cause": "R08, K23 and R09 pending",
+      "cause": "K23 and R09 pending",
       "action": "Repeat interruption drill with private service and independent operator evidence",
       "intervention": false
     }
   },
   "environment": {
-    "gpu": "K19 verified on the original pair. Driver 621.47, Docker, BF16, native kernel and NCCL passed. No model response yet.",
+    "gpu": "K19 original pair and R08 authenticated synthetic integration verified. Temporary access retired. No accepted model response.",
     "mac": "ARM64 CPU synthetic dashboard and recovery tests. Preserve 20 GiB free and two warehouse sessions."
   },
-  "mac": "1fd6da72658a448b95406257169be000e8f8349c"
+  "mac": "fc9e1d128ecd8381c851783ed1d745be9840605a"
 }

@@ -1,8 +1,8 @@
 # K37 · Interim engineering recommendation
 
-**Hold the pilot decision.** Prepared for Anurag Kumar, project owner and acting PM. As of 2026-12-30 UTC, 35 of 52 pilot tasks are verified. K26, K34, K35, K36, R14 and R15 have outstanding acceptance work. No release, spend or sign-off is recorded here.
+**Hold the pilot decision.** Prepared for Anurag Kumar, project owner and acting PM. As of 2026-12-30 UTC, 37 of 52 pilot tasks are verified. K26, K34, K35, K36, R14 and R15 have outstanding acceptance work. No release, spend or sign-off is recorded here.
 
-Both restricted Git directions are working. The Windows boot record shows an unexpected shutdown. Windows OPS must confirm an orderly restart before completing the original K19 observation pair. R08 requires effective private network permission and a fresh, bounded exchange with matching receipts. The protected server identity is retained. No service credentials have been issued and the model has not served a pilot request.
+Both restricted Git directions are working. [K19](handoffs/K19.md) verified the original CUDA pair after an orderly restart. [R08](handoffs/inference-contract.md) matched five authenticated replies and four distinct synthetic dispatches. Both hosts confirmed settlement and removal of temporary access. The next gate is the actual 4B model response, measured resource use and a separately authorized paired trace.
 
 Continue D01–D11 development on synthetic retail sales with the project owner, developers, QA and simulated analysts. Use only their individually authorized identities, tenant and role. R01 excludes real organizational data and real metric certification. The approved India example uses net_revenue@5 in INR. Exclude other uncertified metrics, unrestricted SQL, cross-owner private objects, public dashboards, external inference, live organizational users, unqualified GPU traffic, Oracle parity claims and production resilience commitments.
 

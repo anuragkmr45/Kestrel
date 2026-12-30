@@ -133,7 +133,7 @@
   },
   "K24": {
     "state": "blocked",
-    "note": "5c1fdb1, a03cdfb, mac-graph-tls-04 and mac-graph-compose-05. Local SIGKILL plus nine Docker profile scenarios, no duplicate dispatch. Waiting on K23 R09 R08 and paired live operator retirement."
+    "note": "5c1fdb1, a03cdfb, mac-graph-tls-04 and mac-graph-compose-05. Local SIGKILL plus nine Docker profile scenarios, no duplicate dispatch. Waiting on K23 R09 and paired live operator retirement."
   },
   "K28": {
     "state": "verified",
