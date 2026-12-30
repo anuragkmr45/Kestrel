@@ -1,7 +1,7 @@
 """Actual PG17 owner and graph with two isolated mutual TLS listeners."""
 
 from dataclasses import replace
-from hashlib import sha256
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from apps.monitor import workload
@@ -10,9 +10,11 @@ from checks.install import CONTROL, connect
 from checks.interruption import Original, Replacement
 from checks.ordered import TrialGrant
 from checks.paired_command import Prebind
+from checks.paired_retirement import withdrawal
 from src.kestrel.adapters.inference.private import Unavailable
 from src.kestrel.control.termination import retire
 from src.kestrel.http.contract import decode, encode
+from tests.contract.test_paired_retirement import disposition, envelope, operator, windows_order
 from tests.contract.test_termination import ISSUER, evidence
 from tests.paired.test_graph_tls import GraphPeerCase
 
@@ -72,7 +74,24 @@ class Interrupted(GraphPeerCase):
         await replacement.asyncSetUp()
         self.addAsyncCleanup(replacement.asyncTearDown)
         new = replace(self.runtime, run_id=uuid4())
-        grant = TrialGrant(replacement.endpoint, new, lambda: True)
+        doc, _ = evidence(
+            challenge=r.challenge, correlation=r.correlation, original=r.run_id, ordinal=r.transport
+        )
+        doc = windows_order(doc | {"command": str(self.command_id), "replacement": str(new.run_id)})
+        restart = envelope(doc["replacement"], new.expires_at) | {"restarted_at": doc["restarted_at"]}
+        issued_at = self.scalar(
+            "SELECT started_at FROM kestrel.inference_attempts WHERE attempt_id=%s", r.challenge
+        )
+        recorded = withdrawal(
+            self.bound,
+            encode(disposition(doc)),
+            encode(restart),
+            expires=new.expires_at,
+            issued_at=issued_at,
+            sender_fenced=not self.allowed,
+        )
+        self.assertTrue(recorded.replacement == new and recorded.marker == self.marker)
+        grant = TrialGrant(replacement.endpoint, recorded.replacement, lambda: True)
         client = Replacement(self.bound, grant, lambda: replacement.current)
         probe = await client.once()
         with self.assertRaises(Unavailable):
@@ -80,20 +99,11 @@ class Interrupted(GraphPeerCase):
         self.assertEqual(self.attempts()[-1], ("analysis", "unknown"))
         self.assertIn("reconcile", workload(self.pool, self.worker.jobs.owners)["alerts"])
         self.no_effect()
-        doc, view = evidence(
-            challenge=r.challenge,
-            correlation=r.correlation,
-            original=r.run_id,
-            ordinal=r.transport,
-            when=probe.at,
-        )
-        raw = encode(doc | {"command": str(self.command_id), "replacement": str(new.run_id)})
-        trusted = replace(
-            view,
-            command=self.command_id,
-            replacement=new.run_id,
-            runtime=new,
-            receipt_sha256=sha256(raw).digest(),
+        status = datetime.now(UTC)
+        doc["checked_at"] = status.isoformat()
+        raw = encode(doc)
+        trusted = recorded.witness(
+            probe, raw, encode(operator(doc, datetime.now(UTC))), issuer=ISSUER, status_at=status
         )
 
         def settle(seen):

@@ -930,3 +930,7 @@ Mac BE and OPS, base 97fbe1a. Reviewed GPU-K24-009. See MAC-K24-010. Extracted t
 ## K25 · Match per-position requests before transport
 
 Mac QA at 6c6c91d. Modified checks/positive_meter.py, tests/contract/test_positive_meter.py and tests/db/test_positive_period.py. On ARM64 Python 3.12 and private PG17, unittest tests.contract.test_positive_meter and the eligible family case passed four tests. Ten independently recomputed request hashes matched their own projections. All ten refused the neighboring position. Incomplete captures returned no digest. Ruff and checks/verify.py passed. Roll back the digest accessor with its tests and leave all live work held. MAC-K25-006 requests peer review. No new service or credential.
+
+## K24 · Independent withdrawal and settlement preflight
+
+Mac OPS on 73ed53d against GPU-K24-009. See mac-disposition-01. checks/paired_retirement.py and checks/paired_command.py bind the operator frames before the new probe and again at comparison. The initial local test used Mac object order. Corrected its fixture to match Windows test_termination. On ARM64 Python 3.12 and PG17, unittest tests.contract.test_paired_retirement, tests.paired.test_command_binding and tests.paired.test_interruption passed 21 including two mutual TLS listeners and an owner-only settlement. Ruff and checks/verify.py passed. The separate probe, digest and protected command must agree. No live claim. Keep unresolved rows and refuse dispatch if rolled back. Windows OPS review requested.

@@ -40,7 +40,7 @@ class Bound:
     reservation: Reservation
     command: UUID
 
-    def _matches(self, raw):
+    def matches(self, raw):
         return type(raw) is bytes and raw == encode(
             _fields(self.reservation) | {"command": str(self.command)}, 512
         )
@@ -49,7 +49,7 @@ class Bound:
         """Check association after withdrawal. Only termination.retire can settle."""
         r = self.reservation
         require(
-            self._matches(dispatch)
+            self.matches(dispatch)
             and type(observed) is Observation
             and observed.challenge == r.challenge
             and observed.correlation == r.correlation
@@ -143,7 +143,7 @@ class Prebind:
             raise Unavailable("prebinding_uncertain") from None
         require(_distinct(command, probe, self.turn, r.challenge, r.correlation, r.run_id))
         bound = Bound(r, command)
-        require(all(bound._matches(record) for record in pair))
+        require(all(bound.matches(record) for record in pair))
         require(self._issued(owner, probe_correlation) == (r, probe, original))
         try:
             # GPU-K24-008. A confirmed reservation permits only this POST.
