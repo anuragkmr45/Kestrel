@@ -10,6 +10,7 @@ from datetime import date, timedelta
 
 from apps.interactive.constraints import find_fields, names_for, verify_predicates
 from apps.interactive.language import cues
+from apps.interactive.measure_check import verify_measures
 from apps.interactive.period_check import exact, explicit_dates
 from apps.interactive.query import calendar_shift, check, periods
 from apps.interactive.wire import Metric
@@ -210,6 +211,7 @@ def verify_intent(ctx, fragment, p, raw):
     refs = ctx.refs()
     previous = ctx.state if raw.follow_up else None
     missing = words & _MISSING
+    bound = verify_measures(ctx, fragment, p, raw, text)
 
     wants_count = bool(words & {"count", "counts", "many", "number"})
 
@@ -218,6 +220,7 @@ def verify_intent(ctx, fragment, p, raw):
     ops = {op for op, cues in _AGGREGATION.items() if words & cues}
     if (
         len(ops) == 1
+        and not bound
         and not missing
         and (not wants_count or "sum" not in ops or words & {"sum", "summed"})
     ):

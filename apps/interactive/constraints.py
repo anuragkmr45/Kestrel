@@ -2,6 +2,7 @@
 
 import re
 from collections import defaultdict
+from itertools import pairwise
 
 from apps.interactive.language import cues, literal, noun_forms
 from apps.interactive.period_check import calendar_numbers
@@ -411,6 +412,139 @@ def predicate_text(ctx, fragment, raw):
     return "".join(chars)
 
 
+def require_explicit_operands(ctx, fragment, raw, text, fields, literals, visible):
+    """A clearly introduced but unrecognized value must not disappear.
+
+    A match on a different field, or elsewhere in the utterance, cannot discharge
+    this obligation. Nulls and changes to saved filters have separate evidence.
+    """
+    refs = ctx.refs()
+    options = {k for k in visible if refs[k].type in ("text", "boolean")}
+    if raw.edit in {"clear", "exclude_first"}:
+        return
+
+    def require_at(pos, keys):
+        tail = text[pos:]
+        m = re.match(r"""\s*(?:["'“‘]\s*)?""", tail)
+        start = pos + m.end()
+        if _NULL.match(text, start) or re.match(
+            r"(?:non[- ]null|not (?:null|missing|empty|blank|present))\b", text[start:]
+        ):
+            return
+        hits = {
+            (key, value)
+            for (a, _), pairs in literals.items()
+            if a == start
+            for key, value in pairs
+            if key in keys
+        }
+        check(hits, "filter")
+
+    for start, end, keys in fields:
+        nouns = keys & options
+        if not nouns:
+            continue
+        before, after = text[:start], text[end:]
+        op = re.match(
+            r"\s*(?:=|!=|<>|≠|\b(?:is(?: not)?|equals|equal to|named|called|set to|of value)\b)\s*",
+            after,
+        )
+        # Questions about a grouping such as "which team is first" do not state a value.
+        grouped = re.search(r"\b(?:which|what|by|per|every|each)\s+$", before)
+        if op and not grouped:
+            require_at(end + op.end(), nouns)
+        elif re.search(
+            r"\b(?:from|in|where|with|for|excluding|except|without|exclude|omit|including)\s+(?:the\s+)?$",
+            before,
+        ):
+            if not after.strip(" ?!,.;") or re.match(
+                r"\s*(?:[,;.!?]|\b(?:by|per|and|from|between|with|as|on|in|at|for|instead|across|during|using|if|to|filter|values?|names?|codes?|wise|only|when|has|where)\b)",
+                after,
+            ):
+                continue
+            require_at(end, nouns)
+    # Only registered units or an explicit scoped literal can support a
+    # requested denomination. Never guess an exchange rate or drop a code.
+    units = {
+        refs[m.ref].unit.casefold()
+        for m in raw.measures
+        if not isinstance(refs[m.ref], Table) and refs[m.ref].unit
+    }
+    for code in re.finditer(
+        r"\b(?i:in|denominated in|in currency|expressed in|currency of)\s+([A-Z]{3})\b", ctx.question
+    ):
+        word = code[1].casefold()
+        if word in units | {"mtd", "qtd", "ytd"} or any(cues(c.name) == word for c in ctx.columns):
+            continue
+        check(
+            any(
+                cues(v.label) == word or word in fragment.mentions.get(v.id, ())
+                for v in ctx.values
+                if v.column in options
+            ),
+            "units",
+        )
+
+    # A list of exclusions must be fully accounted for. Do not accept the first
+    # member while ignoring a second unknown value or a filtered-out column.
+    for match in re.finditer(
+        r"\b(?:exclude|excluding|except|omitting|omit|without|other than)\s+(?:the\s+)?", text
+    ):
+        start = match.end()
+        if _NULL.match(text, start):
+            continue
+        field_end = next((b for a, b, keys in fields if a == start and keys & options), None)
+        if field_end is not None:
+            candidate = re.match(r"\s+(?:(?:is|equals)\s+)?", text[field_end:])
+            if not candidate or _NULL.match(text, field_end + candidate.end()):
+                continue
+            start = field_end + candidate.end()
+        elif any(a == start for a, _, _ in fields):
+            continue
+        require_at(start, options)
+        while True:
+            end = max((b for a, b in literals if a == start), default=start)
+            if end == start:
+                break
+            sep = re.match(r"\s*(?:, and|,|and|&|nor)\s+", text[end:])
+            if not sep:
+                break
+            start = end + sep.end()
+            if any(a == start for a, _, _ in fields) or re.match(
+                r"(?:with|for|where|by|from|in|using|show|order|sort|group|then|exclude|excluding|except|only|also|keep|compare|remove|without)\b",
+                text[start:],
+            ):
+                break
+            require_at(start, options)
+
+
+def numeric_intervals(text, fields, numbers, temporal):
+    """Bind both ends to the same nearby numeric field, independently of date spans."""
+    values = {}
+    for lower, upper in pairwise(_NUMBER.finditer(text)):
+        if lower.span() in temporal or upper.span() in temporal:
+            continue
+        before = text[: lower.start()]
+        connector = text[lower.end() : upper.start()].strip()
+        between = re.search(r"\b(between|from)\s+$", before)
+        if not between or (between[1], connector) not in {
+            ("between", "and"),
+            ("from", "to"),
+            ("from", "through"),
+        }:
+            continue
+        check(
+            not re.search(r"\b(?:not|excluding|except|outside)\s+$", before[: between.start()]), "filter"
+        )
+        local = local_fields(text, fields, lower.start(), upper.end())
+        candidates = nearest(local, lower.start(), upper.end(), numbers)
+        check(len(candidates) == 1, "filter")
+        key = next(iter(candidates))
+        values[lower.span()] = (key, "ge")
+        values[upper.span()] = (key, "le")
+    return values
+
+
 def verify_predicates(ctx, fragment, p, raw):
     text = predicate_text(ctx, fragment, raw)
     refs = ctx.refs()
@@ -433,6 +567,7 @@ def verify_predicates(ctx, fragment, p, raw):
         for label in (v.label, *fragment.mentions.get(v.id, ())):
             for m in re.finditer(literal(cues(label)), text):
                 literals[m.span()].add((v.column, v.label))
+    require_explicit_operands(ctx, fragment, raw, text, fields, literals, visible)
     # A filtered business metric has a predicate in its calculation. It cannot
     # account for a request to filter a different field or another measure.
     fixed = set()
@@ -448,8 +583,13 @@ def verify_predicates(ctx, fragment, p, raw):
     # Read numeric operands independently. Do not mistake a year or a rank limit for a threshold.
     numbers = {key for key in visible if refs[key].type in ("integer", "number")}
     temporal = calendar_numbers(text)
+    intervals = numeric_intervals(text, fields, numbers, temporal)
     for m in _NUMBER.finditer(text):
         if m.span() in temporal:
+            continue
+        if m.span() in intervals:
+            key, _ = intervals[m.span()]
+            literals[m.span()].add((key, m.group()))
             continue
         before, after = text[: m.start()], text[m.end() :]
         if re.search(r"\b(?:top|bottom|first|last|which|best|worst)\s+$", before):
@@ -508,7 +648,7 @@ def verify_predicates(ctx, fragment, p, raw):
             options = {pair for pair in options if pair[0] in candidates}
         check(len(options) == 1, "ambiguous")
         key, label = next(iter(options))
-        op = operator(gap, post)
+        op = intervals[(start, end)][1] if (start, end) in intervals else operator(gap, post)
         if last and last[1] == "ne" and re.fullmatch(r"\s*(?:and|,|nor|, and|&)\s*", gap):
             op = "ne"
         if (
