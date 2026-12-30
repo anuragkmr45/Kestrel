@@ -1,4 +1,4 @@
-"""K24 original and replacement lifecycle. Called only by the protected operator process.
+"""K24 and the separately authorized K36 interruption. Called only by the protected operator process.
 
 No CLI, enrollment, SSH, database, self-activation or settlement. The interface is private
 to the local operator. Its frames and the execution span must stay outside logs.
@@ -13,9 +13,10 @@ from . import (fixture, interruption, live_endpoint, metrics, model_service, pil
 from .gpu_kit import require
 
 
-def settings():
-    pilot_gates.check("K24")
-    return private_endpoint.configured(model=True, trial="K24")
+def settings(trial="K24"):
+    require(trial in ("K24", "K36-fault"), "interruption_scope")
+    pilot_gates.check("K24" if trial == "K24" else "K36")
+    return private_endpoint.configured(model=True, trial=trial)
 
 
 def authority(service):
@@ -142,13 +143,13 @@ async def replacement(service, channel, forbid, restarted):
     return dict(admissions=0, health=1, replies=0)
 
 
-async def run(channel, *, previous=None):
+async def run(channel, *, previous=None, trial="K24"):
     """The operator supplies the original four distinct identifiers for replacement only."""
     original_role = previous is None
     if not original_role:
         require(type(previous) is tuple and len(previous) == len({trace.correlation(k) for k in previous}) == 4,
                 "replacement_binding")
-    config = settings()
+    config = settings(trial)
     control = qualification_case.read()
     watch = model_service.Watch()
     async with (live_endpoint.watch_authority(config, watch) as permission,
@@ -157,7 +158,7 @@ async def run(channel, *, previous=None):
         async with resident.resident(watch) as backend:
             permission.verify()
             require(not watch.held and watch.worker is backend, "authority_changed")
-            _, folder, stamps = await asyncio.to_thread(settings)
+            _, folder, stamps = await asyncio.to_thread(settings, trial)
             require((folder, stamps) == config[1:], "configuration_changed")
             await backend.check()
             window = live_endpoint.Window(*config, monotonic() + 300)

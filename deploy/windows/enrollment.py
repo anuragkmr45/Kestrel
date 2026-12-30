@@ -167,7 +167,8 @@ def prepare(folder, owner, address, openssl, *, create, expected_request=None, m
 def request(*, create=False, expected_request=None, model=False, trial=None):
     # Offline only. No trial may enroll using an earlier gate or store.
     store.scope(model, trial)
-    pilot_gates.check(trial or ("K21" if model else "K19"))
+    task = "K36" if trial == "K36-fault" else trial
+    pilot_gates.check(task or ("K21" if model else "K19"))
     folder, owner = store.directory(model=model, trial=trial)
     previous = None
     retired = []

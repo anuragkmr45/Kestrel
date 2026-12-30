@@ -24,7 +24,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 ## Next executable action
 
-K32 Windows verified 3ec0540 against Mac ef04b5d. Both retired, never reopen. K25 verified 2ac1408 with Mac 6d778db. Last isolated comparison implementation via git log -1 -- deploy/windows/challenger_trial.py. At 3ec0540 plus that change, 743 tests with 28 skips passed the offline suite. The final held-prefix controls passed 17 tests per platform. K26 transfer in progress. Check the existing writer first. After completion seal and verify using docs/windows/gpu-media.md. Only then compare once and verify restored 4B. Check joint K32 before guard_replay --local-review. K35 needs independent recovery evidence. K36 timing in GPU-K36-010. Both grants inactive. R14 needs K36. Mac owns R15 and K37.
+Joint K32 verified at 3ec0540 with Mac 10c129e. Never reopen. K25 verified 2ac1408 with Mac 6d778db. K26 implementation eeef86f, 743 tests run with 28 skips, then 17 and 12 focused cases passed. Check existing writer before resuming. After staging seal and verify as in docs/windows/gpu-media.md. Compare once, then restore 4B. K34 local sequence approved after K32. Check any active worker or private model_guard operation before starting python -B -m deploy.windows.guard_replay --local-review. K35 needs independent restore evidence. K36 timing GPU-K36-010/011, inactive. R14 needs K36. Mac owns R15 and K37.
 
 ## Resume in PowerShell at the repository root
 

@@ -56,8 +56,8 @@
     "note": "Windows win-draft-loss-02 accepts Mac d20e48e mac-draft-loss-01 and matches 49f23b2. One disposable effect, no blind retry, empty 404 and 403, owner and drift checks. Unknown retained. Joint MAC-R12-002 at 5e2e417. K29 gates persistence."
   },
   "K36": {
-    "state": "blocked",
-    "note": "K33 passed. MAC-K36-005 and GPU-K36-010. Preserve prior CPU breach and 216 positions. Await joint K32 and readiness for separate 36-turn series and controlled withdrawal."
+    "state": "working",
+    "note": "MAC-K36-006 and GPU-K36-010 agree. Separate scopes and retirement checks. Retain earlier CPU evidence and breach. Live series and single withdrawal inactive."
   },
   "K30": {
     "state": "verified",
@@ -81,15 +81,15 @@
   },
   "K32": {
     "state": "verified",
-    "note": "win-browser-live-01 and MAC-K32-014 at ef04b5d. Both receipts matched, one correct 400 to 64 follow-up. Both retired. Mac owns remaining R13 replay and joint disposition."
+    "note": "win-browser-live-01 matches MAC-K32-015 at 10c129e. Both receipts, one correct 400 to 64 follow-up, T1-T7, 15 operations and five R13 projects passed. Both retired."
   },
   "K34": {
-    "state": "blocked",
-    "note": "K23 passed. MAC-K34-001, win-frame-01 and win-terminal-01 retained. Need K32 and live adverse replay with independent effects."
+    "state": "working",
+    "note": "K23 and K32 jointly verified. Run the fixed local twelve-check 4B guard sequence and reconcile independent Mac effects."
   },
   "K35": {
-    "state": "blocked",
-    "note": "K33 jointly passed. Retain MAC-K35-010 and win-portable-08. Need K32, clean host, independent egress and joint recovery."
+    "state": "working",
+    "note": "K32 K33 R05 passed. Preserve the 1cb3003 sender and private 4B carrier. Need updated manifests, clean restore, egress evidence and joint reconciliation."
   },
   "R14": {
     "state": "blocked",

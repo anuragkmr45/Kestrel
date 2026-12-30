@@ -76,19 +76,37 @@ class Enrollment(unittest.TestCase):
     def test_trial_scope_has_no_fallback_or_early_enrollment(self):
         names = [store.scope(False, None), store.scope(True, None),
                  *(store.scope(True, trial) for trial in store.TRIALS)]
-        self.assertEqual(len(set(names)), 5)
+        self.assertEqual(len(names), 7)
+        self.assertEqual(len(set(names)), len(names))
         self.assertEqual(store.PREVIOUS["K32"], (None, "K24", "K25"))
         for trial in ("K21", "k24", "K24/..", "K26", "", True, []):
             with self.assertRaisesRegex(ValueError, "invalid_identity_scope"):
                 store.scope(True, trial)
-        for trial in ("K24", "K25", "K32"):
+        for trial in ("K24", "K25", "K32", "K36", "K36-fault"):
             with self.assertRaisesRegex(ValueError, "invalid_identity_scope"):
                 en.request(trial=trial)
             with (patch.object(en.pilot_gates, "check", side_effect=ValueError("held")) as check,
                   patch.object(store, "directory") as directory, self.assertRaisesRegex(ValueError, "held")):
                 en.request(model=True, trial=trial, create=True)
-            check.assert_called_once_with(trial)
+            check.assert_called_once_with("K36" if trial == "K36-fault" else trial)
             directory.assert_not_called()
+
+    def test_distinct_load_and_withdrawal_scopes(self):
+        from deploy.windows import interruption_trial as fault
+
+        self.assertEqual(store.PREVIOUS["K36"], (None, "K24", "K25", "K32"))
+        self.assertEqual(store.PREVIOUS["K36-fault"], store.PREVIOUS["K36"] + ("K36",))
+        for earlier in store.PREVIOUS["K36-fault"]:
+            self.assertNotEqual(store.scope(True, earlier), store.scope(True, "K36-fault"))
+        with (patch.object(fault.pilot_gates, "check") as gate, patch.object(fault.private_endpoint, "configured") as use):
+            for wrong in ("K32", "K36", "K36-Fault", "K25"):
+                with self.assertRaisesRegex(ValueError, "interruption_scope"):
+                    fault.settings(wrong)
+            gate.assert_not_called()
+            use.assert_not_called()
+            fault.settings("K36-fault")
+            gate.assert_called_once_with("K36")
+            use.assert_called_once_with(model=True, trial="K36-fault")
 
     def test_browser_checks_every_prior_store_before_key_creation(self):
         seen = []
