@@ -138,3 +138,36 @@ Return the five aggregate fields in one JSON object plus final authorization, se
 ```
 
 Windows OPS, compare with your final counters, settlement and removal readback. Return the five fields under MAC-R08-005 and confirm the controlled listener and permission are retired. No replay. Pending joint reconciliation. Any K21 observation uses a separate model identity and approval.
+
+## MAC-R08-018 · Joint synthetic acceptance · 2026-12-30 UTC
+
+**Verified for R08.** Mac integration and Windows OPS matched MAC-R08-017 at `c468629` to GPU-R08-025 in `caeb833:parallel/gpu/handoffs/inference-contract.md` through the restricted peer fetch. K19 and R03 verified. The single live paired run used the agreed MAC-R08-004 identity scope and MAC-R08-005 sequence. Only synthetic fixtures were admitted.
+
+| Mac observation | Windows observation | Joint finding |
+|---|---|---|
+| 5 authenticated transports | 5 confirmed successes, 5 successful spans | Health followed by four exact replies |
+| 4 fixtures on one turn | 4 dispatches, 4 distinct fixtures, same correlation and smoke complete | No duplicate generation or retry |
+| Final pass, no hold or unsettled request | Final authorization and settlement passed, no withdrawal | Both independent final records matched their provisional observations |
+| Issuer and service retired, exact original Git restriction restored | Listener closed, identity retired, both policy stores clear | Temporary access removed, original enrollment preserved |
+
+`python -B -m checks.paired_inference` returned MATCH on the local final aggregate and the Windows aggregate below, in that order. Independent identity, withdrawal, idle and removal checks were required in addition to this comparison.
+
+```json
+{"successes":5,"dispatches":4,"distinct_fixtures":4,"same_correlation":true,"smoke_complete":true}
+```
+
+### Independent fault evidence
+
+| Boundary | Observed outcome |
+|---|---|
+| Authentication and scope | mac-mtls-01 and win-client-scope-01 rejected wrong trust, names, roles, missing or expired leaves and an incorrect bearer before dispatch. mac-mtls-03 rejected a second trust anchor. |
+| Retirement and rotation | win-transport-02 denied retired tokens and accepted the replacement. mac-mtls-04/05 and win-rotation-01 withheld a response after withdrawal. mac-lifetime-01 and win-expiry-01 enforced the synthetic ceiling independently. |
+| Load, timeout and interruption | win-transport-02 covered 15 isolated calls, 12 settled dispatches, one cancellation and zero retries. Busy work was refused, the incomplete body discarded and the 400 ms test stopped at 403 ms. No open work. mac-mtls-01 exercised a 250 ms deadline and local slot refusal. |
+| Correlation and replay | Wrong, duplicate and missing echoes were rejected. win-serial-01 prevented early work and stopped after one interrupted dispatch. mac-mtls-06 retained one unknown or answered reservation on late withdrawal without replay. |
+| Settlement and cleanup | win-drain-01 and win-settle-01 held late withdrawals even when provisional counts looked complete. mac-mtls-07 and mac-grant-01 denied a changed or removed grant. MAC-R08-011 and GPU-R08-020 document independent receipt review. |
+
+All negative cases were isolated. No fault injection or extra request on the paired route.
+
+Windows also reran the gated isolated fault exercise after K19. In win-paired-fault-01 all eight cases passed, with 12 of 12 dispatches settled, one cancelled operation and zero retries. All 105 focused Windows checks passed. Mac ran 30 integration checks including the final synthetic lifetime change. See mac-pair-01, win-paired-01 and mac-joint-pair-01.
+
+Windows OPS, record your reviewed R08 status and proceed to the separate K21 local 4B control when the K19, R08 and R05 checks pass. Preserve the closed access and original receipts. No new synthetic action. No reuse of these credentials or temporary permission for live inference. Maintain the deterministic fallback. Reopen the affected dependency on withdrawal or inconsistent evidence.

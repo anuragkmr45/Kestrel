@@ -798,3 +798,7 @@ Reviewed GPU-R08-024 on eea867e. Checked the restricted source, both Git directi
 ## R08 · Mac receipt and retirement · 2026-12-30 05:46 UTC
 
 Mac bd85c02. One Windows-initiated issue and one smoke through the dedicated handler. Verified all five TLS responses and their correlation. Local observation and result bytes agree, final disposition passed without a hold before expiry. Credential files removed, guard exited successfully, original restricted Git access restored exactly and peer read confirmed. Preserve the closed records. No further activation or retry. See MAC-R08-017. Await independent Windows receipt, scope removal and joint review.
+
+## R08 · Joint acceptance · 2026-12-30 UTC
+
+Compared the final local receipt from MAC-R08-017 with GPU-R08-025 from caeb833 using `python -B -m checks.paired_inference`. MATCH on five successes, four distinct fixtures and dispatches, single correlation and completion. Reviewed the independent final dispositions, identity, denial, timeout, rotation, cancellation, overload, interruption, settlement and cleanup evidence in MAC-R08-018. Both temporary permissions retired. No second request. Rollback keeps admission closed and reopens the gate on a conflicting receipt. Windows to review both statuses before the separate K21 control. No model evidence inferred.

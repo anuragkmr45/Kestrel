@@ -116,8 +116,8 @@
     "note": "Joint MAC-K22-001. Mac 221b5b0 mac-evidence-01 and Windows 29a93ed win-retrieval-01 agree on ten paths and 145 byte units maximum. Dense skipped under D05. R11 still requires K21."
   },
   "R08": {
-    "state": "working",
-    "note": "MAC-R08-017. Closed after one authenticated sequence. Mac 5 transports, 4 fixtures. Original access restored. Await Windows final receipt and retirement verification."
+    "state": "verified",
+    "note": "MAC-R08-018 and GPU-R08-025. Joint receipts matched after one authenticated exchange. Five transports, four distinct settled dispatches, same correlation. Negative cases passed. Both sides retired access and confirmed removal."
   },
   "R11": {
     "state": "blocked",
