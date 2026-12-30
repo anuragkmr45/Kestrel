@@ -122,3 +122,17 @@ class InspectionTests(unittest.TestCase):
         request = SimpleNamespace(values=[SimpleNamespace(label="इनका")])
         with self.assertRaises(Clarify):
             verify_subjects(request, "इनका चार्ट दिखाओ")
+
+    def test_determiner_does_not_hide_a_registered_label(self):
+        from apps.interactive.inspection import verify_subjects
+        from apps.interactive.query import Clarify
+
+        for name, text in (
+            ("Original Result", "plot for the original result"),
+            ("Previous Output", "chart of my previous output"),
+            ("Results", "show sql for our results"),
+        ):
+            with self.subTest(name=name):
+                with self.assertRaises(Clarify):
+                    verify_subjects(SimpleNamespace(values=[SimpleNamespace(label=name)]), text)
+                verify_subjects(SimpleNamespace(values=[SimpleNamespace(label="Other")]), text)

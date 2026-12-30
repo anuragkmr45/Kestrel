@@ -243,7 +243,13 @@ def verify_subjects(request, text):
         check(name not in text.split(), "ambiguous")
     for match in re.finditer(r"(?<!\S)(for|from|of|in|on)(?: |$)", text):
         tail = text[match.end() :]
-        check(not any(tail == name or tail.startswith(name + " ") for name in labels), "ambiguous")
+        candidates = {tail, re.sub(r"^(?:the|my|our|a|an) ", "", tail, count=1)}
+        check(
+            not any(
+                value == name or value.startswith(name + " ") for name in labels for value in candidates
+            ),
+            "ambiguous",
+        )
         check(_SAVED.match(tail) or match[1] in {"in", "on"} and _DISPLAY.match(tail), "ambiguous")
 
 
