@@ -1183,3 +1183,9 @@ The protected controller verified executable signature, peer continuity, server 
 ## I03/I06 · I06 browser validation ended before commit
 
 GPU-CONTINUOUS-005 and MAC-RESIDENT-005 at 3ee4ec0. Ran the pinned b3c6639 controller with the approved protected adapter and observed the first correct three-row grouped answer. Early mTLS rotation succeeded. The second generated proposal carried an additional filter but failed to preserve the intended turn relationship. Mac withheld SQL. Both transport outcomes settled. No personal service started. Windows verified the private journal, ordered digest, two complete measurement records and independent automatic shutdown. The UAC helper exited cleanly, no remaining permission or unresolved worker. The human-testing and benchmark clocks remain separate. Follow up through E06/E08 with new examples only.
+
+### E04/E05/E06/E08 · Scoped planner constraints
+
+I03/I05. Reviewed MAC-RESIDENT-006. Closed prior preparation independently. Development panel on original dynamic policy, unchanged BF16 and 20 frozen development cases across four domains, had 5/18 query matches, 2/2 safe negatives and 1/3 correct edits. One date rejected, zero omissions. 21,900 input and 1,860 generated tokens, 3,224.67 ms p50 on 19 validated results, 16,987 MiB whole-device peak. Worker retired. These are plan scores only.
+
+Added plan_constraints, dynamic_plan policy and guards, isolated dependency staging in resident and template_probe, and test_plan_constraints. Python 3.12 Docker passed 69 targeted cases plus project verification. Binds question evidence to permitted aliases only, ignores untrusted instructions in metadata, preserves neutral fallback and rejects inverted or contradictory constraints. New policy requires a matching Mac pin. Release remains inactive pending real follow-up validation. Roll back by pinning both peers to the previously reviewed release in a separate deployment. Never replay earlier browser requests.

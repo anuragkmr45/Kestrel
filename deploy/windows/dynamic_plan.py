@@ -5,7 +5,7 @@ from itertools import combinations
 from pathlib import Path
 import re
 
-from . import catalogue_scope as catalogue, fixture, proposal, token_budget
+from . import catalogue_scope as catalogue, fixture, plan_constraints, proposal, token_budget
 from .catalogue_scope import Scope, iso, items, member, record
 from .fixture import Rejected, encode
 from .proposal import require
@@ -34,7 +34,8 @@ OPS = ("eq", "ne", "gt", "ge", "lt", "le")
 
 def policy_digest():
     """Independent of questions, schema contents and file line endings. Pin both sides of the pipe."""
-    parts = (Path(name).read_bytes().replace(b"\r\n", b"\n") for name in (catalogue.__file__, __file__))
+    parts = (Path(name).read_bytes().replace(b"\r\n", b"\n")
+             for name in (catalogue.__file__, plan_constraints.__file__, __file__))
     return sha256(b"\x00".join(parts)).hexdigest()
 
 
@@ -122,25 +123,60 @@ def base_fields(scope, base, connected, edges):
 
 def query_shapes(scope):
     state = scope.context["state"]
+    cue = plan_constraints.inspect(scope)
+    if cue.blocked:
+        return
+    columns = set(cue.grouped) | {key for key, _, _ in cue.required}
     for base, connected, edges in projections(scope):
+        if any(scope.columns[c]["table"] not in connected for c in columns):
+            continue
         available, filters = base_fields(scope, base, connected, edges)
+        if cue.count:
+            key, aggregate = cue.count
+            if key and scope.columns[key]["table"] != base:
+                continue
+            available["measures"] = {"const": [{"ref": key or base, "aggregate": aggregate}]}
+        if cue.grouped:
+            if "group" not in scope.grants:
+                continue
+            text = plan_constraints.folded(scope.context["question"])
+            if plan_constraints.has(r"and|aur|और", text) or "," in text:
+                available["dimensions"] = dict(available["dimensions"], minItems=len(cue.grouped))
+            else:
+                available["dimensions"] = {"const": list(cue.grouped)}
+        elif cue.simple_aggregate and (cue.required or cue.count) and not plan_constraints.has(
+                r"group|groups|grouped|per|by|each|every|har|हर|प्रति|प्रत्येक",
+                plan_constraints.folded(scope.context["question"])):
+            available["dimensions"] = {"const": []}
         modes = (False, True) if state and state["source"] == base else (False,)
         for follow in modes:
+            if cue.follow is not None and follow != cue.follow:
+                continue
             projection = dict(available, intent=options(["query"]), reason=options(["none"]),
                               follow_up=options([follow]))
             if follow:
                 # Empty slots are explicit inheritance. Mac still rebinds the prior snapshot.
-                projection.update(source=options(["", base]), measures=dict(available["measures"], minItems=0))
+                projection["source"] = options(["", base])
+                if cue.keep_measure:
+                    projection["measures"] = {"const": []}
+                elif not cue.count:
+                    projection["measures"] = dict(available["measures"], minItems=0)
             unchanged = ["inherit"]
             if follow and "filter" in scope.grants:
                 unchanged.extend(["clear", "exclude_first"])
-            edits = [(unchanged, {"const": []})]
+            edits = [] if cue.required else [(unchanged, {"const": []})]
             if filters:
                 actions = ["add", "replace"] if follow else ["add"]
-                edits.append((actions, dict(array(filters, 6), minItems=1)))
+                # Exact value/column/operator bindings are checked again after generation.
+                # Keep additional conditions expressible when only some were recognized.
+                required = [{"column": c, "op": op, "value": v} for c, op, v in cue.required]
+                if cue.exact_filters:
+                    edits.append((actions, {"const": required}))
+                else:
+                    edits.append((actions, dict(array(filters, 6), minItems=max(1, len(required)))))
             ranks = [(["none", "same"] if follow and "rank" in scope.grants else ["none"], [0])]
-            if "rank" in scope.grants and (available["dimensions"] != {"const": []}
-                                          or "date" in scope.grants or follow):
+            if (not cue.simple_aggregate and "rank" in scope.grants
+                    and (available["dimensions"] != {"const": []} or "date" in scope.grants or follow)):
                 ranks.append((["top", "bottom"], range(1, scope.budget["rows"] + 1)))
             for edit, predicates in edits:
                 for ranking, limits in ranks:
@@ -245,6 +281,8 @@ def validate(plan, scope, *, previous=False):
         measures = measures or prior["measures"]
         links = links or prior["links"]
     require(base and measures, "invalid_plan_metric")
+    if not previous:
+        plan_constraints.inspect(scope).check(plan, base)
     require(not filters or plan["edit"] in ("add", "replace") or previous, "invalid_plan_edit")
     require(plan["edit"] not in ("add", "replace") or filters, "invalid_plan_edit")
     require(previous or prior or (rank != "same" and plan["edit"] not in ("clear", "exclude_first")),
@@ -283,17 +321,20 @@ RULES = (
     "Missing business definition or object: unsupported. Unclear choice: clarify. "
     "For catalogue questions use schema with the precise reason. Query for new calculations including charts. "
     "Use visualize only to replot a previous result. "
-    "Choose follow_up BEFORE the fields. With state present, a modification means follow_up true. "
+    "Read the final question against state. A filter, grouping, period, exclusion or ranking edit to that "
+    "result requires follow_up true, even when naming the same measure again. Use only requested changes. "
+    "Bindings list explicit user constraints. Honor each [column,operator,value] and group alias or clarify. "
     "An edit to the current analysis keeps the prior source. Use measures [] to retain the prior measure, "
     "dimensions [] to retain grouping, and leave date and both bounds empty to keep the period. "
     "Set follow_up false when a new analysis or domain starts. A vague request lacking a clear measure "
     "and grouping needs clarify, not a guess. "
     "Decide row conditions before grouping. No new non-date condition: edit inherit with empty filters. "
-    "An explicit value restriction uses edit add or replace. Each filter is {column,op,value}. "
+    "A named value restricts rows. A field after by or per groups them. Do both when requested. "
+    "Use edit add for new constraints, replace to change values on one column. Filters are {column,op,value}. "
     "Only matching value aliases v can be used with eq,ne,gt,ge,lt,le. Excluding a named value means add a ne "
     "filter, never add that column to dimensions. Excluding the top ranked item uses exclude_first. "
-    "To count missing values first filter the requested column using add and is_null with empty value, "
-    "then count rows on the TABLE. No column average or group is implicit. "
+    "Missing count means is_null on target and count on table. Populated means count on column. "
+    "Unique counts use count_distinct on column. No implicit group. "
     "Only use is_null or not_null for explicit missingness. "
     "Source is the base table. Each measure is {ref,aggregate}. Count rows with table id and count. "
     "Use a certified metric id and metric for business concepts, or column id and allowed aggregate for direct "
@@ -330,6 +371,9 @@ def prepare(tokenizer, payload):
               "calendar": calendar(context["today"]),
               **{key: context[key] for key in ("today", "locale", "timezone", "budget", "state")}}
     metadata = {key: context[key] for key in (*catalogue.OBJECTS, "capabilities")}
+    bindings = plan_constraints.inspect(scope).describe()
+    if bindings:
+        policy["bindings"] = bindings
     recent = {key: context[key] for key in ("summary", "recent", "question")}
     sections = {"instructions_and_state": policy, "schema": metadata, "recent_and_summary": recent}
     sizes = {key: token_budget.section_size(tokenizer, key, data) for key, data in sections.items()}
@@ -337,6 +381,8 @@ def prepare(tokenizer, payload):
     system = RULES + "\n" + encode({"fields": DECODE_ORDER, "options": policy["options"]}).decode()
     user = {**{key: policy[key] for key in ("today", "calendar", "locale", "timezone", "budget")},
             **metadata, "state": policy["state"], **recent}
+    if bindings:
+        user["bindings"] = bindings
     ids = token_budget.rendered(tokenizer, system, encode(user).decode(), scope.budget["output"])
     require(len(ids) <= scope.budget["input"], "input_budget")
     return proposal.Job(context, scope.budget["output"], ids, grammar(context), sizes)
