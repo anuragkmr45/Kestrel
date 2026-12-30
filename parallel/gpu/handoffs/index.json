@@ -35,11 +35,11 @@
     "status": "COMPLETED"
   },
   "K23.md": {
-    "blob": "05e5992cf118738e13c90abed404e860cadaedbc",
-    "reviewed_commit": "62978f6d3646ffdf76ec820fe1bd53391048e987",
+    "blob": "e059f7842e56047efc324edf1bdccdced3c1cc49",
+    "reviewed_commit": "6c6c91d845710bd7004540831cb60a4d4df7e4d4",
     "task": "K23",
     "response": "K23.md",
-    "status": "IN_PROGRESS"
+    "status": "COMPLETED"
   },
   "K24.md": {
     "blob": "3f7c5a17428794a9db002df251b960870bbe3a87",

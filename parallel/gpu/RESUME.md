@@ -10,7 +10,7 @@ Continue the Kestrel synthetic pilot on `dev/gpu`. Windows owns local GPU qualif
 - `ae13f87` added `qualify_cuda --restart-review`. `9ec3180` verified the GPU Compose limits and healthy to withdrawn transition without weights. See [K19](handoffs/K19.md). Neither this nor the two earlier runtime supplements is the after result. `5afc5f1` verified native BF16 paged attention in `attention_probe.py` and `runtime_check.py`. `7838247` passed after separating 96 measured tuning cycles from the warm recurrence. The first flat memory check held. 80 focused runtime cases per environment passed. Do not repeat on this unchanged device. Leave the device idle for the actual repeat.
 - **R08 verified on Windows against both receipts.** GPU-R08-025 and MAC-R08-017 matched. Both sides retired credentials and temporary access. Do not reuse, extend or call the closed channel. GPU-R08-026 records the joint review. Check the committed Mac status before K21.
 - **K21 verified.** GPU-K21-021 reconciles `e0e64ce` and Mac `44c7d33`. Two valid cold starts, one authenticated Mac generation, 400 to 64 tokens, 6,144 plus 2,048 boundary, 17,031 MiB peak. Mac PG17 preserved the exclusion and computed 350 then 180. Keep all prior receipts. Both grants closed, permission removed, no active worker or service. Never repeat this operation.
-- R11 jointly verified on GPU `6a91573` and Mac `cfbbcc4`. K23 in progress. R09, K25, K26, K32, K33, K34, K35, K36 and R14 pending. No 9B authorization or holdout tuning. GPU-K24-009 and GPU-K25-010 have separate conditional owner approval. Both require fresh authority, their own temporary UAC permission and retirement. Neither is active.
+- R11 jointly verified on GPU `6a91573` and Mac `cfbbcc4`. Windows K23 verified against `97fbe1a`. Await the Mac joint disposition. R09, K25, K26, K32, K33, K34, K35, K36 and R14 pending. No 9B authorization or holdout tuning. GPU-K24-009 and GPU-K25-010 have separate conditional owner approval. Both require fresh authority, their own temporary UAC permission and retirement. Neither is active.
 
 ## Independent metadata and CUDA checks
 
@@ -24,7 +24,7 @@ K25 and K36 are gated. Continue the isolated Windows transport checks without we
 
 ## Next executable action
 
-K23 win-live-period-01 and win-live-diagnosis-01 retired. One invalid end and 107 omissions on the first run. Never repeat the diagnostic. The private sampler in GPU-K23-010 is ready for one new `python -B -m deploy.windows.model_replay --local-history` after checking the gate, recent private model_history outcomes and idle status. If already attempted, reconcile first. No external route or holdout. Delay harness `6307588` awaits K23. K24 operator ordering `8647fa6` and K25 CPU meter `35c2258` do not activate any new service.
+K23 win-live-period-02 passed on `79d9f23`. Do not repeat any replay or the original diagnosis. Preserve the first 107 omissions. Check `python -B -m deploy.windows.pilot_gates R09` after Mac acknowledges GPU-K23-011. With no pending operation or local resident, run `python -B -m deploy.windows.delayed_history --local-delay` once from a clean reviewed checkout. No peer service or holdout. K24 and K25 require separate later grants.
 
 ## Resume in PowerShell at the repository root
 
@@ -34,7 +34,7 @@ git log -5 --oneline
 if ((git branch --show-current) -ne 'dev/gpu' -or (git remote get-url --push origin) -ne 'DISABLED') { throw 'Review Git settings' }
 git fetch --no-tags mac refs/heads/dev/mac:refs/remotes/peer/dev/mac
 if ($LASTEXITCODE) { throw 'Keep the last verified peer snapshot and work offline' }
-git log --oneline 62978f6..refs/remotes/peer/dev/mac
+git log --oneline 6c6c91d..refs/remotes/peer/dev/mac
 git show refs/remotes/peer/dev/mac:parallel/mac/status.json
 python -B checks/queue.py gpu --peer refs/remotes/peer/dev/mac
 nvidia-smi
@@ -45,7 +45,7 @@ docker info --format '{{.OSType}} {{.Architecture}} {{.ContainersRunning}}'
 python -B -m deploy.windows.resident status
 python -B -m deploy.windows.qualify_cuda --pending
 python -B -m deploy.windows.qualify_cuda --restart-review
-python -B -m deploy.windows.pilot_gates K23
+python -B -m deploy.windows.pilot_gates R09
 ```
 
 1. Inspect new peer commits as data. If necessary start the existing Docker Desktop with `docker desktop start --timeout 120`. Driver signatures and the offline Python 3.12 regression passed after the restart. No installation or downloads required.
@@ -56,5 +56,5 @@ python -B -m deploy.windows.pilot_gates K23
 ## Runtime and recovery
 
 - On 2026-12-30 Docker Desktop Linux AMD64 recovered. No model, service listener or pending worker receipt. 20.34 GiB free RAM and 240.72 GiB disk free during isolated testing. Compose 5.3.1. Native Python 3.14 orchestrates. Keep Application Control in place and use the verified offline Python 3.12.16 image for rpds.
-- After the orderly restart, `python -B deploy/windows/checks_image.py test` passed the verifier, capacity, queue and 614 tests with 28 skipped. `win-portable-08` remains CPU only on historical `1cb3003`. The separate interrupted synthetic CPU test settled one dispatch without a retry.
+- After the orderly restart, `python -B deploy/windows/checks_image.py test` passed the verifier, capacity, queue and 691 tests with 28 skipped before the corrected replay. `win-portable-08` remains CPU only on historical `1cb3003`. The separate interrupted synthetic CPU test settled one dispatch without a retry.
 - [Staging](handoffs/gpu-staging-status.md) retains vLLM 0.33.0 AMD64 (9,738,588,160 bytes) and Qwen3.5-4B BF16 revision `851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a` (14 files, 9,342,907,469 bytes). Do not reacquire. [Sender release](handoffs/portable.md) `1cb3003` verified 232 sources and all 55 media entries. Keep older releases, private receipts and the single `7fd2964` export. Preserve separate recovery media and the original K19 pair. A clean-host image load, end-to-end chat and live recovery are unverified.

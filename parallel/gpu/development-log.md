@@ -977,3 +977,7 @@ Windows AI on `8647fa6` used `python -B -m tests.windows.probe_period_rejection`
 ## K24 and K25 · 2026-12-30 UTC
 
 Windows OPS reviewed the Mac original, independent confirmation and replacement interfaces in `62978f6`. GPU-K24-009 and GPU-K25-010 request coordination after conditional owner authorization. No approval for repeated calls or combined permissions. Current local K23 replay started from `79d9f23`. Keep the original private records. MAC-K33-004 reviewed through `97fbe1a`. The 34 native pilot gate and coordination tests passed. Case and handoff checks passed. Review the joint gates and wait for a committed offline handshake before any new session.
+
+## K23 · win-live-period-02 · 2026-12-30 UTC
+
+Windows AI ran `python -B -m deploy.windows.model_replay --local-history` once on the new grammar from `79d9f23`. Gates K13, K21, K22 and R11 passed. Local operation elapsed 505,623 ms. The 109 positions and six supplementary controls passed, see GPU-K23-011. Mac `97fbe1a` independently confirmed the 192 grid decisions, original projection and separate grammar digest. K23 Windows evidence verified. Preserve the prior held run. Withdraw on any future drift, retain R11 and require both committed K23 reviews before `delayed_history --local-delay`.
