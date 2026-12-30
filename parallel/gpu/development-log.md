@@ -1312,4 +1312,8 @@ The unissued first preparation remained immutable. A fresh protected identity re
 
 ### E04/E06/E08 · Isolated pre-fix evidence
 
-After two matched commissioning controls and a confirmed QA-only attachment, Mac reported a follow-up failure. Separate offline experiment with a valid grouped checkpoint and 14 independently written short value edits found 11 fresh-query and 10 no-filter alternatives on the served policy. GPU-RELIABILITY-012 covers the v3 boundary and off-service correction. Preserve the single evaluation and both original proof observations.
+After two matched commissioning controls and a confirmed QA-only attachment, Mac reported a follow-up failure. Separate offline experiment with a valid grouped checkpoint and 14 independently written short value edits found 10 fresh-query and 10 no-filter alternatives on the served policy. GPU-RELIABILITY-012 covers the v3 boundary and off-service correction. Preserve the single evaluation and both original proof observations.
+
+### I03/I05/I06 · RELIABILITY automated assessment
+
+The assessment completed exactly once, excluding two commissioning controls. GPU-RELIABILITY-013 and QA-RELIABILITY-011 match totals and preserve the manual acceptance hold. 30 exact numerical replies among the original 50 and 6 among 20 new cases. Overlapping scores 14/17 basic, 6/11 phrasing, 14/38 follow-ups and 15/36 complex. The protected active evidence check covered 437 stable stages. Terminal digest, resource and retirement evidence await expiry. Programmatic aggregation corrected a hand tally of the separate 14-input grammar counterexample. Earlier intervals and all pilot evidence remain unchanged.

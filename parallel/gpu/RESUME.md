@@ -26,7 +26,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 K25 verified 2ac1408 with Mac 6d778db. Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. GPU-K26-004 verified the 9B no-go and 4B return on 6b5a4ff. Never replay P02, restart the challenger or repeat the rollback. Preserve both snapshots. No competing GPU work during the human workspace.
 
-I03/I05/I06 · GPU-RELIABILITY-011. Approved QA-only RELIABILITY service ACTIVE from 2026-12-30 14:01:23 to 20:01:23 UTC or earlier withdrawal. Original attended controller and UAC supervisor only. One activation and both readiness pairs passed. Require Mac attachment before side QA alone exercises the 70. Preserve all history, no retry, competing worker or load runs. Verify both retirements and terminal receipts at closure. K35 deferred.
+I03/I05/I06 · GPU-RELIABILITY-013. ATTENDED QA-only interval ACTIVE 2026-12-30 14:01:23 to 20:01:23 UTC, original controller and scoped UAC supervisor only. 2 live proofs, 70/70 reserved browser turns settled, 36 exact numerical answers + one expected refusal, four wrong outputs. Manual acceptance held. Zero further trials, changes to the running release, extra UAC or replay. Keep candidate fixes isolated. Verify both retirements and terminal receipts after expiry. K35 deferred, no K36/R14 workloads.
 
 ## Resume in PowerShell at the repository root
 
