@@ -169,7 +169,7 @@
   },
   "K25": {
     "state": "blocked",
-    "note": "MAC-K25-004. Sealed 70 metering inputs from ten PG17 positions. Retain MAC-K25-003 interruption. Await missing counts, K24 and paired evaluation."
+    "note": "MAC-K25-005 matches GPU-K25-008. All 70 token counts pinned to PG17, 40 legal and 40 opposite-year checks. Keep the interrupted run. K24 and paired evaluation pending."
   },
   "K34": {
     "state": "blocked",

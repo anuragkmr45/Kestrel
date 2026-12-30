@@ -1,6 +1,7 @@
 """K25. Independent authorized projection from the real application, no live transport."""
 
 import asyncio
+from hashlib import sha256
 from time import perf_counter_ns
 
 from apps.mock_runtime import proposal
@@ -8,20 +9,62 @@ from checks.catalogue import refresh
 from checks.evaluation import observe
 from checks.positive import ORACLE, ROOT, cases, read, score
 from checks.positive_meter import Preflight
+from src.kestrel.adapters.inference.projection import project, read_output
 from src.kestrel.catalogue import Catalogue
-from src.kestrel.domain.proposal import BYTE_FIXTURE
+from src.kestrel.domain.plan import period
+from src.kestrel.domain.proposal import BYTE_FIXTURE, prepare
 from src.kestrel.http.contract import decode, encode
 from src.kestrel.worker.guard import ProposalGuard
 from src.kestrel.worker.idle import IdleHistory
+from tests.contract.test_projection import completion
 from tests.db.test_pilot import PilotCase
 
 
 class Positive(PilotCase):
+    def check_measured(self, preflight, issued):
+        local = (226, 234, 240, 241, 241, 241, 242, 284, 283, 288)
+        served = (402, 412, 420, 421, 421, 421, 422, 474, 473, 477)
+        for i, (original, history, wire) in enumerate(issued):
+            meter = preflight.meter(i + 1)
+            current = prepare(original.binding, meter, history)
+            self.assertTrue(current.messages == original.messages and current.schema == original.schema)
+            call = project(current, meter)
+            self.assertTrue(call.wire == wire)
+            self.assertEqual((current.input_tokens, call.input_tokens), (local[i], served[i]))
+            packet = encode({"messages": decode(wire)["messages"]})
+            with self.assertRaisesRegex(ValueError, "unmeasured"):
+                meter.units(packet)
+            with self.assertRaisesRegex(ValueError, "unmeasured"):
+                meter.units(packet + b" ", full=True)
+            with self.assertRaisesRegex(ValueError, "unmeasured"):
+                preflight.meter(i or 10).units(packet, full=True)
+            answer = completion()
+            message = answer["choices"][0]["message"]
+            content = decode(message["content"].encode())
+            measured = sha256()
+            for year in (2024, 2025):
+                for pop, count in (("all_permitted", 65), ("inherit", 63)):
+                    for comp in ("none", "inherit"):
+                        raw = encode(dict(content, period=period(year), population=pop, comparison=comp))
+                        self.assertEqual(meter.units(raw), count)
+                        if year == 2025:
+                            measured.update(raw + b"\n")
+                        message["content"] = raw.decode()
+                        if year == original.binding.request.year:
+                            self.assertTrue(read_output(call, encode(answer), meter) == raw)
+                        else:
+                            with self.assertRaisesRegex(ValueError, "unrequested_period"):
+                                read_output(call, encode(answer), meter)
+            self.assertEqual(
+                measured.hexdigest(), "6fbb1e83a58cd7605901a589f951e50cedfddd8d29ae124b3cf39673d2e02138"
+            )
+
     async def test_eligible_family_preserves_exact_membership_and_scoped_evidence(self):
         refresh(self.admin)
         case = cases()
         facts = frozenset(read(ROOT / "oracle.json", ORACLE)["evidence"])
         preflight = Preflight()
+        issued = []
         guard = ProposalGuard(self.worker.jobs, self.warehouse, BYTE_FIXTURE)
         history = IdleHistory(self.worker.jobs, self.warehouse)
         index = Catalogue(self.workers)
@@ -35,6 +78,7 @@ class Positive(PilotCase):
             if v:
                 prompt = await asyncio.to_thread(guard.prompt, lease)
                 wire = preflight.project(prompt).wire
+                issued.append((prompt, guard.summaries.recall(lease), wire))
                 # No reference answer enters the simulated proposal or worker.
                 reply = proposal(decode(wire))
                 checked = await asyncio.to_thread(guard.check, lease, prompt, encode(reply))
@@ -97,6 +141,7 @@ class Positive(PilotCase):
         self.assertTrue(all(len(s) == 7 for s in sealed))
         self.assertEqual(len({s[3] for s in sealed}), 10)
         self.assertEqual(len({s[6] for s in sealed}), 10)
+        self.check_measured(preflight, issued)
         result = score("deterministic", rows)
         self.assertTrue(result["passed"], result["failures"])
         self.assertEqual(result["fields"], [90, 90])

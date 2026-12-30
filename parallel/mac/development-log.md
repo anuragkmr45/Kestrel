@@ -906,3 +906,7 @@ Mac BE on 92c1a2b. Added tests/{db,interruption}/test_commit_loss.py. ARM64 Pyth
 ## K23 · Original live hold and period scope
 
 Mac AI reviewed Windows 707e7e9 and f1dcd2b against 753471f. One invalid at the third history turn. Keep that observation and all omissions. MAC-K23-009 describes the ARM64 Python 3.12 in-memory Cartesian check using tests.contract.test_projection, the original schema with format checking and the real projection.read_output validator. Each direction admitted only four of 96 candidate edits, as required. No model invocation or persisted state. checks/verify.py passed on the same implementation. Keep the original validator and deterministic path. Windows AI to return bounded diagnosis and new evidence before any acceptance.
+
+## K25 · Measured application preflight
+
+Mac QA reviewed GPU-K25-008 on a07c464. Added the position meter to checks/positive_meter.py and exercised it in tests/contract/test_positive_meter.py and tests/db/test_positive_period.py. ARM64 Python 3.12. Three focused contract tests and one PG17 sequence passed using `python -B -m unittest tests.contract.test_positive_meter` and `python -B checks/isolated_pg.py --app-only --pattern test_positive_period.py`. The actual snapshots fed all 70 inputs. MAC-K25-005 records the counts and refusals. Ruff and checks/verify.py passed. Withdraw this meter on any changed input or template. Never replace missing service evidence with these counts. Windows QA review requested.

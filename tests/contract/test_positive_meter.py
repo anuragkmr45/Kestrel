@@ -8,6 +8,11 @@ from tests.contract.test_projection import second
 
 
 class PreflightChecks(TestCase):
+    def test_no_measured_admission_from_an_index_or_incomplete_capture(self):
+        for index in (0, True, 11, 1.0, "P01", 1, 10):
+            with self.subTest(index=index), self.assertRaisesRegex(ValueError, "positive_meter_drift"):
+                Preflight().meter(index)
+
     def test_changed_local_measurement_stops_even_with_unchanged_request(self):
         capture = Preflight()
         issued = second()
