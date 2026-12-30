@@ -28,6 +28,23 @@ try {
       assert(await result.getByTestId("usage").isVisible())
       stage=label+" result"
     }
+    stage="comparison geometry"
+    const comparison=await page.evaluate(async()=>{
+      const {visual}=await import("/_next/static/view.js")
+      const plan={measures:["hours"],tables:["activity"],group:["Team"],dates:"This month",
+        filters:[],rank:"none",comparison:"prior_period",calculation:"none",definitions:[],snapshot:"r1"}
+      const data={dimensions:1,columns:["Team","Hours","Prior · Hours","Change % · Hours"],
+        units:["","h","h","%"],types:["text","number","number","number"],
+        rows:[["A","4","8","-50"],["B","-1",null,null]],charts:["bar","table"],plan}
+      const node=visual(data,"bar",()=>{})
+      const rects=Array.from(node.querySelectorAll("rect"))
+      const widths=rects.map(r=>Number(r.getAttribute("width")))
+      const labels=rects.map(r=>r.querySelector("title").textContent)
+      return {bars:rects.length,sameStart:rects[0].getAttribute("x")===rects[1].getAttribute("x"),
+        distinctY:rects[0].getAttribute("y")!==rects[1].getAttribute("y"),
+        scale:Math.round(widths[1]/widths[0]),prior:labels[1].includes("Prior")}
+    })
+    assert.deepEqual(comparison,{bars:3,sameStart:true,distinctY:true,scale:2,prior:true})
     stage="grouped"
     await ask("Total the units across inventory movements for each SKU.","answered")
     const asRows=async()=>{

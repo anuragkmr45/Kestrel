@@ -19,7 +19,7 @@ WITH objects AS MATERIALIZED (
       AND NOT r.relispartition AND r.relispopulated AND r.relowner='k_warehouse_owner'::regrole
       AND n.nspname NOT IN ('insight','installation','information_schema','certified')
       AND n.nspname !~ '^pg_' AND r.relname !~ '[[:cntrl:]%]' AND n.nspname !~ '[[:cntrl:]%]'
-), attrs AS MATERIALIZED (
+), visible AS MATERIALIZED (
     SELECT o.relation,o.domain,a.attnum,a.attname,a.attnotnull,
            format_type(a.atttypid,a.atttypmod) AS sql_type,
            CASE WHEN t.typname IN ('int2','int4','int8') THEN 'integer'
@@ -39,7 +39,16 @@ WITH objects AS MATERIALIZED (
         AND NOT s.inherited
     WHERE a.attnum>0 AND NOT a.attisdropped AND a.attname !~ '[[:cntrl:]%]'
       AND has_column_privilege('k_executor',o.relation,a.attnum,'SELECT')
-      AND coalesce(f.rules->>'classification','synthetic') IN ('synthetic','masked')
+      -- A label does not implement masking. Publish only reviewed synthetic fields.
+      -- A database-side redacted projection needs its own grant in an approved namespace.
+      AND o.classification='synthetic'
+      AND coalesce(f.rules->>'classification',o.classification)='synthetic'
+), attrs AS MATERIALIZED (
+    SELECT a.* FROM visible a
+    WHERE NOT (a.rules ? 'currency') OR EXISTS (
+        SELECT FROM visible u WHERE u.relation=a.relation AND u.dtype='text'
+          AND u.attname=a.rules->>'currency' AND NOT (u.rules ? 'currency')
+    )
 ), keys AS (
     SELECT i.indrelid AS relation,i.indisprimary,i.indisunique,i.indnkeyatts,i.indnatts,
            array_agg(a.attname ORDER BY k.seq) AS fields
@@ -74,8 +83,28 @@ WITH objects AS MATERIALIZED (
         m.definition||jsonb_build_object('version',m.version)
     FROM insight.metric m JOIN objects o USING(relation)
     WHERE m.certified AND EXISTS(SELECT FROM attrs a WHERE a.relation=m.relation)
+      AND m.definition ?& ARRAY['description','requires','grain','operation','field',
+                                 'unit','dimensions','timezone','calendar']
+      AND m.definition->>'calendar'='gregorian'
+      AND m.definition->>'operation' IN ('count','count_distinct','min','max','median','avg','sum','stddev')
+      AND jsonb_typeof(m.definition->'requires')='array'
+      AND jsonb_typeof(m.definition->'dimensions')='array'
       AND NOT EXISTS(SELECT FROM jsonb_array_elements_text(m.definition->'requires') k
           WHERE NOT EXISTS (SELECT FROM attrs a WHERE a.relation=m.relation AND a.attname=k.value))
+      -- A certified expression must explicitly declare every column that can affect its result.
+      AND NOT EXISTS (
+          SELECT FROM (
+            SELECT m.definition->>'field' AS col UNION ALL SELECT m.definition->>'subtract'
+            UNION ALL SELECT m.definition->>'date' UNION ALL SELECT m.definition->>'currency'
+            UNION ALL SELECT jsonb_object_keys(m.definition->'where')
+            UNION ALL SELECT jsonb_object_keys(m.definition->'exclude')
+          ) needed WHERE col IS NOT NULL AND NOT (m.definition->'requires' ? col)
+      )
+      AND EXISTS (
+          SELECT FROM attrs a WHERE a.relation=m.relation AND a.attname=m.definition->>'field'
+            AND coalesce(a.rules->'aggregates','["count"]'::jsonb) ? (m.definition->>'operation')
+            AND (a.rules->>'currency') IS NOT DISTINCT FROM (m.definition->>'currency')
+      )
 ), changed AS (
     INSERT INTO insight.document AS d(relation,category,item,domain,label,words,detail)
     SELECT * FROM documents

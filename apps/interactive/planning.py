@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
+from decimal import Decimal
 
 from apps.interactive.catalogue import browse, permit, snapshot, terms
 from apps.interactive.intent import verify_intent
@@ -264,18 +265,46 @@ def charts(result):
     if result.get("kind") != "query" or not result.get("rows"):
         return []
     count = result["dimensions"]
-    possible = ["table"]
     types = result["types"]
-    if count == 0 and len(result["rows"]) == 1 and len(types) == 1:
+    rows = result["rows"]
+    possible = ["table"]
+    if count == 0 and len(rows) == 1 and len(types) == 1 and rows[0][0] is not None:
         possible.append("kpi")
-    if count and types[count] in NUMERIC and 1 <= len(result["rows"]) <= 60:
-        possible.append("bar")
-        if count == 1 and types[0] in ("date", "timestamp", "number", "integer"):
-            possible.append("line")
-        if count == 2 and len({r[1] for r in result["rows"]}) <= 8:
-            possible.append("stacked")
-        if count == 1 and types[0] in NUMERIC:
+    if not count or types[count] not in NUMERIC or len(rows) > 60:
+        return possible
+    if not any(row[count] is not None for row in rows):
+        return possible
+    # Never imply a common numerical axis across different or unknown currencies.
+    for key in result.get("currency_groups", []):
+        if any(row[key] is None or row[key] != rows[0][key] for row in rows):
+            return possible
+    possible.append("bar")
+    plan = result["plan"]
+    series = result.get("aggregates", [])
+    if (
+        count == 1
+        and types[0] in NUMERIC | {"date", "timestamp"}
+        and len(rows) > 1
+        and (
+            plan["rank"] == "none"
+            and plan["order"] == "auto"
+            and all(row[0] is not None for row in rows)
+        )
+    ):
+        possible.append("line")
+        if types[0] in NUMERIC and series == ["count"] and len(types) == 2:
             possible.append("histogram")
+    if (
+        count == 2
+        and 1 < len({r[1] for r in rows}) <= 8
+        and series
+        and all(op in ("sum", "count") for op in series)
+        and len(types) == count + len(series)
+        and not result.get("truncated")
+        and plan["rank"] == "none"
+        and plan["calculation"] in ("none", "drill", "nulls")
+    ):
+        possible.append("stacked")
     return possible
 
 
@@ -291,6 +320,58 @@ def shown(value, unit=""):
     if value is None:
         return "no value"
     return f"{value} {unit}".strip()
+
+
+def describe(view):
+    """State checked facts only. Never combine rows, extrapolate, or imply an unseen maximum."""
+    rows = view["rows"]
+    if not rows:
+        return "No groups matched the selected filters and period."
+    labels, count, units = view["columns"], view["dimensions"], view["units"]
+
+    def group(row):
+        return " / ".join(shown(v) for v in row[:count])
+
+    def fact(row, i):
+        qualifier = units[i]
+        return f"{labels[i]} = {shown(row[i], qualifier)}"
+
+    def detail(row):
+        return " · ".join(
+            x for x in (group(row), *(fact(row, k) for k in range(count, len(labels)))) if x
+        )
+
+    if len(rows) == 1:
+        return detail(rows[0])
+    prefix = f"{len(rows)} groups"
+    if view["truncated"]:
+        prefix = f"First {len(rows)} groups on this page"
+    elif view["plan"]["rank"] != "none":
+        prefix = f"{len(rows)} ranked groups shown"
+    if view["currency_groups"] or view["types"][count] not in NUMERIC:
+        return f"{prefix}. First row — {detail(rows[0])}"
+    filled = [(Decimal(r[count]), r) for r in rows if r[count] is not None]
+    if not filled:
+        return f"{prefix}. No non-null values for {labels[count]}."
+    missing = len(rows) - len(filled)
+    suffix = f" {missing} missing." if missing else ""
+    low, high = min(v for v, _ in filled), max(v for v, _ in filled)
+    name = labels[count]
+    if low == high:
+        return (
+            f"{prefix}. All {len(filled)} reported values agree on {fact(filled[0][1], count)}.{suffix}"
+        )
+
+    def endpoint(value):
+        members = [r for v, r in filled if v == value]
+        label = group(members[0])
+        if len(members) > 1:
+            label += f" and {len(members) - 1} more tied"
+        return f"{shown(members[0][count], units[count])} ({label})"
+
+    return (
+        f"{prefix}. Among these groups, {name} ranges from {endpoint(low)} to {endpoint(high)}.{suffix}"
+    )
 
 
 def present(ctx, fragment, plan, data):
@@ -329,6 +410,8 @@ def present(ctx, fragment, plan, data):
         "columns": out.labels,
         "types": out.types,
         "units": out.units,
+        "currency_groups": out.currency_groups,
+        "aggregates": out.aggregates,
         "dimensions": out.dimensions,
         "rows": data.rows,
         "truncated": data.truncated,
@@ -357,21 +440,7 @@ def present(ctx, fragment, plan, data):
     view["charts"] = charts(view)
     view["chart"] = chart(view, plan.chart)
     encode(view, 28500)
-    if not data.rows:
-        message = "No groups matched the selected filters and period."
-    else:
-        row = data.rows[0]
-        prefix = " · ".join(shown(x) for x in row[: out.dimensions])
-        pairs = [
-            f"{out.labels[i]} = {shown(row[i], out.units[i])}" for i in range(out.dimensions, len(row))
-        ]
-        facts = " · ".join(pairs)
-        if prefix:
-            facts = prefix + " — " + facts
-        message = facts if len(data.rows) == 1 else f"{len(data.rows)} groups. First row — {facts}"
-        if data.truncated:
-            message = "Showing the first page only. " + message
-    return Answer("answered", message[:735], view)
+    return Answer("answered", describe(view)[:735], view)
 
 
 def schema(p, ctx, fragment, warehouse, actor):

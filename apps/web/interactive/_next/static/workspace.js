@@ -341,7 +341,12 @@ async function explore(after="") {
       button("Use in conversation",()=>{
         if(busy||pending)return
         if(!choices.has(row.id)) {
-          $("focus").remove(1)
+          if(choices.size>=60){
+            const retired=Number($("focus").options[1].value)
+            choices.delete(retired)
+            $("focus").remove(1)
+          }
+          choices.set(row.id,row.name)
           $("focus").add(new Option(row.name,String(row.id)))
         }
         $("focus").value=String(row.id)

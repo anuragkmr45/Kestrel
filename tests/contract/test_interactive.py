@@ -151,6 +151,47 @@ class DynamicTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_sql(replace(out.query, sql=sql), out.relations, out.used, len(out.labels))
 
+    def test_safe_visuals(self):
+        from apps.interactive.planning import charts, describe
+
+        single = {
+            "kind": "query",
+            "dimensions": 1,
+            "types": ["text", "number"],
+            "columns": ["Team", "Minutes"],
+            "rows": [["A", "7.01"], ["B", "9.1"], ["C", "9.10"], ["D", None]],
+            "aggregates": ["avg"],
+            "currency_groups": [],
+            "units": ["", "min"],
+            "plan": {"rank": "none", "order": "auto", "calculation": "none"},
+            "truncated": False,
+        }
+        self.assertEqual(charts(single), ["table", "bar"])
+        note = describe(single)
+        for fact in ("7.01 min", "9.1 min", "tied", "1 missing"):
+            self.assertIn(fact, note)
+        self.assertEqual(charts(dict(single, currency_groups=[0])), ["table"])
+        self.assertNotIn("ranges", describe(dict(single, currency_groups=[0])))
+        self.assertEqual(charts(dict(single, rows=[["A", None]])), ["table"])
+        series = dict(single, types=["integer", "number"], rows=[["1", "13"], ["2", "8"]])
+        self.assertEqual(charts(series), ["table", "bar", "line"])
+        self.assertIn("histogram", charts(dict(series, aggregates=["count"])))
+        self.assertEqual(charts(dict(series, plan={**series["plan"], "rank": "top"})), ["table", "bar"])
+        data = dict(
+            single,
+            dimensions=2,
+            rows=[["Lake", "A", "7"], ["Lake", "B", "8"]],
+            types=["text", "text", "number"],
+        )
+        self.assertNotIn("stacked", charts(data))
+        data.update(aggregates=["sum"])
+        self.assertIn("stacked", charts(data))
+        self.assertNotIn("stacked", charts(dict(data, truncated=True)))
+        self.assertNotIn("stacked", charts(dict(data, aggregates=["count_distinct"])))
+        self.assertEqual(charts(dict(data, currency_groups=[1])), ["table"])
+        self.assertEqual(charts(dict(single, rows=[])), [])
+        self.assertIn("No groups", describe(dict(single, rows=[])))
+
     def test_calendar(self):
         self.assertEqual(
             periods(date(2032, 4, 1), date(2032, 7, 1), "prior_period")[:2],

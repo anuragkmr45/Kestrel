@@ -44,11 +44,13 @@ function plot(result, kind, index) {
   const { rows, columns, dimensions, units } = result
   const name = columns[index] + (units[index] ? " (" + units[index] + ")" : "")
   const wrap = el("div", undefined, "viz")
-  let series = [name]
+  const paired = kind === "bar" && result.plan.comparison !== "none" &&
+    (index-dimensions)%3 === 0 && columns[index+1] && units[index] === units[index+1]
+  let series = paired ? [name, columns[index+1]] : [name]
   let data = rows.map((row) => ({
     label: row.slice(0, dimensions).map((v) => v ?? "Missing").join(" / "),
-    values: [row[index] === null ? null : Number(row[index])],
-    exact: [row[index]],
+    values: series.map((_,i) => row[index+i] === null ? null : Number(row[index+i])),
+    exact: series.map((_,i) => row[index+i]),
   }))
   if (kind === "stacked") {
     series = Array.from(new Set(rows.map((r) => r[1])))
@@ -63,6 +65,10 @@ function plot(result, kind, index) {
       item.exact[i] = r[index]
     }
     data = Array.from(groups.values())
+  } else if (kind === "histogram") {
+    data = data.filter((r) => r.label !== "Missing").sort((a, b) => Number(a.label) - Number(b.label))
+  }
+  if(kind === "stacked" || paired) {
     const key = el("div", undefined, "label")
     series.forEach((value, i) => {
       const label = el("span", "● " + (value ?? "Missing"))
@@ -70,18 +76,18 @@ function plot(result, kind, index) {
       key.append(label)
     })
     wrap.append(key)
-  } else if (kind === "histogram") {
-    data = data.filter((r) => r.label !== "Missing").sort((a, b) => Number(a.label) - Number(b.label))
   }
   const line = kind === "line"
-  const size = line ? 282 : Math.max(94, data.length * 32 + 35)
+  const step = paired ? 50 : 32
+  const size = line ? 282 : Math.max(94, data.length * step + 35)
   const graphic = svg("svg", { viewBox: "0 0 720 " + size, class: "plot", role: "img", "aria-label": kind + " chart of " + name })
   const text = (x, y, value, anchor = "start") => svg("text", {x, y, fill:"#274847", "font-size":13, "text-anchor":anchor},value)
   const rule = (x1, y1, x2, y2) => svg("line", {x1,y1,x2,y2,stroke:"#bbcfc8"})
   const fmt = new Intl.NumberFormat("en", { maximumSignificantDigits: 4, notation: "compact" }).format
   const total = (r, sign) => r.values.reduce((a,b) => b !== null && Math.sign(b) === sign ? a+b : a, 0)
-  const low = Math.min(0,...data.map((r) => total(r,-1)))
-  const high = Math.max(0,...data.map((r) => total(r,1)))
+  const bound = (sign) => paired ? data.flatMap(r=>r.values.filter(v=>v!==null)) : data.map(r=>total(r,sign))
+  const low = Math.min(0,...bound(-1))
+  const high = Math.max(0,...bound(1))
   const delta = high-low || 1
   if (line) {
     const x = (i) => 70 + 600*i/Math.max(1,data.length-1)
@@ -106,19 +112,21 @@ function plot(result, kind, index) {
     const x = (v) => 188+(v-low)*407/delta
     graphic.append(rule(x(0),8,x(0),size-22))
     data.forEach((r,i) => {
-      const y = 24 + i*32
+      const y = (paired ? 31 : 24) + i*step
       graphic.append(text(175,y+5,r.label.length>22 ? r.label.slice(0,20)+"…" : r.label,"end"))
       let pos = 0, neg = 0
       r.values.forEach((v,j) => {
+        const yCenter = paired ? y + j*19 - 9.5 : y
+        if (paired) graphic.append(text(608,yCenter+5,v===null?"Missing":fmt(v)))
         if (v === null) return
-        const from = v>=0 ? pos : neg
+        const from = paired ? 0 : v>=0 ? pos : neg
         if (v>=0) pos+=v
         else neg+=v
-        const bar = svg("rect",{x:x(Math.min(from,from+v)),y:y-9,width:Math.abs(x(v)-x(0)),height:18,rx:2,fill:colors[j]})
+        const bar = svg("rect",{x:x(Math.min(from,from+v)),y:yCenter-(paired?8:9),width:Math.abs(x(v)-x(0)),height:paired?16:18,rx:2,fill:colors[j]})
         bar.append(svg("title",{},r.label+" · "+(series[j]??"Missing")+" · "+r.exact[j]))
         graphic.append(bar)
       })
-      if (kind!=="stacked") graphic.append(text(608,y+5,r.exact[0] === null ? "Missing" : fmt(r.values[0])))
+      if (!paired && kind!=="stacked") graphic.append(text(608,y+5,r.exact[0] === null ? "Missing" : fmt(r.values[0])))
     })
   }
   wrap.append(el("p",name,"small"),graphic)

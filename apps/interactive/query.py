@@ -85,6 +85,8 @@ class Output:
     relations: list
     used: set
     definitions: list
+    aggregates: list
+    currency_groups: list
 
 
 class Compiler:
@@ -101,6 +103,7 @@ class Compiler:
         self.types = []
         self.units = []
         self.definitions = []
+        self.aggregates = []
         self.currencies = set()
         self.date_zone = ctx.timezone
         self.available = {c.name: c.id for c in ctx.columns if c.table == plan.source}
@@ -323,6 +326,7 @@ class Compiler:
         outer = []
         for i, m in enumerate(p.measures):
             value, op, conditions, name, dtype, unit = self.prepare_measure(m)
+            self.aggregates.append(op)
             if op.startswith("count"):
                 dtype = "integer"
             elif op not in ("min", "max"):
@@ -382,7 +386,16 @@ class Compiler:
         query = Query("interactive", sql, self.args, cap)
         check_sql(query, self.tables, self.used, len(self.fields))
         return Output(
-            query, self.labels, self.types, self.units, count, self.tables, self.used, self.definitions
+            query,
+            self.labels,
+            self.types,
+            self.units,
+            count,
+            self.tables,
+            self.used,
+            self.definitions,
+            self.aggregates,
+            sorted(p.dimensions.index(k) + (p.grain != "none") for k in self.currencies),
         )
 
 
