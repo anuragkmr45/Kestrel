@@ -26,7 +26,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 K25 verified 2ac1408 with Mac 6d778db. Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. GPU-K26-004 verified the 9B no-go and 4B return on 6b5a4ff. Never replay P02, restart the challenger or repeat the rollback. Preserve both snapshots. No competing GPU work during the human workspace.
 
-I03/I05/I06 in progress. See [interactive operations](../../docs/windows/interactive.md), GPU-HUMAN-006/009 and MAC-HUMAN-006 (1fc7462). Only the catalogue v3 route is eligible. Ten authenticated 4B generations on e41b586 settled locally, with three semantic defects. No Mac browser proof yet. Improve scoped filters and time grouping, recheck the two-source policy pin and require both hosts ready before UAC. Existing fresh service request prepared, no credential issued or route. Do not recreate the operator, key or request. K35 deferred and K36 paused.
+I03/I05/I06 in progress. See [interactive operations](../../docs/windows/interactive.md), GPU-HUMAN-006/010 and MAC-HUMAN-007 (8fd855e). First browser policy locked to 6245ee7. Real local 4B exclusion succeeded. Missing-value count and one join failed. No Mac browser proof yet. Next recheck OPS readiness and current authorization, then scoped UAC only on explicit inactive readiness. Existing service request prepared, no credential issued or route. Never recreate it. No active worker. Separate personal identity after verified browser proof. K35 deferred and K36 paused.
 
 ## Resume in PowerShell at the repository root
 
