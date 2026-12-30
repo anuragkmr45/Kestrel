@@ -47,14 +47,15 @@ def deploy(app, before, volumes):
     revision, after = app.ensure()
     require(
         all(before[k] == after[k] for k in ("control", "warehouse"))
-        and set(resources(HUMAN)) == volumes,
-        "preserved personal stores",
+        and set(resources(app.name)) == volumes,
+        "preserved project stores",
     )
     idle(app)
     return revision
 
 
-def promote(proof, expected):
+def promote(proof, expected, *, prepare_only=False):
+    """Refresh only an idle proof first. Personal promotion requires that exact proof."""
     require(
         re.fullmatch("kestrel-live-proof-[a-f0-9]{12}", proof)
         and re.fullmatch("[a-f0-9]{40}", expected),
@@ -68,19 +69,25 @@ def promote(proof, expected):
     )
     with (SNAPSHOTS / "release.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        old = Project()
+        name = proof if prepare_only else HUMAN
+        old = Project(name)
         old_version, before = old.ensure()
         require(expected != old_version, "already installed")
-        test = Project(proof)
-        require(test.ensure()[0] == expected, "immutable proof")
+        if not prepare_only:
+            test = Project(proof)
+            require(test.ensure()[0] == expected, "immutable proof")
+            idle(test)
         idle(old)
         baseline = host()
         safe(baseline, baseline)
-        volumes = set(resources(HUMAN))
-        candidate = Project()
-        candidate.folder = SNAPSHOTS / ("release-" + expected)
+        volumes = set(resources(name))
+        candidate = Project(name)
+        candidate.folder = SNAPSHOTS / ((proof if prepare_only else "release") + "-" + expected)
         if not candidate.folder.exists():
-            shutil.copytree(test.folder, candidate.folder)
+            if prepare_only:
+                candidate.write_release(expected)
+            else:
+                shutil.copytree(test.folder, candidate.folder)
         require(candidate.stage(create=False) == expected, "matching pinned application")
         candidate.configuration()
         idle(old)
@@ -90,10 +97,10 @@ def promote(proof, expected):
                 selector.write(expected)
                 selector.flush()
                 os.fsync(selector.fileno())
-            os.replace(Path(selector.name), SNAPSHOTS / "personal-release")
+            os.replace(Path(selector.name), candidate.selector)
         except Exception:
             require(deploy(old, before, volumes) == old_version, "restored previous application")
             raise
-        require(Project().ensure()[0] == expected, "pinned release")
+        require(Project(name).ensure()[0] == expected, "pinned release")
         safe(host(), baseline)
         return expected

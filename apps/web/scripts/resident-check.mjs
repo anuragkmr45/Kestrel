@@ -28,19 +28,35 @@ try {
       await at("send").click()
       await page.waitForFunction(i=>document.querySelectorAll("#log .response[data-phase=answered]").length===i&&!document.getElementById("question").disabled,n)
     }
-    step="browser close"
-    assert.equal(await at("log").locator(".response").count(),11)
+    step="independent edit validation"
+    for(const [text,phase] of [["Restrict these results to Cable.","answered"],["Only Panel please.","clarify"]]){
+      await at("question").fill(text)
+      await at("send").click()
+      await page.waitForFunction(({text,phase})=>{
+        const item=[...document.querySelectorAll("#log .ask")].at(-1)
+        return item?.textContent===text && item.nextElementSibling?.dataset.phase===phase && !document.getElementById("question").disabled
+      },{text,phase})
+    }
+    step="paged history before close"
+    await at("log").getByRole("button",{name:"Show older messages"}).click()
+    await at("log").locator(".response").nth(12).waitFor({state:"attached"})
+    assert.equal(await at("log").locator(".response").count(),13)
   },{first:async()=>initial})
   step="browser reopen"
   await openAnalyst(port,async page=>{
     await page.locator("#threads button").filter({hasText:query}).first().click()
-    const last=page.locator("#log article.response").last()
+    await page.getByRole("button",{name:"Show older messages"}).click()
+    await page.locator("#log .response").nth(12).waitFor({state:"attached"})
+    const last=page.locator("#log article.response[data-phase=answered]").last()
+    assert.equal(await page.locator("#log article.response[data-phase=clarify]").count(),1)
+    await last.locator("summary").click()
+    assert((await last.getByTestId("statement").innerText()).split("\n\n")[0].includes(" WHERE "))
     await last.getByRole("button",{name:"table",exact:true}).click()
-    assert.equal(await page.locator("#log .response").count(),11)
-    assert.deepEqual(await last.locator("tbody tr").evaluateAll(rows=>rows.map(r=>Array.from(r.cells,c=>c.textContent))),[["Cable","47"],["Panel","35"],["Valve","74"]])
+    assert.equal(await page.locator("#log .response").count(),13)
+    assert.deepEqual(await last.locator("tbody tr").evaluateAll(rows=>rows.map(r=>Array.from(r.cells,c=>c.textContent))),[["Cable","47"]])
     await page.locator("#logout").click()
   },{first:async()=>fresh})
-  console.log("PASS controlled proposals, eleven SQL results, private sign-in rotation, draft, close and reopen")
+  console.log("PASS controlled proposals, twelve SQL results, withheld wrong measure, private sign-in rotation, draft, close and reopen")
 }catch(err){
   console.error("Isolated browser held at "+step+" ("+err.name+")")
   process.exitCode=1

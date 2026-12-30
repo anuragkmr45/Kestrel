@@ -63,8 +63,9 @@ class Project:
         require(name == HUMAN or re.fullmatch(r"kestrel-live-proof-[a-f0-9]{12}", name), "live project")
         self.name = name
         self.folder = SNAPSHOTS / name
-        selected = SNAPSHOTS / "personal-release"
-        if name == HUMAN and (selected.exists() or selected.is_symlink()):
+        self.selector = SNAPSHOTS / ("personal-release" if name == HUMAN else name + "-release")
+        selected = self.selector
+        if selected.exists() or selected.is_symlink():
             private_folder(SNAPSHOTS)
             require(
                 selected.is_file()
@@ -76,9 +77,33 @@ class Project:
             )
             ref = selected.read_text()
             require(re.fullmatch("[a-f0-9]{40}", ref), "local release")
-            self.folder = SNAPSHOTS / ("release-" + ref)
+            self.folder = SNAPSHOTS / (("release" if name == HUMAN else name) + "-" + ref)
         self.port = 3080 if name == HUMAN else 3195
         self.origin = "http://127.0.0.1:" + str(self.port)
+
+    def write_release(self, rev):
+        """Write a new reviewed snapshot without modifying a previous deployment."""
+        private_folder(SNAPSHOTS)
+        require(
+            self.folder in (SNAPSHOTS / self.name, SNAPSHOTS / (self.name + "-" + rev))
+            and git("branch", "--show-current").strip() == b"dev/mac"
+            and git("rev-parse", "HEAD").strip() == rev.encode(),
+            "bound candidate",
+        )
+        self.folder.mkdir(mode=0o700)
+        private_folder(self.folder)
+        for path, data in source_files(rev):
+            file = self.folder / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            with file.open("xb") as f:
+                f.write(data)
+            file.chmod(0o444)
+        # Only the exact mounted children are accessible to the non-root containers.
+        for directory in self.folder.rglob("*"):
+            if directory.is_dir():
+                directory.chmod(0o555)
+        with (self.folder / "revision").open("x") as f:
+            f.write(rev)
 
     def stage(self, *, create):
         if create:
@@ -88,20 +113,7 @@ class Project:
             require(not resources(self.name), "foreign project")
             require(git("branch", "--show-current").strip() == b"dev/mac", "assigned branch")
             rev = git("rev-parse", "HEAD").decode().strip()
-            self.folder.mkdir(mode=0o700)
-            private_folder(self.folder)
-            for path, data in source_files(rev):
-                file = self.folder / path
-                file.parent.mkdir(parents=True, exist_ok=True)
-                with file.open("xb") as f:
-                    f.write(data)
-                file.chmod(0o444)
-            # Only the exact mounted children are accessible to the non-root containers.
-            for directory in self.folder.rglob("*"):
-                if directory.is_dir():
-                    directory.chmod(0o555)
-            with (self.folder / "revision").open("x") as f:
-                f.write(rev)
+            self.write_release(rev)
         private_folder(self.folder)
         stamp = self.folder / "revision"
         require(stamp.is_file() and not stamp.is_symlink(), "complete deployment")

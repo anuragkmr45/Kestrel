@@ -7,6 +7,7 @@ from decimal import Decimal
 
 from apps.interactive.catalogue import browse, permit, snapshot, terms
 from apps.interactive.intent import verify_intent
+from apps.interactive.language import cues, literal
 from apps.interactive.query import NUMERIC, Clarify, check, execute
 from apps.interactive.wire import Column, Filter, Metric, Proposal, Table, Value, ordered_links
 from src.kestrel.http.contract import encode
@@ -86,6 +87,139 @@ def exclude(ctx, fragment, prior):
 
 def context_copy(ctx, **changes):
     return type(ctx).model_validate({**ctx.model_dump(), **changes})
+
+
+def filter_change(p, request, fragment):
+    """Bind an independently recognizable predicate edit to the accepted checkpoint.
+
+    The model may restate the complete plan and omit its continuation flag. Require
+    affirmative evidence for the edit and reject every other proposed state change.
+    The usual predicate, scope, semantic and SQL checks still follow this step.
+    """
+    prior = request.state
+    if not prior or not fragment.saved or p.edit not in ("add", "replace") or not p.filters:
+        return p
+    text = cues(request.question)
+    refs = request.refs()
+    # Account for an explicit value using only labels in this authorized projection.
+    # A value from history alone is insufficient. Never remove unknown business words.
+    mentioned = False
+    for f in p.filters:
+        if not f.value:
+            continue
+        names = {refs[f.value].label, *fragment.mentions.get(f.value, ())}
+        for word in sorted(names, key=len, reverse=True):
+            text, n = re.subn(literal(cues(word)), " ", text)
+            mentioned = mentioned or bool(n)
+    if not mentioned:
+        return p
+    for key in {f.column for f in p.filters}:
+        rule = fragment.columns[key]["rules"]
+        for label in (refs[key].name, *rule.get("aliases", [])):
+            text = re.sub(literal(cues(label)), " ", text)
+    words = set(re.findall(r"[\w\u0900-\u097f]+", text))
+    actions = frozenset(
+        [
+            "keep",
+            "only",
+            "just",
+            "same",
+            "those",
+            "these",
+            "that",
+            "them",
+            "restrict",
+            "filter",
+            "limit",
+            "exclude",
+            "excluding",
+            "except",
+            "without",
+            "omit",
+            "skip",
+            "instead",
+            "narrow",
+            "also",
+            "add",
+            "include",
+            "remaining",
+        ]
+    )
+    glue = frozenset(
+        [
+            "please",
+            "show",
+            "use",
+            "but",
+            "and",
+            "not",
+            "then",
+            "now",
+            "results",
+            "rows",
+            "breakdown",
+            "view",
+            "this",
+            "it",
+            "as",
+            "well",
+            "from",
+            "with",
+            "where",
+            "in",
+            "the",
+            "of",
+            "to",
+            "for",
+            "is",
+            "equals",
+            "equal",
+            "on",
+            "above",
+            "below",
+            "को",
+            "ko",
+            "तक",
+            "रखो",
+            "rakho",
+            "दिखाओ",
+            "dikhao",
+        ]
+    )
+
+    if not words & actions or words - actions - glue:
+        return p
+    check(not fragment.ambiguous, "ambiguous")
+    check(not p.source or p.source == prior.source, "scope")
+    check(not p.measures or p.measures == prior.measures, "metric")
+    check(not p.dimensions or p.dimensions == prior.dimensions, "grouping")
+    check(not p.links or p.links == prior.links, "scope")
+    check(not p.date or p.date == prior.date, "date")
+    check(not p.start or (p.start, p.end_exclusive) == (prior.start, prior.end_exclusive), "date")
+    check(p.grain in ("none", prior.grain) and p.comparison in ("none", prior.comparison), "date")
+    check(p.calculation in ("none", prior.calculation), "calculation")
+    check(p.order in ("auto", prior.order), "grouping")
+    check(p.rank in ("none", "same") or (p.rank, p.limit) == (prior.rank, prior.limit), "grouping")
+    # Inherit non-filter fields only from the same re-bound, authorized checkpoint.
+    # Never supply a missing predicate, invent an operation, or change its polarity.
+    patch = {
+        "follow_up": True,
+        "grain": prior.grain,
+        "dimensions": prior.dimensions,
+        "order": prior.order,
+        "calculation": prior.calculation,
+        "comparison": prior.comparison,
+    }
+    if p.rank == "none":
+        patch.update(rank=prior.rank, limit=prior.limit)
+    return Proposal.model_validate({**p.model_dump(), **patch}).scoped(request)
+
+
+def validated_plan(proposal, request, fragment):
+    raw = filter_change(proposal.scoped(request), request, fragment)
+    ctx, fragment, plan = resolve(raw, request, fragment)
+    semantic_check(ctx, fragment, plan, raw)
+    return ctx, fragment, plan
 
 
 def resolve(raw, ctx, fragment):
@@ -528,8 +662,7 @@ def answer(proposal, request, fragment, warehouse, actor, *, scope, cancel):
                 }[p.intent][:740],
                 result,
             )
-        ctx, fragment, plan = resolve(p, request, fragment)
-        semantic_check(ctx, fragment, plan, p)
+        ctx, fragment, plan = validated_plan(p, request, fragment)
         data = execute(warehouse, actor, ctx, fragment, plan, cancel=cancel)
         return present(ctx, fragment, plan, data)
     except Clarify as exc:

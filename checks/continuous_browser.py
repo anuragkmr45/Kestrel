@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from uuid import uuid4
 
-from apps.interactive.wire import Context
+from apps.interactive.wire import Context, Proposal
 from checks.interactive_browser import local_plan, local_response
 from checks.interactive_operator import Pipe
 from checks.ordered import require
@@ -60,18 +60,36 @@ def exercise(project, port, issue):
                     if req == {"event": "idle"}:
                         time.sleep(0.12)
                         continue
-                    require(req["event"] == "request" and n < 11)
+                    require(req["event"] == "request" and n < 13)
                     ctx = Context.read(req["payload"].encode())
                     proposal = local_plan(ctx, 0)
+                    if n >= 11:
+                        # Full restatement with a missing continuation flag. The final
+                        # turn also changes the operation without a user instruction.
+                        require(ctx.state and not proposal.follow_up)
+                        label = "Cable" if n == 11 else "Panel"
+                        op = next(
+                            v
+                            for v in ctx.values
+                            if v.column == proposal.dimensions[0] and v.label == label
+                        )
+                        data = proposal.model_dump()
+                        data.update(
+                            edit="add" if n == 11 else "replace",
+                            filters=[{"column": op.column, "op": "eq", "value": op.id}],
+                        )
+                        if n == 12:
+                            data["measures"][0]["aggregate"] = "max"
+                        proposal = Proposal.model_validate(data).scoped(ctx)
                     key = req["correlation"]
                     require(worker.call("dispatch", correlation=key)["event"] == "reserved")
                     result = worker.call(
                         "commit", correlation=key, elapsed_ms=1, reply=local_response(proposal)
                     )
-                    require(result["phase"] == "answered")
+                    require(result["phase"] == ("clarify" if n == 12 else "answered"))
                     n += 1
                     digest.update((key + "\n").encode("ascii"))
-                require(test.wait(timeout=8) == 0 and n == 11)
+                require(test.wait(timeout=8) == 0 and n == 13)
             finally:
                 if test.poll() is None:
                     test.terminate()

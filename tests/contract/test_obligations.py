@@ -1,11 +1,12 @@
 """Independent analytical obligations. All words, labels and aliases here are synthetic."""
 
 import unittest
+from copy import deepcopy
 
 from apps.interactive.constraints import check_conjunction
 from apps.interactive.context import Fragment
 from apps.interactive.entities import value_candidates
-from apps.interactive.planning import resolve, semantic_check
+from apps.interactive.planning import resolve, semantic_check, validated_plan
 from apps.interactive.query import Clarify, compile_query
 from apps.interactive.wire import Column, Context, Table
 from tests.contract.test_interactive import context, plan
@@ -131,6 +132,83 @@ def run_query(q, **kwargs):
 
 
 class Obligations(unittest.TestCase):
+    def test_bound_filter_change_does_not_trust_the_model_flag(self):
+        _, frag, initial = validate(
+            "Minimum premium by division in AUD",
+            filters=[("c2", "eq", "AUD")],
+            groups=["c3"],
+        )
+        saved = {"state": frag.checkpoint(initial)}
+        original = deepcopy(saved)
+        for q in (
+            "Narrow those results to East",
+            "Only East please",
+            "sirf East dikhao",
+            "केवल East दिखाओ",
+        ):
+            request, fragment = prepare(q, prior=saved)
+            for follow in (False, True):
+                raw = candidate(request, filters=[("c3", "eq", "East")], groups=["c3"], follow_up=follow)
+                context, active, plan = validated_plan(raw, request, fragment)
+                result = compile_query(context, active, plan).query
+                self.assertTrue({"AUD", "East"} <= set(result.args.values()))
+                self.assertEqual(plan.measures, initial.measures)
+                self.assertEqual(plan.dimensions, initial.dimensions)
+                self.assertIs(raw.follow_up, follow)
+            for change in (
+                {"measure": ("c1", "max")},
+                {"groups": ["c2"]},
+                {"rank": "top", "limit": 2},
+                {"filters": [("c3", "ne", "East")]},
+                {"calculation": "percent_of_total"},
+                {"date": "c6", "start": "2025-01-01", "end_exclusive": "2026-01-01"},
+                {"filters": []},
+            ):
+                with self.subTest(change=change), self.assertRaises(Clarify):
+                    bad = candidate(
+                        request, **dict({"filters": [("c3", "eq", "East")], "groups": ["c3"]}, **change)
+                    )
+                    validated_plan(bad, request, fragment)
+            self.assertEqual(saved, original)
+        request, fragment = prepare("Maximum fee for East in CHF", prior=saved)
+        next_plan = candidate(
+            request, filters=[("c3", "eq", "East"), ("c2", "eq", "CHF")], measure=("c1", "max")
+        )
+        statement = compile_query(*validated_plan(next_plan, request, fragment)).query
+        self.assertNotIn("AUD", statement.args.values())
+        self.assertNotIn("GROUP BY", statement.sql)
+        self.assertIn("MAX(", statement.sql)
+
+    def test_predicate_only_follow_up_preserves_period_and_rank(self):
+        _, frag, initial = validate(
+            "Top 2 divisions by maximum duration in 2025",
+            groups=["c3"],
+            measure=("c5", "max"),
+            rank="top",
+            limit=2,
+            date="c6",
+            start="2025-01-01",
+            end_exclusive="2026-01-01",
+        )
+        request, fragment = prepare(
+            "Omit Flex from those rows", prior={"state": frag.checkpoint(initial)}
+        )
+        raw = candidate(request, measure=("c5", "max"), filters=[("c4", "ne", "Flex")])
+        _, _, plan = validated_plan(raw, request, fragment)
+        self.assertEqual(
+            (plan.rank, plan.limit, plan.start, plan.end_exclusive),
+            ("top", 2, "2025-01-01", "2026-01-01"),
+        )
+        self.assertEqual(plan.dimensions, ["c3"])
+        for q in ("Keep only Flex for profit", "New domain only Flex", "Keep only Flex for last year"):
+            request, fragment = prepare(q, prior={"state": frag.checkpoint(initial)})
+            with self.subTest(q=q), self.assertRaises(Clarify):
+                validated_plan(
+                    candidate(request, measure=("c5", "max"), filters=[("c4", "eq", "Flex")]),
+                    request,
+                    fragment,
+                )
+
     def test_currency_and_grouping_are_independent(self):
         aud = ("c2", "eq", "AUD")
         lower = ("c4", "ne", "Flex")
