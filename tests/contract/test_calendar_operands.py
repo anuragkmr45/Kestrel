@@ -26,3 +26,18 @@ class CalendarOperands(unittest.TestCase):
         self.assertEqual(self.operands("Mileage over 1987.25"), ["1987.25"])
         self.assertEqual(self.operands("Mileage under 2032"), ["2032"])
         self.assertEqual(self.operands("Mileage for 125 routes"), ["125"])
+
+
+class QuantityOperands(unittest.TestCase):
+    def test_sum_requires_the_bound_additive_operand(self):
+        from apps.interactive.query import Clarify
+        from tests.contract.test_obligations import validate
+
+        for phrase in ("Total number of hours", "Sum of the number of hours", "Sum of hours"):
+            with self.subTest(phrase=phrase):
+                validate(phrase, measure=("c5", "sum"))
+                for wrong in (("c5", "count"), ("c9", "sum"), ("t1", "count")):
+                    with self.assertRaises(Clarify):
+                        validate(phrase, measure=wrong)
+        validate("Number of hours", measure=("c5", "count"))
+        validate("Total number of partners", measure=("c7", "count"))

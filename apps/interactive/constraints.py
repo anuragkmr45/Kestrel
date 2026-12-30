@@ -323,13 +323,25 @@ def null_evidence(ctx, fragment, p, prior, text, fields, scope):
             # alone still requires a count. Never infer a nested count or map a
             # group label to an unrelated numeric column.
             quantity = re.search(
-                r"\b(minimum|min|maximum|max|average|avg|mean|median)\s+number of\s+(?:the\s+)?$",
+                r"\b(minimum|min|maximum|max|average|avg|mean|median|sum|total)\s+(?:of\s+(?:the\s+)?)?number of\s+(?:the\s+)?$",
                 text[:start],
             )
+            # "Total number" can also count entities. Only bind a sum when
+            # one unambiguous field is explicitly additive in this catalogue.
+            if (
+                quantity
+                and quantity[1] == "total"
+                and not any("sum" in refs[key].aggregates for key in ids)
+            ):
+                quantity = None
             if quantity:
-                operation = {"minimum": "min", "maximum": "max", "average": "avg", "mean": "avg"}.get(
-                    quantity[1], quantity[1]
-                )
+                operation = {
+                    "minimum": "min",
+                    "maximum": "max",
+                    "average": "avg",
+                    "mean": "avg",
+                    "total": "sum",
+                }.get(quantity[1], quantity[1])
                 check(
                     len(ids) == 1
                     and refs[next(iter(ids))].type in NUMERIC
