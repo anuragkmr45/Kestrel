@@ -164,8 +164,8 @@
     "note": "MAC-K32-010. 15/15 routes and two lost replies matched to original owner, action, key, turn and revision. All 39 altered bindings held. K25 and joint live journey pending."
   },
   "K33": {
-    "state": "working",
-    "note": "MAC-K33-006 matched GPU-K24-017 to both warning views, the original service span, probe and independent retirement. Await Windows final incident case and disposition."
+    "state": "verified",
+    "note": "MAC-K33-007 matched GPU-K33-006 at ebde763. Successful trace, denial, pressure, BI, redaction and interrupted service with warnings through independent settlement verified."
   },
   "K25": {
     "state": "blocked",

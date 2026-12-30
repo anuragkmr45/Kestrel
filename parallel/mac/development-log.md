@@ -976,3 +976,7 @@ Mac QA on 0f18202. mac-positive-operator-01, MAC-K25-008 and GPU-K25-011. Eight 
 ## K24 and K33 · Matched interruption and final permission removal · 2026-12-30 UTC
 
 Mac BE and OPS at 91636c8 reviewed GPU-K24-017 on the restricted peer at 880b137 against the private drill and mac-recovery-live-01. See mac-recovery-joint-01, MAC-K24-018 and MAC-K33-006. The original died as intended. Health alone did not permit recovery. No duplicate call, new result or unintended effect. Joint final authority, removal, cancelled execution and resource intervals agree. Prior PG17 receipts and independent failure cases remain valid. Keep the route closed and hold the admission on any uncertainty. K24 verified. Pass to K25 and K33. No new live operation or outage replay.
+
+## K33 · Joint incident acceptance · 2026-12-30 UTC
+
+Mac OPS at f553e86 reviewed GPU-K33-006 at ebde763. Matched the successful trace, local queue, BI and unavailable controls and private K24 observations against win-incident-live-01. See mac-incident-joint-01 and MAC-K33-007. Both warnings survived the independent replacement probe. Keep the disabled route on evidence loss. Reuse this trace without another outage. K35 and K36 still need K32.
