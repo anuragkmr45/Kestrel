@@ -4,6 +4,12 @@ Engineering baseline 0.3 for an on-premises conversational analytics product. Ke
 
 **Start here.** Open [the handbook](Handbook.html) in a browser on a disconnected machine, or use the enclosed PDF. The visual diagrams are local files. Keep the folder intact. External references are optional reading on an approved connected workstation. No model weights, package mirrors, production data or credentials are included.
 
+## Follow a live analysis
+
+Start with [one question traced through the code](docs/read-interactive.md). Use the sample rows to predict the answer, then inspect retrieval, validation, SQL and the chart. The [interactive workstream](planning/Interactive.md) links eight acceptance gates and 18 engineering recommendations to the [request flow](diagrams/Interactive.svg), [service diagram](diagrams/Service.svg), [research](docs/interactive-research.md) and [issue register](docs/operations/interactive-issues.csv).
+
+For personal access read [the Mac guide](docs/deployment/human-testing.md). Use the announced session type and cutoff. Live testing needs the supervised Windows GPU service and an authorized sign-in. The deterministic demonstration stays available separately. A QA-only service is reserved for its designated evaluator.
+
 ## Integrated development plan
 
 Use [the 60-task workbook](planning/Kestrel-Task-Tracker-Integrated.xlsx) for assignments and evidence. Read [agent instructions](AGENTS.md), [task briefs](planning/Agent-briefs.md) and [the phase map](diagrams/Delivery.png). The [dependency graph](diagrams/Dependencies.svg) shows exact prerequisites. Amber nodes identify R01 through R17. They count toward completion alongside K01 through K43.

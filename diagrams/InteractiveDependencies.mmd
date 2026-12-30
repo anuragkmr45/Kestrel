@@ -1,0 +1,54 @@
+flowchart TB
+  I01["I01  ·  Scoped catalogue"]
+  E01["E01  ·  I01<br/>Domain selection<br/>Needs I01"]
+  E02["E02  ·  I02<br/>Metric directory<br/>Needs E01"]
+  E03["E03  ·  I02<br/>Entity resolution<br/>Needs E01"]
+  E04["E04  ·  I04<br/>Filter verification<br/>Needs E01 E03"]
+  E05["E05  ·  I04<br/>Missing values<br/>Needs E03 E04"]
+  E06["E06  ·  I04<br/>State changes<br/>Needs E04 E05"]
+  E07["E07  ·  I04<br/>Join grain<br/>Needs E01 E02"]
+  E08["E08  ·  I03<br/>Model planning<br/>Needs E01 E03 E04"]
+  E09["E09  ·  I03<br/>Execution evidence<br/>Needs E08"]
+  E10["E10  ·  I06<br/>Live testing<br/>Needs E08 E09"]
+  E11["E11  ·  I02<br/>Reviewed examples<br/>Needs E01 E02"]
+  E12["E12  ·  I02<br/>Lineage<br/>Needs E01"]
+  E13["E13  ·  I05<br/>Evaluation<br/>Needs E01 E04 E05 E06 E07 E08"]
+  E14["E14  ·  I06<br/>Feedback<br/>Needs E06 E10"]
+  E15["E15  ·  I04<br/>Language parity<br/>Needs E03 E04 E05 E06 E08"]
+  E16["E16  ·  I01<br/>Retrieval trade-offs<br/>Needs E01"]
+  E17["E17  ·  I05<br/>SQL witnesses<br/>Needs E04 E05 E07"]
+  E18["E18  ·  I07<br/>Dashboards<br/>Needs E06 E07"]
+  I01 --> E01
+  E01 --> E02
+  E01 --> E03
+  E03 --> E04
+  E04 --> E05
+  E05 --> E06
+  E02 --> E07
+  E04 --> E08
+  E08 --> E09
+  E09 --> E10
+  E02 --> E11
+  E01 --> E12
+  E06 --> E13
+  E07 --> E13
+  E08 --> E13
+  E06 --> E14
+  E10 --> E14
+  E06 --> E15
+  E08 --> E15
+  E01 --> E16
+  E05 --> E17
+  E07 --> E17
+  E06 --> E18
+  E07 --> E18
+  G["I08  ·  Owner acceptance<br/>All I01–I07 evidence required"]
+  E13 -.-> G
+  E14 -.-> G
+  E18 -.-> G
+  classDef joint fill:#dff4ef,stroke:#217566,color:#103e35
+  classDef mac fill:#ecf4fb,stroke:#356697,color:#133758
+  classDef outcome fill:#17334f,stroke:#17334f,color:#ffffff
+  class E04,E05,E06,E08,E09,E10,E13,E15,E17 joint
+  class E01,E02,E03,E07,E11,E12,E14,E16,E18 mac
+  class I01,G outcome

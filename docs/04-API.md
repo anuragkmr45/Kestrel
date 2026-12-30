@@ -134,3 +134,7 @@ The [cohort exchanges](../examples/api/cohort.json) start with the root branch a
 ## Development checks
 
 R02 maps all 15 operations to handlers, client methods, owners and tests. K07 handles feedback and cancellation. K09 tests client replay and K16 bounds result pages. K18 verifies non-BI routes and K32 completes live coverage. Use R04 on every route.
+
+## Interactive development contract
+
+The [interactive action contract](deployment/interactive-contract.md) documents the dedicated JSON route, authorization, typed proposal and negative receipt. It shares core identity and thread functions. The separate endpoint is excluded from the fixed qualification OpenAPI surface. Read history before deciding how to handle a lost response. An unavailable model cannot trigger a simulated response. See [private feedback](deployment/private-feedback.md) for correction and duplicate behavior.

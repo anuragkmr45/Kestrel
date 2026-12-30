@@ -129,3 +129,11 @@ A cached rollup is eligible only if its metric revision, source watermarks, perm
 ## Development checks
 
 R01 records real approval or a synthetic-only restriction. R06 checks zero, absent, expired and tied values. R07 separates fact volume from schema size. Test page and token budgets independently, then repeat with real catalogue retrieval in K22 and full load in K36.
+
+## Dynamic analytical queries
+
+[Interactive planning](../apps/interactive/planning.py) uses the authorized projection and prior accepted analysis. Names, units, candidate values and link directions come from metadata. Each measure has a grain. Only approved operations on the chosen field or certified metric are eligible. An approved many-to-one join keeps the fact side and requires unique target keys. Multiple matching paths, many-to-many expansion and mismatched currencies need a safe resolution before execution.
+
+The [compiler](../apps/interactive/query.py) resolves local references, quotes trusted identifiers and binds typed parameters. Verify requested predicates independently of the proposed grouping. A minimum in one currency needs a restriction. Grouping by currency does not impose that restriction. Ordinary inequality excludes NULL. Count records, present fields, distinct values and explicitly missing fields separately. Calendar windows use an exclusive end. Percent change uses the absolute prior denominator and leaves zero or missing denominators undefined.
+
+Compare SQLGlot structure, allowed references, query cost, row and byte bounds before publishing a result. [Distribution tests](../checks/interactive_distributions.py) include wrong alternatives. Use [the walkthrough](read-interactive.md) to compare one displayed answer with an independent calculation.

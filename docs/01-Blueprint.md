@@ -126,3 +126,7 @@ For each change, update the schema or contract first, then the reference case, h
 | [Mirabase's context compiler](https://github.com/mirabase/mirabase/blob/v0.12.0/docs/architecture.md) assembles sourced material under a budget. | Compare it as an optional document adapter after proving the simpler path. | Measure complete evidence, tokens, withdrawal delay and cold-start behavior on the same cases. |
 
 These examples guide implementation. Only local comparisons can establish which approach improves this warehouse and these users.
+
+## Dynamic development path
+
+The [interactive path](../diagrams/Interactive.svg) reuses the authenticated application boundary. Separate the complete metadata browser, scoped planning, approved execution and private dashboard services. The [reading guide](read-interactive.md) traces one result from an independently granted relation. The [interactive register](../planning/Interactive.md) records acceptance separately from the original pilot.

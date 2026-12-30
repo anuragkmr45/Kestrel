@@ -13,6 +13,20 @@ Owner expansion on 2026-12-30. This is a separate development workstream. It doe
 | I07 Dashboards | Mac application | In progress | Owner-only dashboards for eligible results, chart selection, edit, filtering, save, reopen and access withdrawal. |
 | I08 Acceptance | Owner and joint QA | Pending | All ten owner checks, secure sign-in, observable live use and session retirement. Completion requires demonstrated evidence. |
 
+## Where to find the current work
+
+Read the [engineering register](Interactive-Engineering.csv) by stable E ID. It links 18 recommendations to eight gates, with owners, machine, dependencies, priority, current behavior, remaining work, positive and negative controls, acceptance criteria, evidence and rollback. The Mac working workbook includes matching **Interactive**, **Engineering**, **Interactive review** and **Issue review** tabs. The first five tabs and 60 historical tasks retain their original structure. The pilot count and the interactive assessment have separate denominators.
+
+| Question | Source |
+|---|---|
+| How does the product decide whether to query? | [Walk a real result through the repository](../docs/read-interactive.md) and [request flow](../diagrams/Interactive.svg) |
+| Who owns the next check? | [Extension graph](../diagrams/InteractiveDependencies.svg) and [engineering register](Interactive-Engineering.csv) |
+| Which inputs can cross a machine boundary? | [Application and model contract](../docs/deployment/interactive-contract.md) and [resident sequence](../diagrams/Service.svg) |
+| How are failures recorded and scored? | [Issue register](../docs/operations/interactive-issues.csv) and [evaluation guide](../docs/operations/interactive-evaluation.md) |
+| Which design choices need evidence? | [Research and decisions](../docs/interactive-research.md) |
+
+A dependency names the capability a check exercises. Closing E17, for example, verifies the independent SQL suite on the listed operations. It does not certify every question under E04. The graph omits redundant arrows when a path already connects the same prerequisites. Every node lists its direct inputs. Blue means Mac, green means both hosts. I08 separately requires all seven preceding gates and owner review. The working states are Verified, Partially implemented, In progress, Pending, Blocked and Deferred.
+
 ## Boundary audit
 
 | Class | Existing boundary | Action |
@@ -41,7 +55,7 @@ flowchart LR
     R --> C
 ```
 
-Current security handoff is [MAC-HUMAN-014](../parallel/mac/handoffs/K36.md). Keep the existing conversation environment independent of verification and model sessions.
+The first multi-domain security handoff was [MAC-HUMAN-014](../parallel/mac/handoffs/K36.md). Keep the existing conversation environment independent of verification and model sessions.
 
 ## Local integration record · 2026-12-30
 
@@ -107,3 +121,32 @@ MAC-RESIDENT-005 and GPU-CONTINUOUS-005 agree. The first grouped maximum matched
 The Mac now checks whether an explicit predicate edit is fully grounded in the last accepted checkpoint even when the proposal restates the full plan. An unrequested change of measure, grouping, relationship, ranking or period must clarify. Every predicate still goes through the independent field, polarity and value checks. A new business question receives no implicit carry-over from this rule. The application and the proof workspace have separate immutable release selectors. Revert to the previous verified selection only during an idle maintenance window.
 
 Apple Silicon with PostgreSQL 17. The obligation and interactive contract suites passed 17 cases including independent domains, conflicting changes and language variants. The isolated checks.continuous_browser.exercise initially asserted an unpaged history. The check now opens the earlier page before and after browser close. All 13 controlled responses reconciled, including a correct filtered SQL result after an omitted continuation flag and safe refusal of a changed measure. No automatic retry. A new live proof under fresh authority is pending.
+
+## Acceptance record for the extension
+
+### Discovery, scope and query tests
+
+On synthetic PostgreSQL, lexical retrieval found 44 of 48 required relation occurrences in the first five candidates across 28 questions. Bounded expansion covered 48 of 48. These are separate measurements. No vector baseline has run. The full metric directory and exact lookups are independent of the five-measure default model budget. E02 passed with later pages and withdrawal. E11 and E12 keep reviewed explanation, provenance and permissions separate from executable business definitions. E14 records a private response-level report and a reversible reviewed annotation. The release includes independent denial cases for stale or inaccessible sources.
+
+E17 matched 120 PostgreSQL comparisons on the Mac, including 30 signed-change rankings across five rollback populations. All 21 deliberately wrong alternatives differed on at least one population. The independent Windows rational oracle and the Mac's 14 linked-state checks and five holds are separate. See MAC-E17-001, GPU-E17-002 and GPU-E09-001. E04, E05, E06 and E15 still require live cross-language and multi-turn evidence. An unsupported ordinal or unclear period must clarify.
+
+### Closed personal interval and previous automated assessment
+
+Both hosts confirmed the guarded interval opened on 2026-12-30 at 12:23:33 UTC after two fresh browser answers. The per-basin minimum returned three correct rows. Keeping only Reed returned 14 and changed the validated predicate. A forced credential rotation and browser reopen preserved the result. The four personal operations produced one result, two clarifications and one measured rejection. No personal accuracy score was assigned.
+
+The next 50 positions on that route were automated. All 25 numerical results matched independent PostgreSQL answers. The other 25 were clarifications, including one expected mixed-currency hold. Only 10 of 15 follow-ups with usable prior context were correct. Another eight follow-ups lacked a usable first answer. Preserve all 50 positions and keep them out of human acceptance.
+
+The owner requested early closure for one separately authorized QA release. The Mac closed admission at 13:34:18 UTC. Windows completed removal at 13:34:35 UTC. Independent journals reconciled 56 ordered dispatches across eight epochs, including two proofs and one metered rejection. Post-proof totals were 72,687 input and 5,422 generated tokens. No gap in this interval. The earlier interrupted conversation remains isolated and read-only. See MAC-RELIABILITY-008, GPU-RELIABILITY-007 and MAC-RELIABILITY-009.
+
+
+### Unused QA preparation
+
+The first Windows permission prompt closed before elevation. No rule, grant, model call or panel reservation resulted. Both workspaces stayed offline. Windows retired its unused worker and retained the disabled store. The attended preparation requires a distinct identity, a verified empty prior attempt, effective bounded permission and fresh peer confirmation. See GPU-RELIABILITY-009A through 009D, QA-RELIABILITY-008 and MAC-RELIABILITY-009A.
+
+### Chart selection across private saves
+
+At 124dd7e the isolated Chrome check selected maximum units per SKU but reopened a chart of total units. The same grouped PostgreSQL result reopened with maximum selected after 466e6e4. The correction also passed incompatible chart, duplicate, withdrawal and revision checks under transaction rollback. The 15 older cards kept their default series. The original secondary choice cannot be inferred from those cards. This is local contract evidence and leaves the deployed QA release unchanged.
+
+### QA-only commitment and browser controls
+
+The attended Windows private permission passed effective readback. One restricted enrollment restored the prior Git key set on consumption. At 14:01:23 UTC on 30 December 2026, both operators committed the QA-only interval ending at 20:01:23 UTC. The application attached three seconds later. Chrome matched PostgreSQL for maximum samples by basin, with Aspen 20, Meridian 9 and Reed 25. After credential rotation the follow-up kept only Aspen and returned 20. The two answers used 2,247 input and 180 output tokens, with 5,213 ms and 4,006 ms measured by the application. Reopening Chrome confirmed history. Both proof receipts matched the same Windows resident. The 70 reserved questions have a separate denominator. No personal use or time extension. See MAC-RELIABILITY-010 and 011, and GPU-RELIABILITY-010 and 011.

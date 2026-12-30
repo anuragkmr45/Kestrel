@@ -1,0 +1,43 @@
+sequenceDiagram
+  participant B as Proof browser
+  participant M as Mac operator
+  participant W as Windows supervisor
+  participant P as Authorized workspace
+  Note over M,W: Owner scope and effective UAC required
+  W->>M: One authenticated opening with a fresh server request
+  M->>W: Issue epoch 1 and verify identity
+  B->>M: Fresh analytical question
+  M->>W: Authenticated probe then one original plan
+  W-->>M: Structured proposal and measured tokens
+  M-->>B: Validate plan, execute SQL and compare rows
+  M->>W: Pause, reconcile, issue epoch 2 on the same worker
+  B->>M: Same-thread follow-up
+  M->>W: New authenticated probe and generation
+  W-->>M: Structured change
+  M-->>B: Check filter, SQL and displayed result
+  B->>M: Close and reopen verified history
+  alt Any disagreement or unknown outcome
+    M-->>W: Withdraw, retain partial evidence, no replay
+  else All independent checks agree
+    M->>W: Commit two matches and ordered receipt digest
+    W-->>M: One fixed UTC start and end
+    M->>P: Attach one approved session
+    loop While the original service interval is valid
+      P->>M: Independent request, current authorization
+      M->>W: One bounded pair per accepted request
+      alt Authenticated completion
+        W-->>M: Structured plan
+        M-->>P: Validated result or clarification
+      else Confirmed invalid plan
+        W-->>M: Metered rejection
+        M->>W: Require idle ordered digest match
+        M-->>P: No analytical SQL or state advance
+      else Unknown or withdrawn
+        M-->>P: Hold, preserve evidence, no replay
+      end
+      M->>W: Heartbeat, drain and rotate credentials as needed
+    end
+    Note over M,P: Sign-in renews inside the fixed window. The same worker stays loaded across browser closes.
+    M-->>P: Close admission, preserve conversation records
+    Note over M,W: Both enforce expiry and verify retirement.
+  end

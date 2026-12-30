@@ -80,3 +80,9 @@ The first chart compares the 2025 India top five against their own 2024 values. 
 ## Development checks
 
 R08 authenticates the private endpoint before K21. R11 preserves lexical retrieval and the 4B fallback. K26 tests the optional challenger. K28 uses disposable drafts only. R12 verifies that restriction. K29 must reconcile lost writes before K31. R13 checks native links, caches and prior revisions before K32.
+
+## Live interactive planner and result cards
+
+The [interactive planner contract](deployment/interactive-contract.md) uses a scoped v3 projection with dynamic field, dimension, metric, relationship and value references. A single approved 4B worker returns a measured proposal over the private channel. The Mac independently decides whether a plan can run. The [service sequence](../diagrams/Service.svg) shows the two fresh browser proofs, rotation, observed rejection, uncertainty and retirement.
+
+The [interactive interface](../apps/web/interactive/_next/static/workspace.js) offers eligible views of the authorized result. Validate the shape, units, supported aggregation and truncation before selecting an axis or stacking series. Save cards explicitly. Check ownership, exact result, current access, command identity and revision when editing or reopening. A private analytical card does not publish a BI object.
