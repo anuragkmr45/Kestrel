@@ -13,7 +13,7 @@ from apps import migrate
 from apps.interactive import query
 from apps.interactive.catalogue import snapshot
 from apps.interactive.context import project
-from apps.interactive.install import profile
+from apps.interactive.install import profile, sync
 from apps.interactive.planning import present, validated_plan
 from apps.interactive.wire import Proposal
 from warehouse.compiler import Budget
@@ -49,11 +49,14 @@ class Analyst:
         follow=False,
         ranking=0,
         date_column="",
+        focus=None,
         negative=False,
     ):
         previous = deepcopy(self.saved)
         policy = snapshot(self.db)
-        ctx, fragment = project(self.db, policy, question=text, today="2031-04-05", saved=self.saved)
+        ctx, fragment = project(
+            self.db, policy, question=text, today="2031-04-05", saved=self.saved, focus=focus
+        )
         refs = ctx.refs()
         names = {x.name: x.id for x in [*ctx.tables, *ctx.columns, *ctx.metrics]}
         base = names[source]
@@ -124,6 +127,111 @@ class Analyst:
         )
         self.saved = response.result
         self.checks += 1
+
+
+def verify_qualified():
+    """A selected source must agree with every named relation and the exact operand."""
+    require(
+        profile() == "local_test" and os.environ["KESTREL_INTERACTIVE"].startswith("kestrel-live-check-")
+    )
+    with migrate.admin("warehouse", migrate.WAREHOUSE) as db, db.transaction(force_rollback=True):
+        db.execute("SET LOCAL ROLE k_warehouse_owner")
+        db.execute("SET LOCAL search_path=pg_catalog")
+        db.execute("SET LOCAL lock_timeout='2s'")
+        db.execute("SET LOCAL statement_timeout='4s'")
+        db.execute("""
+            CREATE SCHEMA cycling;
+            CREATE TABLE cycling.outings (
+                outing_id integer PRIMARY KEY, trail text NOT NULL, ridden_on date NOT NULL,
+                pedal_turns integer, distance_covered integer, hidden_note text
+            );
+            GRANT USAGE ON SCHEMA cycling TO k_executor;
+            GRANT SELECT(outing_id,trail,ridden_on,pedal_turns,distance_covered) ON cycling.outings TO k_executor;
+            INSERT INTO insight.domain(namespace,label,classification) VALUES ('cycling'::regnamespace,'Cycling','synthetic');
+            INSERT INTO insight.field VALUES
+             ('cycling.outings'::regclass,2,'{"roles":["group","filter"],"values":["Bluff","Slope","Marsh"]}'),
+             ('cycling.outings'::regclass,3,'{"roles":["group","date","filter"],"aggregates":["count","min","max"]}'),
+             ('cycling.outings'::regclass,4,'{"roles":["filter"],"unit":"turns","aggregates":["count","sum","avg","max","min"]}'),
+             ('cycling.outings'::regclass,5,'{"roles":["filter"],"unit":"metres","aggregates":["count","sum","avg","max","min"]}');
+            INSERT INTO insight.metric VALUES
+             ('cycling.outings'::regclass,'route_progress',1,true,'{
+                "description":"Total distance recorded on outings.","grain":"outing",
+                "requires":["distance_covered","ridden_on"],"unit":"metres","operation":"sum",
+                "field":"distance_covered","date":"ridden_on","dimensions":["trail","ridden_on"],
+                "timezone":"UTC","calendar":"gregorian"}');
+            INSERT INTO cycling.outings VALUES
+             (1,'Bluff','2030-04-03',18,29),(2,'Slope','2030-05-01',21,41),
+             (3,'Bluff','2030-05-04',40,77),(4,'Marsh','2031-01-14',11,NULL),
+             (5,'Slope','2031-02-16',61,80),(6,'Marsh','2031-02-19',10,9);
+        """)
+        sync(db)
+        db.execute("""SELECT set_config('kestrel.tenant_id',tenant::text,true),
+                      set_config('kestrel.principal_id',principal::text,true),
+                      set_config('kestrel.scope_ref',scope,true) FROM insight.subject""")
+        db.execute("SET LOCAL ROLE k_executor")
+        source = "cycling.outings"
+        oid = db.execute("SELECT 'cycling.outings'::regclass::oid").fetchone()[0]
+        sql = "SELECT trail,max(distance_covered) FROM cycling.outings {where} GROUP BY trail ORDER BY trail"
+        known = sql.format(where="")
+        require(db.execute(known).fetchall() != db.execute(known.replace("max(", "sum(")).fetchall())
+        passed = held = 0
+        for marker in ("in", "from"):
+            a = Analyst(db)
+            question = f"Report maximum distance covered by trail {marker} {source}."
+            ctx, _ = project(db, snapshot(db), question=question, today="2031-04-05", focus=oid)
+            require(
+                [t.name for t in ctx.tables] == [source]
+                and len(ctx.metrics) == 1
+                and len(ctx.columns) == 5
+            )
+            require(all(c.name != "hidden_note" for c in ctx.columns))
+            for change in (
+                {"measure": "route_progress", "agg": "metric", "group": ["trail"]},
+                {"measure": "distance_covered", "agg": "sum", "group": ["trail"]},
+                {"measure": "distance_covered", "agg": "max", "group": []},
+            ):
+                a.turn(question, source, None, **change, focus=oid, negative=True)
+            for variant in (
+                "diving.outings",
+                "cycling.outings_extra",
+                "cycling.outings.hidden_note",
+                "cycling.outings.trail.unknown",
+                "cycling.outings for Atlantis",
+            ):
+                a.turn(
+                    question.replace(source, variant),
+                    source,
+                    None,
+                    measure="distance_covered",
+                    agg="max",
+                    group=["trail"],
+                    focus=oid,
+                    negative=True,
+                )
+            a.turn(
+                question,
+                source,
+                known,
+                measure="distance_covered",
+                agg="max",
+                group=["trail"],
+                focus=oid,
+            )
+            for filters in ([], [("trail", "ne", "Slope")]):
+                a.turn(
+                    "Limit this to Slope.", source, None, conditions=filters, follow=True, negative=True
+                )
+            a.turn(
+                "Limit this to Slope.",
+                source,
+                sql.format(where="WHERE trail='Slope'"),
+                conditions=[("trail", "eq", "Slope")],
+                follow=True,
+            )
+            passed += a.checks
+            held += a.held
+        require(passed == 4 and held == 20)
+        print("PASS", passed, "qualified-source reference queries and", held, "holds")
 
 
 def verify():
@@ -314,3 +422,4 @@ def verify():
 
 if __name__ == "__main__":
     verify()
+    verify_qualified()
