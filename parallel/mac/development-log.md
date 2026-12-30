@@ -972,3 +972,7 @@ Mac BE and OPS. The approved fresh activation used GPU-K24-015/016, the exact Ma
 ## K25 · Frozen annual comparison prepared · 2026-12-30 UTC
 
 Mac QA on 0f18202. mac-positive-operator-01, MAC-K25-008 and GPU-K25-011. Eight focused scoring and closure tests including changed type, order, digest and missing evidence. The 52-case PG17 and loopback suite recorded exact positive and two held positions in separate runs after the keyed lookup correction. The inactive operator used an isolated dummy authorization store, temporary loopback identity and 134 candidate inputs. Actual operator framing, cleanup and database roles passed. No service identity or private record in Git. Keep the harness unregistered and the prior images unchanged. The live run requires its own grant after joint K24.
+
+## K24 and K33 · Matched interruption and final permission removal · 2026-12-30 UTC
+
+Mac BE and OPS at 91636c8 reviewed GPU-K24-017 on the restricted peer at 880b137 against the private drill and mac-recovery-live-01. See mac-recovery-joint-01, MAC-K24-018 and MAC-K33-006. The original died as intended. Health alone did not permit recovery. No duplicate call, new result or unintended effect. Joint final authority, removal, cancelled execution and resource intervals agree. Prior PG17 receipts and independent failure cases remain valid. Keep the route closed and hold the admission on any uncertainty. K24 verified. Pass to K25 and K33. No new live operation or outage replay.

@@ -132,8 +132,8 @@
     "note": "MAC-R09-005 and GPU-R09-005 at 51fda73. Five real delayed proposals, two current, three held, two child denials, two invalid before queue. PG17 before and after matched."
   },
   "K24": {
-    "state": "working",
-    "note": "MAC-K24-017. One interrupted execution and one probe-only replacement matched. Settled once, original INR 350 preserved, local access retired. Await final Windows confirmation."
+    "state": "verified",
+    "note": "MAC-K24-018 matched GPU-K24-017 at 880b137. Original-key recovery, scope checks, one interrupt, health-only replacement, settlement and independent retirements passed."
   },
   "K28": {
     "state": "verified",
@@ -164,12 +164,12 @@
     "note": "MAC-K32-010. 15/15 routes and two lost replies matched to original owner, action, key, turn and revision. All 39 altered bindings held. K25 and joint live journey pending."
   },
   "K33": {
-    "state": "blocked",
-    "note": "MAC-K33-005. Both observers retained the warning until settlement. No effect after interruption. K24 and Windows resource and withdrawal review pending."
+    "state": "working",
+    "note": "MAC-K33-006 matched GPU-K24-017 to both warning views, the original service span, probe and independent retirement. Await Windows final incident case and disposition."
   },
   "K25": {
     "state": "blocked",
-    "note": "MAC-K25-008. Two PG17 branches, frozen digests, scoped scoring and one-shot local TLS operator passed. Await joint K24, separate effective permission and live paired results."
+    "note": "K18 and K24 verified. MAC-K25-008 prepared. Await separately scoped effective Windows permission, activation request and actual ten-position comparison."
   },
   "K34": {
     "state": "blocked",
