@@ -4,7 +4,7 @@ import re
 from collections import defaultdict
 
 from apps.interactive.language import cues, literal
-from apps.interactive.query import check, typed
+from apps.interactive.query import NUMERIC, check, typed
 from apps.interactive.wire import Column, Table, ordered_links
 
 _NEG = r"(?:exclude|excluding|except|without|skip|omit|omitting|leave out|other than|but not|not|remove|drop|apart from|neither|besides)"
@@ -319,6 +319,24 @@ def null_evidence(ctx, fragment, p, prior, text, fields, scope):
         check(all(m.aggregate != "count_distinct" for m in p.measures), "metric")
     if not expected and re.search(r"\b(?:count|many|number)\b", text):
         for start, end, ids in fields:
+            # A named numerical quantity can itself be aggregated. "Number of"
+            # alone still requires a count. Never infer a nested count or map a
+            # group label to an unrelated numeric column.
+            quantity = re.search(
+                r"\b(minimum|min|maximum|max|average|avg|mean|median)\s+number of\s+(?:the\s+)?$",
+                text[:start],
+            )
+            if quantity:
+                operation = {"minimum": "min", "maximum": "max", "average": "avg", "mean": "avg"}.get(
+                    quantity[1], quantity[1]
+                )
+                check(
+                    len(ids) == 1
+                    and refs[next(iter(ids))].type in NUMERIC
+                    and any(m.ref in ids and m.aggregate == operation for m in p.measures),
+                    "metric",
+                )
+                continue
             if re.search(
                 r"\b(?:count|count of|how many|number of)\s+(?:(?:distinct|unique|non[- ]null|the)\s+)?$",
                 text[:start],

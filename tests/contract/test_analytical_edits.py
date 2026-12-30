@@ -72,6 +72,19 @@ class DeltaTests(unittest.TestCase):
 
 
 class EntityEvidence(unittest.TestCase):
+    def test_number_of_with_a_quantity_is_not_a_count_operator(self):
+        for word, op in (("Minimum", "min"), ("Maximum", "max"), ("Mean", "avg")):
+            text = f"{word} number of hours by division"
+            validate(text, measure=("c5", op), groups=["c3"])
+            for wrong in (("c5", "count"), ("c9", op), ("t1", "count")):
+                with self.assertRaises(Clarify):
+                    validate(text, measure=wrong, groups=["c3"])
+        with self.assertRaises(Clarify):
+            validate("Minimum number of agencies", measure=("t1", "count"))
+        validate("Number of hours", measure=("c5", "count"))
+        with self.assertRaises(Clarify):
+            validate("Number of hours", measure=("c5", "avg"))
+
     def test_qualified_columns_cannot_be_replaced_by_a_similar_field(self):
         for name in ("care.claims.duration", "care.claims.unreleased", "other.claims.score"):
             ctx, frag = prepare(f"Count {name} and show the score")
