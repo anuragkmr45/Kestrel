@@ -2,16 +2,17 @@
 
 import unittest
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from uuid import uuid4
 
 from apps.interactive.catalogue import annotation
 from apps.interactive.context import Fragment
 from apps.interactive.query import check_sql, compile_query, periods
-from apps.interactive.wire import CAPABILITIES, Context, Proposal
-from checks.interactive_operator import VariableDelivery
+from apps.interactive.wire import CAPABILITIES, MASK, Context, Proposal
+from checks.interactive_operator import VariableDelivery, dynamic_runtime
 from checks.positive_delivery import Receipt
+from src.kestrel.adapters.inference.analysis import BASELINE
 from src.kestrel.adapters.inference.private import Unavailable
 from src.kestrel.http.contract import encode
 
@@ -156,6 +157,28 @@ class DynamicTests(unittest.TestCase):
             (date(2032, 1, 1), date(2032, 4, 1)),
         )
         self.assertEqual(periods(date(2040, 1, 1), date(2041, 1, 1), "prior_year")[0], date(2039, 1, 1))
+
+    def test_runtime(self):
+        now = datetime.now(UTC)
+        fields = ("model_revision", "tokenizer_sha256", "template_blob", "engine")
+        runtime = {
+            **dict(zip(fields, BASELINE, strict=True)),
+            "run_id": str(uuid4()),
+            "expires_at": (now + timedelta(seconds=447)).isoformat(),
+        }
+        info = {"run_id": runtime["run_id"], "runtime": runtime, "sampler_sha256": MASK}
+        expiry = now + timedelta(seconds=800)
+        ok = dynamic_runtime(encode(info), expires=expiry, policy=MASK)
+        self.assertEqual(str(ok.run_id), runtime["run_id"])
+        for delta in (
+            {"sampler_sha256": "0" * 64},
+            {"run_id": str(uuid4())},
+            {"runtime": {**runtime, "engine": "other"}},
+        ):
+            with self.assertRaises(Unavailable):
+                dynamic_runtime(encode({**info, **delta}), expires=expiry, policy=MASK)
+        with self.assertRaises(Unavailable):
+            dynamic_runtime(encode(info), expires=now + timedelta(seconds=485), policy=MASK)
 
     def test_explicit_end(self):
         run = uuid4()

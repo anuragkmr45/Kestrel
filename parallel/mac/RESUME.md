@@ -23,6 +23,10 @@
 - **Windows** Reviewed through 2ac1408. GPU-K19-REPEAT-008 confirmed the original before and after pair on an orderly restart. Preserve the separate failed boot. No repeat. Docker and restricted Git recovered. Keep the single-device runtime constraints and disabled export.
 - **R08** [MAC-R08-017 and 018](handoffs/inference-contract.md) on c468629 and fc9e1d1 matched GPU-R08-025 and 026. Both final authorities passed. One issuance, five transports, four distinct settled dispatches, one correlation. Service material and both temporary permissions retired. Keep both closed grants and all receipts. Do not issue, probe or replay.
 
+## Current priority · dynamic interactive analytics
+
+Use the [separate engineering register](../../planning/Interactive.md) and [MAC-HUMAN-008](handoffs/K36.md). Human testing on the existing simulation remains separate. No K35 execution, K36 load measurements or competing model work. The signed-in browser proof is staged on the dedicated live proof project from 8fd855e. The local private operator is inactive. Check current grants, effective Windows permission, policy pin and handoffs before activation. Never repeat an ambiguous submission. Keep the personal interval separate. The pilot counts above do not measure this expansion.
+
 ## Resume
 
 ```sh

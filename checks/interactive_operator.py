@@ -5,17 +5,37 @@ import re
 import select
 import subprocess
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from time import monotonic, time
 from uuid import UUID, uuid4
 
 from apps.interactive.wire import Completion, Context
 from checks.one_turn import SingleTurn
-from checks.ordered import TrialGrant, require
+from checks.ordered import TrialGrant, require, uuid4_text
+from checks.paired_model import observation
+from checks.paired_retirement import frame
 from checks.positive_delivery import Delivery, Receipt
 from src.kestrel.adapters.inference.private import TurnBudget, Unavailable
 from src.kestrel.adapters.inference.projection import LIVE_HEALTH
 from src.kestrel.http.contract import decode, encode
+
+
+def dynamic_runtime(raw, *, expires, policy):
+    """Bind the reviewed decoder policy independently of the runtime supplied by the gateway."""
+    info = frame(raw, ("run_id", "runtime", "sampler_sha256"))
+    require(
+        uuid4_text(info["run_id"])
+        and type(policy) is str
+        and re.fullmatch("[a-f0-9]{64}", policy)
+        and info["sampler_sha256"] == policy
+    )
+    runtime = observation(encode(info["runtime"], 2048), trusted_run=UUID(info["run_id"]))
+    require(
+        420 < (runtime.expires_at - datetime.now(UTC)).total_seconds() <= 450
+        and runtime.expires_at + timedelta(seconds=40) < expires
+    )
+    return runtime
 
 
 class VariableDelivery(Delivery):
