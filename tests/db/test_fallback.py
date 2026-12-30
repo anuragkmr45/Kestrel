@@ -1,8 +1,7 @@
 from unittest.mock import patch
 
 from checks.catalogue import publisher, refresh
-from checks.fallback import measure
-from checks.scale_domains import stub_tokens
+from checks.fallback import catalogue_tokens, measure
 from src.kestrel.catalogue import Catalogue
 from src.kestrel.evidence import retrieve
 from src.kestrel.store import service_pool
@@ -21,6 +20,22 @@ class Fallback(DatabaseCase):
         self.assertEqual(observed["failed"], [])
         self.assertEqual((observed["complete"], observed["required"]), (6, 6))
         self.assertEqual((observed["abstained"], observed["prohibited"]), (4, 4))
+        self.assertEqual((observed["peak_units"], observed["peak_tokens"]), (88, 25))
+        self.assertEqual(observed["repairs"], 7)
+
+    async def test_repaired_path_must_fit_the_measured_budget(self):
+        for cap in (25, 24):
+            bundle = retrieve(
+                self.index,
+                self.actor,
+                ("sales amount", "invoice date"),
+                count_tokens=catalogue_tokens,
+                budget=cap,
+            )
+            self.assertEqual(bundle.repairs, 1)
+            self.assertEqual(bundle.clarify, cap == 24)
+            self.assertEqual(bundle.release, self.release if cap == 25 else None)
+            self.assertEqual(bundle.tokens, 25 if cap == 25 else 0)
 
     async def test_withdraw_alias_in_repair(self):
         self.addCleanup(refresh, self.admin)
@@ -37,7 +52,7 @@ class Fallback(DatabaseCase):
 
         with patch.object(self.index, "search", side_effect=revoke):
             got = retrieve(
-                self.index, self.actor, ("sales amount", "invoice date"), count_tokens=stub_tokens
+                self.index, self.actor, ("sales amount", "invoice date"), count_tokens=catalogue_tokens
             )
         self.assertTrue(got.clarify)
         self.assertEqual(got.repairs, 1)
@@ -52,7 +67,7 @@ class Fallback(DatabaseCase):
 
         with patch.object(self.index, "search", side_effect=retire):
             got = retrieve(
-                self.index, self.actor, ("sales amount", "invoice date"), count_tokens=stub_tokens
+                self.index, self.actor, ("sales amount", "invoice date"), count_tokens=catalogue_tokens
             )
         self.assertTrue(got.clarify)
         self.assertEqual(got.tokens, 0)

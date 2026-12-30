@@ -834,3 +834,7 @@ Mac integration, 4f0ebea and peer ce1334a. Python 3.12 ARM64, scoped local mTLS,
 ## K21 · Listener lifetime parity and failure contract · 2026-12-30 UTC
 
 Mac b27a90b reviewed GPU-K21-015 at 27a18a5. Matched the inactive runtime envelope to the peer's strict lower limit and 300-second upper limit. Seven disposable time checks and a fresh loopback operator rehearsal with the changed envelope passed. Matching execution, no duplicate, private cleanup and original dummy grant restored. MAC-K21-011 documents the exact dispositions. No authorization change or real operation. Remain disabled until Windows OPS attests the effective route.
+
+## R11 · Measured lexical baseline · mac-fallback-02 · 2026-12-30 UTC
+
+Mac AI, a57acd7, peer 27a18a5. In checks/fallback.py use only the measured encodings for the exact two authorised catalogue paths. Retain the original byte counter separately from path tokens. Same selection policy, untouched evaluation families. On ARM64 Python 3.12 and PG17, `python -B -m checks.fallback`, test_fallback.py under tests/contract, `python -B checks/isolated_pg.py --app-only --pattern test_fallback.py` (four), lint and checks/verify.py passed. See MAC-R11-002 for the 6/6, 4/4 and negative controls. The 24-token case must produce no path. The 25-token case must match the active release. Reject any unfamiliar path. On rollback keep exact and lexical retrieval, use mac-fallback-01 for the historical byte observations and leave the model disabled. Windows AI review requested. R11 remains blocked.

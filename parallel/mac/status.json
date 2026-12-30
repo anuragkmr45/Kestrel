@@ -121,7 +121,7 @@
   },
   "R11": {
     "state": "blocked",
-    "note": "mac-fallback-01. K22 joint baseline frozen. 6/6 complete and 4/4 abstentions on PG17. K21 and Windows restart and rollback evidence outstanding."
+    "note": "mac-fallback-02. Frozen K22 paths on PG17, 6/6 complete, 4/4 abstentions and seven repairs. Both paths measured 25 tokens. K21 and Windows restart and rollback evidence pending."
   },
   "K23": {
     "state": "blocked",
