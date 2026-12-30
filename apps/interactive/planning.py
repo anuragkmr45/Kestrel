@@ -8,6 +8,7 @@ from apps.interactive.catalogue import browse, permit, references, snapshot
 from apps.interactive.changes import all_periods, checkpoint_change, direct_aggregate, operand_slot
 from apps.interactive.constraints import clear_scope, predicate_text
 from apps.interactive.entities import projected_matches, vocabulary
+from apps.interactive.inspection import verify_inspection
 from apps.interactive.intent import verify_intent
 from apps.interactive.language import cues, folded, literal, noun_forms
 from apps.interactive.period_check import calendar_mentions
@@ -819,6 +820,7 @@ def answer(proposal, request, fragment, warehouse, actor, *, scope, cancel):
             return schema(p, request, fragment, warehouse, actor)
         if p.intent in ("visualize", "explain", "sql", "dashboard"):
             _, saved = previous(request, fragment)
+            verify_inspection(request, p)
             result = saved.copy()
             if p.intent == "sql":
                 permit(fragment.access.inspect and result.get("sql"))

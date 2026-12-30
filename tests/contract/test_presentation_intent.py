@@ -1,0 +1,79 @@
+"""An empty analytical payload does not authorize recycling a previous answer."""
+
+import unittest
+from copy import deepcopy
+from dataclasses import replace
+from types import SimpleNamespace
+
+from apps.interactive.planning import answer
+from tests.contract.test_interactive import plan
+from tests.contract.test_obligations import prepare, validate
+
+
+class InspectionTests(unittest.TestCase):
+    def setUp(self):
+        _, frag, first = validate("Sum duration by division", measure=("c5", "sum"), groups=["c3"])
+        self.saved = {
+            "state": frag.checkpoint(first),
+            "summary": "Earlier answer",
+            "kind": "query",
+            "rows": [["Northern", "20"]],
+            "types": ["text", "number"],
+            "dimensions": 1,
+            "plan": {"definitions": []},
+            "sql": "SELECT 1",
+            "chart": "bar",
+        }
+        self.before = deepcopy(self.saved)
+
+    def call(self, question, intent="visualize", chart="bar"):
+        ctx, frag = prepare(question, prior=self.saved)
+        frag = replace(frag, access=SimpleNamespace(inspect=True, scope_version=1))
+        p = plan(
+            intent=intent,
+            chart=chart,
+            source="",
+            edit="inherit",
+            filters=[],
+            links=[],
+            dimensions=[],
+            measures=[],
+        )
+        return answer(p, ctx, frag, None, None, scope=1, cancel=None)
+
+    def tearDown(self):
+        self.assertEqual(self.saved, self.before)
+
+    def test_presentation_only(self):
+        for question, intent in (
+            ("Plot it", "visualize"),
+            ("Show a bar chart", "visualize"),
+            ("Show the SQL", "sql"),
+            ("Explain the calculation", "explain"),
+            ("Save this to my dashboard", "dashboard"),
+            ("चार्ट दिखाओ", "visualize"),
+            ("ise graph mein dikhao", "visualize"),
+        ):
+            with self.subTest(question=question):
+                reply = self.call(question, intent)
+                self.assertEqual(reply.phase, "answered")
+                self.assertEqual(reply.result["inspection"], intent)
+
+    def test_no_unverified_reuse(self):
+        for intent in ("visualize", "explain", "dashboard", "sql"):
+            for question in (
+                "Only East",
+                "Plot those above 100",
+                "Show the SQL for each division",
+                "Explain last quarter",
+                "Save only the top three to my dashboard",
+                "Graph by tier",
+                "दक्षिण का चार्ट दिखाओ",
+                "Only East by tier",
+                "Remove the previous restriction",
+            ):
+                with self.subTest(question=question, intent=intent):
+                    result = self.call(question, intent)
+                    self.assertEqual(result.phase, "clarify")
+                    self.assertIsNone(result.result)
+        self.assertEqual(self.call("Use a line chart").phase, "clarify")
