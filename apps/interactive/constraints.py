@@ -3,7 +3,7 @@
 import re
 from collections import defaultdict
 
-from apps.interactive.language import cues, literal
+from apps.interactive.language import cues, literal, noun_forms
 from apps.interactive.period_check import calendar_numbers
 from apps.interactive.query import NUMERIC, check, typed
 from apps.interactive.wire import Column, Table, ordered_links
@@ -70,11 +70,14 @@ def names_for(ctx, fragment, scope):
 def find_fields(text, names):
     # Keep the longest label at each occurrence. A shared alias is ambiguous.
     hits = []
-    for name in sorted(names, key=len, reverse=True):
-        for form in (name, name + "s"):
-            for m in re.finditer(literal(form), text):
-                if not any(i < m.end() and j > m.start() for i, j, _ in hits):
-                    hits.append((m.start(), m.end(), names[name]))
+    forms = defaultdict(set)
+    for name, keys in names.items():
+        for form in noun_forms(name):
+            forms[form].update(keys)
+    for form in sorted(forms, key=len, reverse=True):
+        for m in re.finditer(literal(form), text):
+            if not any(i < m.end() and j > m.start() for i, j, _ in hits):
+                hits.append((m.start(), m.end(), names.get(form) or forms[form]))
     return sorted(hits)
 
 

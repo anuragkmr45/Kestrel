@@ -11,6 +11,32 @@ def folded(value):
     )
 
 
+def noun_forms(label):
+    """Only validated catalogue labels can bind. Never inflect actual parameter values."""
+    name = folded(label)
+    yield name
+    prefix, _, tail = name.rpartition(" ")
+    if not re.fullmatch(r"[a-z]{2,60}", tail):
+        return
+    head = prefix + " " if prefix else ""
+    if tail.endswith("ies") and len(tail) > 3:
+        yield head + tail[:-3] + "y"
+    elif re.search(r"[^aeiou]y$", tail):
+        yield head + tail[:-1] + "ies"
+    elif tail.endswith(("ss", "x", "sh", "ch", "us")):
+        yield name + "es"
+    elif tail.endswith(("sses", "xes", "shes", "ches", "uses")):
+        yield name[:-2]
+        yield name[:-1]
+    elif tail.endswith("sis"):
+        yield name[:-2] + "es"
+    elif tail.endswith("s"):
+        if len(tail) > 3 and not tail.endswith("is"):
+            yield name[:-1]
+    else:
+        yield name + "s"
+
+
 def literal(value):
     # Devanagari vowel marks must stay attached to the base consonant.
     return r"(?<![\w\u0900-\u097f])" + re.escape(folded(value)) + r"(?![\w\u0900-\u097f])"

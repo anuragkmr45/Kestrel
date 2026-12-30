@@ -4,10 +4,10 @@ import re
 from dataclasses import dataclass, replace
 from decimal import Decimal
 
-from apps.interactive.catalogue import browse, permit, references, snapshot, terms
+from apps.interactive.catalogue import browse, permit, references, snapshot
 from apps.interactive.constraints import clear_scope, predicate_text
 from apps.interactive.intent import verify_intent
-from apps.interactive.language import cues, literal
+from apps.interactive.language import cues, folded, literal, noun_forms
 from apps.interactive.query import NUMERIC, Clarify, check, execute
 from apps.interactive.wire import Column, Filter, Metric, Proposal, Table, Value, ordered_links
 from src.kestrel.http.contract import encode
@@ -383,8 +383,7 @@ def semantic_check(ctx, fragment, plan, raw):
     """Reject an omitted concrete constraint or an ungrounded metric, without a question script."""
     refs = ctx.refs()
     verify_paths(ctx, fragment, plan, raw)
-    question = ctx.question.casefold()
-    words = set(terms(question))
+    words = set(re.findall(r"[\w\u0900-\u097f]+", folded(ctx.question)))
     for item in plan.measures:
         ref = refs[item.ref]
         if isinstance(ref, Table):
@@ -397,7 +396,7 @@ def semantic_check(ctx, fragment, plan, raw):
             sources.append(ref.description)
         else:
             sources.append(info["description"])
-        evidence = set(terms(" ".join(sources))) - {
+        evidence = set(re.findall(r"[\w\u0900-\u097f]+", folded(" ".join(sources)))) - {
             "of",
             "to",
             "for",
@@ -417,7 +416,7 @@ def semantic_check(ctx, fragment, plan, raw):
             "count",
             "only",
         }
-        check(any(t in words or t + "s" in words or t.rstrip("s") in words for t in evidence), "metric")
+        check(any(form in words for t in evidence for form in noun_forms(t)), "metric")
 
     used_tables = {plan.source}
     for _, target, _ in ordered_links(plan.source, plan.links, refs):

@@ -6,6 +6,7 @@ from datetime import datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from apps.interactive.language import folded, noun_forms
 from apps.interactive.wire import clean, valid
 from src.kestrel.http.contract import encode
 
@@ -160,6 +161,15 @@ def identifiers(text):
     return list(dict.fromkeys(raw + phrases))[:96]
 
 
+def requested_names(text):
+    """Bounded hints for fields and aliases. Exact spellings stay first."""
+    words = re.findall(r"[\w\u0900-\u097f]+", folded(text))[:48]
+    base = identifiers(text)
+    phrases = [" ".join(words[i : i + n]) for n in (1, 2, 3, 4) for i in range(len(words) - n + 1)]
+    variants = [form for term in phrases for form in noun_forms(term) if form != term]
+    return list(dict.fromkeys(base + phrases + variants + [v.replace(" ", "_") for v in variants]))[:256]
+
+
 def query_keys(text):
     return [k for k in terms(text) if (len(k) > 1 or k.isdecimal()) and k.isalnum() and k not in _GLUE][
         :24
@@ -305,13 +315,62 @@ def relationships(db, ids, *, both=True):
     ).fetchall()
 
 
+def related_mentions(db, candidates, text):
+    """Rescue a named dimension on a low-scoring, already reachable source.
+
+    Point lookups use the existing RLS postings. A description match alone
+    must not add a relation. Direction and cardinality are checked at planning.
+    """
+    valid(len(candidates) <= 32)
+    if not candidates:
+        return set()
+    names = requested_names(text)
+    keys = query_keys(text)
+    if not keys:
+        return set()
+    rows = db.execute(
+        """WITH needles AS (
+               SELECT 'i:'||s AS needle FROM unnest(%s::text[]) s
+               UNION SELECT 'w:'||s FROM unnest(tsvector_to_array(to_tsvector('english',%s))) s
+           ), hits AS MATERIALIZED (
+               SELECT DISTINCT p.relation,p.item FROM needles
+               CROSS JOIN LATERAL (
+                   SELECT relation,item FROM insight.posting
+                   WHERE term=needle AND relation=ANY(%s::oid[]) AND category='column'
+                   ORDER BY relation,item LIMIT 32
+               ) p ORDER BY p.relation,p.item LIMIT 256
+           )
+           SELECT DISTINCT h.relation FROM hits h
+           CROSS JOIN LATERAL (
+                SELECT label,detail FROM insight.document d
+                WHERE (d.relation,d.category,d.item)=(h.relation,'column',h.item) LIMIT 1
+           ) d
+           WHERE lower(d.label)=ANY(%s::text[]) OR EXISTS (
+               SELECT FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(d.detail->'rules'->'aliases')='array'
+                    THEN d.detail->'rules'->'aliases' ELSE '[]'::jsonb END) a
+               WHERE lower(a.value)=ANY(%s::text[])
+           ) ORDER BY h.relation LIMIT 32""",
+        (
+            [k for k in names if " " not in k and k not in _GLUE][:96],
+            " ".join(keys),
+            candidates,
+            names,
+            names,
+        ),
+    ).fetchall()
+    return {oid for (oid,) in rows}
+
+
 def entries(db, relation, category, *, cap=16, after="", prefer=None, labels=None):
     valid(category in ("column", "metric") and 1 <= cap <= 64)
     return db.execute(
         """SELECT item,label,detail FROM insight.document
         WHERE relation=%s AND category=%s AND item>%s
         ORDER BY (item=ANY(%s::text[])) DESC,(lower(label)=ANY(%s::text[])) DESC,
-            (coalesce(detail->'rules'->'aliases',detail->'aliases','[]'::jsonb) ?| %s::text[]) DESC,
+            (EXISTS(SELECT FROM jsonb_array_elements_text(
+                CASE WHEN jsonb_typeof(detail->'rules'->'aliases')='array' THEN detail->'rules'->'aliases'
+                     WHEN jsonb_typeof(detail->'aliases')='array' THEN detail->'aliases' ELSE '[]'::jsonb END) a
+                WHERE lower(a.value)=ANY(%s::text[]))) DESC,
             CASE WHEN category='column' THEN item::int END,item LIMIT %s""",
         (relation, category, after, prefer or [], labels or [], labels or [], cap),
     ).fetchall()

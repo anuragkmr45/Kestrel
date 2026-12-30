@@ -11,8 +11,10 @@ from apps.interactive.catalogue import (
     permit,
     query_keys,
     rank,
+    related_mentions,
     relations,
     relationships,
+    requested_names,
     snapshot,
     source,
     terms,
@@ -198,9 +200,15 @@ def select_tables(db, question, focus, saved, bounds):
             if not found:
                 break
             frontier = found[:12]
-        for oid, score in ranked:
+        # A high-scoring measure must not hide a directly requested field on
+        # another authorized relation. Also works with a qualified or selected root.
+        threshold = min(11, ranked[0][1] * 0.40) if ranked else 0.0
+        strong = {oid for oid, score in ranked if score >= threshold}
+        possible = [k for k in paths if k not in ids and k not in strong][:32]
+        direct = related_mentions(db, possible, question)
+        for oid in dict.fromkeys([oid for oid, _ in ranked] + sorted(direct)):
             path = paths.get(oid)
-            if not path or score < min(11, ranked[0][1] * 0.40):
+            if not path or oid not in strong | direct:
                 continue
             if len(set(ids).union(path)) <= bounds.tables:
                 for k in path:
@@ -271,6 +279,20 @@ def relevant_metrics(question, metrics, old, oid):
     return selected
 
 
+def metric_description(raw, definition):
+    """Represent the approved operation and aliases inside the existing v3 budget."""
+    kind = raw["operation"]
+    field = annotation(raw["field"], 48)
+    grain = annotation(raw["grain"], 48)
+    suffix = f" v{raw['version']}, per {grain}."
+    if field:
+        suffix += f" {kind}({field})." if not raw.get("subtract") else f" {kind} of difference."
+    aliases = annotation(", ".join(raw.get("aliases", [])), 48)
+    if aliases:
+        suffix += f" Also called {aliases}."
+    return definition[: 240 - len(suffix)].rstrip() + suffix
+
+
 def project(
     db, access, *, question, today, focus=None, saved=None, summary="", recent=(), bounds=Bounds()
 ):
@@ -294,7 +316,7 @@ def project(
     available_edges = relationships(db, list(ids))
     edges = available_edges[: bounds.links]
     old = list(saved["state"]["bindings"].values()) if saved else []
-    labels = identifiers(question)
+    labels = requested_names(question)
     projected = []
     columns = {}
     registry = {}
@@ -374,12 +396,13 @@ def project(
             definition = annotation(raw["description"], 150)
             if not definition:
                 continue
+            description = metric_description(raw, definition)
             metrics.append(
                 Metric(
                     id=key,
                     table=k,
                     name=name,
-                    definition=f"{definition} v{raw['version']}, per {raw['grain']}.",
+                    definition=description,
                     unit=raw["unit"],
                     date=visible.get(raw.get("date"), ""),
                     dimensions=dimensions,
