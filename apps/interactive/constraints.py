@@ -5,7 +5,7 @@ from collections import defaultdict
 from itertools import pairwise
 
 from apps.interactive.language import cues, literal, noun_forms
-from apps.interactive.period_check import calendar_mentions, calendar_numbers
+from apps.interactive.period_check import calendar_mentions, calendar_numbers, period_offset
 from apps.interactive.query import NUMERIC, check, typed
 from apps.interactive.ranking import direction
 from apps.interactive.wire import Column, Table, ordered_links
@@ -229,7 +229,10 @@ def group_evidence(ctx, fragment, p, prior, text, fields):
     ranked = any(direction(text))
     # A missing relation or unknown dimension cannot turn a breakdown into
     # a scalar answer or repeat an earlier grouping unchanged.
+    shift = period_offset(text)
     for marker in re.finditer(r"\b(?:by|per|for each|each|every)\s+(?:the\s+)?", text):
+        if shift and shift[0] <= marker.start() < shift[1]:
+            continue
         pos = marker.end()
         if re.match(r"(?:day|week|month|quarter|year)s?\b", text[pos:]):
             continue

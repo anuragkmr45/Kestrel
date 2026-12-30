@@ -17,9 +17,10 @@ from checks.paired_model import observation
 from src.kestrel.adapters.inference.analysis import BASELINE
 from src.kestrel.http.contract import decode, encode
 
-# GPU-CONTINUOUS-012. Only the resident opener uses this reviewed policy.
-# Hash the LF-normalized catalogue scope, constraints and planner, separated by NUL.
-RESIDENT_POLICY = "4547be459dfa21e0443be66f4dc613a7f1675814fcdec5570b17a5cfb6ec3136"
+# GPU-RELIABILITY-004. The new resident opener must match the peer's exact policy.
+# In order, LF-normalize catalogue_scope, plan_labels, plan_periods, plan_constraints
+# and dynamic_plan, then hash their bytes joined with one NUL per boundary.
+RESIDENT_POLICY = "661a0494719f959e7d0daeb0f8f93d217b43e576bb424b36cbcec8c2f5212d1f"
 
 
 def moment(value):

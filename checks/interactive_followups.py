@@ -154,6 +154,37 @@ def verify():
             date_column="posted",
         )
         a.turn(
+            "Shift that window one year forward",
+            inventory,
+            None,
+            follow=True,
+            period=("2024-01-01", "2025-01-01"),
+            negative=True,
+        )
+        a.turn(
+            "Shift that window one year forward",
+            inventory,
+            initial.replace("2024", "2025"),
+            follow=True,
+            period=("2025-01-01", "2026-01-01"),
+        )
+        a.turn(
+            "Which item was second highest by total quantity?",
+            inventory,
+            None,
+            ranking=1,
+            follow=True,
+            negative=True,
+        )
+        a.turn(
+            "Go back four quarters",
+            inventory,
+            initial,
+            period=("2024-01-01", "2025-01-01"),
+            measure="units",
+            date_column="posted",
+        )
+        a.turn(
             "And during 2025?",
             inventory,
             initial.replace("2024", "2025"),
@@ -271,7 +302,7 @@ def verify():
             joined=True,
             follow=True,
         )
-        require(a.checks == 12 and a.held == 3)
+        require(a.checks == 14 and a.held == 5)
         print(
             "PASS",
             a.checks,

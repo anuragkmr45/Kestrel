@@ -11,7 +11,7 @@ from datetime import date, timedelta
 from apps.interactive.constraints import find_fields, names_for, verify_predicates
 from apps.interactive.language import cues
 from apps.interactive.measure_check import verify_measures
-from apps.interactive.period_check import exact, explicit_dates
+from apps.interactive.period_check import exact, explicit_dates, period_offset, verify_offset
 from apps.interactive.query import calendar_shift, check, periods
 from apps.interactive.ranking import verify_ranking
 from apps.interactive.wire import Metric
@@ -130,6 +130,11 @@ def time_evidence(ctx, p, raw, words):
     )
     # Short rolling ranges and calendar ranges are not interchangeable.
     rolling = re.search(r"\b(last|previous|past|next)\s+(\d+)\s+(day|week|month|quarter|year)s?\b", text)
+    shift = period_offset(text)
+    if shift:
+        check(not dated and not relative and not rolling and not compare, "date")
+        verify_offset(p, previous, shift)
+        dated = True
     if rolling:
         direction, length, unit = rolling.groups()
         check(not dated and not relative and unit == "day" and 1 <= int(length) <= 366, "date")

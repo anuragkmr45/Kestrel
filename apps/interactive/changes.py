@@ -8,7 +8,7 @@ import re
 
 from apps.interactive.constraints import find_fields, names_for
 from apps.interactive.language import cues, literal
-from apps.interactive.period_check import calendar_mentions
+from apps.interactive.period_check import calendar_mentions, period_offset
 from apps.interactive.query import check
 from apps.interactive.ranking import direction, requested_limit
 from apps.interactive.wire import Proposal
@@ -105,6 +105,10 @@ def checkpoint_change(p, ctx, fragment):
 
     dates = list(calendar_mentions(text))
     rest = list(text)
+    shift = period_offset(text)
+    if shift:
+        a, b, _, _ = shift
+        rest[a:b] = " " * (b - a)
     for match in dates:
         rest[match.start() : match.end()] = " " * (match.end() - match.start())
     targets, remaining = group_slots("".join(rest), ctx, fragment)
@@ -112,7 +116,7 @@ def checkpoint_change(p, ctx, fragment):
         if f.value:
             remaining = re.sub(literal(cues(ctx.refs()[f.value].label)), " ", remaining)
     words = set(re.findall(r"[\w\u0900-\u097f]+", remaining))
-    period = bool(dates or _RELATIVE.search(text) or words & _PERIOD or all_periods(ctx))
+    period = bool(shift or dates or _RELATIVE.search(text) or words & _PERIOD or all_periods(ctx))
     compare = bool(words & _COMPARISON)
     grouping = bool(targets and words & _GROUP)
     ranking = any(direction(text))
@@ -120,6 +124,9 @@ def checkpoint_change(p, ctx, fragment):
     if not (period or grouping or compare or ranking or op):
         return p
     allowed = _GLUE | _GROUP | _PERIOD | _COMPARISON | {"years", "periods", "time"}
+    if shift:
+        allowed |= {"go", "window", "shift", "slide", "advance", "push", "roll", "interval", "timeframe"}
+        check(not (words - allowed or words & {"or", "not"} or targets), "date")
     if ranking:
         # Numeric cardinality is verified again against the resolved rank.
         if requested_limit(text) is not None:

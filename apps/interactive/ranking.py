@@ -2,20 +2,34 @@
 
 import re
 
-from apps.interactive.language import cues
+from apps.interactive.language import COUNT_WORDS, cues
+from apps.interactive.period_check import calendar_mentions
 from apps.interactive.query import check
 
 _HIGH = r"(?:top|highest|greatest|largest|biggest|longest|leading|best|most)"
 _LOW = r"(?:bottom|lowest|least|smallest|fewest|shortest|trailing|worst)"
-_COUNTERS = {}
-for terms in (
-    "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty",
-    "एक दो तीन चार पांच छह सात आठ नौ दस",
-    "ek do teen chaar paanch chhe saat aath nau das",
-):
-    _COUNTERS.update({word: i for i, word in enumerate(terms.split(), 1)})
-_COUNTERS.update({"पाँच": 5, "छः": 6, "panch": 5, "char": 4, "chhah": 6})
-_QUANTITY = r"(?P<n>\d{1,4}|" + "|".join(_COUNTERS) + r")(?![\w\u0900-\u097f])"
+_QUANTITY = r"(?P<n>\d{1,4}|" + "|".join(COUNT_WORDS) + r")(?![\w\u0900-\u097f])"
+
+
+# The v3 plan supports "top N" and equal leaders, but no ordinal row selector.
+# Remove only recognized date expressions, e.g. "second quarter of 2031".
+_ORDINAL = re.compile(
+    r"(?<![\w\u0900-\u097f])(?:\d+(?:st|nd|rd|th)|second|third|fourth|fifth|sixth|seventh|eighth|ninth|"
+    r"tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|"
+    r"twentieth|thirtieth|fortieth|fiftieth|sixtieth|seventieth|eightieth|ninetieth|hundredth|nth|"
+    r"runner[s]?[- ]up|penultimate|दूसर[ाेी]|तीसर[ाेी]|चौथ[ाेी]|पांचव[ाेी]|द्वितीय|तृतीय|"
+    r"d(?:oo|u)sr[aie]|teesr[iae]|tisr[iae]|chauth[iae])(?![\w\u0900-\u097f])"
+    r"|\bnext[- ](?:highest|lowest|best|worst|largest|smallest)\b"
+    r"|\b(?:rank(?:ed|ing)?|position|place)\s*(?:number|no\.?|#|=)?\s*\d+\b"
+    r"|#\s*\d+\b"
+)
+
+
+def check_ordinals(text):
+    remainder = list(text)
+    for span in calendar_mentions(text):
+        remainder[span.start() : span.end()] = " " * (span.end() - span.start())
+    check(not _ORDINAL.search("".join(remainder)), "grouping")
 
 
 def direction(text):
@@ -45,7 +59,7 @@ def requested_limit(text):
     ):
         for match in re.finditer(pattern, text):
             n = match["n"]
-            candidates.add(int(n) if n.isdecimal() else _COUNTERS[n])
+            candidates.add(int(n) if n.isdecimal() else COUNT_WORDS[n])
     check(len(candidates) <= 1, "grouping")
     return next(iter(candidates), None)
 
@@ -64,6 +78,7 @@ def include_ties(ctx, fragment, p, raw):
 def verify_ranking(ctx, p, raw):
     text = cues(ctx.question)
     prior = ctx.state if raw.follow_up else None
+    check_ordinals(text)
     high, low = direction(text)
     count = requested_limit(text)
     same = bool(prior and (p.rank, p.limit) == (prior.rank, prior.limit))

@@ -141,6 +141,122 @@ class CheckpointChanges(unittest.TestCase):
             with self.assertRaises(Clarify):
                 self.change("Use the mean instead", measure=wrong, follow_up=True)
 
+    def test_offsets_are_relative_to_previous_verified_range(self):
+        for words, a, b in (
+            ("Move the window one year forward", "2032-01-01", "2033-01-01"),
+            ("Two years later", "2033-01-01", "2034-01-01"),
+            ("A year earlier", "2030-01-01", "2031-01-01"),
+            ("Shift it forward by two quarters", "2031-07-01", "2032-07-01"),
+            ("3 months back", "2030-10-01", "2031-10-01"),
+            ("Go back one week", "2030-12-25", "2031-12-25"),
+            ("Advance by a month", "2031-02-01", "2032-02-01"),
+            ("Move it 2 days ahead", "2031-01-03", "2032-01-03"),
+            ("दो साल बाद", "2033-01-01", "2034-01-01"),
+            ("Ek saal pehle", "2030-01-01", "2031-01-01"),
+        ):
+            with self.subTest(words=words):
+                opts = {"start": a, "end_exclusive": b, "date": "c6"}
+                for follow in (False, True):
+                    p, filters, _ = self.change(words, follow_up=follow, **opts)
+                    self.assertEqual((p.start, p.end_exclusive), (a, b))
+                    self.assertEqual(p.dimensions, ["c3"])
+                    self.assertEqual(filters, {("c2", "eq", "AUD"), ("c4", "ne", "Flex")})
+                for bad in (
+                    {"start": "2031-01-01", "end_exclusive": "2032-01-01"},
+                    {"end_exclusive": b[:-2] + "02" if b[-2:] != "02" else b[:-2] + "04"},
+                    {"groups": ["c2"]},
+                    {"measure": ("c5", "max")},
+                    {"order": "desc"},
+                ):
+                    with self.assertRaises(Clarify):
+                        self.change(words, follow_up=True, **{**opts, **bad})
+        for text in ("Two years later", "A year earlier"):
+            with self.assertRaises(Clarify):
+                self.change(
+                    text, follow_up=True, date="c6", start="2032-01-01", end_exclusive="2033-01-01"
+                )
+            with self.assertRaises(Clarify):
+                self.change(text, follow_up=True)
+        _, _, unanchored = self.change("All available dates", follow_up=True, measure=None)
+        with self.assertRaises(Clarify):
+            self.change(
+                "Two months later",
+                saved=unanchored,
+                follow_up=True,
+                date="c6",
+                start="2032-03-01",
+                end_exclusive="2032-04-01",
+            )
+        for text in (
+            "One year earlier and 3 months later",
+            "Move two years",
+            "Zero years later",
+            "Two years ago",
+            "A year later than 2028",
+            "A year later from now",
+            "One year forward or one year back",
+        ):
+            with self.subTest(text=text), self.assertRaises(Clarify):
+                self.change(
+                    text, follow_up=True, date="c6", start="2031-01-01", end_exclusive="2032-01-01"
+                )
+
+    def test_shift_from_selected_month_and_across_leap_day(self):
+        _, _, february = self.change(
+            "Use February 2032",
+            follow_up=True,
+            date="c6",
+            start="2032-02-01",
+            end_exclusive="2032-03-01",
+        )
+        p, _, _ = self.change(
+            "One month later",
+            saved=february,
+            follow_up=True,
+            measure=None,
+            start="2032-03-01",
+            end_exclusive="2032-04-01",
+        )
+        self.assertEqual(p.start, "2032-03-01")
+        _, _, leap = self.change(
+            "On 2032-02-29", date="c6", follow_up=True, start="2032-02-29", end_exclusive="2032-03-01"
+        )
+        with self.assertRaises(Clarify):
+            self.change(
+                "One year later",
+                saved=leap,
+                follow_up=True,
+                start="2033-02-28",
+                end_exclusive="2033-03-01",
+            )
+
+    def test_ordinal_is_neither_the_leader_nor_a_count(self):
+        for text in (
+            "Which division was second highest by duration?",
+            "Which division was 2nd highest by duration?",
+            "Which division was third-best by duration?",
+            "Which division ranked 2 by duration?",
+            "What is the runner-up division by duration?",
+            "Show division #2 by duration",
+            "कौन सा विभाग दूसरे स्थान पर था?",
+            "Kaun sa department dusra tha?",
+        ):
+            for rank, count in (("none", 0), ("top", 1), ("top", 2), ("top", 3)):
+                with self.subTest(text=text, rank=rank, count=count), self.assertRaises(Clarify):
+                    self.change(text, follow_up=True, rank=rank, limit=count)
+        ranked, _, _ = self.change(
+            "The two highest divisions by total duration", follow_up=True, rank="top", limit=2
+        )
+        self.assertEqual(ranked.limit, 2)
+        p, _, _ = self.change(
+            "For the second quarter of 2032",
+            follow_up=True,
+            date="c6",
+            start="2032-04-01",
+            end_exclusive="2032-07-01",
+        )
+        self.assertEqual(p.start, "2032-04-01")
+
     def test_numeric_top_and_accidental_other_changes(self):
         p, f, top = self.change("Just show the top two", rank="top", limit=2, order="desc")
         self.assertEqual(p.dimensions, ["c3"])

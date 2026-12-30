@@ -4,6 +4,7 @@ import calendar
 import re
 from datetime import date, timedelta
 
+from apps.interactive.language import COUNT_WORDS
 from apps.interactive.query import calendar_shift, check, periods
 
 # Calendar vocabulary is separate from business aliases. Only a dated expression
@@ -112,6 +113,100 @@ def window(match):
 
 def exact(p, start, end):
     check((p.start, p.end_exclusive) == (start.isoformat(), end.isoformat()), "date")
+
+
+# An offset moves the accepted interval. Clock-relative expressions such as
+# "last month" and explicit calendar ranges have different anchors.
+_LATER = frozenset(
+    ("forward", "forwards", "later", "ahead", "advance", "after", "aage", "baad", "आगे", "बाद")
+)
+_EARLIER = frozenset(
+    ("backward", "backwards", "earlier", "back", "before", "pehle", "pichhe", "peeche", "पहले", "पीछे")
+)
+_SHIFT = re.compile(
+    r"(?<![\w\u0900-\u097f])(?:" + "|".join(sorted(_LATER | _EARLIER)) + r")(?![\w\u0900-\u097f])"
+)
+_DURATION = re.compile(
+    r"(?<![\w.\-+\u0900-\u097f])(\d{1,4}|a|an|"
+    + "|".join(COUNT_WORDS)
+    + r")\s+(year|quarter|month|week|day)s?\b"
+)
+
+
+def period_offset(text):
+    """Recognize a single directed amount, without choosing any dates for the planner."""
+    directions = list(_SHIFT.finditer(text))
+    units = list(_DURATION.finditer(text))
+    if not directions and not re.search(r"\b(?:move|shift|slide|roll|advance|push|ago)\b", text):
+        return None
+    pairs = []
+    for marker in directions:
+        for amount in units:
+            if marker.end() <= amount.start():
+                gap = text[marker.end() : amount.start()]
+            elif amount.end() <= marker.start():
+                gap = text[amount.end() : marker.start()]
+            else:
+                continue
+            if re.fullmatch(r"\s+(?:by\s+)?", gap):
+                pairs.append((marker, amount))
+    if not pairs:
+        check(
+            not re.search(r"\b(?:years?|quarters?|weeks?|months?|days?|window|period)\b", text)
+            or not (
+                units
+                or re.search(
+                    r"\b(?:forward|forwards|backward|backwards|earlier|later|ahead|ago)\b", text
+                )
+            ),
+            "date",
+        )
+        return None
+    check(len(pairs) == len(units) == len(directions) == 1, "date")
+    check(
+        not re.search(r"\b(?:from now|current|nowadays|ago|last|next|today|yesterday|tomorrow)\b", text),
+        "date",
+    )
+    marker, amount = pairs[0]
+    word, unit = amount.groups()
+    number = int(word) if word.isdecimal() else COUNT_WORDS.get(word, 1)
+    check(1 <= number <= 366, "date")
+    sign = 1 if marker[0] in _LATER else -1
+    return min(marker.start(), amount.start()), max(marker.end(), amount.end()), sign * number, unit
+
+
+def verify_offset(p, previous, shift):
+    check(previous and previous.start and p.source == previous.source, "date")
+    # An offset-only edit has no mandate to replace a measure, cohort or dimension.
+    for key in (
+        "date",
+        "measures",
+        "dimensions",
+        "filters",
+        "grain",
+        "calculation",
+        "comparison",
+        "rank",
+        "limit",
+        "order",
+        "links",
+    ):
+        check(getattr(previous, key) == getattr(p, key), "date")
+    _, _, count, unit = shift
+    months = count * {"year": 12, "quarter": 3, "month": 1}.get(unit, 0)
+    result = []
+    for value in (previous.start, previous.end_exclusive):
+        anchor = date.fromisoformat(value)
+        if months:
+            target = calendar_shift(anchor, months)
+            # A clipped end of month can change the intended reporting window.
+            check(calendar_shift(target, -months) == anchor, "date")
+        else:
+            ordinal = anchor.toordinal() + count * (7 if unit == "week" else 1)
+            check(1 <= ordinal <= date.max.toordinal(), "date")
+            target = date.fromordinal(ordinal)
+        result.append(target)
+    exact(p, *result)
 
 
 def explicit_dates(p, text, today):

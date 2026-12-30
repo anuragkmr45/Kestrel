@@ -170,6 +170,8 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
         for patch in (
             {"sampler_sha256": "0" * 64},
             {"sampler_sha256": MASK},
+            # The previous resident remains pinned in its own immutable process.
+            {"sampler_sha256": "4547be459dfa21e0443be66f4dc613a7f1675814fcdec5570b17a5cfb6ec3136"},
             {"run_id": str(uuid4())},
             {"extra": True},
             {"utc": (self.now - timedelta(minutes=1)).isoformat()},

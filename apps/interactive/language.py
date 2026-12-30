@@ -42,6 +42,15 @@ def literal(value):
     return r"(?<![\w\u0900-\u097f])" + re.escape(folded(value)) + r"(?![\w\u0900-\u097f])"
 
 
+COUNT_WORDS = {}
+for terms in (
+    "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty",
+    "एक दो तीन चार पांच छह सात आठ नौ दस",
+    "ek do teen chaar paanch chhe saat aath nau das",
+):
+    COUNT_WORDS.update({word: i for i, word in enumerate(terms.split(), 1)})
+COUNT_WORDS.update({"पाँच": 5, "छः": 6, "panch": 5, "char": 4, "chhah": 6})
+
 _WORDS = {
     "count": ("गिनती", "गिनें", "कितने", "कितनी", "kitni", "kitne", "sankhya", "संख्या"),
     "distinct": ("अलग-अलग", "भिन्न", "alag alag", "alag-alag"),
