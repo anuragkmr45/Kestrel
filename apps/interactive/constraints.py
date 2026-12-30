@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 
 from apps.interactive.language import cues, literal
+from apps.interactive.period_check import calendar_numbers
 from apps.interactive.query import NUMERIC, check, typed
 from apps.interactive.wire import Column, Table, ordered_links
 
@@ -443,7 +444,10 @@ def verify_predicates(ctx, fragment, p, raw):
         fixed = predicates if m == p.measures[0] else fixed & predicates
     # Read numeric operands independently. Do not mistake a year or a rank limit for a threshold.
     numbers = {key for key in visible if refs[key].type in ("integer", "number")}
+    temporal = calendar_numbers(text)
     for m in _NUMBER.finditer(text):
+        if m.span() in temporal:
+            continue
         before, after = text[: m.start()], text[m.end() :]
         if re.search(r"\b(?:top|bottom|first|last|which|best|worst)\s+$", before):
             continue

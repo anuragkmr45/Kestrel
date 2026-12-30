@@ -2,7 +2,6 @@
 
 import re
 from dataclasses import dataclass, replace
-from datetime import date, timedelta
 from decimal import Decimal
 
 from apps.interactive.catalogue import browse, permit, references, snapshot, terms
@@ -419,13 +418,7 @@ def semantic_check(ctx, fragment, plan, raw):
             "only",
         }
         check(any(t in words or t + "s" in words or t.rstrip("s") in words for t in evidence), "metric")
-    year_tokens = {int(n) for n in re.findall(r"(?<![\d.])([1-9]\d{3})(?![\d.])", question)}
-    if plan.start and year_tokens:
-        low, high = (
-            date.fromisoformat(plan.start),
-            date.fromisoformat(plan.end_exclusive) - timedelta(days=1),
-        )
-        check(any(low.year <= n <= high.year for n in year_tokens), "date")
+
     used_tables = {plan.source}
     for _, target, _ in ordered_links(plan.source, plan.links, refs):
         used_tables.add(target)

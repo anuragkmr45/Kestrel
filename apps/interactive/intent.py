@@ -5,14 +5,13 @@ different period. Compare supported language cues against a common representatio
 permissions, units, ranking caps and type checks apply to all languages in the core validator.
 """
 
-import calendar
 import re
 from datetime import date, timedelta
 
-from apps.interactive.catalogue import terms
-from apps.interactive.constraints import verify_predicates
+from apps.interactive.constraints import find_fields, names_for, verify_predicates
 from apps.interactive.language import cues
-from apps.interactive.query import calendar_shift, check
+from apps.interactive.period_check import exact, explicit_dates
+from apps.interactive.query import calendar_shift, check, periods
 from apps.interactive.wire import Metric
 
 _AGGREGATION = {
@@ -55,6 +54,19 @@ def boundaries(today, unit):
     return today, 0
 
 
+def verify_date_field(ctx, fragment, p, raw):
+    if not p.start and p.grain == "none":
+        return
+    date_fields = {c.id for c in ctx.columns if c.table == p.source and "date" in c.roles}
+    # Publication order is not a business rule for choosing between two dates.
+    direct = find_fields(cues(ctx.question), names_for(ctx, fragment, {p.source}))
+    named = {k for _, _, ids in direct for k in ids & date_fields}
+    defaults = {ctx.refs()[m.ref].date for m in p.measures if isinstance(ctx.refs()[m.ref], Metric)}
+    inherited = {ctx.state.date} if raw.follow_up and ctx.state.date else set()
+    allowed = named or defaults or inherited or date_fields
+    check(allowed == {p.date} and p.date in date_fields, "date")
+
+
 def time_evidence(ctx, p, raw, words):
     text = cues(ctx.question)
     previous = ctx.state if raw.follow_up else None
@@ -85,95 +97,116 @@ def time_evidence(ctx, p, raw, words):
     for grain, adj in _GRAINS.items():
         if adj in words or re.search(r"\b(?:by|per|each|every)\s+" + grain + r"s?\b", text):
             check(p.grain == grain, "grouping")
-    # Respect explicitly supplied calendar years. A numeric comparison can also contain
-    # four digits, so do not turn a bound value into a date requirement.
-    filter_numbers = {ctx.refs()[f.value].label for f in p.filters if f.value}
-    years = {
-        v
-        for v in re.findall(r"(?<!\w)(?<!\d\.)([1-9]\d{3})(?!\w|\.\d)", text)
-        if v not in filter_numbers
-    }
-    if years:
-        check(p.start, "date")
-        start = date.fromisoformat(p.start)
-        last = date.fromisoformat(p.end_exclusive) - timedelta(days=1)
-        covered = set(range(start.year, last.year + 1))
-        if p.comparison == "prior_year":
-            covered |= {v - 1 for v in covered}
-        check(all(int(n) in covered for n in years), "date")
-        if len(years) == 1:
-            month_names = {s.casefold() for s in (*calendar.month_name[1:], *calendar.month_abbr[1:])}
-            specific = words & (
-                month_names
-                | {
-                    "first",
-                    "last",
-                    "half",
-                    "since",
-                    "until",
-                    "before",
-                    "after",
-                    "from",
-                    "through",
-                    "quarter",
-                    "q1",
-                    "q2",
-                    "q3",
-                    "q4",
-                    "ytd",
-                }
-            )
-            if not specific and not re.search(r"\d{4}[-/]\d", text):
-                requested = int(next(iter(years)))
-                check(start == date(requested, 1, 1) and last == date(requested, 12, 31), "date")
-    dates = re.findall(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)", text)
-    if dates:
-        check(p.start, "date")
+    dated = explicit_dates(p, text, today)
+    relative = re.findall(
+        r"\b(last|prior|previous|this|current|next)\s+(year|month|week|quarter|day)\b", text
+    )
+    compare = bool(
+        words
+        & {
+            "compare",
+            "compared",
+            "comparing",
+            "versus",
+            "vs",
+            "comparison",
+            "growth",
+            "decline",
+            "increase",
+            "decrease",
+            "difference",
+            "yoy",
+            "qoq",
+            "mom",
+        }
+    )
+    compare |= bool(
+        re.search(
+            r"\b(?:percentage|percent|annual|yearly|monthly|quarterly|annualized|how (?:did|has).{1,50})\s+change\b",
+            text,
+        )
+    )
+    # Short rolling ranges and calendar ranges are not interchangeable.
+    rolling = re.search(r"\b(last|previous|past|next)\s+(\d+)\s+(day|week|month|quarter|year)s?\b", text)
+    if rolling:
+        direction, length, unit = rolling.groups()
+        check(not dated and not relative and unit == "day" and 1 <= int(length) <= 366, "date")
+        if direction == "next":
+            start = today + timedelta(days=1)
+            end = start + timedelta(days=int(length))
+        else:
+            start = today - timedelta(days=int(length) - 1)
+            end = today + timedelta(days=1)
+        exact(p, start, end)
+        dated = True
+    if relative:
+        check(len(relative) <= 2, "date")
         check(
-            all(
-                date.fromisoformat(p.start)
-                <= date.fromisoformat(k)
-                <= date.fromisoformat(p.end_exclusive)
-                for k in dates
+            not re.search(
+                r"\b(?:after|before|until|since|through)\s+(?:the\s+)?(?:last|previous|prior|this|current)\s+",
+                text,
             ),
             "date",
         )
-    relative = re.findall(r"\b(last|prior|previous|this|current)\s+(year|month|week|quarter)\b", text)
-    if (
-        len(relative) == 1
-        and not years
-        and not words
-        & {
-            "compare",
-            "comparison",
-            "versus",
-            "vs",
-            "change",
-            "growth",
-            "decline",
-            "since",
-            "through",
-            "to",
-            "before",
-            "after",
-        }
-    ):
-        which, unit = relative[0]
-        start, months = boundaries(today, unit)
-        if which not in ("this", "current"):
-            start = calendar_shift(start, -months) if months else start - timedelta(days=7)
-        end = calendar_shift(start, months) if months else start + timedelta(days=7)
-        check((p.start, p.end_exclusive) == (start.isoformat(), end.isoformat()), "date")
-    if words & {"compare", "versus", "vs", "comparison"} and (
-        relative or years or words & {"period", "year", "quarter"}
+        if (
+            compare
+            and all(which in {"previous", "prior", "last"} for which, _ in relative)
+            and (previous and previous.start or dated)
+        ):
+            # "Compare it with the previous quarter" retains the original time window.
+            if not dated:
+                check((p.start, p.end_exclusive) == (previous.start, previous.end_exclusive), "date")
+            start, end = date.fromisoformat(p.start), date.fromisoformat(p.end_exclusive)
+            check(len(relative) == 1, "date")
+            unit = relative[0][1]
+            months = {"year": 12, "quarter": 3, "month": 1}.get(unit, 0)
+            if months:
+                expected = (calendar_shift(start, -months), calendar_shift(end, -months))
+            else:
+                days = timedelta(days=7 if unit == "week" else 1)
+                expected = (start - days, end - days)
+            check(periods(start, end, p.comparison)[:2] == expected, "date")
+        else:
+            check(not dated, "date")
+            spans = []
+            for which, unit in relative:
+                start, months = boundaries(today, unit)
+                days = timedelta(days=7 if unit == "week" else 1)
+                if which not in ("this", "current"):
+                    shift = 1 if which == "next" else -1
+                    start = calendar_shift(start, shift * months) if months else start + shift * days
+                end = calendar_shift(start, months) if months else start + days
+                spans.append((start, end))
+            exact(p, *max(spans))
+            if len(spans) == 2:
+                check(
+                    compare
+                    and len(set(spans)) == 2
+                    and periods(*max(spans), p.comparison)[:2] == min(spans),
+                    "date",
+                )
+        dated = True
+    if compare and (
+        dated
+        or words & {"period", "year", "quarter", "yoy", "qoq", "mom"}
+        or previous
+        and previous.start
     ):
         check(p.comparison != "none", "date")
+    if p.comparison != "none" and not (previous and previous.comparison == p.comparison):
+        check(compare or "change" in words, "date")
+    if p.start and not dated:
+        check(
+            previous and (p.start, p.end_exclusive) == (previous.start, previous.end_exclusive), "date"
+        )
+    if p.date and (not previous or previous.date != p.date):
+        check(dated or p.grain != "none", "date")
 
 
 def verify_intent(ctx, fragment, p, raw):
     verify_predicates(ctx, fragment, p, raw)
     text = cues(ctx.question)
-    words = set(terms(text))
+    words = set(re.findall(r"[\w\u0900-\u097f]+", text))
     refs = ctx.refs()
     previous = ctx.state if raw.follow_up else None
     missing = words & _MISSING
@@ -240,6 +273,7 @@ def verify_intent(ctx, fragment, p, raw):
 
     for side, count in re.findall(r"\b(top|bottom)\s+(\d{1,4})\b", text):
         check(p.rank == side and p.limit == int(count), "grouping")
+    verify_date_field(ctx, fragment, p, raw)
     time_evidence(ctx, p, raw, words)
     check_changes(ctx, fragment, p, raw, words)
 
@@ -261,38 +295,7 @@ def check_changes(ctx, fragment, p, raw, words):
             "also",
         }
         check(not words & references, "ambiguous")
-    # Never accept an extra year or a default date range invented by the planner.
-    if p.start and (not prior or (p.start, p.end_exclusive) != (prior.start, prior.end_exclusive)):
-        calendar_cues = {
-            "today",
-            "yesterday",
-            "tomorrow",
-            "ytd",
-            "mtd",
-            "qtd",
-            "current",
-            "previous",
-            "recent",
-            "last",
-            "this",
-            "prior",
-            "next",
-            "latest",
-            "to",
-            "from",
-            "between",
-            "since",
-            "date",
-            "compare",
-            "comparison",
-            "change",
-            "decline",
-            "growth",
-            *[k.casefold() for k in calendar.month_name],
-            *_GRAINS,
-            *(k + "s" for k in _GRAINS),
-        }
-        check(words & calendar_cues or re.search(r"(?<!\d)\d{4}(?!\d)", ctx.question), "date")
+
     if raw.rank in ("top", "bottom") and (
         not prior or raw.rank != prior.rank or raw.limit != prior.limit
     ):

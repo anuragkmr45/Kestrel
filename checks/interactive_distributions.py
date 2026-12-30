@@ -48,6 +48,7 @@ def setup(c):
         ('dispatch.bills'::regclass,5,'{"roles":["group","filter"],"values":["Elm","Oak","Pine"]}'),
         ('dispatch.bills'::regclass,6,'{"roles":["group","filter"],"aggregates":["count","count_distinct"],
           "members":[{"name":"Empty text","value":"","aliases":["empty","blank"]},{"name":"Unknown","value":"~","aliases":["placeholder"]},{"name":"Kira","value":"K"}]}'),
+        ('dispatch.lines'::regclass,2,'{"roles":["filter"],"aggregates":["count"]}'),
         ('dispatch.lines'::regclass,3,'{"unit":"kg","aggregates":["sum","count"]}');
     INSERT INTO insight.relationship VALUES
         ('dispatch.bills'::regclass,1,'dispatch.lines'::regclass,2,true);
@@ -85,6 +86,7 @@ def compile_case(
     edge="",
     limit=0,
     dates=None,
+    comparison="none",
     calculation="none",
 ):
     ctx, fragment = project(c, snapshot(c), question=question, today="2045-03-14")
@@ -115,7 +117,7 @@ def compile_case(
             "rank": "top" if limit else "none",
             "limit": limit,
             "order": "auto",
-            "comparison": "none",
+            "comparison": comparison,
             "calculation": calculation,
             "chart": "auto",
             "follow_up": False,
@@ -199,6 +201,44 @@ CASES = [
         {"conditions": [("currency", "eq", "CAD")], "dates": ("2044-01-01", "2045-01-01")},
     ),
     (
+        "Count rows in dispatch.bills on 29 February 2044",
+        "bills",
+        "count",
+        "SELECT count(*) FROM dispatch.bills WHERE booked=make_date(2044,2,29)",
+        {"dates": ("2044-02-29", "2044-03-01")},
+    ),
+    (
+        "Count rows in dispatch.bills from 2044-01-01 through 2044-02-29",
+        "bills",
+        "count",
+        "SELECT count(*) FROM dispatch.bills WHERE booked BETWEEN make_date(2044,1,1) AND make_date(2044,2,29)",
+        {"dates": ("2044-01-01", "2044-03-01")},
+    ),
+    (
+        "Count rows in dispatch.bills last quarter",
+        "bills",
+        "count",
+        "SELECT count(*) FROM dispatch.bills WHERE (extract(year FROM booked), extract(quarter FROM booked))=(2044,4)",
+        {"dates": ("2044-10-01", "2045-01-01")},
+    ),
+    (
+        "Compare row counts in dispatch.bills for 2044 versus 2043",
+        "bills",
+        "count",
+        """SELECT newer,older,round(100*(newer-older)::numeric/nullif(older,0),6)
+           FROM (SELECT count(CASE WHEN extract(year FROM booked)=2044 THEN 1 END) AS newer,
+                        count(CASE WHEN extract(year FROM booked)=2043 THEN 1 END) AS older
+                 FROM dispatch.bills) x""",
+        {"dates": ("2044-01-01", "2045-01-01"), "comparison": "prior_year"},
+    ),
+    (
+        "Count rows in dispatch.lines where bill is missing",
+        "lines",
+        "count",
+        "SELECT count(*) FROM dispatch.lines l WHERE NOT EXISTS (SELECT FROM dispatch.bills b WHERE b.seq=l.bill)",
+        {"sources": ["lines"], "conditions": [("bill", "is_null", "")]},
+    ),
+    (
         "Sum weight from dispatch.lines by unit_name from dispatch.bills using bill",
         "weight",
         "sum",
@@ -269,6 +309,20 @@ def verify():
                             require(str(exc) == "path")
                         else:
                             raise AssertionError("unverified parallel relationship")
+                    for word, alternate in (
+                        (
+                            "through",
+                            "SELECT count(*) FROM dispatch.bills WHERE booked >= make_date(2044,1,1) AND booked < make_date(2044,2,29)",
+                        ),
+                        (
+                            "last quarter",
+                            "SELECT count(*) FROM dispatch.bills WHERE extract(year FROM booked)=2044",
+                        ),
+                        ("bill is missing", "SELECT count(bill) FROM dispatch.lines WHERE bill IS NULL"),
+                    ):
+                        (reference,) = [sql for q, _, _, sql, _ in CASES if word in q]
+                        require(c.execute(reference).fetchone() != c.execute(alternate).fetchone())
+                        wrong += 1
                     oracle = c.execute(
                         "SELECT sum(amount) FROM dispatch.bills WHERE currency='CAD'"
                     ).fetchone()

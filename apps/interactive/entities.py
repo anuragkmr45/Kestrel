@@ -5,6 +5,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 from apps.interactive.language import cues, folded, literal
+from apps.interactive.period_check import calendar_numbers
 from apps.interactive.wire import Value, clean, valid
 
 
@@ -99,13 +100,8 @@ def value_candidates(question, saved, columns, public, cap):
 
     # Disambiguate occurrences, not values. A threshold may have the same
     # digits as the report year. Keep decimals and explicit numeric predicates.
-    calendar_spans = {
-        m.span(1)
-        for m in re.finditer(
-            r"\b(?:in|for|during|year|until|since|through|from|fy)\s+([1-9]\d{3})\b(?!\.\d)",
-            normalized,
-        )
-    }
+    calendar_spans = calendar_numbers(normalized)
+
     numbers = [
         m.group()
         for m in re.finditer(r"(?<![\w-])-?[0-9]{1,18}(?:\.[0-9]{1,8})?(?![\w-])", normalized)
