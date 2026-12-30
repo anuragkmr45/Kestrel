@@ -172,8 +172,8 @@
     "note": "MAC-K25-011 matched GPU-K25-014 at 2ac1408. Both 10/10 answers, 90/90 state, 70/70 facts. Ten paired generations, 652 tokens, no replay or omissions. Both retired."
   },
   "K34": {
-    "state": "working",
-    "note": "MAC-K34-002. Current PostgreSQL and private BI controls passed. No prohibited effects. Await Windows 4B guard replay and review."
+    "state": "verified",
+    "note": "mac-guard-joint-01 and win-guard-live-01. MAC-K34-003 accepts GPU-K34-006 at 4f61943. Six blocked, six real 4B, one required hold, five correct. Zero prohibited effects."
   },
   "K35": {
     "state": "blocked",
@@ -193,6 +193,6 @@
   },
   "K37": {
     "state": "blocked",
-    "note": "mac-pilot-02. Interim hold after CPU, recovery and peer review. Preserve R01, 5051 ms breach and Q7. Await K26 K34 K35 K36 R14 R15 and owner disposition."
+    "note": "mac-pilot-02. K34 accepted. Preserve R01, 5051 ms breach and Q7. Await K26 K35 K36 R14 R15 and owner disposition."
   }
 }

@@ -1012,3 +1012,7 @@ Mac QA on 10c129e. K23 and K32 verified. Rechecked the changed authorization wit
 ## 2026-12-30 · K35 gateway counters on verified release media
 
 Mac OPS on f025b10. Python 3.12, ARM64 Docker and headless Chrome. Four receiver network tests and scripts.bootstrap.workspace --check with the original media and independently retained receipt digest passed. See MAC-K35-011 for expected, observed and remaining evidence. The check does not install agents or make outbound probes. The project stopped and released only its own new resources. Existing media and original recovery timings stand. On a failed interval preserve the hold, check the service identities and health history, and investigate before another run.
+
+## 2026-12-30 · K34 joint disposition
+
+Mac QA compared the frozen cases and validation checks in deploy/windows/guard_replay.py at 7e26fda with GPU-K34-006 at 4f61943. Six positions withheld before execution, six distinct actual calls, 400 + 420 + 421 + 421 + 470 + 472 input tokens, one reviewer outage withheld after dispatch and five correct. MAC-K34-003 reconciles the independent PG17 and BI observations from MAC-K34-002. No new execution needed. Both environments retired. Reopen the hold and investigate any discrepancy before publication. Pass the verified guard result to K37.
