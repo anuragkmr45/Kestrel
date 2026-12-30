@@ -1293,3 +1293,7 @@ Reviewed MAC-E17-001 at e0d54ef. Confirmed separate sign predicates, exact ranki
 ## 2026-12-30 · I03 I06 · Single automated release authorized
 
 Duplicate owner confirmations at 13:32 UTC refer to one new RELIABILITY deployment. Reviewed both candidates and MAC-E09-001. Eight credential epochs, 56 settled dispatches and original worker identity checked before the withdrawal signal. Mac OPS owns drain. New permission stays inactive pending both retirement checks.
+
+## 2026-12-30 · I06 · GUARDED clean withdrawal
+
+The original six-hour ceiling did not elapse. Mac revoked after owner-approved withdrawal. Worker and route supervisors exited zero. The terminal receipt at 13:34:35 UTC matched the protected audit. Both proofs and 54 workspace turns settled, with 53 valid workspace proposals and one drained rejection. No missing event or detected fault. Workspace tokens 72,687 input and 5,422 output. Model p50 3,803.508 ms and p95 5,121.804 ms. First-token p50 284.103 ms and p95 515.796 ms. Gateway p50 3,830 ms and p95 5,156 ms. Peak whole-device VRAM 17,113 MiB. No application accuracy inferred. No service credential or listener remains. Keep the 50 automated and four personal operations separate. Never reopen the original grant.

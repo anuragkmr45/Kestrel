@@ -4,7 +4,7 @@ Continue the Kestrel synthetic pilot on `dev/gpu`. Windows owns local GPU qualif
 
 ## Current state
 
-- GPU-CONTINUOUS-018 committed 2026-12-30 12:23:33 to 18:23:33 UTC, subject to earlier authorized withdrawal. Prior two attempts retired. Monitor the original guarded controller and UAC supervisor. Confirmed seven credential epochs and 56 settled dispatches. At closure check protected withdrawal, terminal markers, rule, listener and original resident binding, then follow docs/windows/continuous-service.md. GPU-E09-001 applies only after retirement. No replay, extension or competing GPU work.
+- GPU-CONTINUOUS-018 committed at 2026-12-30 12:23:33 UTC. GUARDED closed early by agreement at 13:34:35 UTC. GPU-RELIABILITY-007 verifies all 56 dispatches, 55 proposals, one rejection, rule, listener, identity, worker and receipt cleanup. Keep all three prior attempts closed. No renewal or replay.
 - Jointly verified K03, R03, K12, R05, K22, K27, K28, R12, K30 and R13. Mac CPU BI approved for synthetic development. Keep the lexical baseline, frozen cases and the 400, 350, 180 and independent 270 checks.
 - **K19 verified.** The owner completed an orderly restart. `win-cuda-before-01` and `win-cuda-after-01` are one completed pair. Both BF16 controls passed on the unchanged pinned runtime. `--restart-review` confirmed a clean repeat with no unexpected events. Zero open pairs. Preserve both records, `cuda_smoke.py`, 621.47 and rollback media. Never start another pair or repeat this check on this evidence.
 - `ae13f87` added `qualify_cuda --restart-review`. `9ec3180` verified the GPU Compose limits and healthy to withdrawn transition without weights. See [K19](handoffs/K19.md). Neither this nor the two earlier runtime supplements is the after result. `5afc5f1` verified native BF16 paged attention in `attention_probe.py` and `runtime_check.py`. `7838247` passed after separating 96 measured tuning cycles from the warm recurrence. The first flat memory check held. 80 focused runtime cases per environment passed. Do not repeat on this unchanged device. Leave the device idle for the actual repeat.
@@ -26,7 +26,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 K25 verified 2ac1408 with Mac 6d778db. Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. GPU-K26-004 verified the 9B no-go and 4B return on 6b5a4ff. Never replay P02, restart the challenger or repeat the rollback. Preserve both snapshots. No competing GPU work during the human workspace.
 
-I03/I05/I06 · GPU-RELIABILITY-006. Owner approved one replacement for automated QA only. Mac OPS asked to drain GUARDED. Check both retirement receipts before preparing RELIABILITY. Source pins efd7e3d Mac and 66c395d with 3e4f3bd Windows. Independent review through 99f5738. Only side QA runs the reserved 70 cases. No load grant active. K35 deferred.
+I03/I05/I06 · GPU-RELIABILITY-007. One QA-only deployment authorized. Mac ef7ecf8 independently retired and matched the observations. Prepare the fresh operator and wait for inactive application readiness before preflight. Windows 66c395d plus 3e4f3bd, Mac efd7e3d and matched opener. Only side QA runs the reserved 70 cases. K35 deferred. No load grant active.
 
 ## Resume in PowerShell at the repository root
 
