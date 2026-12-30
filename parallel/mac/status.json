@@ -161,15 +161,15 @@
   },
   "K32": {
     "state": "blocked",
-    "note": "MAC-K32-010. 15/15 routes and two lost replies matched to original owner, action, key, turn and revision. All 39 altered bindings held. K25 and joint live journey pending."
+    "note": "K25 verified. MAC-K32-010 and GPU-K32-010 matched the 15 routes and replay controls. MAC-K32-011 and GPU-K32-011 agree on a separate one-turn browser pairing. Fresh authority and paired evidence needed."
   },
   "K33": {
     "state": "verified",
     "note": "MAC-K33-007 matched GPU-K33-006 at ebde763. Successful trace, denial, pressure, BI, redaction and interrupted service with warnings through independent settlement verified."
   },
   "K25": {
-    "state": "working",
-    "note": "MAC-K25-010. Both routes matched 10/10, 90/90 fields, 70/70 facts. Twenty paired receipts matched. Mac retired. Await Windows service measurements and final cleanup."
+    "state": "verified",
+    "note": "MAC-K25-011 matched GPU-K25-014 at 2ac1408. Both 10/10 answers, 90/90 state, 70/70 facts. Ten paired generations, 652 tokens, no replay or omissions. Both retired."
   },
   "K34": {
     "state": "blocked",

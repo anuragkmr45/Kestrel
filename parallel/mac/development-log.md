@@ -984,3 +984,7 @@ Mac OPS at f553e86 reviewed GPU-K33-006 at ebde763. Matched the successful trace
 ## K25 · Real 4B comparison and ten matched pairs · 2026-12-30 UTC
 
 Mac QA and OPS at 2582991 with GPU-K25-013 on c00a79a. An initial private input copy failed integrity before any activation file or grant was created. Preserved the unused copy and corrected the local staging reference to select only the pinned K25 sources. All 134 application files and four operator programs matched before the single authorization. Followed MAC-K25-006 and 008. checks.positive_trial.compare on PG17 compared actual stored values and source sets. See mac-live-positive-01 and MAC-K25-010. The private audit checked every arrival, ordered digest, sampler, runtime, terminal disposition, grant expiry and removal. Ten exact answers on each route. Keep the operator retired and preserve all one-use claims. Windows final evidence required. K32 preparation remains inactive.
+
+## K25 · Joint comparison accepted · 2026-12-30 UTC
+
+Mac QA at fe196f1 read GPU-K25-014 from the restricted peer at 2ac1408. Compared each ordinal, input count, service and settlement interval with the local frozen measurements and sealed private readback. All ten fit. Thirty substitutions failed. Mac and Windows matched two full application branches, ten live proposals, their dispositions and final retirement. See mac-accuracy-joint-01 and MAC-K25-011. Keep the route disabled and original evidence private. Pass to K26 and K32. No further K25 permissions or operations.
