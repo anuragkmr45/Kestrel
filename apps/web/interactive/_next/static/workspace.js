@@ -161,16 +161,25 @@ async function threads(cursor=""){
   for(const row of data.items){
     const b=button(row.title,run(async()=>{
       if(busy || pending) return
-      op++
+      const serial=++op
       thread=row
+      busy=true
       parent=pendingEdit=null
       $("question").value=""
       $("focus").value="0"
-      uncertain=false
+      uncertain=true
+      $("log").replaceChildren(el("p","Loading the selected conversation…","subtle"))
       navigate("chat")
       notice()
-      await history()
-      for(const node of container.children)node.classList.toggle("active",node===b)
+      try {
+        await history()
+        if(serial===op)for(const node of container.children)node.classList.toggle("active",node===b)
+      } finally {
+        if(thread===row){
+          busy=false
+          updateControls()
+        }
+      }
     }))
     b.title=row.title
     b.classList.toggle("active",row.thread_id===thread?.thread_id)
@@ -181,7 +190,7 @@ async function threads(cursor=""){
 function formatExpiry() {
   const end = new Date(status.expires*1000)
   const clock = (d) => d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"})
-  $("expiry").textContent = "Sign-in until "+clock(end)+(status.model_until?" · Model until "+clock(new Date(status.model_until*1000)):"")
+  $("expiry").textContent = "Sign-in until "+clock(end)+(status.model_until?" · Ask until "+clock(new Date(status.model_until*1000)):"")
 }
 function saveDialog(item,kind,edit){
   selection={item,edit}

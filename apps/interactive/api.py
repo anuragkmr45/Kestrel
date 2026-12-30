@@ -373,7 +373,7 @@ class Workspace:
                     "can_inspect": source.inspect,
                     "edit_dashboard": actor.allows("edit_dashboard"),
                     "expires": int(actor.expires_at.timestamp()),
-                    "model_until": int(active[1].timestamp()) if active else None,
+                    "model_until": int(active[1].timestamp()) - 25 if active else None,
                     "model": "Qwen3.5-4B BF16" if active and self.mode == "live" else None,
                 }
             if action == "ask":

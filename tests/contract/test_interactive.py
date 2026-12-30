@@ -158,6 +158,128 @@ class DynamicTests(unittest.TestCase):
         )
         self.assertEqual(periods(date(2040, 1, 1), date(2041, 1, 1), "prior_year")[0], date(2039, 1, 1))
 
+    def test_proposal_grounding(self):
+        from apps.interactive.intent import verify_intent
+
+        ctx = context()
+        fragment = Fragment(
+            None,
+            {},
+            {x.id: {"table": x.table, "name": x.name, "rules": {}, "type": x.type} for x in ctx.columns},
+            {},
+            {},
+            None,
+            (1,),
+        )
+
+        def ask(text, **changes):
+            request = Context.model_validate({**ctx.model_dump(), "question": text})
+            p = plan(**{"edit": "inherit", "filters": [], **changes}).scoped(request)
+            verify_intent(request, fragment, p, p)
+
+        ask("Sum minutes for each shop.")
+        ask(
+            "Total minutes per shop without O'Reilly.",
+            edit="add",
+            filters=[{"column": "c4", "op": "ne", "value": "v1"}],
+        )
+        ask("Show the top 5 shops by total minutes.", rank="top", limit=5)
+        for text, wrong in [
+            ("Sum minutes for each shop.", {"measures": [{"ref": "c1", "aggregate": "avg"}]}),
+            ("Count minutes by shop.", {}),
+            ("Total minutes by shop in 2030.", {}),
+            ("Which 3 shops had most minutes last quarter?", {}),
+            (
+                "Average minutes per shop.",
+                {"measures": [{"ref": "c1", "aggregate": "avg"}], "dimensions": []},
+            ),
+            (
+                "Total minutes for each shop.",
+                {"edit": "add", "filters": [{"column": "c4", "op": "is_null", "value": ""}]},
+            ),
+            ("Total minutes by shop.", {"rank": "top", "limit": 3}),
+            ("Top 21 shops by sum of minutes.", {"rank": "top", "limit": 2}),
+            (
+                "Exclude O'Reilly and sum minutes per shop.",
+                {"edit": "replace", "filters": [{"column": "c4", "op": "eq", "value": "v1"}]},
+            ),
+            (
+                "How many shops have no recorded name or a missing value?",
+                {"measures": [{"ref": "c1", "aggregate": "avg"}]},
+            ),
+        ]:
+            with self.subTest(question=text), self.assertRaises(ValueError):
+                ask(text, **wrong)
+
+    def test_held_decisions(self):
+        from io import BytesIO
+        from types import SimpleNamespace
+
+        from checks.interactive_journey import evidence, held_evidence
+        from checks.interactive_operator import decision_summary, failure_kind
+
+        self.assertEqual(
+            failure_kind(ExceptionGroup("private", [Unavailable("unavailable")])), "unavailable"
+        )
+        self.assertEqual(failure_kind(Unavailable("invalid_completion")), "invalid_completion")
+        self.assertEqual(failure_kind(Unavailable("unknown reason")), "unverified")
+        self.assertEqual(failure_kind(PermissionError("private")), "authorization")
+        self.assertEqual(failure_kind(TimeoutError("private")), "deadline")
+        self.assertEqual(
+            failure_kind(ExceptionGroup("private", [PermissionError(), TimeoutError()])),
+            "multiple_failures",
+        )
+        ctx = context()
+        projected = Context.model_validate({**ctx.model_dump(), "state": plan().model_dump()})
+        summary = decision_summary(
+            plan(follow_up=True, measures=[{"ref": "t1", "aggregate": "count"}]), projected
+        )
+        self.assertEqual(
+            summary,
+            {
+                "intent": "query",
+                "follow": True,
+                "measure_change": True,
+                "predicates": 1,
+                "groups": 1,
+                "relationships": 1,
+                "edit": "add",
+            },
+        )
+        first = {
+            "phase": "answered",
+            "input": 100,
+            "output": 14,
+            "latency": 1596,
+            "position": 1,
+            "correct": True,
+            "source": True,
+            "sql": True,
+            "filter": False,
+            "chart": True,
+            "table": True,
+            "dashboard": False,
+            "rows": 10,
+        }
+        held = {"phase": "unknown", "position": 2, "held": True}
+        observed = [("answered", 100, 14, 1596)]
+
+        def handle(doc):
+            return SimpleNamespace(
+                poll=lambda: 1, stdout=BytesIO(encode(doc) + b"\n" + encode(held) + b"\n")
+            )
+
+        self.assertEqual(held_evidence(handle(first), count=4, observations=observed), [first])
+        with self.assertRaises(Unavailable):
+            evidence(handle(first), count=4, observations=observed)
+        for invalid in (
+            dict(first, input=50),
+            dict(first, output=True),
+            dict(first, question="private"),
+        ):
+            with self.subTest(fields=list(invalid)), self.assertRaises(Unavailable):
+                held_evidence(handle(invalid), count=4, observations=observed)
+
     def test_runtime(self):
         now = datetime.now(UTC)
         fields = ("model_revision", "tokenizer_sha256", "template_blob", "engine")

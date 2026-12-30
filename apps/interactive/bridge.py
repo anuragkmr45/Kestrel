@@ -98,7 +98,7 @@ class Bridge:
             return {"event": "idle"}
         self.claim = row
         if row["cancel_requested"]:
-            return self.stop("cancelled")
+            return self.skip("cancelled")
         with transaction(self.pool) as c:
             self.actor = bind(c, *self.owner, row["auth_until"])
             permit(
@@ -106,13 +106,17 @@ class Bridge:
                 and row["catalogue_id"] == self.release
                 and self.actor.allows("analyze")
             )
-        self.pending = context(self.pool, self.warehouse, self.actor, row)
+        try:
+            self.pending = context(self.pool, self.warehouse, self.actor, row)
+            payload = self.pending[0].payload().decode()
+        except ValueError:
+            return self.skip("failed")
         if not self.transition("preparing", "probing"):
-            return self.stop("cancelled")
+            return self.skip("cancelled")
         return {
             "event": "request",
             "correlation": str(row["correlation_id"]),
-            "payload": self.pending[0].payload().decode(),
+            "payload": payload,
         }
 
     def transition(self, old, new):
@@ -220,7 +224,17 @@ class Bridge:
         self.actor = None
         self.claim = None
 
-    def stop(self, phase):
+    def skip(self, phase):
+        permit(self.claim and not self.claim["dispatched"] and self.claim["phase"] == "preparing")
+        message = (
+            "The question and available schema could not fit a verified model request. "
+            "Select one data source or narrow the question. Nothing was sent to the model."
+        )
+        stopped = self.stop(phase, hint=message)
+        permit(stopped["phase"] == phase)
+        return {"event": "skipped", "phase": phase}
+
+    def stop(self, phase, *, hint=None):
         with transaction(self.pool) as c:
             bind(c, *self.owner, datetime.now(UTC) + timedelta(seconds=5))
             item = c.execute(
@@ -229,10 +243,10 @@ class Bridge:
                    message=CASE WHEN dispatched AND NOT accounted THEN
                        'Inference stopped without confirmation. Do not repeat this request.'
                        WHEN cancel_requested THEN 'Cancelled. Your prior analysis is unchanged.'
-                       ELSE 'The live request could not be verified. Check your connection and session.' END,
+                       ELSE COALESCE(%s, 'The live request could not be verified. Check your connection and session.') END,
                    finished_at=clock_timestamp()
                    WHERE runtime_id=%s AND command_id=%s AND finished_at IS NULL RETURNING phase""",
-                (phase, self.runtime, self.claim["command_id"]),
+                (phase, hint, self.runtime, self.claim["command_id"]),
             ).fetchone()
         self.clear()
         return {"event": "done", "phase": item[0] if item else "failed"}

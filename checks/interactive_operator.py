@@ -172,7 +172,75 @@ def healthy(raw):
     require(doc == LIVE_HEALTH and doc["ready"] is True and doc["synthetic"] is False)
 
 
-async def exchange(pipe, grant, identity, frame, receipts, stop):
+# Only bounded transport and decision categories may cross this observation boundary.
+# Never serialize exception text, scoped IDs, proposal data, private frames or request digests.
+_FAILURES = frozenset(
+    [
+        "capacity",
+        "unavailable",
+        "deadline",
+        "invalid_completion",
+        "invalid_correlation",
+        "identity_retired",
+        "incomplete",
+        "unexpected_status",
+        "transport_denied",
+        "connect_deadline",
+        "trial_held",
+        "reconciliation_required",
+        "application_withdrawn",
+    ]
+)
+
+
+def failure_kind(error):
+    if isinstance(error, BaseExceptionGroup):
+        outcomes = {failure_kind(child) for child in error.exceptions}
+        return next(iter(outcomes)) if len(outcomes) == 1 else "multiple_failures"
+    if isinstance(error, PermissionError):
+        return "authorization"
+    if isinstance(error, (TimeoutError, subprocess.TimeoutExpired)):
+        return "deadline"
+    if isinstance(error, asyncio.CancelledError):
+        return "cancelled"
+    if isinstance(error, Unavailable) and str(error) in _FAILURES:
+        return str(error)
+    return "unverified"
+
+
+def decision_summary(proposal, ctx):
+    prior = ctx.state
+    return {
+        "intent": proposal.intent,
+        "follow": proposal.follow_up,
+        "measure_change": bool(prior and proposal.measures and proposal.measures != prior.measures),
+        "predicates": len(proposal.filters),
+        "groups": len(proposal.dimensions),
+        "relationships": len(proposal.links),
+        "edit": proposal.edit,
+    }
+
+
+async def exchange(pipe, grant, identity, frame, receipts, stop, *, record=None):
+    """A held request keeps an ordered, content-free prefix and the failing boundary."""
+    position = len(receipts) // 2 + 1
+    require(len(receipts) % 2 == 0 and 1 <= position <= 10)
+    stage = "context"
+
+    def mark(boundary, **counts):
+        nonlocal stage
+        stage = boundary
+        if record is not None:
+            record({"position": position, "stage": stage, **counts})
+
+    try:
+        return await _exchange(pipe, grant, identity, frame, receipts, stop, mark)
+    except BaseException as error:
+        mark("held", boundary=stage, kind=failure_kind(error))
+        raise
+
+
+async def _exchange(pipe, grant, identity, frame, receipts, stop, mark):
     require(
         set(frame) == {"event", "correlation", "payload"}
         and frame["event"] == "request"
@@ -187,6 +255,13 @@ async def exchange(pipe, grant, identity, frame, receipts, stop):
     channel = Channel(grant, identity, key, request_digest=sha256(body + b"\n").digest())
     journal = Journal(pipe, receipts, run, key)
     budget = TurnBudget(key, min(monotonic() + 21, stop), journal=journal)
+    mark(
+        "probe",
+        tables=len(ctx.tables),
+        columns=len(ctx.columns),
+        metrics=len(ctx.metrics),
+        prior=bool(ctx.state),
+    )
     await channel._call(budget, None, monotonic() + 3, healthy)
     require(
         channel.phase == "healthy"
@@ -196,11 +271,12 @@ async def exchange(pipe, grant, identity, frame, receipts, stop):
 
     def parse(raw):
         try:
-            _, usage = Completion.read(raw, ctx)
-            return decode(raw, 16384), usage
+            proposed, usage = Completion.read(raw, ctx)
+            return decode(raw, 16384), usage, decision_summary(proposed, ctx)
         except ValueError:
             raise Unavailable("invalid_completion") from None
 
+    mark("inference")
     start = monotonic()
     async with asyncio.TaskGroup() as tasks:
         delivery = tasks.create_task(
@@ -210,8 +286,9 @@ async def exchange(pipe, grant, identity, frame, receipts, stop):
             pending = await asyncio.wait([delivery], timeout=0.45)
             if not pending[0]:
                 require(grant.check().run_id == run)
-                require(pipe.call("status", correlation=str(key)) == {"event": "active"})
-    reply, usage = delivery.result()
+                if pipe.call("status", correlation=str(key)) != {"event": "active"}:
+                    raise Unavailable("application_withdrawn")
+    reply, usage, summary = delivery.result()
     elapsed = int((monotonic() - start) * 1000)
     require(
         channel.phase == "complete"
@@ -223,6 +300,13 @@ async def exchange(pipe, grant, identity, frame, receipts, stop):
         and channel.observed(("resolve", "ok"), ("execute", "ok"))
         and grant.check().run_id == run
     )
+    mark(
+        "application",
+        input=usage.prompt_tokens,
+        output=usage.completion_tokens,
+        latency=elapsed,
+        **summary,
+    )
     result = pipe.call("commit", correlation=str(key), elapsed_ms=elapsed, reply=reply)
     require(
         result["event"] == "done"
@@ -231,6 +315,11 @@ async def exchange(pipe, grant, identity, frame, receipts, stop):
         and result["output"] == usage.completion_tokens
     )
     require(grant.check().run_id == run)
+    mark(
+        "complete",
+        phase=result["phase"],
+        local_clarification=(result["phase"] == "clarify" and summary["intent"] != "clarify"),
+    )
     return [
         str(key),
         str(budget.answered),
@@ -253,6 +342,7 @@ async def supervise(
     receipts,
     observations,
     maximum=10,
+    record=None,
 ):
     """The operator supplies an independently reviewed grant and an explicit end event."""
     require(
@@ -269,16 +359,33 @@ async def supervise(
     expected = []
     with Pipe(project) as worker:
         require(worker.mode == "live")
-        until = min(int(runtime.expires_at.timestamp()), int(time() + deadline - monotonic()))
+        # The API admits only while more than 25 seconds remain. Reserve that time
+        # for settling the last request, without advertising the later close deadline.
+        until = min(
+            int(runtime.expires_at.timestamp()),
+            int(time() + input_stop - monotonic() + 25),
+        )
         worker.attach(runtime.run_id, until, maximum)
         attached()
+        skipped = 0
         while len(expected) < maximum and not finished():
             require(monotonic() < input_stop and grant.check() == runtime)
             frame = worker.call("next")
             if frame == {"event": "idle"}:
                 await asyncio.sleep(0.22)
                 continue
-            row, elapsed = await exchange(worker, grant, identity, frame, receipts, deadline)
+            if frame in (
+                {"event": "skipped", "phase": "failed"},
+                {"event": "skipped", "phase": "cancelled"},
+            ):
+                # No health check, dispatch or model receipt. Local refusals are
+                # terminal and visible in history. Never resubmit them automatically.
+                skipped += 1
+                require(skipped <= 10)
+                continue
+            row, elapsed = await exchange(
+                worker, grant, identity, frame, receipts, deadline, record=record
+            )
             expected.append(row)
             observations.append((row[2], row[4], row[5], elapsed))
         require(worker.call("close") == {"event": "retired", "receipts": expected})

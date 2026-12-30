@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
 from apps.interactive.catalogue import browse, permit, snapshot, terms
+from apps.interactive.intent import verify_intent
 from apps.interactive.query import NUMERIC, Clarify, check, execute
 from apps.interactive.wire import Column, Filter, Metric, Proposal, Table, Value, ordered_links
 from src.kestrel.http.contract import encode
@@ -256,6 +257,7 @@ def semantic_check(ctx, fragment, plan, raw):
         if m.ref in fragment.metrics:
             accounted.update(v.casefold() for v in fragment.metrics[m.ref].get("where", {}).values())
     check(mentioned <= accounted, "filter")
+    verify_intent(ctx, fragment, plan, raw)
 
 
 def charts(result):

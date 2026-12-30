@@ -6,7 +6,7 @@ Owner expansion on 2026-12-30. This is a separate development workstream. It doe
 |---|---|---|---|
 | I01 Discovery | Mac data | In progress | Incremental PostgreSQL discovery and permission checks. A new authorized object becomes usable after startup. Exercise drift, withdrawal, search and bounded metadata scale. |
 | I02 Semantics | Mac data | In progress | Versioned, approved metrics, units, permitted grain and relationships. Direct descriptive analyses are separate. Refuse incompatible units and invented definitions. |
-| I03 Model | Windows AI and Mac integration | In progress | Dynamic identifiers, typed output, measured token limits, independent transport and retirement. GPU-HUMAN-009 has isolated model evidence only. |
+| I03 Model | Windows AI and Mac integration | In progress | Dynamic identifiers, typed output, measured token limits, independent transport and retirement. First application result observed. Held series lacks independent final reconciliation. |
 | I04 Query | Mac backend | In progress | Bind typed plans to authorized identities, validate SQL and cost, execute read-only, check fan-out, time and result bounds. Preserve safe conversation state. |
 | I05 Evaluation | Joint QA | In progress | Three distinct synthetic domains, independent reference SQL, new schema after startup, failures, drift, revocation and latency evidence. |
 | I06 Live application | Mac application and Windows OPS | In progress | Isolated stable browser, dedicated live access, status and history. Reject outages without a simulator. Only a verified dynamic browser path closes this gate. |
@@ -41,11 +41,11 @@ flowchart LR
     R --> C
 ```
 
-Current security handoff is [MAC-HUMAN-007](../parallel/mac/handoffs/K36.md). Keep the existing conversation environment independent of verification and model sessions.
+Current security handoff is [MAC-HUMAN-011](../parallel/mac/handoffs/K36.md). Keep the existing conversation environment independent of verification and model sessions.
 
 ## Local integration record · 2026-12-30
 
 - **I01 and I02.** A new synthetic project indexed seven relations, 33 visible columns, four certified metrics, one foreign key and two approved logical edges across three domains. The dedicated reader saw 12 movements. An extra restricted row and denied columns stayed hidden. A separately granted fieldwork table added seven metadata documents after startup. The existing 44 documents retained their change times. Revoke, rename and add-column checks used a rollback-only transaction. Old-scope history and cards became unavailable. pg_trgm is available. The installed server has no vector extension.
 - **I04 and I05.** Fourteen typed QA plans ran through SQLGlot, cost checks and read-only PostgreSQL. One mixed-currency request was withheld. A fourth-domain sample count by basin matched independent SQL in three of three groups. These are targeted observations, not a model accuracy estimate. Broad scale, accuracy and ambiguity measurements remain open.
 - **I06 and I07.** The signed-in managed Chrome exercise verified a new thread, filter, unsupported question, branch, grouped bar and table, parameter details, private save, edit and reopen. The local fixture produced all four plans. Missing identity returned 401. Viewer and out-of-scope requests returned 403. An analyst could browse the seven objects even with inference unavailable. A subsequent fresh session saw the eighth object and the earlier results were withheld. The human workspace stayed separate.
-- **I03 and I08.** No live Mac completion, no grant or readiness claim. Use the dedicated private channel only after a joint readiness handoff. Validate each numerical result separately from transport.
+- **I03 and I08.** The first private Chrome run used the actual Windows 4B model. One correct answer out of seven planned positions. The first grouped SUM on a newly introduced schema matched all three reference rows. One follow-up clarified instead of changing the filter. One unconfirmed generation remains unknown. Four omitted. A fresh read-only Chrome login after retirement confirmed the private chart, table, SQL and held history. Both hosts retired. The failed run has no joint close. See MAC-HUMAN-011 and GPU-HUMAN-012. Keep personal testing inactive.

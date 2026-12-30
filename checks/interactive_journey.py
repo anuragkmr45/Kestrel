@@ -48,8 +48,35 @@ def evidence(process, *, count, observations):
     require(0 < len(raw) <= 16384 and raw.endswith(b"\n"))
     rows = [decode(line, 1024) for line in raw.splitlines()]
     require(len(rows) == count + 1 and rows[-1] == {"complete": True, "positions": count})
+    require(type(rows[-1]["complete"]) is bool and type(rows[-1]["positions"]) is int)
+    delivered = checked_rows(rows[:-1])
+    require(delivered == observations and 1 <= len(delivered) <= 10)
+    return rows[:-1]
+
+
+def held_evidence(process, *, count, observations):
+    """Preserve only verified browser observations before a hold. Never create a close claim."""
+    require(process.poll() not in (0, None) and 1 <= count <= 10)
+    raw = process.stdout.read(16385)
+    require(len(raw) <= 16384)
+    rows = []
+    for line in raw.splitlines(keepends=True):
+        if not line.endswith(b"\n"):
+            break
+        row = decode(line, 1024)
+        require(type(row) is dict)
+        if row.get("held") is True:
+            break
+        rows.append(row)
+    require(len(rows) <= count)
+    delivered = checked_rows(rows)
+    require(delivered == observations[: len(delivered)])
+    return rows
+
+
+def checked_rows(rows):
     delivered = []
-    for i, row in enumerate(rows[:-1], 1):
+    for i, row in enumerate(rows, 1):
         require(row["position"] == i and type(row["position"]) is int)
         if row.get("omitted") is True:
             require(row == {"position": i, "omitted": True})
@@ -62,10 +89,12 @@ def evidence(process, *, count, observations):
             and 0 <= row.get("rows", 0) <= 100
             and row["phase"] in ("answered", "unsupported", "clarify")
             and all(type(row[k]) is int for k in ("input", "output", "latency"))
+            and 1 <= row["input"] <= 6144
+            and 1 <= row["output"] <= 2048
+            and 0 <= row["latency"] <= 120000
         )
         delivered.append((row["phase"], row["input"], row["output"], row["latency"]))
-    require(delivered == observations and 1 <= len(delivered) <= 10)
-    return rows[:-1]
+    return delivered
 
 
 def offline(app):

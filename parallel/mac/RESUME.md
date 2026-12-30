@@ -25,7 +25,7 @@
 
 ## Current priority · dynamic interactive analytics
 
-Use the [separate engineering register](../../planning/Interactive.md) and [MAC-HUMAN-008](handoffs/K36.md). Human testing on the existing simulation remains separate. No K35 execution, K36 load measurements or competing model work. The signed-in browser proof is staged on the dedicated live proof project from 8fd855e. The local private operator is inactive. Check current grants, effective Windows permission, policy pin and handoffs before activation. Never repeat an ambiguous submission. Keep the personal interval separate. The pilot counts above do not measure this expansion.
+Use the [separate engineering register](../../planning/Interactive.md) and [MAC-HUMAN-011](handoffs/K36.md). Human testing on the existing simulation remains separate. No K35 execution, K36 load measurements or competing model work. First real grouped answer matched three reference rows on the new schema. The 8fd855e proof was held on position three. Both hosts retired. Keep all evidence, including the original unknown, unchanged. Never reuse this proof store or repeat the uncertain submission. A new isolated proof needs a new casebook, private authority, operator checks, effective Windows permission and explicit handoffs. Keep the personal interval separate. The pilot counts above do not measure this expansion.
 
 ## Resume
 

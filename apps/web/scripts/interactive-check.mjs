@@ -9,20 +9,21 @@ try {
   await openAnalyst(port,async(page)=>{
     const at = (id)=>page.locator("#"+id)
     assert((await at("mode").innerText()).startsWith("SIMULATION"))
-    const result=page.locator("article.response").last()
+    const log=at("log")
+    const result=log.locator("article.response").last()
     const ask=async(question,phase)=>{
       const label=stage
       stage=label+" input"
       await at("question").fill(question)
       await at("send").click()
       stage=label+" echo"
-      await page.locator(".ask").filter({hasText:question}).last().waitFor()
-      await page.locator('article.response[data-phase="'+phase+'"]').last().waitFor()
+      await log.locator(".ask").filter({hasText:question}).last().waitFor()
       stage=label+" settle"
-      await page.waitForFunction((expected)=>{
-        const latest=[...document.querySelectorAll("article.response")].at(-1)
-        return latest?.dataset.phase===expected && !document.getElementById("question").disabled
-      },phase)
+      await page.waitForFunction(({question,phase})=>{
+        const target=[...document.querySelectorAll("#log .ask")].at(-1)
+        return target?.textContent===question && target.nextElementSibling?.dataset.phase===phase &&
+          !document.getElementById("question").disabled
+      },{question,phase})
       stage=label+" usage"
       assert(await result.getByTestId("usage").isVisible())
       stage=label+" result"
@@ -62,10 +63,10 @@ try {
     stage="history"
     await at("new").click()
     await at("threads").locator("button").first().click()
-    await page.locator(".response[data-phase=unsupported]").waitFor()
-    assert(await page.locator(".response").count()===3)
+    await log.locator(".response[data-phase=unsupported]").waitFor()
+    assert(await log.locator(".response").count()===3)
     stage="branch"
-    await page.getByText("Branch from here").last().click()
+    await log.getByText("Branch from here").last().click()
     await ask("Count those movements instead.","answered")
     const row=await asRows()
     assert.deepEqual(row,[["Valve","3"]])
