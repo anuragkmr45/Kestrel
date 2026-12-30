@@ -30,6 +30,14 @@ def direction(text):
 
 
 def requested_limit(text):
+    # Mask both the comparative and its operand for the rank-only scan.
+    # Keep a separator so neither neighbour becomes adjacent to another limit.
+    # Predicate checks independently see the untouched question.
+    text = re.sub(
+        r"\bat\s+(?:least|most)\s+(?:[+-]?\d+(?:\.\d+)?\b|" + _QUANTITY + r")",
+        " | ",
+        text,
+    )
     candidates = set()
     for pattern in (
         r"\b(?:" + _HIGH + "|" + _LOW + r"|which|first)\s+" + _QUANTITY,
