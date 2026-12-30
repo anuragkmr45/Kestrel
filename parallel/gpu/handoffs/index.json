@@ -21,8 +21,8 @@
     "status": "COMPLETED"
   },
   "K21.md": {
-    "blob": "c1ab4ba1ad69b95ff565bfaf756ef4bd34ee7a10",
-    "reviewed_commit": "29632138a0deca07fdb4c876bfcb270e1ed818c3",
+    "blob": "a1854d247f0730972d104139c5dbd2df3c9daa03",
+    "reviewed_commit": "a892d89746289942766810203b90eb0fdde26d39",
     "task": "K21",
     "response": "K21.md",
     "status": "IN_PROGRESS"
@@ -147,11 +147,11 @@
     "status": "IN_PROGRESS"
   },
   "R11.md": {
-    "blob": "e404aea3d317d6e48c3141d587c3a6eb1e6693b4",
-    "reviewed_commit": "8c17d802fddbb8ed21f8c5976972b128f245faae",
+    "blob": "66654fa9e5c28e12fd923cb0387f51b4178cb691",
+    "reviewed_commit": "a892d89746289942766810203b90eb0fdde26d39",
     "task": "R11",
     "response": "R11.md",
-    "status": "BLOCKED"
+    "status": "IN_PROGRESS"
   },
   "R12.md": {
     "blob": "b153ac496719d9fcda05ccb78a29039e7297a06a",

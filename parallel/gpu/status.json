@@ -21,7 +21,7 @@
   },
   "K21": {
     "state": "working",
-    "note": "Real local 4B passed both controls and retired. win-model-scope-01 verified separate identity and receipt controls. Mac 4f0ebea accepted. One private Mac application turn and retirement still pending."
+    "note": "Real 4B passed both controls. Separate identity, private preflight and supervised permission verified. GPU-K21-016 requests one activation per MAC-K21-011. Require final evidence and verified removal."
   },
   "R08": {
     "state": "verified",
