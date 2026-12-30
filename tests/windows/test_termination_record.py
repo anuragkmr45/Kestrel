@@ -98,6 +98,17 @@ class Frames(unittest.TestCase):
                         run_id=self.replacement)
             return wire.runtime(self.next, fixture.encode(data), now, runtime_worker.ANNUAL_MASK, **options)
 
+        from deploy.windows import dynamic_plan
+        data = dict(private_record.pins(), expires_at=(now + timedelta(seconds=445)).isoformat(),
+                    run_id=self.replacement)
+        for options in ({}, {"series": True}, {"dynamic": True}, {"series": True, "dynamic": 1}):
+            with self.assertRaises(ValueError):
+                wire.runtime(self.next, fixture.encode(data), now, dynamic_plan.MASK, **options)
+        with self.assertRaisesRegex(ValueError, "sampler_changed"):
+            envelope(445, dynamic=True, series=True)
+        self.assertTrue(wire.runtime(self.next, fixture.encode(data), now, dynamic_plan.MASK,
+                                     series=True, dynamic=True))
+
         for seconds in (420.001, 450):
             self.assertTrue(envelope(seconds, series=True))
             with self.assertRaisesRegex(ValueError, "runtime_window"):

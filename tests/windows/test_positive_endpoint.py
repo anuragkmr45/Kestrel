@@ -115,7 +115,8 @@ class FrozenService(unittest.IsolatedAsyncioTestCase):
             yield peaks
 
         @asynccontextmanager
-        async def worker(watch):
+        async def worker(watch, **options):
+            self.assertEqual(options, {"dynamic": True} if self.service.dynamic else {})
             backend = self.worker.backend
             backend.startup_ns = 150000
             watch.worker = backend
@@ -469,6 +470,130 @@ class FrozenService(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await self.call(address, key, 0), 503)
         self.assertEqual(self.service.token_mismatches, 1)
         self.assertFalse(self.service.validated)
+
+    async def dynamic(self):
+        from deploy.windows import dynamic_plan, dynamic_probe, worker_pipe
+        from tests.windows.test_dynamic_plan import accept
+        from tests.windows.test_resident import readiness
+
+        self.packets = [dynamic_probe.request(question="different " + uuid4().hex[:12],
+                                            summary="x " * i, state=dynamic_probe.vector() if i else None)
+                        for i in range(dynamic_plan.LIMIT)]
+
+        async def exchange(packet):
+            if packet["op"] == "dynamic":
+                return dict(readiness(), mask=dynamic_plan.MASK)
+            if packet["op"] == "health":
+                return await self.worker.exchange(packet)
+            self.assertEqual(packet["op"], "plan")
+            self.worker.calls.append("plan")
+            wire = accept(packet)
+            wire["stats"]["input_tokens"] += self.worker.calls.count("plan")
+            wire["completion"] = dynamic_plan.completion(packet["id"], dynamic_probe.vector(), wire["stats"])
+            if self.wrong_count:
+                wire["stats"]["output_tokens"] += 1
+            return wire
+
+        self.worker = Simulated()
+        self.worker.backend = worker_pipe.Interactive(self.worker.process)
+        self.worker.backend.exchange = exchange
+        await self.worker.backend.start()
+        self.worker.backend.run_id = self.run.hex
+        settings = replace(self.window.settings, expires_at=datetime.now(UTC) + timedelta(seconds=640))
+        self.window = live_endpoint.Window(settings, self.folder, self.window.expected, monotonic() + 450)
+        self.service = trial.Comparison(self.window, self.worker.backend, metrics.ResourcePeaks(), None,
+                                        trial="DYNAMIC")
+
+    async def dynamic_pairs(self, count, *, shorten=False):
+        from deploy.windows import dynamic_plan
+        await self.dynamic()
+        channel = Channel()
+        async with self.supervised(channel, self.window.settings), asyncio.timeout(12):
+            task = asyncio.create_task(trial.run(channel, trial="DYNAMIC"))
+            frame = await channel.outgoing.get()
+            self.assertEqual(frame["sampler_sha256"], dynamic_plan.MASK)
+            for i in range(count):
+                key = str(uuid4())
+                self.assertEqual(await self.call(channel.address, key), 200)
+                self.receipt(key)
+                response = await loopback_client.exchange(channel.address, self.client, self.token,
+                                                          self.packets[i], key=key)
+                self.assertTrue(response.status == 200 and response.echoed)
+                dynamic_plan.verify(self.packets[i], fixture.decode(response.body), self.worker.backend.stats[i])
+                self.receipt(key, status="answered")
+            if shorten:
+                del self.rows[-2:]
+            channel.incoming.put_nowait(self.frame())
+            close = await channel.outgoing.get()
+            if "held" not in close:
+                channel.incoming.put_nowait(True)
+            doc = await task
+        self.assertTrue(doc["retired"] and self.worker.backend.retired)
+        self.assertEqual(self.worker.calls.count("plan"), count)
+        self.assertEqual(self.worker.calls.count("generate"), 0)
+        self.assertNotIn(str(self.run), str(doc))
+        self.assertNotIn("different", str(doc))
+        return doc, close
+
+    async def test_dynamic_new_text_and_early_deliberate_completion(self):
+        doc, close = await self.dynamic_pairs(3)
+        self.assertTrue(doc["closed"] and not doc["held"])
+        self.assertEqual(tuple(close[k] for k in record.CLOSE), (True, 3, 6, 3, 0, 0, 0, True, True))
+        self.assertEqual(doc["tokens"], [[401, 65], [402, 65], [403, 65]])
+
+    async def test_dynamic_capacity_and_variable_measurements(self):
+        doc, close = await self.dynamic_pairs(10)
+        self.assertTrue(doc["closed"] and not doc["held"])
+        self.assertEqual(close["receipts_sha256"], sha256(fixture.encode(self.rows)).hexdigest())
+        self.assertFalse(self.service.human.available())
+        self.assertEqual(doc["dispatches"], 10)
+        self.assertEqual(len(self.service.keys), len(set(self.service.keys)))
+
+    async def test_dynamic_unmatched_close_never_releases_receipt(self):
+        doc, close = await self.dynamic_pairs(2, shorten=True)
+        self.assertTrue(doc["held"] and not doc["closed"])
+        self.assertEqual(close, {"held": True})
+
+    async def test_dynamic_annual_backend_and_frozen_controls_rejected(self):
+        with self.assertRaisesRegex(ValueError, "fresh_worker"):
+            trial.Comparison(self.window, self.worker.backend, metrics.ResourcePeaks(), None, trial="DYNAMIC")
+        await self.dynamic()
+        with self.assertRaisesRegex(ValueError, "no_frozen_inputs"):
+            trial.Comparison(self.window, self.worker.backend, metrics.ResourcePeaks(), self.raw, trial="DYNAMIC")
+        with self.assertRaisesRegex(ValueError, "fresh_worker"):
+            trial.Comparison(self.window, self.worker.backend, metrics.ResourcePeaks(), self.raw, trial="K25")
+        with self.assertRaises(fixture.Rejected):
+            self.service.human.bind(cases.packets(self.raw)[0], 0)
+        self.service.human.cutoff = monotonic() - 1
+        async with self.service.loopback(self.server) as address:
+            self.assertEqual(await self.call(address, str(uuid4())), 503)
+        self.assertFalse(self.worker.calls)
+
+    async def test_dynamic_drift_aborts_and_never_dispatches_again(self):
+        from deploy.windows.admission import Uncertain
+
+        await self.dynamic()
+        self.wrong_count = True
+        with self.assertRaisesRegex(Uncertain, "unconfirmed_shutdown"):
+            async with self.service.loopback(self.server) as address:
+                key = str(uuid4())
+                self.assertEqual(await self.call(address, key), 200)
+                self.assertEqual(await self.call(address, key, 0), 503)
+                self.assertEqual(await self.call(address, str(uuid4())), 503)
+        self.assertTrue(self.service.gate.uncertain)
+        self.assertEqual(self.worker.calls.count("plan"), 1)
+        self.assertTrue(self.worker.backend.retired)
+        self.assertEqual(self.service.human.accepted, 0)
+
+    async def test_dynamic_reject_extra_disclosure_before_generation(self):
+        await self.dynamic()
+        self.packets[0]["messages"][0]["content"] = '{"rows":[0]}'
+        async with self.service.loopback(self.server) as address:
+            key = str(uuid4())
+            self.assertEqual(await self.call(address, key), 200)
+            self.assertEqual(await self.call(address, key, 0), 422)
+            self.assertEqual(await self.call(address, key, 0), 503)
+        self.assertFalse(self.worker.calls)
 
     def interactive(self):
         from deploy.windows import human_meter as meter

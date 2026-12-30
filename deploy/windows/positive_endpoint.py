@@ -3,7 +3,8 @@ import asyncio
 from datetime import UTC, datetime
 from time import monotonic, monotonic_ns
 
-from . import (comparison_record, fixture, gateway, human_profile, live_endpoint, metrics, model_service, observations,
+from . import (comparison_record, dynamic_plan, fixture, gateway, human_profile, live_endpoint, metrics,
+               model_service, observations,
                period_cases, pilot_gates, positive_cases as cases, positive_review as review,
                private_endpoint, private_record, proposal, qualification_case, resident, runtime_worker,
                termination_record as wire, worker_pipe)
@@ -50,19 +51,44 @@ class Waves:
         return complete and report["covered"] and report["full_cpu_intervals"] > 0
 
 
+class InteractiveSession:
+    """One bounded proof window, without any expected input, measured length or plan."""
+    def __init__(self, end):
+        self.cutoff = min(monotonic() + human_profile.INPUT_SECONDS, end - 60)
+        self.accepted = 0
+
+    def available(self):
+        return self.accepted < dynamic_plan.LIMIT and monotonic() < self.cutoff
+
+    def bind(self, payload, position):
+        if not self.available() or position != self.accepted:
+            raise fixture.Rejected("unavailable", 503)
+        dynamic_plan.parse(payload)
+        # Only the isolated worker owns the tokenizer. Its measured counters bind the response.
+        return None
+
+    def confirm(self, position, decision):
+        if position != self.accepted or not self.available() or not decision:
+            raise fixture.Rejected("unavailable", 503)
+        self.accepted += 1
+
+
 class Comparison(gateway.Gateway):
     """One distinct, ordered health and model admission per turn."""
 
     def __init__(self, window, backend, peaks, raw, *, trial="K25"):
-        require(type(backend) is worker_pipe.Backend and not backend.stats and not backend.stats_dropped,
-                "fresh_worker")
-        require(trial in ("K25", "K32", "K36", "HUMAN"), "comparison_scope")
+        self.dynamic = trial == "DYNAMIC"
+        kind = worker_pipe.Interactive if self.dynamic else worker_pipe.Backend
+        require(type(backend) is kind and not backend.stats and not backend.stats_dropped, "fresh_worker")
+        require(trial in ("K25", "K32", "K36", "HUMAN", "DYNAMIC"), "comparison_scope")
         self.trial = trial
         self.waves = Waves(peaks) if trial == "K36" else None
         self.human = human_profile.Session(window.end) if trial == "HUMAN" else None
+        if self.dynamic:
+            self.human = InteractiveSession(window.end)
         if self.human:
             require(raw is None, "no_frozen_inputs")
-            self.count = human_profile.LIMIT
+            self.count = dynamic_plan.LIMIT if self.dynamic else human_profile.LIMIT
             self.controls = self.rendered = ()
         else:
             if trial in ("K32", "K36"):
@@ -143,7 +169,7 @@ class Comparison(gateway.Gateway):
         position = self._drained // 2
         if self.human:
             payload = super().decode(raw)
-            if fixture.encode(payload) != raw:
+            if not self.dynamic and fixture.encode(payload) != raw:
                 raise fixture.Rejected("invalid_fields")
             return payload
         if position >= self.count or raw != self.controls[position]:
@@ -172,14 +198,20 @@ class Comparison(gateway.Gateway):
             answer = await action()
             # A completed command with a different measured input must withhold its answer.
             # Missing or invalid engine evidence remains an uncertain operation.
+            if self.dynamic:
+                decision = dynamic_plan.verify(payload, answer, self.backend.stats[-1])
+                expected_tokens = answer["usage"]["prompt_tokens"]
+            else:
+                expected_tokens = expected
             if (len(self.backend.stats) == position + 1 and not self.backend.stats_dropped
                     and self.backend.stats[-1]["valid"] is True
-                    and self.backend.stats[-1]["input_tokens"] != expected):
+                    and self.backend.stats[-1]["input_tokens"] != expected_tokens):
                 self.token_mismatches += 1
                 self.freeze()
                 raise fixture.Rejected("unavailable", 503)
-            model_service.last_stat(self.backend, position + 1, expected)
-            decision = proposal.verify(payload, answer)
+            model_service.last_stat(self.backend, position + 1, expected_tokens)
+            if not self.dynamic:
+                decision = proposal.verify(payload, answer)
             if self.human:
                 self.human.confirm(position, decision)
                 correct = True
@@ -221,8 +253,8 @@ class Comparison(gateway.Gateway):
 
 
 def settings(trial):
-    require(trial in ("K25", "K32", "K36", "HUMAN"), "comparison_scope")
-    if trial == "HUMAN":
+    require(trial in ("K25", "K32", "K36", "HUMAN", "DYNAMIC"), "comparison_scope")
+    if trial in ("HUMAN", "DYNAMIC"):
         pilot_gates.human()
     else:
         pilot_gates.check(trial)
@@ -257,8 +289,9 @@ async def await_comparison(service, channel):
         config = service.window.settings
         async with service._listen(config.tls, config.address, config.port, config.source):
             authority(service)
+            sampler = dynamic_plan.MASK if service.dynamic else runtime_worker.ANNUAL_MASK
             channel.emit(wire.frame(dict(ready=True, run_id=private_record.external_id(service.run),
-                                         sampler_sha256=runtime_worker.ANNUAL_MASK)))
+                                         sampler_sha256=sampler)))
             while not receive.done():
                 cutoff = service.human and not service.human.available()
                 if not service.connections and (service.stopped or service.accepted >= 2 * service.count or cutoff):
@@ -298,7 +331,7 @@ async def paired(service, channel):
 async def run(channel, *, trial="K25"):
     """Entry only from an independent restricted operator. Neither CLI nor provisioner."""
     config = settings(trial)
-    if trial == "HUMAN":
+    if trial in ("HUMAN", "DYNAMIC"):
         raw = None
     elif trial in ("K32", "K36"):
         raw = fixture.encode(qualification_case.read()) + b"\n"
@@ -308,13 +341,14 @@ async def run(channel, *, trial="K25"):
     async with (live_endpoint.watch_authority(config, watch) as permission,
                 metrics.monitor(required=True, active=watch.withdraw) as peaks):
         permission.verify()
-        async with resident.resident(watch) as backend:
+        options = {"dynamic": True} if trial == "DYNAMIC" else {}
+        async with resident.resident(watch, **options) as backend:
             permission.verify()
             require(not watch.held and watch.worker is backend, "authority_changed")
             _, folder, stamps = await asyncio.to_thread(settings, trial)
             require((folder, stamps) == config[1:], "configuration_changed")
             await backend.check()
-            duration, reserve = (450, 490) if trial in ("K36", "HUMAN") else (300, 365)
+            duration, reserve = (450, 490) if trial in ("K36", "HUMAN", "DYNAMIC") else (300, 365)
             window = live_endpoint.Window(*config, monotonic() + duration)
             require((window.settings.expires_at - datetime.now(UTC)).total_seconds() > reserve,
                     "insufficient_listener_time")

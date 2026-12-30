@@ -73,6 +73,16 @@ class Enrollment(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "separate_model_key"):
             start()
 
+    def test_dynamic_is_dedicated_and_needs_all_gates_before_enrollment(self):
+        self.assertEqual(store.PREVIOUS["DYNAMIC"], (None, "K24", "K25", "K32"))
+        with self.assertRaisesRegex(ValueError, "invalid_identity_scope"):
+            store.scope(False, "DYNAMIC")
+        with (patch.object(en.pilot_gates, "human", side_effect=ValueError("held")) as gate,
+              patch.object(store, "directory") as folders, self.assertRaisesRegex(ValueError, "held")):
+            en.request(model=True, trial="DYNAMIC", create=True)
+        gate.assert_called_once_with()
+        folders.assert_not_called()
+
     def test_human_requires_a_distinct_store_and_the_reviewed_model(self):
         with (patch.object(en.pilot_gates, "human", side_effect=ValueError("held")) as gate,
               patch.object(store, "directory") as folders, self.assertRaisesRegex(ValueError, "held")):
@@ -88,7 +98,9 @@ class Enrollment(unittest.TestCase):
 
     def test_present_alternate_session_requires_independent_retirement(self):
         for desired, other in (("K36", "HUMAN"), ("K36-fault", "HUMAN"),
-                               ("HUMAN", "K36"), ("HUMAN", "K36-fault")):
+                               ("HUMAN", "K36"), ("HUMAN", "K36-fault"),
+                               ("HUMAN", "DYNAMIC"), ("DYNAMIC", "HUMAN"), ("K36", "DYNAMIC"),
+                               ("DYNAMIC", "K36"), ("DYNAMIC", "K36-fault"), ("K36-fault", "DYNAMIC")):
             blocked = self.root / store.scope(True, other)
             blocked.mkdir(exist_ok=True)
             seen = []
@@ -107,7 +119,7 @@ class Enrollment(unittest.TestCase):
     def test_trial_scope_has_no_fallback_or_early_enrollment(self):
         names = [store.scope(False, None), store.scope(True, None),
                  *(store.scope(True, trial) for trial in store.TRIALS)]
-        self.assertEqual(len(names), 8)
+        self.assertEqual(len(names), 9)
         self.assertEqual(len(set(names)), len(names))
         self.assertEqual(store.PREVIOUS["K32"], (None, "K24", "K25"))
         for trial in ("K21", "k24", "K24/..", "K26", "", True, []):

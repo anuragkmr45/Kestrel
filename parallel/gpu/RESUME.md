@@ -26,7 +26,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 K25 verified 2ac1408 with Mac 6d778db. Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. GPU-K26-004 verified the 9B no-go and 4B return on 6b5a4ff. Never replay P02, restart the challenger or repeat the rollback. Preserve both snapshots. No competing GPU work during the human workspace.
 
-Use GPU-HUMAN-004/005 and MAC-HUMAN-005 (dba859e), dynamic v1 only. The historical fixed profile must remain offline. Native worker, host and GPU-HUMAN-004 schema changes have passed offline tests. Next validate the isolated 4B planner locally, then the restricted dynamic gateway and joint browser proof with fresh authority. No active listener. UAC only after mutual readiness. K36 waits for idle, K35 clean host deferred. Mac owns R15 and K37.
+I03/I05/I06 active under the new Mac-owned planning/Interactive.md workstream. See GPU-HUMAN-006/007, MAC-HUMAN-006 (1fc7462). Only v3 is eligible. Keep the original benchmarks and v1 evidence immutable. No active listener. Next run isolated 4B multi-domain questions and compare actual plans. Complete private operator and Mac prerequisites before UAC. K36 waits for idle. K35 clean host deferred. Mac owns R15 and K37.
 
 ## Resume in PowerShell at the repository root
 

@@ -3,7 +3,7 @@
    Never edit existing ACLs or bind an interface. #>
 [CmdletBinding()]
 param([switch]$Create, [switch]$Endpoint, [switch]$Model,
-      [ValidateSet('K24','K25','K32','K36','K36-fault','HUMAN',IgnoreCase=$false)][string]$Trial)
+      [ValidateSet('K24','K25','K32','K36','K36-fault','HUMAN','DYNAMIC',IgnoreCase=$false)][string]$Trial)
 
 $ErrorActionPreference = 'Stop'
 $store = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Kestrel\development'
@@ -22,6 +22,7 @@ if ($Trial) {
         'K36' { 'load-service' }
         'K36-fault' { 'withdrawal-service' }
         'HUMAN' { 'interactive-service' }
+        'DYNAMIC' { 'planning-service' }
         default { throw 'Unexpected trial.' }
     }
     $folder = Join-Path $store $leaf

@@ -482,7 +482,7 @@ async def main(wire):
     require(dynamic == Path(__file__).with_name("dynamic_plan.py").is_file())
     if dynamic:
         from . import dynamic_plan
-        require(sha256(fixture.encode(dynamic_plan.grammar())).hexdigest() == dynamic_plan.MASK)
+        require(dynamic_plan.policy_digest() == dynamic_plan.MASK)
     elif command == b'{"op":"k26"}\n':
         # Only the gated offline benchmark stages this module and the separate file pins.
         from . import challenger_profile as trial

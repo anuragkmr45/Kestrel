@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import json
 from uuid import UUID
 
-from . import fixture, human_profile, metrics, positive_cases as cases, trace
+from . import dynamic_plan, fixture, human_profile, metrics, positive_cases as cases, trace
 from .gpu_kit import require
 
 MAX_ATTEMPTS = json.loads((fixture.ROOT / "contracts/workflow.json").read_bytes())["limits"][
@@ -59,8 +59,9 @@ def checked_window(service, receipts, runtime_id, positions):
 def compare(service, receipts, runtime_id, *, positions=cases.COUNT):
     """Only an interactive session has a variable count. Never trust a caller's reported length."""
     scope = getattr(service, "trial", None)
-    if scope == "HUMAN":
-        require(service.count == human_profile.LIMIT and type(positions) is int
+    if scope in ("HUMAN", "DYNAMIC"):
+        limit = dynamic_plan.LIMIT if scope == "DYNAMIC" else human_profile.LIMIT
+        require(service.count == limit and type(positions) is int
                 and 1 <= positions <= service.count and positions == max(1, service.gate.dispatched),
                 "comparison_scope")
     else:

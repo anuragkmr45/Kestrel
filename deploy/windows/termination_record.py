@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from hashlib import sha256
 from uuid import UUID, uuid4
 
-from . import fixture, interruption, private_record, runtime_worker, trace
+from . import dynamic_plan, fixture, interruption, private_record, runtime_worker, trace
 from .gpu_kit import require
 
 FENCES = ("process_exited", "container_absent", "no_survivor", "device_idle", "route_disabled", "sender_fenced")
@@ -50,12 +50,13 @@ def clock(before, remote, after, elapsed):
     return after
 
 
-def runtime(run, raw, now, sampler, *, restarted=None, series=False):
+def runtime(run, raw, now, sampler, *, restarted=None, series=False, dynamic=False):
     stamp(now)
+    require(type(dynamic) is bool and (not dynamic or series is True), "dynamic_scope")
     require(not series or restarted is None, "series_has_no_replacement")
     checked = private_record.envelope("runtime", run, raw, now, series=series)
     envelope = fixture.decode(checked, MAXIMUM)
-    require(sampler == runtime_worker.ANNUAL_MASK, "sampler_changed")
+    require(sampler == (dynamic_plan.MASK if dynamic else runtime_worker.ANNUAL_MASK), "sampler_changed")
     envelope["sampler_sha256"] = sampler
     if restarted is not None:
         envelope["restarted_at"] = stamp(restarted)

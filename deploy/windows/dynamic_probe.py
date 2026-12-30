@@ -1,19 +1,36 @@
-"""Offline interactive grammar proof with structural controls only. No weight or user data access."""
-from . import dynamic_plan as plan, fixture, proposal, runtime_worker, token_budget
+"""Offline catalogue grammar controls. No question-specific code is staged in the model worker."""
+from . import catalogue_scope, dynamic_plan as plan, fixture, proposal, runtime_worker, token_budget
 from .gpu_kit import require
 
 
 def vector(**changes):
-    return dict(dict(intent="query", metric="net_revenue", grouping="product", start="2025-01-01",
-                     end_exclusive="2026-01-01", filter="exclude", products=["C"],
-                     rank="top", limit=3, comparison="prior_year", chart="bar", follow_up=False, reason="none"),
-                **changes)
+    return dict(dict(intent="query", source="t1", measures=[{"ref": "m1", "aggregate": "metric"}],
+                     dimensions=["c3"], links=[], date="c1", grain="month", start="2030-01-01",
+                     end_exclusive="2031-01-01", edit="add", filters=[dict(column="c3", op="ne", value="v1")],
+                     rank="top", limit=3, order="desc", comparison="prior_year", calculation="none",
+                     chart="bar", follow_up=False, reason="none"), **changes)
+
+
+def metadata():
+    return dict(
+        version=3, question="synthetic", today="2031-06-07", locale="en-US", timezone="UTC",
+        snapshot="sample-1", state=None, summary="", recent=[], budget=dict(input=6144, output=2048, rows=100),
+        capabilities=list(catalogue_scope.CAPABILITIES),
+        tables=[dict(id="t1", name="measurements", kind="table", description="sensor readings")],
+        columns=[dict(id="c1", table="t1", name="captured", type="date", unit="", description="",
+                      roles=["date"], aggregates=[]),
+                 dict(id="c2", table="t1", name="depth", type="number", unit="cm", description="",
+                      roles=["filter"], aggregates=["avg", "max", "min"]),
+                 dict(id="c3", table="t1", name="zone", type="text", unit="", description="",
+                      roles=["group", "filter"], aggregates=["count_distinct"])],
+        metrics=[dict(id="m1", table="t1", name="mean depth", definition="mean per reading v1",
+                      unit="cm", date="c1", dimensions=["c3"])],
+        links=[], values=[dict(id="v1", column="c3", label="west")])
 
 
 def request(**changes):
-    return proposal.request(dict(dict(version=1, question="synthetic", today="2026-01-01",
-                                      catalogue="net_revenue@5, product, country, month, day",
-                                      products=list("ABC"), state=None, summary="", recent=[]), **changes))
+    context = metadata() | changes
+    return proposal.request(context, limit=context["budget"]["output"])
 
 
 def report(value):
@@ -32,13 +49,14 @@ def measure(tokenizer, compiler):
     from vllm.v1.structured_output.backend_xgrammar import (
         has_xgrammar_unsupported_json_features as unsupported, validate_xgrammar_grammar)
 
-    spec = plan.grammar()
+    spec = plan.grammar(metadata())
     require(not unsupported(spec), "dynamic_grammar_support")
     compiled = compiler.compile_json_schema(spec)
     rows = []
     rejected = 0
-    empty = dict(start="", end_exclusive="", filter="inherit", products=[], rank="inherit",
-                 limit=0, comparison="inherit", grouping="inherit", follow_up=True)
+    empty = dict(source="", measures=[], dimensions=[], date="", grain="none", start="", end_exclusive="",
+                 edit="inherit", filters=[], rank="none", order="auto", limit=0,
+                 comparison="none", chart="auto", follow_up=True)
     for payload, answer in (
         (request(), vector()),
         (request(state=vector(), recent=["context"]), vector(**empty, intent="explain", reason="calculation")),
@@ -56,8 +74,8 @@ def measure(tokenizer, compiler):
         require(all(match.accept_token(i) for i in tokens) and match.is_terminated(), "dynamic_grammar")
         require(plan.validate_output(job, tokenizer, text, len(tokens), "stop") == answer, "dynamic_plan")
         rows.append([len(job.ids), len(tokens)])
-    for body, count, finish in ((vector(limit=0), 100, "stop"), (vector(products=["X"]), 100, "stop"),
-                                (vector(start="2025-02-30"), 100, "stop"), (vector(), 2049, "stop"),
+    for body, count, finish in ((vector(limit=0), 100, "stop"), (vector(dimensions=["c9"]), 100, "stop"),
+                                (vector(start="2030-02-30"), 100, "stop"), (vector(), 2049, "stop"),
                                 (vector(), 100, "length")):
         try:
             plan.validate_output(job, tokenizer, fixture.encode(body).decode(), count, finish)
