@@ -118,6 +118,10 @@ class Enrollment(unittest.TestCase):
                                ("CONTINUOUS", "RENEWED"), ("RENEWED", "CONTINUOUS"),
                                ("RENEWED", "K36"), ("K36", "RENEWED"), ("K36-fault", "RENEWED"),
                                ("RENEWED", "PERSONAL"), ("PERSONAL", "RENEWED"),
+                               ("GUARDED", "RENEWED"), ("RENEWED", "GUARDED"),
+                               ("GUARDED", "CONTINUOUS"), ("CONTINUOUS", "GUARDED"),
+                               ("GUARDED", "K36"), ("K36", "GUARDED"),
+                               ("GUARDED", "K36-fault"), ("K36-fault", "GUARDED"),
                                ("PERSONAL", "K36-fault"), ("K36-fault", "PERSONAL"), ("HUMAN", "PERSONAL"),
                                ("DYNAMIC", "PERSONAL"), ("PERSONAL", "HUMAN"),
                                ("REVIEW", "DYNAMIC"), ("PERSONAL", "REVIEW"), ("K36", "REVIEW"),
@@ -140,10 +144,11 @@ class Enrollment(unittest.TestCase):
     def test_trial_scope_has_no_fallback_or_early_enrollment(self):
         names = [store.scope(False, None), store.scope(True, None),
                  *(store.scope(True, trial) for trial in store.TRIALS)]
-        self.assertEqual(len(names), 13)
+        self.assertEqual(len(names), 14)
         self.assertEqual(store.PREVIOUS["CONTINUOUS"], store.PREVIOUS["PERSONAL"] + ("PERSONAL",))
         self.assertEqual(store.PREVIOUS["RENEWED"], store.PREVIOUS["CONTINUOUS"] + ("CONTINUOUS",))
-        for scope in ("CONTINUOUS", "RENEWED"):
+        self.assertEqual(store.PREVIOUS["GUARDED"], store.PREVIOUS["RENEWED"] + ("RENEWED",))
+        for scope in ("CONTINUOUS", "RENEWED", "GUARDED"):
             self.assertNotIn(scope, store.INTERACTIVE)
             with (patch.object(en.pilot_gates, "human", side_effect=ValueError("held")) as human,
                   patch.object(store, "directory") as folders, self.assertRaisesRegex(ValueError, "held")):
