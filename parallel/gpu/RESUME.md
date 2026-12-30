@@ -26,7 +26,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 K25 verified 2ac1408 with Mac 6d778db. Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. GPU-K26-004 verified the 9B no-go and 4B return on 6b5a4ff. Never replay P02, restart the challenger or repeat the rollback. Preserve both snapshots. No competing GPU work during the human workspace.
 
-I03/I05/I06 · GPU-RELIABILITY-009D. Owner attending one new preflight after the first unissued preparation closed. Dedicated RELIABILITY-ATTENDED profile, same QA-only session, separate controller and rule. Inspect markers and peer readiness before any action. Never reuse a closed request. Side QA alone runs 70 after joint readiness. K35 deferred, no load trials.
+I03/I05/I06 · GPU-RELIABILITY-009E. Exclusive 4B worker warm. Fixed preparation ceiling 14:17:11 UTC. Verify the original Windows UAC supervisor and permission before the separate Mac activation signal. No duplicate prompt or operator. No browser QA until joint attachment. K35 remains deferred and load tests are inactive.
 
 ## Resume in PowerShell at the repository root
 
