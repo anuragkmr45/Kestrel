@@ -9,6 +9,7 @@ import re
 from datetime import date, timedelta
 
 from apps.interactive.constraints import find_fields, names_for, verify_predicates
+from apps.interactive.entities import mask_literal_operators
 from apps.interactive.language import cues
 from apps.interactive.measure_check import verify_measures
 from apps.interactive.period_check import exact, explicit_dates, period_offset, verify_offset
@@ -239,7 +240,7 @@ def previous_reference(text):
 
 def verify_intent(ctx, fragment, p, raw):
     verify_predicates(ctx, fragment, p, raw)
-    text = cues(ctx.question)
+    text = mask_literal_operators(cues(ctx.question), ctx, fragment, p.filters)
     words = set(re.findall(r"[\w\u0900-\u097f]+", text))
     refs = ctx.refs()
     missing = words & _MISSING

@@ -14,6 +14,7 @@ from apps.interactive.constraints import (
     operator,
     selection_words,
 )
+from apps.interactive.entities import projected_matches
 from apps.interactive.language import cues, literal
 from apps.interactive.period_check import calendar_mentions, period_offset
 from apps.interactive.query import check
@@ -120,7 +121,7 @@ def operand_slot(ctx, fragment):
         for label in (value.label, *fragment.mentions.get(value.id, ())):
             if not label.strip():
                 continue
-            for match in re.finditer(literal(cues(label)), text):
+            for match in projected_matches(text, label, ctx, fragment, value.column):
                 hits.setdefault(match.span(), set()).add(value.id)
     if len(hits) != 1:
         return None

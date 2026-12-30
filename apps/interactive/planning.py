@@ -7,7 +7,7 @@ from decimal import Decimal, localcontext
 from apps.interactive.catalogue import browse, permit, references, snapshot
 from apps.interactive.changes import all_periods, checkpoint_change, direct_aggregate, operand_slot
 from apps.interactive.constraints import clear_scope, predicate_text
-from apps.interactive.entities import vocabulary
+from apps.interactive.entities import projected_matches, vocabulary
 from apps.interactive.intent import verify_intent
 from apps.interactive.language import cues, folded, literal, noun_forms
 from apps.interactive.period_check import calendar_mentions
@@ -177,8 +177,9 @@ def filter_change(p, request, fragment):
             continue
         names = {refs[f.value].label, *fragment.mentions.get(f.value, ())}
         for word in sorted(names, key=len, reverse=True):
-            text, n = re.subn(literal(cues(word)), " ", text)
-            mentioned = mentioned or bool(n)
+            for match in reversed(list(projected_matches(text, word, request, fragment, f.column))):
+                text = text[: match.start()] + " " + text[match.end() :]
+                mentioned = True
     if not mentioned:
         return p
     for key in {f.column for f in p.filters}:
@@ -536,9 +537,14 @@ def semantic_check(ctx, fragment, plan, raw):
         for v in ctx.values
         if refs[v.column].table in used_tables
         and refs[v.column].type == "text"
-        and re.search(literal(cues(v.label)), conditions)
+        and next(projected_matches(conditions, v.label, ctx, fragment, v.column), None)
     }
-    accounted = {refs[f.value].label.casefold() for f in plan.filters if f.value}
+    accounted = {
+        word.casefold()
+        for f in plan.filters
+        if f.value
+        for word in (refs[f.value].label, *fragment.mentions.get(f.value, ()))
+    }
     for m in plan.measures:
         if m.ref in fragment.metrics:
             accounted.update(v.casefold() for v in fragment.metrics[m.ref].get("where", {}).values())

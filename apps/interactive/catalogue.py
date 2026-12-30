@@ -6,7 +6,7 @@ from datetime import datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from apps.interactive.language import folded, noun_forms
+from apps.interactive.language import folded, noun_forms, operator_term, quoted_strings
 from apps.interactive.wire import clean, valid
 from src.kestrel.http.contract import encode
 
@@ -318,6 +318,7 @@ def relationships(db, ids, *, both=True):
 def member_hints(text):
     """Exact normalized phrases only. Inflection and fuzzy guesses cannot add a join."""
     normalized = folded(text)
+    quoted = set(quoted_strings(normalized))
     words = re.findall(r"[\w\u0900-\u097f]+(?:[-'’][\w\u0900-\u097f]+)*", normalized)[:48]
     hints = dict.fromkeys(
         phrase
@@ -325,8 +326,7 @@ def member_hints(text):
         for i in range(len(words) - width + 1)
         if 1 < len(phrase := " ".join(words[i : i + width])) <= 80
         and phrase in normalized
-        and phrase not in _GLUE
-        and phrase not in {"at", "in", "on", "an", "of", "or", "by", "to", "as", "is", "it"}
+        and (phrase in quoted or (phrase not in _GLUE and not operator_term(phrase)))
         and any(c.isalpha() for c in phrase)
         and annotation(phrase, 80)
     )

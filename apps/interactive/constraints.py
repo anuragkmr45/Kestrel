@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 from itertools import pairwise
 
+from apps.interactive.entities import mask_literal_operators, projected_matches
 from apps.interactive.language import cues, literal, noun_forms
 from apps.interactive.period_check import calendar_mentions, calendar_numbers, period_offset
 from apps.interactive.query import NUMERIC, Clarify, check, typed
@@ -460,7 +461,10 @@ def predicate_text(ctx, fragment, raw):
     def positions(f):
         names = [refs[f.value].label, *fragment.mentions.get(f.value, ())]
         return {
-            match.span() for name in names if name for match in re.finditer(literal(cues(name)), text)
+            match.span()
+            for name in names
+            if name
+            for match in projected_matches(text, name, ctx, fragment, f.column)
         }
 
     replacements = []
@@ -499,7 +503,7 @@ def predicate_text(ctx, fragment, raw):
     return "".join(chars)
 
 
-_INTRODUCER = re.compile(r"\b(?:for|in|from|with|at|where|including|include)\s+")
+_INTRODUCER = re.compile(r"\b(?:for|in|from|with|at|on|where|including|include)\s+")
 _ANALYTICAL_TARGET = re.compile(
     r"(?:each|every|all|those|these|remaining|same|earlier|previous|prior|last|next|this|current|"
     r"everywhere|today|yesterday|tomorrow|now|year|month|day|week|quarter|ytd|mtd|qtd|"
@@ -790,7 +794,7 @@ def verify_predicates(ctx, fragment, p, raw):
         if refs[v.column].type in ("number", "integer"):
             continue
         for label in (v.label, *fragment.mentions.get(v.id, ())):
-            for m in re.finditer(literal(cues(label)), text):
+            for m in projected_matches(text, label, ctx, fragment, v.column):
                 literals[m.span()].add((v.column, v.label))
     require_explicit_operands(ctx, fragment, raw, text, fields, literals, visible)
     # A filtered business metric has a predicate in its calculation. It cannot
@@ -848,7 +852,13 @@ def verify_predicates(ctx, fragment, p, raw):
     if raw.edit not in {"clear", "exclude_first"}:
         verify_selection_targets(ctx, fragment, p, text, fields, literals, scope)
     if literals or actual or any(not f.value for f in p.filters):
-        check(not re.search(r"\b(?:or|either|unless)\b(?!\s+equal to)", text), "filter")
+        check(
+            not re.search(
+                r"\b(?:or|either|unless)\b(?!\s+equal to)",
+                mask_literal_operators(text, ctx, fragment, p.filters),
+            ),
+            "filter",
+        )
     expected = set()
     prev = 0
     last = None

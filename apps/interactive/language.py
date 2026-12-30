@@ -119,3 +119,28 @@ _PATTERN = re.compile("|".join(literal(k) for k in sorted(_MAPPING, key=len, rev
 
 def cues(text):
     return _PATTERN.sub(lambda m: _MAPPING[m.group()], folded(text))
+
+
+# A syntactic token alone cannot act as a dimension value (including from memory).
+# Classify normalized words, leaving approved labels and parameter values intact.
+_OPERATOR_WORDS = (
+    "in on and or plus as by per from of to at for with where is not only if except "
+    "sum total totals count counts number mean average avg maximum max minimum min "
+    "distinct different unique median first last next previous current top bottom "
+    "group grouped over under year quarter month day week each every across "
+    "show please the all without include exclude compare repeat a any now it me filter rank "
+    "change remove reset undo instead an either unless nor between then same remaining"
+)
+_OPERATORS = frozenset(_OPERATOR_WORDS.split())
+
+
+def operator_term(word):
+    key = folded(word)
+    return _MAPPING.get(key, key) in _OPERATORS
+
+
+_QUOTED = re.compile(r"""(?<!\w)(?:"([^"]{1,80})"|“([^”]{1,80})”|‘([^’]{1,80})’|'([^']{1,80})')(?!\w)""")
+
+
+def quoted_strings(text):
+    return [next(part for part in m.groups() if part) for m in _QUOTED.finditer(text)]
