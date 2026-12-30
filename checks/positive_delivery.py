@@ -173,6 +173,9 @@ def attempts(owner, ticket: Admission, position: int, run: UUID | None) -> list[
 
 @dataclass(frozen=True, slots=True, repr=False)
 class Delivery:
+    # The positive comparison always covers ten positions. A distinct browser
+    # operator uses the same framing for its one separately authorized turn.
+    positions = 10
     run: UUID
     receipts: tuple[Receipt, ...]
     matched: bool
@@ -183,7 +186,7 @@ class Delivery:
             and type(self.run) is UUID
             and self.run.version == 4
             and type(self.receipts) is tuple
-            and len(self.receipts) <= 20
+            and len(self.receipts) <= 2 * self.positions
         )
         calls = []
         # Every proper prefix ends at a probe or at the original analysis.
@@ -205,7 +208,8 @@ class Delivery:
             {self.run} | {r.attempt for r in self.receipts} | {r.correlation for r in self.receipts[::2]}
         )
         require(
-            len(ids) == 1 + len(calls) + (len(calls) + 1) // 2 and (not self.matched or len(calls) == 20)
+            len(ids) == 1 + len(calls) + (len(calls) + 1) // 2
+            and (not self.matched or len(calls) == 2 * self.positions)
         )
         return calls
 
@@ -219,9 +223,9 @@ class Delivery:
             "run_id": str(self.run),
             "receipts_sha256": sha256(encode(self._array(), 4096)).hexdigest(),
             "transport_complete": True,
-            "transport_prefix": 10,
-            "arrivals": 20,
-            "dispatches": 10,
+            "transport_prefix": self.positions,
+            "arrivals": 2 * self.positions,
+            "dispatches": self.positions,
             "unresolved": 0,
             "omitted": 0,
             "duplicate_generations": 0,

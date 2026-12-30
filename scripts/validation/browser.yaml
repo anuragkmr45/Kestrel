@@ -1,0 +1,32 @@
+# Disposable QA only, after compose.boards.yaml or compose.test.yaml.
+# No model permissions, network, keys or database credentials enter this overlay.
+x-pair: &pair
+  KESTREL_QA_PROJECT: ${COMPOSE_PROJECT_NAME}
+  INFERENCE_MODE: paired-qa
+services:
+  api:
+    # Keep the API issuer on its native private socket in dashboard projects.
+    environment:
+      INFERENCE_MODE: paired-qa
+    configs:
+      - {source: runtime_qa, target: /opt/kestrel/apps/runtime.py}
+      - {source: observe_qa, target: /opt/kestrel/apps/monitor.py}
+      - {source: access_qa, target: /opt/kestrel/src/kestrel/control/access.py}
+      - {source: result_qa, target: /opt/kestrel/src/kestrel/control/results.py}
+  worker:
+    environment: *pair
+    command: ["checks.browser_worker", "worker"]
+    configs:
+      - {source: runtime_qa, target: /opt/kestrel/apps/runtime.py}
+      - {source: observe_qa, target: /opt/kestrel/apps/monitor.py}
+      - {source: access_qa, target: /opt/kestrel/src/kestrel/control/access.py}
+      - {source: result_qa, target: /opt/kestrel/src/kestrel/control/results.py}
+      - {source: worker_qa, target: /opt/kestrel/checks/browser_worker.py}
+      - {source: meter_qa, target: /opt/kestrel/checks/model_meter.py}
+configs:
+  runtime_qa: {file: ./apps/runtime.py}
+  observe_qa: {file: ./apps/monitor.py}
+  access_qa: {file: ./src/kestrel/control/access.py}
+  result_qa: {file: ./src/kestrel/control/results.py}
+  worker_qa: {file: ./checks/browser_worker.py}
+  meter_qa: {file: ./checks/model_meter.py}

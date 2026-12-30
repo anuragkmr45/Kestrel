@@ -130,7 +130,7 @@ async def observe(role, pool, owners, mode):
     if enabled == "off":
         yield None
         return
-    if enabled != "local" or mode not in ("mock", "remote-unavailable"):
+    if enabled != "local" or mode not in ("mock", "remote-unavailable", "paired-qa"):
         raise ValueError("invalid_monitor")
     require_runtime(USERS[role])
     traces = Observations()

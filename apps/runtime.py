@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import re
 import signal
 import sys
 from time import monotonic
@@ -34,6 +35,15 @@ OWNERS = owners() or tuple((TENANT, key) for key in (INDIA, REGIONAL, VIEWER))
 
 def mode():
     selected = os.environ.get("INFERENCE_MODE", "mock")
+    if selected == "paired-qa":
+        projects = {
+            os.environ[k] for k in ("KESTREL_QA_PROJECT", "KESTREL_DRAFT_PROJECT") if k in os.environ
+        }
+        if len(projects) != 1 or not re.fullmatch(r"kestrel-qa-[0-9a-f]{16}", projects.pop()):
+            raise ValueError("Disposable project required")
+        # Only a disposable worker can inject the bounded operator. This
+        # label identifies the test mode and never establishes readiness.
+        return selected
     if selected == "remote":
         # Retain deterministic service during an outage. Never impersonate a live
         # model with the simulation or infer qualification from a health response.
@@ -130,9 +140,10 @@ async def serve_api():
                     await maintenance
 
 
-async def serve_worker():
+async def serve_worker(*, route=None):
     require_runtime(11002)
-    mode()
+    if (route is not None) != (mode() == "paired-qa"):
+        raise ValueError("Missing or unexpected QA injection")
     halt = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
@@ -142,7 +153,7 @@ async def serve_worker():
             worker = PilotWorker(
                 Leases(control, OWNERS, tracer=tracer),
                 Warehouse(warehouse),
-                model=model_route(tracer),
+                model=model_route(tracer) if route is None else route(tracer),
                 dashboards=board_socket.mode(),
             )
             work = asyncio.create_task(worker.serve(halt))

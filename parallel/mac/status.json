@@ -160,8 +160,8 @@
     "note": "MAC-R13-002. Mac c64c798 and Windows 863f145 matched 72 observations across two sessions and both revisions, delayed reads, withdrawal, expiry and disabled cache. K32 to repeat after K25."
   },
   "K32": {
-    "state": "blocked",
-    "note": "K25 verified. MAC-K32-010 and GPU-K32-010 matched the 15 routes and replay controls. MAC-K32-011 and GPU-K32-011 agree on a separate one-turn browser pairing. Fresh authority and paired evidence needed."
+    "state": "working",
+    "note": "MAC-K32-012. Isolated operator, 15 operations, one simulated year change and both viewer denials verified. Await GPU-K32-013 follow-up after effective permission. No active access."
   },
   "K33": {
     "state": "verified",
@@ -181,7 +181,7 @@
   },
   "K36": {
     "state": "blocked",
-    "note": "MAC-K36-003 pinned pilot, 216/216 CPU turns, worker terminated with a ready operation, 29865 ms to terminal and 31427 ms through viewer readback. K32 K33 and live GPU loss outstanding."
+    "note": "MAC-K36-005 reviewed GPU-K36-009. K33 passed. K32 and two independent live series remain. Preserve 216 CPU positions, prior breach and worker interruption."
   },
   "R14": {
     "state": "blocked",

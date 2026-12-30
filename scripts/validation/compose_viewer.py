@@ -8,6 +8,8 @@ import re
 import subprocess
 from uuid import UUID
 
+import httpx
+
 from checks.journey import frozen
 from scripts.validation.compose_boards import OVERLAYS, fixture, totals
 from scripts.validation.compose_core import boundary, posture, require, session
@@ -18,10 +20,10 @@ from src.kestrel.http.contract import OPERATIONS
 
 
 def chrome(trial, phase):
-    require(phase in {"analysis", "boards", "journey", "desktop", "check"}, "browser mode")
+    require(phase in {"analysis", "boards", "journey", "desktop", "check", "period"}, "browser mode")
     args = dict(
         owner=session(trial, "analyst"),
-        viewer=session(trial, "viewer") if phase in {"boards", "journey"} else None,
+        viewer=session(trial, "viewer") if phase in {"boards", "journey", "period"} else None,
         origin="http://127.0.0.1:" + trial.env["KESTREL_WEB_PORT"],
         phase=phase,
         operations=[
@@ -30,12 +32,12 @@ def chrome(trial, phase):
         ],
     )
     result = subprocess.run(
-        ["node", "scripts/boards.mjs"],
+        ["node", "scripts/period.mjs" if phase == "period" else "scripts/boards.mjs"],
         cwd=ROOT / "apps/web",
         input=json.dumps(args).encode(),
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
-        timeout=645 if phase == "desktop" else 150,
+        timeout=645 if phase == "desktop" else 60 if phase == "period" else 150,
         # Never inherit a debugging, recording, tracing or remote browser configuration.
         env={k: v for k, v in os.environ.items() if k in {"HOME", "TMPDIR", "PATH", "LANG", "LC_ALL"}},
         check=False,
@@ -49,6 +51,11 @@ def chrome(trial, phase):
             require(name in OPERATIONS, "operation")
             routes.add(name)
     require(result.returncode == 0 and result.stdout.endswith(b"PASS K31 Chrome complete\n"), "browser")
+    if phase == "journey":
+        require(
+            result.stdout.splitlines().count(b"PASS K31 bars 125 rejected swaps 15") == 1,
+            "chart coverage",
+        )
     return routes
 
 
@@ -98,12 +105,62 @@ async def approved_pair(api):
     return turns[2]["turn_id"], turns[3]["turn_id"]
 
 
-async def verify(trial, *, journey=False):
+async def paired_boundary(origin):
+    """The packaged core test pins the simulator. Require a distinct paired QA stack here."""
+    async with httpx.AsyncClient(base_url=origin, trust_env=False, timeout=6) as http:
+        require((await http.get("/healthz")).json() == {"status": "ready"}, "health")
+        require(
+            (await http.get("/readyz")).json()
+            == {"ready": True, "synthetic": True, "inference": "paired-qa"},
+            "paired profile",
+        )
+        home = await http.get("/")
+        policy = home.headers["content-security-policy"]
+        require(
+            "script-src 'self' 'sha256-" in policy
+            and "unsafe-eval" not in policy
+            and "frame-ancestors 'none'" in policy
+            and "form-action 'none'" in policy
+            and 'name="session"' not in home.text
+            and 'aria-busy="true"' in home.text,
+            "sign in",
+        )
+        for path in (
+            "/operator",
+            "/development/session",
+            "/docs",
+            "/openapi.json",
+            "/bi",
+            "/.env",
+            "/v1/chat/completions",
+        ):
+            require((await http.get(path)).status_code == 404, "private route")
+        for headers in (
+            {"Host": "external.invalid"},
+            {"Origin": "https://external.invalid"},
+            {"Sec-Fetch-Site": "cross-site"},
+        ):
+            require((await http.get("/readyz", headers=headers)).status_code == 403, "loopback")
+        denied = await http.get("/v1/threads")
+        require(
+            denied.status_code == 401 and "no-store" in denied.headers["cache-control"],
+            "credential required",
+        )
+        duplicate = await http.get(
+            "/v1/threads", headers=[("Authorization", "no"), ("Authorization", "no")]
+        )
+        require(duplicate.status_code == 400, "ambiguous identity")
+        require((await http.post("/v1/threads", content=b"0" * 65537)).status_code == 413, "body cap")
+
+
+async def verify(trial, *, journey=False, period=None):
+    require(period is None or journey, "complete paired journey")
     routes = set()
 
     async def start(project, api):
         posture(project.compose)
-        await boundary("http://127.0.0.1:" + project.env["KESTREL_WEB_PORT"])
+        check = paired_boundary if period is not None else boundary
+        await check("http://127.0.0.1:" + project.env["KESTREL_WEB_PORT"])
         routes.update(chrome(project, "analysis"))
         pair = await approved_pair(api)
         print("PASS K32 T1-T4 via Chrome, signed out, ordered results confirmed through API", flush=True)
@@ -133,8 +190,11 @@ async def verify(trial, *, journey=False):
                 "missing browser operations " + " ".join(sorted(missing)),
             )
             print(
-                "PASS K32 Docker CPU only. T1-T7, fresh rank, edit, conflict, 15/15 browser operations"
+                "PASS K32 Docker T1-T7, fresh rank, edit, conflict, 15/15 browser operations. "
+                "Model delivery requires separate application and service receipts."
             )
+        if period is not None:
+            return await period(trial, api)
 
 
 if __name__ == "__main__":
