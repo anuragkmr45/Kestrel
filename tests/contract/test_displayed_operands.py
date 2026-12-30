@@ -121,6 +121,46 @@ class DisplayedOperands(TestCase):
             with self.subTest(phrase=wording), self.assertRaises(Clarify):
                 edit(wording, self.saved, **opts)
 
+    def test_reference_to_totals_requires_saved_sum_and_full_operand(self):
+        ctx, frag = prepare("Sum hours by division in CHF")
+        raw = candidate(ctx, measure=("c5", "sum"), groups=["c3"], filters=[("c2", "eq", "CHF")])
+        _, _, previous = validated_plan(raw, ctx, frag)
+        state = {"state": frag.checkpoint(previous)}
+        for text in (
+            "Keep East in those totals.",
+            "Only East in these totals",
+            "Show East for the same totals",
+        ):
+            for follow in (True, False):
+                with self.subTest(text=text, follow=follow):
+                    plan, sql = edit(
+                        text,
+                        state,
+                        measure=("c5", "sum"),
+                        filters=[("c3", "eq", "East")],
+                        follow_up=follow,
+                    )
+                    self.assertEqual(plan.measures, previous.measures)
+                    self.assertEqual(plan.dimensions, previous.dimensions)
+                    self.assertTrue({"East", "CHF"} <= set(sql.args.values()))
+        for text in (
+            "Keep East and Westfield in those totals",
+            "Only East in those totals for Unlisted",
+            "Keep East in these new totals",
+        ):
+            with self.subTest(text=text), self.assertRaises(Clarify):
+                edit(text, state, measure=("c5", "sum"), filters=[("c3", "eq", "East")], follow_up=True)
+        with self.assertRaises(Clarify):
+            edit("Only Orchid Crossing in those totals", self.saved, follow_up=True)
+        with self.assertRaises(Clarify):
+            edit(
+                "Only East in those totals",
+                state,
+                measure=("c5", "max"),
+                filters=[("c3", "eq", "East")],
+                follow_up=True,
+            )
+
     def test_negated_operands_keep_prior_conditions(self):
         for text in ("Exclude Elm Wharf", "Elm Wharf छोड़कर", "Elm Wharf ko hatao"):
             with self.subTest(text=text):

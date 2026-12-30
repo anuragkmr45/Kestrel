@@ -6,7 +6,14 @@ only carry forward verified slots, or ask for clarification when a slot disagree
 
 import re
 
-from apps.interactive.constraints import SELECTION, SELECTION_GLUE, find_fields, names_for, operator
+from apps.interactive.constraints import (
+    SELECTION,
+    SELECTION_GLUE,
+    find_fields,
+    names_for,
+    operator,
+    selection_words,
+)
 from apps.interactive.language import cues, literal
 from apps.interactive.period_check import calendar_mentions, period_offset
 from apps.interactive.query import check
@@ -126,7 +133,7 @@ def operand_slot(ctx, fragment):
             return None
         rest[a:b] = " " * (b - a)
     wording = "".join(rest)
-    words = set(re.findall(r"[\w\u0900-\u097f]+", wording))
+    words = selection_words(wording, ctx, fragment)
     if words - SELECTION - SELECTION_GLUE or re.search(
         r"""[^\w\u0900-\u097f\s"'“”‘’,.?!।=<>≠]""", wording
     ):

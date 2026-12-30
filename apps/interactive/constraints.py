@@ -41,6 +41,23 @@ SELECTION_GLUE = _terms(
 )
 
 
+def selection_words(text, ctx, fragment):
+    """A deictic aggregate label may only refer to a compatible saved measure."""
+    prior = ctx.state
+    if prior and re.search(r"\b(?:those|these|same)\s+totals\b", text):
+        check(
+            all(
+                fragment.metrics[m.ref]["operation"] == "sum"
+                if m.ref in fragment.metrics
+                else m.aggregate == "sum"
+                for m in prior.measures
+            ),
+            "edit_measure",
+        )
+        text = re.sub(r"\b(those|these|same)\s+totals\b", r"\1 results", text)
+    return set(re.findall(r"[\w\u0900-\u097f]+", text))
+
+
 def check_conjunction(ctx, filters, parameters=None):
     """SQL uses conjunction. Reject impossible intervals before planning SQL."""
     refs = ctx.refs()
@@ -655,7 +672,7 @@ def require_explicit_operands(ctx, fragment, raw, text, fields, literals, visibl
                 )
             )
             if not analytical and not _NULL.search(text):
-                residue = set(re.findall(r"[\w\u0900-\u097f]+", tail))
+                residue = selection_words(tail, ctx, fragment)
                 check(residue <= SELECTION | SELECTION_GLUE, "operand_missing")
                 check(literals or fields, "operand_missing")
 
