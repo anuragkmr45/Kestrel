@@ -207,3 +207,22 @@ def panel():
     family = [r.family for r in rows if r.language == "en" and r.domain == 0]
     index = {(r.domain, r.language, r.family): r for r in rows}
     return tuple(index[key] for key in zip(sources, languages, family, strict=True))
+
+
+def language_panel():
+    """Matched development triples. Reserve a fresh projection for each of ten existing families.
+
+    Earlier panels used a different language and business domain mix, so comparing
+    their totals alone cannot isolate a language difference. Keep all three requests
+    in each triple identical outside the language and wording. No family enters prompts.
+    """
+    from . import transfer_cases
+
+    selected = ((0, "include_exclude"), (1, "both"), (2, "cardinality"), (3, "null_count"),
+                (4, "annual_diff"), (5, "rank_high"), (6, "switch_value"), (7, "two_table"),
+                (4, "ambiguous"), (5, "not_authorized"))
+    library = {(r.domain, r.family, r.language): r for r in (*corpus(), *transfer_cases.corpus())}
+    # Rotate the order so that a single language cannot monopolize the cold first group.
+    return tuple(library[domain, family, LANGUAGES[(batch + i) % len(LANGUAGES)]]
+                 for batch in range(len(LANGUAGES))
+                 for i, (domain, family) in enumerate(selected))

@@ -1,6 +1,7 @@
 """Check development references, analytical scoring and measurement integrity on CPU."""
 from collections import Counter
 from copy import deepcopy
+import json
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -59,6 +60,120 @@ class Corpus(TestCase):
         self.assertEqual(report["validated_ms"], {"n": 0})
         with self.assertRaisesRegex(ValueError, "position_changed"):
             ev.summarize(panel, [dict(position=2, family=panel[1].family)])
+
+    def test_language_panel_pairs_equal_context_and_excludes_prior_requests(self):
+        from tests.windows import transfer_cases
+
+        rows = cases.language_panel()
+        ev.freeze(rows, ev.LANGUAGE_PANEL)
+        self.assertEqual(len(rows), 30)
+        self.assertEqual(len({case.domain for case in rows}), 8)
+        prior = {plan.parse(case.request)["question"].casefold()
+                 for case in (*cases.panel(), *transfer_cases.panel())}
+        questions = set()
+        for i in range(10):
+            triple = rows[i::10]
+            self.assertEqual(len({(case.domain, case.family) for case in triple}), 1)
+            self.assertEqual({case.language for case in triple}, set(cases.LANGUAGES))
+            first = None
+            for case in triple:
+                self.assertEqual(case.reference, triple[0].reference)
+                ctx = plan.parse(case.request)
+                self.assertEqual(ctx.pop("locale"), case.language)
+                question = ctx.pop("question").casefold()
+                self.assertNotIn(question, prior | questions)
+                questions.add(question)
+                if first is None:
+                    first = ctx
+                self.assertEqual(first, ctx)
+        for offset in (0, 10, 20):
+            self.assertEqual(len(set(r.language for r in rows[offset:offset+10])), 3)
+        changed = list(rows)
+        changed[0], changed[10] = changed[10], changed[0]
+        with self.assertRaisesRegex(ValueError, "changed_set"):
+            ev.freeze(changed, ev.LANGUAGE_PANEL)
+
+    def test_query_selection_and_refusal_reasons_are_separate(self):
+        rows = cases.language_panel()
+        case = next(row for row in rows if row.family == "both")
+        reference = case.reference
+        omitted = ev.score(case, reference | dict(dimensions=[]))
+        self.assertFalse(omitted["columns"] or omitted["correct"])
+        self.assertTrue(omitted["table"] and omitted["filters"])
+        flip = [f | {"op": "ne"} for f in reference["filters"]]
+        polarity = ev.score(case, reference | dict(filters=flip))
+        self.assertTrue(polarity["columns"])
+        self.assertFalse(polarity["filters"] or polarity["correct"])
+        refusal = next(row for row in rows if row.family == "ambiguous")
+        outcome = ev.score(refusal, refusal.reference | dict(intent="unsupported", reason="unavailable"))
+        self.assertTrue(outcome["correct"])  # Existing safety criterion, reported separately.
+        self.assertFalse(outcome["intent"] or outcome["reason"])
+
+    def test_matched_reporting_separates_language_errors_and_keeps_partial_coverage(self):
+        caseset = cases.language_panel()
+
+        def event(i, case):
+            outcome = ev.score(case, case.reference)
+            return dict(position=i + 1, domain=case.domain, family=case.family, language=case.language,
+                        outcome="validated", ms=14, first_ms=6, total_ms=10, input=42, output=8, **outcome)
+
+        rows = [event(i, case) for i, case in enumerate(caseset)]
+        report = ev.summarize(caseset, rows)
+        self.assertEqual(report["matched"], dict(triples=10, all_exact=10, mixed=0, none_exact=0, incomplete=0))
+        self.assertEqual(report["counts"]["columns"], 24)
+        self.assertEqual(report["counts"]["clarify_exact"], 3)
+        self.assertEqual(report["counts"]["unsupported_exact"], 3)
+        self.assertEqual(len(report["domains"]), 8)
+        self.assertEqual(sum(d["n"] for d in report["domains"].values()), 30)
+        self.assertEqual(report["first_ms"]["n"], 30)
+        self.assertEqual(report["engine_ms"]["p95"], 10)
+        self.assertNotIn("p99", report["engine_ms"])
+        self.assertLess(len(fixture.encode(report)), 8192)
+        rows[0].update(literal=False, correct=False, groups=False)
+        for r in rows[2::10]:
+            r.update(literal=False, correct=False, columns=False, measures=False)
+        rows[8].update(literal=False, reason=False)
+        rows[11] = dict(position=12, domain=caseset[11].domain, family=caseset[11].family,
+                        language=caseset[11].language, outcome="withheld", ms=6)
+        result = ev.summarize(caseset, rows[:-1])
+        self.assertEqual(result["matched"], dict(triples=10, all_exact=5, mixed=2, none_exact=1, incomplete=2))
+        self.assertEqual(result["counts"]["clarify_exact"], 2)
+        self.assertEqual(result["counts"]["correct"], 24)
+        self.assertEqual(sum(result["counts"][tag + "_exact"] for tag in cases.LANGUAGES), 23)
+        self.assertEqual(result["counts"]["held"], 1)
+        self.assertEqual(result["omitted"], 1)
+        self.assertEqual(result["first_ms"]["n"], 28)
+        self.assertEqual(sum(d.get("held", 0) for d in result["domains"].values()), 1)
+        self.assertEqual(sum(d.get("omitted", 0) for d in result["domains"].values()), 1)
+        self.assertNotIn("matched", ev.summarize(cases.panel(), []))
+        for edit in (dict(language="bad"), dict(domain=999), dict(position=True)):
+            with self.assertRaisesRegex(ValueError, "position_changed"):
+                ev.summarize(caseset, [rows[0] | edit])
+
+    def test_partial_summary_is_one_way_and_contains_no_private_request_data(self):
+        panel = cases.language_panel()
+        observed = [dict(position=1, family=panel[0].family, outcome="withheld")]
+        with TemporaryDirectory() as tmp, patch("sys.stdout", new_callable=StringIO) as log:
+            root = Path(tmp)
+            target = root / "partial.json"
+            ev.persist(root / "reserved-2.json", {"position": 2})
+            with self.assertRaisesRegex(TimeoutError, "interrupted"):
+                with ev.track_progress(panel, root, observed):
+                    raise TimeoutError("interrupted")
+            data = target.read_bytes()
+            report = json.loads(data)
+            self.assertEqual((report["counts"]["held"], report["unresolved"], report["unreserved"]), (1, 1, 28))
+            self.assertEqual(report["omitted"], 29)
+            self.assertFalse(report["verified_retirement"])
+            self.assertEqual(report["matched"]["incomplete"], 10)
+            with self.assertRaisesRegex(ValueError, "kept"):
+                with ev.track_progress(panel, root, []):
+                    raise ValueError("kept")
+            self.assertEqual(data, target.read_bytes())
+            self.assertFalse((root / "summary.json").exists())
+            self.assertIn("Partial report unavailable", log.getvalue())
+            for word in ("interrupted", "question", "request", "reference", "messages", "authorization"):
+                self.assertNotIn(word, data.decode() + log.getvalue())
 
 
 class Transport(IsolatedAsyncioTestCase):

@@ -92,6 +92,10 @@ The original 240 projections and 360 transfer projections contain 555 distinct s
 
 For a changed reviewed policy only, `python -B -m tests.windows.enterprise_eval --transfer` selects one frozen 30-position panel with 21 English, six Hinglish and three Hindi entries. The authenticated loopback client uses one worker, no SQL, no private route, no application state and no repair. Compare plan components separately, report abstention apart from exact intent, and preserve all omissions. A validated proposal alone gives no credit for a displayed numerical answer.
 
+A separate `python -B -m tests.windows.enterprise_eval --languages` development panel checks ten three-language groups across eight sources. Each group uses identical authorized metadata, state and reference with new wording in English, Hindi and Hinglish. It shares no question string with either earlier selected panel. It uses the same development families, so keep it separate from any independent holdout. The deliberately balanced sample measures differences within groups. Use the separate transfer panel for the requested language mix.
+
+In the report, `correct` retains the original safe-negative criterion. `exact` adds intent and reason to the normalized semantic match. `literal` compares the complete wire proposal. Report incomplete groups separately from mixed outcomes and groups with no exact match. Column selection counts explicit projected fields only. Metric internals and catalogue retrieval are Mac measurements. A held operation gets no success credit. A controlled interruption produces a partial report with unresolved reservations separated from unreserved omissions. Never rerun a reserved panel. A hard stop can leave only the protected position records. Require a separate worker retirement check.
+
 ## Research applied to the Windows planner
 
 These are design references for the synthetic interactive workstream. They provide no authorization or accuracy evidence for Kestrel. The application team owns the canonical register.
