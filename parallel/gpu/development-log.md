@@ -1341,3 +1341,7 @@ The Windows owner explicitly authorized one controlled replacement at 14:41 UTC.
 ### I05/I06 · First assessment retired
 
 Following GPU-RELIABILITY-020 the Mac revoked the active lease. Verified both supervisor exits and independent read-only continuous_audit.inspect_retired, device, listener, credential, worker and rule absence. GPU-RELIABILITY-021 records the result. Reconciled transport does not change the analytical failures or authorize replay. Preserve both journals. Only a separately authorized replacement can be activated.
+
+### I03/I05/I06 · Second RELIABILITY commissioning
+
+After independent retirements, verified the inactive releases and local identity, warm worker and permission in GPU-RELIABILITY-022 through 024. Matched Mac operator aba9e4a before the sole enrollment. The lease and private journal passed read-only inspection through both commissioning turns. See GPU-RELIABILITY-025. The terminal audit requires actual shutdown. On revocation stop admissions, retire the permission and confirm both hosts closed. Preserve unanswered work without retry.
