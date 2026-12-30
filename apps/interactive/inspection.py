@@ -68,6 +68,16 @@ _FRAME = frozenset(
         "unka",
         "unki",
         "ke",
+        "इन",
+        "उन",
+        "इनको",
+        "उनको",
+        "इन्हें",
+        "उन्हें",
+        "inhe",
+        "unhe",
+        "inko",
+        "unko",
         "इनका",
         "इनकी",
         "उनका",
@@ -190,9 +200,9 @@ _EXTRA = {
 
 
 _SAVED = re.compile(
-    r"(?:(?:this|these|that|those|it)|(?:(?:the|my|our) )?"
-    r"(?:(?:current|last|previous|original|same|prior) )?(?:results?|answer|analysis|view|output|data))"
-    r"(?= |$)"
+    r"(?:(?:this|these|that|those|it)|(?:the|my|our) (?:results?|answer|analysis|view|output)|"
+    r"(?:(?:the|my|our) )?(?:current|last|previous|original|same|prior) "
+    r"(?:results?|answer|analysis|view|output|data))(?= |$)"
 )
 _DISPLAY = re.compile(
     r"(?:(?:a|an|the|my|our) )?(?:private )?"
@@ -210,12 +220,27 @@ def verify_subjects(request, text):
         check(not any(left == name or left.endswith(" " + name) for name in labels), "ambiguous")
         check(
             re.search(
-                r"(?:^| )(?:इस|उस|ये|यह|is|us|it|this|that|results?|answer|analysis|output|view|"
+                r"(?:^| )(?:इस|उस|इन|उन|ये|यह|is|us|it|this|that|results?|answer|analysis|output|view|"
                 r"नतीजे|नतीजों|परिणाम|उत्तर|जवाब|विश्लेषण)$",
                 left,
             ),
             "ambiguous",
         )
+    for name in labels & {
+        "इन",
+        "उन",
+        "इनका",
+        "उनका",
+        "इनकी",
+        "उनकी",
+        "इन्हें",
+        "उन्हें",
+        "inka",
+        "unka",
+        "inki",
+        "unki",
+    }:
+        check(name not in text.split(), "ambiguous")
     for match in re.finditer(r"(?<!\S)(for|from|of|in|on)(?: |$)", text):
         tail = text[match.end() :]
         check(not any(tail == name or tail.startswith(name + " ") for name in labels), "ambiguous")

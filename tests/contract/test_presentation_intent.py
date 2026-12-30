@@ -105,3 +105,20 @@ class InspectionTests(unittest.TestCase):
             self.assertEqual(self.call(text).phase, "answered")
         for text in ("Show SQL for the results", "Show SQL for that answer"):
             self.assertEqual(self.call(text, "sql").phase, "answered")
+
+    def test_no_unqualified_objects_or_colliding_demonstratives(self):
+        from apps.interactive.inspection import verify_subjects
+        from apps.interactive.query import Clarify
+
+        for label in ("Data", "Result", "View", "Analysis", "Output"):
+            self.assertEqual(self.call(f"Plot for {label}").phase, "clarify")
+        for text in (
+            "Chart for the current data",
+            "इन का चार्ट दिखाओ",
+            "इन्हें चार्ट में दिखाओ",
+            "उनका चार्ट बनाओ",
+        ):
+            self.assertEqual(self.call(text).phase, "answered")
+        request = SimpleNamespace(values=[SimpleNamespace(label="इनका")])
+        with self.assertRaises(Clarify):
+            verify_subjects(request, "इनका चार्ट दिखाओ")
