@@ -27,8 +27,14 @@ from src.kestrel.store import transaction,service_pool,bind
 assert profile()=='live' and __debug__
 with service_pool("k_worker",size=1) as pool,transaction(pool) as c:
     bind(c,*operator_id(c),datetime.now(UTC)+timedelta(seconds=15))
-    assert not c.execute("SELECT FROM kestrel.live_sessions WHERE available LIMIT 1").fetchone()
-    assert not c.execute("SELECT FROM kestrel.live_requests WHERE finished_at IS NULL OR phase='unknown' LIMIT 1").fetchone()
+    c.execute("SELECT pg_advisory_xact_lock(196023,56)")
+    if c.execute("SELECT to_regprocedure('kestrel.live_attachable(uuid,boolean)') IS NOT NULL").fetchone()==(True,):
+        assert c.execute("SELECT kestrel.live_attachable(NULL,true)").fetchone()==(True,)
+    else:
+        # Legacy release. An empty projection can return a falsey tuple for a match.
+        assert c.execute("SELECT 1 FROM kestrel.live_sessions WHERE available LIMIT 1").fetchone() is None
+        assert c.execute("SELECT 1 FROM kestrel.live_requests WHERE finished_at IS NULL OR phase='unknown' LIMIT 1").fetchone() is None
+        assert c.execute("SELECT 1 FROM kestrel.live_service WHERE state IN ('connected','rotating') LIMIT 1").fetchone() is None
     print("idle")
 """
 

@@ -22,6 +22,8 @@ from warehouse.sales import Warehouse
 
 
 class Bridge:
+    resident = False
+
     def __init__(self, control, warehouse, frame):
         self.pool = control
         self.warehouse = warehouse
@@ -52,11 +54,11 @@ class Bridge:
             c.execute("SELECT pg_advisory_xact_lock(196023,56)")
             self.release = source(warehouse, actor).release
             permit(
-                not c.execute(
-                    """SELECT FROM kestrel.live_requests WHERE runtime_id=%s
-                OR phase='unknown' OR finished_at IS NULL LIMIT 1""",
-                    (self.runtime,),
+                c.execute(
+                    "SELECT kestrel.live_attachable(%s,%s)",
+                    (self.runtime, self.resident),
                 ).fetchone()
+                == (True,)
             )
             permit(
                 c.execute(
@@ -308,7 +310,7 @@ class Bridge:
                 c.execute("SELECT pg_advisory_xact_lock(196023,56)")
                 permit(
                     not c.execute(
-                        "SELECT FROM kestrel.live_requests WHERE finished_at IS NULL LIMIT 1"
+                        "SELECT 1 FROM kestrel.live_requests WHERE finished_at IS NULL LIMIT 1"
                     ).fetchone()
                 )
                 permit(

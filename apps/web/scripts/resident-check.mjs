@@ -16,7 +16,8 @@ try {
     assert(await at("workspace").getAttribute("data-renew")==="yes")
     for(let n=1;n<=11;n++){
       step="position "+n
-      await at("question").fill(query)
+      const changes={5:"Restrict to Panel.",6:"Find the maximum units by SKU.",7:"Only Valve please.",8:"New analysis. "+query,9:"Exclude Panel please."}
+      await at("question").fill(changes[n]||query)
       if(n===2) {
         step="credential rollover"
         await refreshWindow(page,fresh)
@@ -26,12 +27,19 @@ try {
         assert.equal((await page.context().cookies()).length,0)
       }
       await at("send").click()
-      const phase=n===6?"rejected":"answered"
+      const phase=[5,6,9].includes(n)?"rejected":"answered"
       await page.waitForFunction(({n,phase})=>{
         const responses=document.querySelectorAll("#log .response")
         return responses.length===n && responses[n-1].dataset.phase===phase && !document.getElementById("question").disabled
       },{n,phase})
-      if(n===6) {
+      if(n===7 || n===10) {
+        const answer=at("log").locator(".response").last()
+        await answer.getByRole("button",{name:"table",exact:true}).click()
+        const values=await answer.locator("tbody tr").evaluateAll(rows=>rows.map(r=>Array.from(r.cells,c=>c.textContent)))
+        if(n===7)assert.deepEqual(values,[["Valve","74"]])
+        else assert.deepEqual(values.sort(),[["Cable","47"],["Panel","35"],["Valve","74"]])
+      }
+      if(phase==="rejected") {
         const denied=at("log").locator(".response").last()
         assert.match(await denied.innerText(),/unchanged/i)
         assert.equal(await denied.locator("button, table, details").count(),0)
@@ -56,8 +64,8 @@ try {
     await page.locator("#threads button").filter({hasText:query}).first().click()
     await page.getByRole("button",{name:"Show older messages"}).click()
     await page.locator("#log .response").nth(12).waitFor({state:"attached"})
-    assert.equal(await page.locator("#log article.response[data-phase=rejected]").count(),1)
-    assert.equal(await page.locator("#log article.response[data-phase=answered]").count(),11)
+    assert.equal(await page.locator("#log article.response[data-phase=rejected]").count(),3)
+    assert.equal(await page.locator("#log article.response[data-phase=answered]").count(),9)
     const last=page.locator("#log article.response[data-phase=answered]").last()
     assert.equal(await page.locator("#log article.response[data-phase=clarify]").count(),1)
     await last.locator("summary").click()
@@ -67,7 +75,7 @@ try {
     assert.deepEqual(await last.locator("tbody tr").evaluateAll(rows=>rows.map(r=>Array.from(r.cells,c=>c.textContent))),[["Cable","47"]])
     await page.locator("#logout").click()
   },{first:async()=>fresh})
-  console.log("PASS controlled proposals, eleven SQL results, one settled rejection, withheld wrong measure, private sign-in rotation, draft, close and reopen")
+  console.log("PASS controlled proposals, nine SQL results, three settled rejections, follow-up and independent request, withheld wrong measure, private sign-in rotation, draft, close and reopen")
 }catch(err){
   console.error("Isolated browser held at "+step+" ("+err.name+")")
   process.exitCode=1

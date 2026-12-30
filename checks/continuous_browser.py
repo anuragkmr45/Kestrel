@@ -62,7 +62,17 @@ def exercise(project, port, issue):
                         continue
                     require(req["event"] == "request" and n < 13)
                     ctx = Context.read(req["payload"].encode())
-                    proposal = local_plan(ctx, 0)
+                    rejected = n in (4, 5, 8)
+                    proposal = local_plan(ctx, 1 if n == 6 else 0)
+                    if n == 6:
+                        require(
+                            ctx.state
+                            and not ctx.state.filters
+                            and ctx.state.measures[0].aggregate == "sum"
+                        )
+                        require(not any("Panel" in q or "maximum" in q for q in ctx.recent))
+                    if n == 9:
+                        require(ctx.state and not ctx.state.filters and not proposal.follow_up)
                     if n >= 11:
                         # Full restatement with a missing continuation flag. The final
                         # turn also changes the operation without a user instruction.
@@ -84,11 +94,14 @@ def exercise(project, port, issue):
                     key = req["correlation"]
                     require(worker.call("dispatch", correlation=key)["event"] == "reserved")
                     reply = local_response(proposal)
-                    if n == 5:
+                    if rejected:
                         reply = {"status": "rejected", "reason": "invalid_plan", "usage": reply["usage"]}
                     result = worker.call("commit", correlation=key, elapsed_ms=1, reply=reply)
-                    require(result["phase"] == {5: "rejected", 12: "clarify"}.get(n, "answered"))
-                    digest.update((("rejected:" if n == 5 else "") + key + "\n").encode("ascii"))
+                    require(
+                        result["phase"]
+                        == ("rejected" if rejected else "clarify" if n == 12 else "answered")
+                    )
+                    digest.update((("rejected:" if rejected else "") + key + "\n").encode("ascii"))
                     n += 1
                 require(test.wait(timeout=8) == 0 and n == 13)
             finally:

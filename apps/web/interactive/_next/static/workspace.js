@@ -20,6 +20,7 @@ const errors = {
   stale_dashboard:"This card has changed. Reopen the dashboard before editing.",
   result_unavailable:"This result is no longer available.",board_full:"Your private dashboard limit has been reached.",
   unauthenticated:"Your private session expired or was not accepted. Reopen with the Mac launcher.",
+  unresolved_conversation:"This conversation is read-only. Start a new conversation for another question. Do not repeat the interrupted request.",
   uncertain:"The response was interrupted. Open the conversation to check its status. Do not resubmit.",
 }
 let credential = "", epoch = 0, status, thread, parent, version=0, selection, pending, screen="chat"
@@ -100,7 +101,7 @@ function updateControls() {
   $("new").disabled=busy || active
   $("cancel").hidden=!active
   $("cancel").disabled=!!pending?.cancelling
-  $("progress").textContent=uncertain ? errors.uncertain : active ?
+  $("progress").textContent=uncertain ? errors.unresolved_conversation : active ?
     (pending.cancelling ? "Cancellation requested. Checking the outcome…" : progress[pending.phase] || "Waiting…") :
     lookup ? "Open authorized catalogue results · No model request" :
     !status.ready ? "Model unavailable. You can browse data and inspect previous results." :
@@ -265,6 +266,10 @@ function response(item,edit) {
   if(result.plan){
     const meta=el("div",result.rows.length+" rows · "+result.elapsed+" ms SQL · "+result.plan.source,"meta")
     card.append(meta)
+    if(item.locked) {
+      card.append(el("p","Read-only · This conversation has an unresolved request.","meta"))
+      return card
+    }
     const actions=el("div",undefined,"actions")
     actions.append(button(edit?"Change filters or grouping":"Branch from here",()=>{
       if(busy||pending)return
@@ -287,7 +292,7 @@ async function history(before=0) {
   if(data.before)list.append(button("Show older messages",run(()=>history(data.before)),"older"))
   for(const item of data.items){
     if(item.question)list.append(el("div",item.question,"ask"))
-    list.append(response(item))
+    list.append(response({...item,locked:!!data.locked}))
   }
   if(before){
     const height=log.scrollHeight
@@ -298,7 +303,7 @@ async function history(before=0) {
     version=data.version
     const latest=data.items.at(-1)
     pending=latest && !done.has(latest.phase) ? latest : null
-    uncertain=latest?.phase==="unknown"
+    uncertain=!!data.locked||latest?.phase==="unknown"
     log.replaceChildren(list)
     if(!latest)empty()
     log.scrollTop=log.scrollHeight

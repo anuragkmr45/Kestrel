@@ -110,7 +110,7 @@ def ask(c, actor, source, data, mode):
         check(
             c.execute(
                 """SELECT 1 FROM kestrel.live_requests
-            WHERE command_id=%s AND phase='answered' AND result ? 'state' AND expires_at>clock_timestamp()
+            WHERE command_id=%s AND phase='answered' AND kestrel.live_source_open(command_id) AND result ? 'state' AND expires_at>clock_timestamp()
             AND policy_revision=%s AND scope_version=%s AND catalogue_id=%s""",
                 (parent, actor.policy_revision, source.scope_version, source.release),
             ).fetchone(),
@@ -146,6 +146,7 @@ def ask(c, actor, source, data, mode):
         )
         return {"position": version + 1}
     check(at_version(c, thread) == version, "stale_history", 409)
+    check(not frozen(c, thread), "unresolved_conversation", 409)
     active = current(c, mode, source)
     check(active, "model_offline", 503)
     runtime, end, release = active
@@ -186,6 +187,16 @@ def ask(c, actor, source, data, mode):
         ),
     )
     return {"position": version + 1}
+
+
+def frozen(c, thread):
+    return (
+        c.execute(
+            "SELECT 1 FROM kestrel.live_requests WHERE thread_id=%s AND phase='unknown' LIMIT 1",
+            (thread,),
+        ).fetchone()
+        is not None
+    )
 
 
 def history(c, actor, source, data):
@@ -246,7 +257,12 @@ def history(c, actor, source, data):
                 break
             used += size
             rows.append(item)
-    return {"version": version, "items": rows[::-1], "before": rows[-1]["position"] if more else 0}
+    return {
+        "version": version,
+        "items": rows[::-1],
+        "before": rows[-1]["position"] if more else 0,
+        "locked": frozen(c, thread),
+    }
 
 
 def pin(c, actor, source, data):
@@ -261,7 +277,8 @@ def pin(c, actor, source, data):
     c.execute("SELECT pg_advisory_xact_lock(196023,57)")
     answer = c.execute(
         """SELECT result FROM kestrel.live_requests WHERE command_id=%s
-        AND phase='answered' AND expires_at>clock_timestamp() AND policy_revision=%s
+        AND phase='answered' AND kestrel.live_source_open(command_id)
+        AND expires_at>clock_timestamp() AND policy_revision=%s
         AND scope_version=%s AND catalogue_id=%s""",
         (command, actor.policy_revision, source.scope_version, source.release),
     ).fetchone()
@@ -272,7 +289,7 @@ def pin(c, actor, source, data):
         check(type(revision) is int and 0 < revision < 1000000)
         current = c.execute(
             """SELECT board,command_id,chart,revision FROM kestrel.live_cards
-                          WHERE card_id=%s FOR UPDATE""",
+                          WHERE card_id=%s AND kestrel.live_source_open(command_id) FOR UPDATE""",
             (card,),
         ).fetchone()
         if current == (board, command, chart, revision + 1):
@@ -308,7 +325,8 @@ def pin(c, actor, source, data):
 def cards(c, actor, source, data):
     check(set(data) == {"offset"} and type(data["offset"]) is int and 0 <= data["offset"] <= 20)
     rows = c.execute(
-        """SELECT a.board,a.chart,r.question,r.result,r.message,r.command_id,a.card_id,a.revision,r.mode
+        """SELECT a.board,a.chart,r.question,r.result,r.message,r.command_id,a.card_id,a.revision,r.mode,
+               NOT kestrel.live_source_open(r.command_id)
         FROM kestrel.live_cards a JOIN kestrel.live_requests r USING(tenant_id,owner_id,command_id)
         WHERE r.phase='answered' AND r.expires_at>clock_timestamp() AND r.policy_revision=%s
           AND r.scope_version=%s AND r.catalogue_id=%s
@@ -317,7 +335,7 @@ def cards(c, actor, source, data):
     ).fetchall()
     items = []
     size = 0
-    for name, chart, q, result, message, command, card, revision, mode in rows:
+    for name, chart, q, result, message, command, card, revision, mode, locked in rows:
         item = {
             "board": name,
             "chart": chart,
@@ -325,6 +343,7 @@ def cards(c, actor, source, data):
             "result": visible(result, source),
             "card": str(card),
             "revision": revision,
+            "locked": locked,
             "mode": mode,
             "message": message,
             "command": str(command),

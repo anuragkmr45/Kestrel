@@ -18,6 +18,8 @@ def stamp(text):
 
 
 class Resident(Bridge):
+    resident = True
+
     def __init__(self, control, warehouse, frame):
         permit(
             set(frame) == {"action", "mode", "runtime", "start", "end", "until", "epoch"}
@@ -72,7 +74,7 @@ class Resident(Bridge):
             bind(c, *self.owner, self.until)
             c.execute("SELECT pg_advisory_xact_lock(196023,56)")
             if c.execute(
-                "SELECT FROM kestrel.live_requests WHERE finished_at IS NULL LIMIT 1"
+                "SELECT 1 FROM kestrel.live_requests WHERE finished_at IS NULL LIMIT 1"
             ).fetchone():
                 return {"event": "pending"}
             self.beat(c, available=False)

@@ -88,6 +88,8 @@ def install(c):
             migrate.expect(count == 1, "Ambiguous workspace subject")
         extension(c, "resident")
         extension(c, "terminal")
+        extension(c, "isolation")
+        extension(c, "freeze")
         return c.execute("SELECT tenant_id,owner_id,scope_ref FROM kestrel.live_operator").fetchone()
 
 
