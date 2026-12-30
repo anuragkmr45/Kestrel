@@ -91,8 +91,8 @@
     "status": "COMPLETED"
   },
   "K32.md": {
-    "blob": "5cda311d09abeff69bf4b0c5963c636c8524612f",
-    "reviewed_commit": "6d4b2b5fc188d7217add91173a20a752166428ae",
+    "blob": "8d61c72cbbfe7b51ee942dd4bc4edeb793d08398",
+    "reviewed_commit": "ef04b5deabaad15d07e91bc242b9e0abb36cefb1",
     "task": "K32",
     "response": "K32.md",
     "status": "IN_PROGRESS"
@@ -119,8 +119,8 @@
     "status": "IN_PROGRESS"
   },
   "K36.md": {
-    "blob": "8915f0922b4f06fdee8b1635047b56fdb79bf52c",
-    "reviewed_commit": "d9d65f3ce798a3656f06a9bf46108183f1199ed6",
+    "blob": "e73126ad601d31a9ddbb7fc07a22c84f66a796fe",
+    "reviewed_commit": "ef04b5deabaad15d07e91bc242b9e0abb36cefb1",
     "task": "K36",
     "response": "K36.md",
     "status": "IN_PROGRESS"

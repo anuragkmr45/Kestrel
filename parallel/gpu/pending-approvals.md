@@ -9,7 +9,7 @@ Review on return. Anurag Kumar owns the project decisions. Windows OPS and the M
 | K21 | Closed after one authenticated real model turn. | GPU-K21-021 and MAC-K21-017 matched. Windows and Mac both retired. | No replay, extension or new enrollment. |
 | K24 | Both hosts retired. No further permission. | One interruption, one distinct replacement probe, matching close and independent removal confirmed. | Do not repeat. Mac owns K24 acceptance. |
 | K25 | Closed on both hosts. | Ten frozen pairs matched and retired. | Preserve the original records. Never repeat the comparison. |
-| K32 | One separate UAC approved and verified. | One K32 activation requested after MAC-K32-012. | Require one scoped browser turn, independent receipts and cleanup. No retry. |
+| K32 | One approved session closed. | Both sides retired and matched one follow-up. | No further action. Never reactivate. |
 | K26 | Only the pinned official 9B snapshot and isolated comparison approved. | Fit and performance pending. | Keep 4B available and verify it after any switch. |
 | K36 and R14 | Two bounded 15-minute grants approved after K32 and joint checks. | GPU-K36-009. Load series and separate interruption inactive. | Each needs its own scoped UAC at readiness. No automatic retry or activation. |
 

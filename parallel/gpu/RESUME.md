@@ -24,7 +24,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 ## Next executable action
 
-GPU-K32-014 requested one activation after effective UAC. Check the private claims and active Mac handoff first. Arm only the matching scope, run the private K32 operator once, compare both receipts and confirm both retirements. Never repeat an uncertain operation. K25 verified at 2ac1408 and Mac 6d778db, both retired. K26 media transfer in progress. Check for the existing writer first. After completion seal and verify offline. Configuration probe passed at 39d661a. Only 4B may pair. K34, K35 and K36 await K32. R14 needs K36. Mac owns R15 and K37.
+GPU-K32-015 reconciled the live browser turn on 2a4718b with Mac ef04b5d. Both retired, never reopen. Last receiver implementation 837a610. K25 verified 2ac1408 with Mac 6d778db. K26 staging in progress. Check for the existing writer before resuming. After completion use challenger_media --seal, verify offline, compare alone and restore 4B. The device configuration passed at 39d661a. Check joint K32 before guard_replay --local-review on 4B. K35 needs independent restore evidence. K36 timing in GPU-K36-010, both grants inactive. R14 needs K36. Mac owns R15 and K37.
 
 ## Resume in PowerShell at the repository root
 

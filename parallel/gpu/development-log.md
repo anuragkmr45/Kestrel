@@ -1043,3 +1043,9 @@ Acquisition in progress. No accepted manifest, engine load, fit or comparison re
 ## K26 · CUDA configuration
 
 After K21, K25 and R11, the first metadata-only check held a normalized alias. Corrected the exact check and covered this contract and the K26 prerequisite, command and report in test_engine_probe.py. Ran python -B -m deploy.windows.engine_probe --device-candidate. See GPU-K26-002 and win-candidate-plan-01. 34 focused tests passed per platform and the verifier passed in the offline checks image. Keep K32 on 4B. Seal the candidate after staging, compare in isolation and restore 4B.
+
+## K32 · Windows browser turn verified
+
+K25 verified on both hosts. At 2a4718b the scoped K32 operator ran once after effective permission and peer activation fa473bd. The first permission read preceded rule visibility. A second read verified the original rule, without another creation or UAC. The supervisor and independent retirement checks passed. Tracker evidence win-browser-live-01, GPU-K32-015, MAC-K32-014. CPU and SDK negatives remain at 837a610. Windows counts reconciled against the Mac application, 400 to 64 tokens, 5,225.348 ms service, 16,767 MiB peak. No private route remains. Never repeat. Updated status, cases, interventions, checkpoint and handoff index. Joint K32 awaits Mac R13 replay. K34 local sequence follows.
+
+K36 timing and admission alignment returned in GPU-K36-010 after MAC-K36-005. No active grant or load run. K26 isolated staging continues separately.

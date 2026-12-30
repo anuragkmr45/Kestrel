@@ -57,7 +57,7 @@
   },
   "K36": {
     "state": "blocked",
-    "note": "K33 jointly passed. MAC-K36-004 and win-series-02 retained as CPU controls. Need K32, live capacity and worker and GPU recovery."
+    "note": "K33 passed. MAC-K36-005 and GPU-K36-010. Preserve prior CPU breach and 216 positions. Await joint K32 and readiness for separate 36-turn series and controlled withdrawal."
   },
   "K30": {
     "state": "verified",
@@ -80,8 +80,8 @@
     "note": "Joint MAC-R13-002 at c0afa79, Windows 863f145. 72 observations in mac-view-isolation-01 and win-view-target-01, two sessions, ordered 350/180 and disabled cache. Repeat after any change and for K32."
   },
   "K32": {
-    "state": "working",
-    "note": "K25 jointly verified at 6d778db. MAC-K32-011 and GPU-K32-011 accepted. One separate pairing approved. Keep inactive until independent gates, UAC and readiness."
+    "state": "verified",
+    "note": "win-browser-live-01 and MAC-K32-014 at ef04b5d. Both receipts matched, one correct 400 to 64 follow-up. Both retired. Mac owns remaining R13 replay and joint disposition."
   },
   "K34": {
     "state": "blocked",
