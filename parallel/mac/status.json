@@ -132,8 +132,8 @@
     "note": "MAC-R09-005 and GPU-R09-005 at 51fda73. Five real delayed proposals, two current, three held, two child denials, two invalid before queue. PG17 before and after matched."
   },
   "K24": {
-    "state": "working",
-    "note": "MAC-K24-014 accepts GPU-K24-013 at 9d996d4. One supervised interruption and a distinct probe only. Retire automatically by 07:46:51 UTC 2026-12-30. No replay."
+    "state": "blocked",
+    "note": "MAC-K24-015 and GPU-K24-014 at db92599. Windows pre-issue timing hold. No claim, credential, PG17 or dispatch. Both retirements verified. Windows OPS owns timing correction and new permission. No replay."
   },
   "K28": {
     "state": "verified",
