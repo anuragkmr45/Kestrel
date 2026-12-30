@@ -933,3 +933,7 @@ Windows AI and OPS on `79547b5`. Both retirements confirmed. Ten isolated superv
 ## K21 · win-application-01 · 2026-12-30 UTC
 
 Windows AI and OPS on `87a28b1` using the scoped supervisor, `live_endpoint --check`, `live_endpoint --serve-seconds 300`, worker and protected final comparison. See GPU-K21-020 for exact aggregate timings and refusal counts. Independent postflight found disabled settings, no bearer, no pending worker, both permissions removed and durable settlement. The first grant stayed closed. Require matching Mac retirement and reservation evidence before K21 acceptance.
+
+## K21 · win-application-join-01 · 2026-12-30 UTC
+
+Windows AI and OPS verified the K19, R08 and R05 prerequisites and independent MAC-K21-017 receipt in `44c7d33`. Windows evidence `e0e64ce` matches the three transports, authorized span and one generation. Mac PG17 reported the exclusion and amounts preserved. No repeat. Rollback is complete on both machines. See the K21 handoff, operator guide and case record. Docker Python 3.12.16 `python -B deploy/windows/checks_image.py test` passed the verifier, queue, capacity and 660 tests with 28 skipped. The skips confer no extra acceptance. K21 is verified. Next is the model-free native FP8 check for R11.

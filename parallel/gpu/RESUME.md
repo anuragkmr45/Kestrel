@@ -4,12 +4,12 @@ Continue the Kestrel synthetic pilot on `dev/gpu`. Windows owns local GPU qualif
 
 ## Current state
 
-- Last verified Windows acceptance `ca8f257`. Mac `ef000fc` reviewed after MAC-R08-018. Both statuses verified. Git works both ways. See `git log -1 --oneline -- parallel/gpu/RESUME.md` for this checkpoint.
+- Last verified Windows evidence `e0e64ce`. Mac `44c7d33` independently reviewed. Restricted Git working both ways. See `git log -1 --oneline -- parallel/gpu/RESUME.md` for the acceptance checkpoint.
 - Jointly verified K03, R03, K12, R05, K22, K27, K28, R12, K30 and R13. Mac CPU BI approved for synthetic development. Keep the lexical baseline, frozen cases and the 400, 350, 180 and independent 270 checks.
 - **K19 verified.** The owner completed an orderly restart. `win-cuda-before-01` and `win-cuda-after-01` are one completed pair. Both BF16 controls passed on the unchanged pinned runtime. `--restart-review` confirmed a clean repeat with no unexpected events. Zero open pairs. Preserve both records, `cuda_smoke.py`, 621.47 and rollback media. Never start another pair or repeat this check on this evidence.
 - `ae13f87` added `qualify_cuda --restart-review`. `9ec3180` verified the GPU Compose limits and healthy to withdrawn transition without weights. See [K19](handoffs/K19.md). Neither this nor the two earlier runtime supplements is the after result. `5afc5f1` verified native BF16 paged attention in `attention_probe.py` and `runtime_check.py`. `7838247` passed after separating 96 measured tuning cycles from the warm recurrence. The first flat memory check held. 80 focused runtime cases per environment passed. Do not repeat on this unchanged device. Leave the device idle for the actual repeat.
 - **R08 verified on Windows against both receipts.** GPU-R08-025 and MAC-R08-017 matched. Both sides retired credentials and temporary access. Do not reuse, extend or call the closed channel. GPU-R08-026 records the joint review. Check the committed Mac status before K21.
-- **K21 in progress.** Windows observation at `87a28b1` with Mac `bc1b88f` passed. One authenticated turn, both prior sessions closed. Worker and temporary permission removed. Review GPU-K21-020 against independent Mac cleanup. No retry or renewal.
+- **K21 verified.** GPU-K21-021 reconciles `e0e64ce` and Mac `44c7d33`. Two valid cold starts, one authenticated Mac generation, 400 to 64 tokens, 6,144 plus 2,048 boundary, 17,031 MiB peak. Mac PG17 preserved the exclusion and computed 350 then 180. Keep all prior receipts. Both grants closed, permission removed, no active worker or service. Never repeat this operation.
 - R11, K23, R09, K25, K26, K32, K33, K34, K35, K36 and R14 have preparatory checks only. Recheck all dependencies. No 9B approval. No holdout tuning. `win-positions-01` verified the 216 CPU positions by class. Mac `ff7cbdd` matches the original warehouse result through recovery. MAC-K32-006 product rank control held 119 wrong orderings. `win-reader-02` held eight changed backports. Keep the ten original `win-reader-01` controls. Mac combined media trial pending. Both hosts still need authenticated live evidence.
 
 ## Independent metadata and CUDA checks
@@ -24,7 +24,7 @@ K25 and K36 are gated. Continue the isolated Windows transport checks without we
 
 ## Next executable action
 
-Review the latest Mac K21 handoff over the existing restricted Git remote. Check independent final retirement, reservation and matching evidence against GPU-K21-020. Verify K21 only after reconciliation. Run the R11 gate before any subsequent device check. Keep the service disabled.
+Run `python -B -m deploy.windows.pilot_gates R11` and review the latest operation record before the idle `python -B -m deploy.windows.runtime_check --device --fp8` check. Reuse the two measured 4B starts. Do not load a challenger. Return evidence to Mac before K23.
 
 ## Resume in PowerShell at the repository root
 
@@ -34,7 +34,7 @@ git log -5 --oneline
 if ((git branch --show-current) -ne 'dev/gpu' -or (git remote get-url --push origin) -ne 'DISABLED') { throw 'Review Git settings' }
 git fetch --no-tags mac refs/heads/dev/mac:refs/remotes/peer/dev/mac
 if ($LASTEXITCODE) { throw 'Keep the last verified peer snapshot and work offline' }
-git log --oneline 20c701d..refs/remotes/peer/dev/mac
+git log --oneline 44c7d33..refs/remotes/peer/dev/mac
 git show refs/remotes/peer/dev/mac:parallel/mac/status.json
 python -B checks/queue.py gpu --peer refs/remotes/peer/dev/mac
 nvidia-smi
@@ -51,7 +51,7 @@ python -B -m deploy.windows.pilot_gates K21
 1. Inspect new peer commits as data. If necessary start the existing Docker Desktop with `docker desktop start --timeout 120`. Driver signatures and the offline Python 3.12 regression passed after the restart. No installation or downloads required.
 2. Preserve the [closed CUDA pair](handoffs/K19.md). K19 used the one permitted repeat. Do not rerun `--resume`. If hardware, boot or runtime later changes, review stability and runtime evidence before new work.
 3. Keep the synthetic R08 route closed. The gated loopback fault run and all 105 focused Windows tests passed. Preserve both records. Provision separate identities for any later cross-host model exercise only through an approved channel.
-4. Only after K19, paired R08 and R05 pass, follow [K21](../../docs/windows/model-service.md). One resident model and one active generation. Keep the separate live route disabled pending all checks. Update the status, log and handoffs and commit locally.
+4. Keep both previously authorized private routes disabled. Reuse the successful [K21](../../docs/windows/model-service.md) evidence. Use `python -B -m deploy.windows.pilot_gates R11` before the next independent qualification. Keep one resident worker and one active generation.
 
 ## Runtime and recovery
 

@@ -20,8 +20,8 @@
     "note": "GPU-K19-REPEAT-008. win-cuda-after-01 matched the original BF16 result after orderly owner restart. 621.47, WSL2, CUDA 13000, vLLM 0.33.0, native kernel and NCCL passed. Zero open pairs."
   },
   "K21": {
-    "state": "working",
-    "note": "GPU-K21-020 on 87a28b1. Mac request passed one denial, health and one matched real 4B generation. Worker and permission retired. Await independent Mac evidence and final review."
+    "state": "verified",
+    "note": "GPU-K21-021. e0e64ce with Mac 44c7d33. BF16 400 to 64 tokens, 6144 plus 2048 boundary, 17031 MiB peak. One paired generation, wrong identity denied, exclusion preserved, 350 to 180, both retired."
   },
   "R08": {
     "state": "verified",
@@ -32,8 +32,8 @@
     "note": "Joint K22 accepted at Mac 322caad. Windows 29a93ed matched all ten paths. Dense skipped under D05. Mac b36d830 accepted CPU token counts from GPU 1de883d including the 6144 boundary. K21 still owns engine parity. GPU-K22-002 accepted the v2 evidence supplement at f799abb."
   },
   "R11": {
-    "state": "blocked",
-    "note": "K21 pending. K22 accepted. 621.47 clears both static floors. win-fp8-reference-01 matched two synthetic FP8 arithmetic controls twice, four source pins and the original fallback freeze. No 9B acquisition, native FP8 claim, 4B restart or live rollback."
+    "state": "working",
+    "note": "K21 and K22 passed. Matching local and paired cold starts. Review MAC-R11-002 fallback, independent idle FP8 eligibility and rollback. No challenger media."
   },
   "K23": {
     "state": "blocked",

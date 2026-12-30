@@ -21,11 +21,11 @@
     "status": "COMPLETED"
   },
   "K21.md": {
-    "blob": "0245c08a0d013c37c0a13ac3a61dee04bf9ba71f",
-    "reviewed_commit": "bc1b88f349be28dff6119e93794132cd4a319585",
+    "blob": "e2d748c5f00e5c1c82d9bf5ab81f11b6ddfdd28e",
+    "reviewed_commit": "44c7d33244e918cf62e42c12cd0970720dac597d",
     "task": "K21",
     "response": "K21.md",
-    "status": "IN_PROGRESS"
+    "status": "COMPLETED"
   },
   "K22.md": {
     "blob": "508c6f0dcf10a98a9dff1d7d6153a10ca593a899",
