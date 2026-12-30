@@ -169,7 +169,7 @@
   },
   "K25": {
     "state": "blocked",
-    "note": "MAC-K25-003 and GPU-K25-006. Both CPU sessions 10/10 with 90/90 fields. P01 held with 1 unknown and 9 missing, no repeat or effect. Need K24 and actual paired model timings."
+    "note": "MAC-K25-004. Sealed 70 metering inputs from ten PG17 positions. Retain MAC-K25-003 interruption. Await missing counts, K24 and paired evaluation."
   },
   "K34": {
     "state": "blocked",

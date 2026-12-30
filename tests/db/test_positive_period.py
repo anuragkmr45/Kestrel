@@ -6,8 +6,8 @@ from time import perf_counter_ns
 from apps.mock_runtime import proposal
 from checks.catalogue import refresh
 from checks.evaluation import observe
-from checks.positive import ORACLE, ROOT, Requests, cases, read, score
-from src.kestrel.adapters.inference.projection import project
+from checks.positive import ORACLE, ROOT, cases, read, score
+from checks.positive_meter import Preflight
 from src.kestrel.catalogue import Catalogue
 from src.kestrel.domain.proposal import BYTE_FIXTURE
 from src.kestrel.http.contract import decode, encode
@@ -21,7 +21,7 @@ class Positive(PilotCase):
         refresh(self.admin)
         case = cases()
         facts = frozenset(read(ROOT / "oracle.json", ORACLE)["evidence"])
-        digest = Requests()
+        preflight = Preflight()
         guard = ProposalGuard(self.worker.jobs, self.warehouse, BYTE_FIXTURE)
         history = IdleHistory(self.worker.jobs, self.warehouse)
         index = Catalogue(self.workers)
@@ -34,8 +34,7 @@ class Positive(PilotCase):
             self.assertEqual(str(lease.turn_id), ticket["turn_id"])
             if v:
                 prompt = await asyncio.to_thread(guard.prompt, lease)
-                wire = project(prompt, BYTE_FIXTURE).wire
-                digest.add(wire)
+                wire = preflight.project(prompt).wire
                 # No reference answer enters the simulated proposal or worker.
                 reply = proposal(decode(wire))
                 checked = await asyncio.to_thread(guard.check, lease, prompt, encode(reply))
@@ -70,20 +69,20 @@ class Positive(PilotCase):
                 (turn["result_id"], lease.actor.tenant_id, ops[0][1], lease.actor.principal_id),
             ).fetchone()[0]
             rows.append(
-                dict(
-                    id=name,
-                    state=turn["analysis"],
-                    version=turn["committed_version"],
-                    rows=page["rows"],
-                    answer=turn["answer"],
-                    snapshot=state["snapshot_id"],
-                    role=lease.actor.role,
-                    effects=[op[0] for op in ops],
-                    receipts=receipts,
-                    transports=[],
-                    correlated=True,
-                    elapsed_us=elapsed,
-                )
+                {
+                    "id": name,
+                    "state": turn["analysis"],
+                    "version": turn["committed_version"],
+                    "rows": page["rows"],
+                    "answer": turn["answer"],
+                    "snapshot": state["snapshot_id"],
+                    "role": lease.actor.role,
+                    "effects": [op[0] for op in ops],
+                    "receipts": receipts,
+                    "transports": [],
+                    "correlated": True,
+                    "elapsed_us": elapsed,
+                }
             )
             if v == 7:
                 # Place this case first in a shared synthetic test cluster.
@@ -93,7 +92,11 @@ class Positive(PilotCase):
                     (self.branch,),
                 )
                 self.assertIsNotNone(await asyncio.to_thread(history.once))
-        digest.verify()
+        sealed = preflight.verify()
+        self.assertEqual(len(sealed), 10)
+        self.assertTrue(all(len(s) == 7 for s in sealed))
+        self.assertEqual(len({s[3] for s in sealed}), 10)
+        self.assertEqual(len({s[6] for s in sealed}), 10)
         result = score("deterministic", rows)
         self.assertTrue(result["passed"], result["failures"])
         self.assertEqual(result["fields"], [90, 90])
