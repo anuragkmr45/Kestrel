@@ -115,6 +115,9 @@ class Enrollment(unittest.TestCase):
                                ("PERSONAL", "DYNAMIC"), ("PERSONAL", "K36"), ("K36", "PERSONAL"),
                                ("CONTINUOUS", "PERSONAL"), ("CONTINUOUS", "K36"),
                                ("K36", "CONTINUOUS"), ("PERSONAL", "CONTINUOUS"),
+                               ("CONTINUOUS", "RENEWED"), ("RENEWED", "CONTINUOUS"),
+                               ("RENEWED", "K36"), ("K36", "RENEWED"), ("K36-fault", "RENEWED"),
+                               ("RENEWED", "PERSONAL"), ("PERSONAL", "RENEWED"),
                                ("PERSONAL", "K36-fault"), ("K36-fault", "PERSONAL"), ("HUMAN", "PERSONAL"),
                                ("DYNAMIC", "PERSONAL"), ("PERSONAL", "HUMAN"),
                                ("REVIEW", "DYNAMIC"), ("PERSONAL", "REVIEW"), ("K36", "REVIEW"),
@@ -137,14 +140,16 @@ class Enrollment(unittest.TestCase):
     def test_trial_scope_has_no_fallback_or_early_enrollment(self):
         names = [store.scope(False, None), store.scope(True, None),
                  *(store.scope(True, trial) for trial in store.TRIALS)]
-        self.assertEqual(len(names), 12)
+        self.assertEqual(len(names), 13)
         self.assertEqual(store.PREVIOUS["CONTINUOUS"], store.PREVIOUS["PERSONAL"] + ("PERSONAL",))
-        self.assertNotIn("CONTINUOUS", store.INTERACTIVE)
-        with (patch.object(en.pilot_gates, "human", side_effect=ValueError("held")) as human,
-              patch.object(store, "directory") as folders, self.assertRaisesRegex(ValueError, "held")):
-            en.request(model=True, trial="CONTINUOUS", create=True)
-        human.assert_called_once_with()
-        folders.assert_not_called()
+        self.assertEqual(store.PREVIOUS["RENEWED"], store.PREVIOUS["CONTINUOUS"] + ("CONTINUOUS",))
+        for scope in ("CONTINUOUS", "RENEWED"):
+            self.assertNotIn(scope, store.INTERACTIVE)
+            with (patch.object(en.pilot_gates, "human", side_effect=ValueError("held")) as human,
+                  patch.object(store, "directory") as folders, self.assertRaisesRegex(ValueError, "held")):
+                en.request(model=True, trial=scope, create=True)
+            human.assert_called_once_with()
+            folders.assert_not_called()
         self.assertEqual(len(set(names)), len(names))
         self.assertEqual(store.PREVIOUS["K32"], (None, "K24", "K25"))
         for trial in ("K21", "k24", "K24/..", "K26", "", True, []):

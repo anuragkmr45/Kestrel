@@ -26,7 +26,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 K25 verified 2ac1408 with Mac 6d778db. Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. GPU-K26-004 verified the 9B no-go and 4B return on 6b5a4ff. Never replay P02, restart the challenger or repeat the rollback. Preserve both snapshots. No competing GPU work during the human workspace.
 
-I03/I05/I06 · GPU-CONTINUOUS-006. Earlier attempt fully retired, no lease, unknowns or personal admission. Owner approved one fresh attempt after both follow-up checks. E13 previous policy 7/20 and 1/3 edits. Inspect protected development evidence before running the changed E08 projection once. Verify fresh profile, independent readiness and UAC before one activation. Never replay closed requests, reuse grants or run competing tests. K35 deferred.
+I03/I05/I06 · GPU-CONTINUOUS-006. Earlier attempt retired. One fresh attempt after follow-up checks. Mac 0a809a08 verified the 3d250d9 pin. Independent development panel started. Inspect worker, reserved positions and summary first. Never repeat. If validation passes, inspect new private store and operator markers, verify preflight and only then request one UAC. Require explicit MAC-RESIDENT-008 before connecting once. No reuse, replay, extension or competing GPU tasks. K35 deferred.
 
 ## Resume in PowerShell at the repository root
 
