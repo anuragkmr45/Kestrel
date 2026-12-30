@@ -84,10 +84,10 @@ class Comparison(gateway.Gateway):
     """One distinct, ordered health and model admission per turn."""
 
     def __init__(self, window, backend, peaks, raw, *, trial="K25"):
-        self.dynamic = trial == "DYNAMIC"
+        self.dynamic = trial in ("DYNAMIC", "PERSONAL")
         kind = worker_pipe.Interactive if self.dynamic else worker_pipe.Backend
         require(type(backend) is kind and not backend.stats and not backend.stats_dropped, "fresh_worker")
-        require(trial in ("K25", "K32", "K36", "HUMAN", "DYNAMIC"), "comparison_scope")
+        require(trial in ("K25", "K32", "K36", "HUMAN", "DYNAMIC", "PERSONAL"), "comparison_scope")
         self.trial = trial
         self.waves = Waves(peaks) if trial == "K36" else None
         self.human = human_profile.Session(window.end) if trial == "HUMAN" else None
@@ -260,8 +260,8 @@ class Comparison(gateway.Gateway):
 
 
 def settings(trial):
-    require(trial in ("K25", "K32", "K36", "HUMAN", "DYNAMIC"), "comparison_scope")
-    if trial in ("HUMAN", "DYNAMIC"):
+    require(trial in ("K25", "K32", "K36", "HUMAN", "DYNAMIC", "PERSONAL"), "comparison_scope")
+    if trial in ("HUMAN", "DYNAMIC", "PERSONAL"):
         pilot_gates.human()
     else:
         pilot_gates.check(trial)
@@ -338,7 +338,7 @@ async def paired(service, channel):
 async def run(channel, *, trial="K25"):
     """Entry only from an independent restricted operator. Neither CLI nor provisioner."""
     config = settings(trial)
-    if trial in ("HUMAN", "DYNAMIC"):
+    if trial in ("HUMAN", "DYNAMIC", "PERSONAL"):
         raw = None
     elif trial in ("K32", "K36"):
         raw = fixture.encode(qualification_case.read()) + b"\n"
@@ -348,14 +348,14 @@ async def run(channel, *, trial="K25"):
     async with (live_endpoint.watch_authority(config, watch) as permission,
                 metrics.monitor(required=True, active=watch.withdraw) as peaks):
         permission.verify()
-        options = {"dynamic": True} if trial == "DYNAMIC" else {}
+        options = {"dynamic": True} if trial in ("DYNAMIC", "PERSONAL") else {}
         async with resident.resident(watch, **options) as backend:
             permission.verify()
             require(not watch.held and watch.worker is backend, "authority_changed")
             _, folder, stamps = await asyncio.to_thread(settings, trial)
             require((folder, stamps) == config[1:], "configuration_changed")
             await backend.check()
-            duration, reserve = (450, 490) if trial in ("K36", "HUMAN", "DYNAMIC") else (300, 365)
+            duration, reserve = (450, 490) if trial in ("K36", "HUMAN", "DYNAMIC", "PERSONAL") else (300, 365)
             window = live_endpoint.Window(*config, monotonic() + duration)
             require((window.settings.expires_at - datetime.now(UTC)).total_seconds() > reserve,
                     "insufficient_listener_time")

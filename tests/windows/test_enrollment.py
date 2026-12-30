@@ -83,6 +83,16 @@ class Enrollment(unittest.TestCase):
         gate.assert_called_once_with()
         folders.assert_not_called()
 
+    def test_personal_requires_the_retired_browser_identity_and_its_own_gate(self):
+        self.assertEqual(store.PREVIOUS["PERSONAL"], store.PREVIOUS["DYNAMIC"] + ("DYNAMIC",))
+        with self.assertRaisesRegex(ValueError, "invalid_identity_scope"):
+            store.scope(False, "PERSONAL")
+        with (patch.object(en.pilot_gates, "human", side_effect=ValueError("held")) as gate,
+              patch.object(store, "directory") as folders, self.assertRaisesRegex(ValueError, "held")):
+            en.request(model=True, trial="PERSONAL", create=True)
+        gate.assert_called_once_with()
+        folders.assert_not_called()
+
     def test_human_requires_a_distinct_store_and_the_reviewed_model(self):
         with (patch.object(en.pilot_gates, "human", side_effect=ValueError("held")) as gate,
               patch.object(store, "directory") as folders, self.assertRaisesRegex(ValueError, "held")):
@@ -100,7 +110,10 @@ class Enrollment(unittest.TestCase):
         for desired, other in (("K36", "HUMAN"), ("K36-fault", "HUMAN"),
                                ("HUMAN", "K36"), ("HUMAN", "K36-fault"),
                                ("HUMAN", "DYNAMIC"), ("DYNAMIC", "HUMAN"), ("K36", "DYNAMIC"),
-                               ("DYNAMIC", "K36"), ("DYNAMIC", "K36-fault"), ("K36-fault", "DYNAMIC")):
+                               ("DYNAMIC", "K36"), ("DYNAMIC", "K36-fault"), ("K36-fault", "DYNAMIC"),
+                               ("PERSONAL", "DYNAMIC"), ("PERSONAL", "K36"), ("K36", "PERSONAL"),
+                               ("PERSONAL", "K36-fault"), ("K36-fault", "PERSONAL"), ("HUMAN", "PERSONAL"),
+                               ("DYNAMIC", "PERSONAL"), ("PERSONAL", "HUMAN")):
             blocked = self.root / store.scope(True, other)
             blocked.mkdir(exist_ok=True)
             seen = []
@@ -119,7 +132,7 @@ class Enrollment(unittest.TestCase):
     def test_trial_scope_has_no_fallback_or_early_enrollment(self):
         names = [store.scope(False, None), store.scope(True, None),
                  *(store.scope(True, trial) for trial in store.TRIALS)]
-        self.assertEqual(len(names), 9)
+        self.assertEqual(len(names), 10)
         self.assertEqual(len(set(names)), len(names))
         self.assertEqual(store.PREVIOUS["K32"], (None, "K24", "K25"))
         for trial in ("K21", "k24", "K24/..", "K26", "", True, []):

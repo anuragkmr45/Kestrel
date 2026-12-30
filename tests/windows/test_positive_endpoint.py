@@ -504,12 +504,12 @@ class FrozenService(unittest.IsolatedAsyncioTestCase):
         self.service = trial.Comparison(self.window, self.worker.backend, metrics.ResourcePeaks(), None,
                                         trial="DYNAMIC")
 
-    async def dynamic_pairs(self, count, *, shorten=False):
+    async def dynamic_pairs(self, count, *, shorten=False, role="DYNAMIC"):
         from deploy.windows import dynamic_plan
         await self.dynamic()
         channel = Channel()
         async with self.supervised(channel, self.window.settings), asyncio.timeout(12):
-            task = asyncio.create_task(trial.run(channel, trial="DYNAMIC"))
+            task = asyncio.create_task(trial.run(channel, trial=role))
             frame = await channel.outgoing.get()
             self.assertEqual(frame["sampler_sha256"], dynamic_plan.MASK)
             for i in range(count):
@@ -534,6 +534,13 @@ class FrozenService(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(str(self.run), str(doc))
         self.assertNotIn("different", str(doc))
         return doc, close
+
+    async def test_personal_mode_has_a_distinct_typed_session_and_closes_early(self):
+        doc, close = await self.dynamic_pairs(1, role="PERSONAL")
+        self.assertTrue(doc["closed"] and not doc["held"])
+        self.assertEqual(close["transport_prefix"], 1)
+        self.assertEqual(doc["tokens"], [[401, 65]])
+        self.assertEqual(self.service.trial, "PERSONAL")
 
     async def test_dynamic_new_text_and_early_deliberate_completion(self):
         doc, close = await self.dynamic_pairs(3)

@@ -59,8 +59,8 @@ def checked_window(service, receipts, runtime_id, positions):
 def compare(service, receipts, runtime_id, *, positions=cases.COUNT):
     """Only an interactive session has a variable count. Never trust a caller's reported length."""
     scope = getattr(service, "trial", None)
-    if scope in ("HUMAN", "DYNAMIC"):
-        limit = dynamic_plan.LIMIT if scope == "DYNAMIC" else human_profile.LIMIT
+    if scope in ("HUMAN", "DYNAMIC", "PERSONAL"):
+        limit = dynamic_plan.LIMIT if scope in ("DYNAMIC", "PERSONAL") else human_profile.LIMIT
         require(service.count == limit and type(positions) is int
                 and 1 <= positions <= service.count and positions == max(1, service.gate.dispatched),
                 "comparison_scope")
