@@ -12,7 +12,7 @@ Synthetic pilot only. Anurag Kumar has approved D01–D11 development defaults. 
 | K32, Windows OPS | Complete. Both hosts retired. | MAC-K32-015 and GPU-K32-015 matched the single live turn and closing receipts. | No renewal or replay. |
 | K35, OPS | Deferred by owner for Mac memory and disk headroom. | Preserve existing same-host evidence, media, images and offline inputs. | No guest creation, installation, cache removal or repeat recovery. |
 | K26, Windows only | Complete. Keep the original 4B baseline. | GPU-K26-004 at b793238. Challenger stopped with an unresolved second position. Primary restoration verified. | No promotion or replay. |
-| I03, I06 and I08 | First proof held. Both hosts retired. | MAC-HUMAN-011 and GPU-HUMAN-012. Resolve both reporting boundaries before another separately authorized proof. | Windows OPS needs scoped permission only after both sides are ready. No personal activation or automatic retry. |
+| I03, I06 and I08 | One recovery authorized and consumed. Earlier attempts retired. | MAC-RESIDENT-017 and GPU-CONTINUOUS-017. Two proof answers matched, personal workspace attached. Preserve prior unknowns and reconcile closure. | Latest cutoff 2026-12-30 18:23:33 UTC. No restart, renewal past cutoff or automatic retry. |
 | K36 and R14 | Two distinct trials approved under GPU-K36-009, inactive during human testing. | MAC-K36-009. Wait for idle notice and separately confirmed effective permission. | No competing workload or grant reuse for human inference. |
 | K37 and later | Separate pilot disposition, any production access, deployment, expansion or purchase, and any proposed merge require the owner. | No request to initiate any of these operations. | Preserve synthetic-only use and the separate branches. |
 
