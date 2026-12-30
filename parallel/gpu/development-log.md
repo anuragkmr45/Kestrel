@@ -1337,3 +1337,7 @@ The prior worker exposed time to first token only with the final engine record. 
 ### I05/I06 · Replacement enrollment selector
 
 The Windows owner explicitly authorized one controlled replacement at 14:41 UTC. Added a separate closed set entry to identity_store.py, Test-KestrelIdentityStore.ps1 and enrollment.py and tested predecessor checks and isolation in test_enrollment.py. Python 3.12 checks/verify.py and 115 tests passed in the isolated image. One Windows-only test skipped there, covered by 47 native passes. PowerShell parsed cleanly. No active deployment changes. See GPU-RELIABILITY-019. If held, keep unused scopes inactive and retain prior evidence.
+
+### I05/I06 · First assessment retired
+
+Following GPU-RELIABILITY-020 the Mac revoked the active lease. Verified both supervisor exits and independent read-only continuous_audit.inspect_retired, device, listener, credential, worker and rule absence. GPU-RELIABILITY-021 records the result. Reconciled transport does not change the analytical failures or authorize replay. Preserve both journals. Only a separately authorized replacement can be activated.
