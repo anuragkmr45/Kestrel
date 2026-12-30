@@ -152,6 +152,9 @@ class Backend:
     def validate_metered(self, payload, result, stats):
         return self.validate(payload, result)
 
+    def _invalid_reply(self, payload, status, stats):
+        return fixture.Rejected("unavailable", 503)
+
     def _record(self, stats, valid):
         if len(self.stats) == self.stats.maxlen:
             self.stats_dropped += 1
@@ -205,9 +208,19 @@ class Backend:
             if status in self.refusals:
                 self.last_refusal = status
                 self.invalid_outputs += 1
-            else:
-                self.unavailable += 1
+                raise self._invalid_reply(payload, status, stats)
+            self.unavailable += 1
             raise fixture.Rejected("unavailable", 503)
+
+
+class InvalidPlan(fixture.Rejected):
+    """Internal signal after a matched, measured and settled negative reply. Default HTTP stays 503."""
+
+    def __init__(self, category, stats):
+        super().__init__("unavailable", 503)
+        self.category = category
+        self.prompt = stats["input_tokens"]
+        self.generated = stats["output_tokens"]
 
 
 class Interactive(Backend):
@@ -245,6 +258,14 @@ class Interactive(Backend):
                 self.generating = False
 
         return generate
+
+    def _invalid_reply(self, payload, status, stats):
+        from . import dynamic_plan
+        budget = dynamic_plan.parse(payload)["budget"]
+        if (len(self.stats) != 1 or self.stats_dropped or self.stats[-1] != {**stats, "valid": False}
+                or stats["input_tokens"] > budget["input"] or stats["output_tokens"] > budget["output"]):
+            return super()._invalid_reply(payload, status, stats)
+        return InvalidPlan(status, stats)
 
     def validate_metered(self, payload, result, stats):
         from . import dynamic_plan

@@ -129,8 +129,11 @@ class Lease:
         self.heartbeat = self.clock() + HEARTBEAT
         return dict(op="online", epoch=self.epoch, run_id=self.run_id, expires_at=utc(until))
 
-    def success(self, key):
+    def success(self, key, *, rejected=False):
+        """Authenticated terminal drains. A rejection has its own digest tag and cannot qualify a proof."""
         self.check()
         require(self.successes < self.dispatches <= self.health, "counter_order")
-        self.pairs.update((trace.correlation(key) + "\n").encode("ascii"))
+        require(type(rejected) is bool and (not rejected or self.start is not None), "rejection_scope")
+        label = "rejected:" if rejected else ""
+        self.pairs.update((label + trace.correlation(key) + "\n").encode("ascii"))
         self.successes += 1

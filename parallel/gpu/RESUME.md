@@ -26,7 +26,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 K25 verified 2ac1408 with Mac 6d778db. Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. GPU-K26-004 verified the 9B no-go and 4B return on 6b5a4ff. Never replay P02, restart the challenger or repeat the rollback. Preserve both snapshots. No competing GPU work during the human workspace.
 
-I03/I05/I06 · GPU-CONTINUOUS-009. Closed early after control loss. Joint start 2026-12-30 11:50:17 UTC, final personal dispatch settled unavailable on Windows by 11:55:50. Terminal receipt 11:56:07. Control, route, credentials, worker and power assertion retired. Two valid proofs, four successful personal drains and one invalid measured generation. Reconcile Mac before any decision. No automatic reactivation, repeated turn or UAC. Inspect E09 terminal evidence and improve request-level fault isolation offline. K35 deferred, no load grants active.
+I03/I05/I06 · GPU-CONTINUOUS-011. Retired the interrupted lease that began 2026-12-30 11:50:17 UTC. Last personal dispatch settled unavailable on Windows by 11:55:50. Terminal receipt 11:56:07. Control, route, credentials, worker and power assertion retired. Two valid proofs then four personal deliveries (one answer and three clarifications) and one invalid measured generation with Mac delivery unknown. Never replay. New typed rejection passed isolated controls, including loss of evidence. Check updated Mac controls and independent planner evaluations before a new owner decision. No automatic reactivation or UAC. K35 deferred, no load grants active.
 
 ## Resume in PowerShell at the repository root
 

@@ -11,7 +11,7 @@ from uuid import UUID
 
 from . import (continuous_control as control, dynamic_plan, enrollment, fixture, gateway,
                identity_store as store, model_service, observations, private_endpoint as endpoint,
-               private_record, trace)
+               private_record, trace, worker_pipe)
 from .gpu_kit import require
 
 
@@ -162,6 +162,7 @@ class Listener(gateway.Gateway):
         self.journal, self.lease, self.peaks = journal, journal.lease, peaks
         self.pending = {}
         self.claimed = set()
+        self.rejections = set()
         self.observations = self
         self.epoch = self.lease.epoch
 
@@ -175,6 +176,8 @@ class Listener(gateway.Gateway):
             self.journal.denied += 1
             return
         self.claimed.remove(row.arrival)
+        rejected = row.arrival in self.rejections
+        self.rejections.discard(row.arrival)
         self.journal.peak_waiting = max(self.journal.peak_waiting, self.gate.peak_waiting)
         try:
             is_probe = row.route == "health"
@@ -186,7 +189,7 @@ class Listener(gateway.Gateway):
                     self.pending[row.turn] = monotonic() + self.timeout
                     self.lease.health += 1
                 else:
-                    self.lease.success(row.turn)
+                    self.lease.success(row.turn, rejected=rejected)
             else:
                 self.journal.errors += 1
         except Exception:
@@ -224,7 +227,21 @@ class Listener(gateway.Gateway):
         else:
             raise fixture.Rejected("invalid_correlation", 400)
         self.claimed.add(request.observation.arrival)
-        return await super().execute(request, reader, deadline)
+        try:
+            return await super().execute(request, reader, deadline)
+        except worker_pipe.InvalidPlan as exc:
+            # Only a matched negative engine response can take this path. The gate
+            # has settled. Gateway.handle still checks identity before and after drain.
+            if self.lease.start is None or request.route != "POST /v1/chat/completions":
+                raise
+            self.current(request)
+            if asyncio.get_running_loop().time() >= deadline:
+                raise TimeoutError from None
+            self.journal.event("creject", key, category=exc.category)
+            self.rejections.add(request.observation.arrival)
+            return dict(status="rejected", reason="invalid_plan",
+                        usage=dict(prompt_tokens=exc.prompt, completion_tokens=exc.generated,
+                                   total_tokens=exc.prompt + exc.generated))
 
     def prepare(self, request, payload, deadline):
         action = self.backend.prepare(payload)

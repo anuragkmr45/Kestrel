@@ -13,8 +13,8 @@ from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
-from deploy.windows import (continuous_control as control, continuous_endpoint as endpoint,
-                            continuous_service as service, dynamic_probe, gateway,
+from deploy.windows import (admission, continuous_control as control, continuous_endpoint as endpoint,
+                            continuous_service as service, dynamic_probe, fixture, gateway, runtime_worker,
                             loopback_client as client, metrics, private_endpoint, r08_probe)
 from tests.windows.test_dynamic_plan import accept, pipe
 
@@ -127,6 +127,13 @@ class Cutoffs(TestCase):
         self.assertEqual([call.args[0] for call in set_state.call_args_list], [0x80000001, 0x80000000])
 
 
+def invalid(packet, status="invalid_plan_scope"):
+    wire = accept(packet)
+    del wire["completion"]
+    wire["status"] = status
+    return wire
+
+
 class Renewal(IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
@@ -207,6 +214,123 @@ class Renewal(IsolatedAsyncioTestCase):
             raw = path.read_bytes()
             self.assertNotIn(self.secret.encode(), raw)
             self.assertNotIn(b"unrecorded test", raw)
+
+    async def test_rejection_after_proof_requires_exact_accounting_and_preserves_residency(self):
+        pairs = await self.proof()
+        expected = dict(status="rejected", reason="invalid_plan",
+                        usage=dict(prompt_tokens=400, completion_tokens=65, total_tokens=465))
+        for category in sorted(runtime_worker.PLAN_ERRORS | {"invalid_output"}):
+            key = str(uuid4())
+            self.assertEqual((await self.send(key)).status, 200)
+            self.backend.exchange.side_effect = lambda packet: invalid(packet, category)
+            reply = await self.send(key, analysis=True)
+            self.assertEqual((reply.echoed, reply.status, fixture.decode(reply.body)), (True, 200, expected))
+            pairs.append("rejected:" + key)
+            self.assertEqual((await self.send(key, analysis=True)).status, 400)
+            self.assertEqual((await self.send(key)).status, 400)
+            pong = await self.broker.handle(request("ping", 2))
+            self.assertTrue(pong["idle"])
+            self.assertEqual(pong["pairs_sha256"], sha256("".join(k + "\n" for k in pairs).encode()).hexdigest())
+            self.assertEqual((pong["successes"], pong["dispatches"]), (len(pairs), len(pairs)))
+        self.assertEqual(len(list(self.folder.glob("creject-*"))), len(pairs) - 2)
+        self.assertFalse(self.broker.listener.rejections)
+        self.backend.exchange.side_effect = accept
+        pairs.append(await self.turn())
+        self.assertEqual(self.lease.pairs.hexdigest(), sha256("".join(k + "\n" for k in pairs).encode()).hexdigest())
+        self.assertFalse(self.backend.retired)
+
+    async def test_proof_never_accepts_invalid_output(self):
+        self.backend.exchange.side_effect = invalid
+        key = str(uuid4())
+        self.assertEqual((await self.send(key)).status, 200)
+        self.assertEqual((await self.send(key, analysis=True)).status, 503)
+        self.assertEqual(self.lease.successes, 0)
+        with self.assertRaises(ValueError):
+            self.lease.success(key, rejected=True)
+        with self.assertRaises(ValueError):
+            await self.rotate()
+        self.assertFalse(list(self.folder.glob("creject-*")))
+
+    async def test_unsupported_or_unmatched_worker_cannot_complete_via_prior_rejection(self):
+        await self.proof()
+        self.backend.exchange.side_effect = invalid
+        await self.turn()
+        for code, expected in (("unsupported", 503), ("invalid_input", 422), ("mismatch", 503)):
+            def broken(packet):
+                if code == "mismatch":
+                    return invalid(packet) | {"id": uuid4().hex}
+                return dict(id=packet["id"], status=code)
+
+            self.backend.exchange.side_effect = broken
+            key = str(uuid4())
+            self.assertEqual((await self.send(key)).status, 200)
+            self.assertEqual((await self.send(key, analysis=True)).status, expected)
+        self.assertTrue(self.backend.retired)
+        self.assertEqual(self.lease.successes, 3)
+        self.assertEqual(len(list(self.folder.glob("creject-*"))), 1)
+        with self.assertRaises(admission.Uncertain):
+            await self.broker.close_epoch()
+
+    async def test_out_of_request_budget_or_lost_evidence_cannot_publish_rejection(self):
+        await self.proof()
+        self.backend.exchange.side_effect = invalid
+        key = str(uuid4())
+        self.assertEqual((await self.send(key)).status, 200)
+        payload = dynamic_probe.request(budget=dict(input=399, output=100, rows=10))
+        result = await client.exchange(self.port, self.client, self.secret, payload, key=key)
+        self.assertEqual(result.status, 503)
+        self.assertEqual(self.lease.successes, 2)
+        self.assertFalse(list(self.folder.glob("creject-*")))
+        other = str(uuid4())
+        self.assertEqual((await self.send(other)).status, 200)
+        original = endpoint.private_record.record
+
+        def failed_record(folder, kind, internal, fields):
+            if kind == "creject":
+                raise OSError
+            original(folder, kind, internal, fields)
+
+        with patch.object(endpoint.private_record, "record", failed_record):
+            self.assertEqual((await self.send(other, analysis=True)).status, 503)
+        self.assertEqual(self.lease.successes, 2)
+        self.assertEqual(self.lease.reason, "evidence_failure")
+        self.assertEqual(len(list(self.folder.glob("cengine-*"))), 4)
+
+    async def test_credential_change_during_negative_reply_withholds_receipt(self):
+        await self.proof()
+        key = str(uuid4())
+        self.assertEqual((await self.send(key)).status, 200)
+
+        def withdraw(packet):
+            self.broker.listener.identity.rotate(secrets.token_hex(32))
+            return invalid(packet)
+
+        self.backend.exchange.side_effect = withdraw
+        self.assertEqual((await self.send(key, analysis=True)).status, 401)
+        self.assertEqual(self.lease.successes, 2)
+        self.assertEqual(len(list(self.folder.glob("cengine-*"))), 3)
+        self.assertFalse(list(self.folder.glob("creject-*")))
+
+    async def test_post_drain_loss_cannot_confirm_negative_reply(self):
+        await self.proof()
+        key = str(uuid4())
+        self.assertEqual((await self.send(key)).status, 200)
+        self.backend.exchange.side_effect = invalid
+        listener = self.broker.listener
+        send = listener.send
+
+        async def withdraw(*args):
+            await send(*args)
+            self.lease.stop("revoked")
+
+        listener.send = withdraw
+        reply = await self.send(key, analysis=True)
+        self.assertEqual(reply.status, 200)
+        self.assertEqual(self.lease.successes, 2)
+        self.assertEqual(self.broker.journal.errors, 1)
+        self.assertFalse(listener.rejections)
+        with self.assertRaises(ValueError):
+            await self.broker.handle(request("ping", 2))
 
     async def test_unpaired_invalid_and_withdrawn_admissions(self):
         key = str(uuid4())

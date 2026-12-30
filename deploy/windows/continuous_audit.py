@@ -9,6 +9,7 @@ from .gpu_kit import require
 KINDS = {
     "cprobe": (), "cadmit": (), "cdispatch": ("sequence",), "cengine": (*runtime_worker.STATS, "valid"),
     "chealth": ("outcome", "duration_ms", "wait_ms"), "cfinish": ("outcome", "duration_ms", "wait_ms"),
+    "creject": ("category",),
     "cbegin": ("start", "end", "successes", "vram_mib"),
 }
 TERMINAL = {"reason", "worker_absent", "listener_absent", "committed", "epochs", "health", "dispatches",
@@ -36,6 +37,9 @@ def verified(kind, key, raw):
         return row
     require(kind in KINDS and set(row) == {"epoch", "phase", "utc", *KINDS[kind]}
             and row["phase"] in {"proof", "personal"} and number(row["epoch"], 1), "evidence_fields")
+    if kind == "creject":
+        require(row["phase"] == "personal" and type(row["category"]) is str
+                and row["category"] in runtime_worker.PLAN_ERRORS | {"invalid_output"}, "rejection_category")
     if kind == "cengine":
         runtime_worker.stats_valid({k: row[k] for k in runtime_worker.STATS})
         require(type(row["valid"]) is bool, "engine_sampling")
@@ -101,12 +105,13 @@ def inspect(run, entries):
         status = group.get("cfinish", {}).get("outcome")
         engine = group.get("cengine")
         dispatched = "cdispatch" in group
+        rejected = "creject" in group
         missing = ("cprobe" not in group or not probe or not status or "cadmit" not in group
                    or probe != "ok" or (dispatched and engine is None))
         if dispatched:
             position = group["cdispatch"]["sequence"]
             require(position not in positions, "repeated_dispatch")
-            positions[position] = (key, status, epoch, proof)
+            positions[position] = (key, status, epoch, proof, rejected)
             counts["dispatches"] += 1
         if engine:
             missing |= not dispatched
@@ -116,10 +121,16 @@ def inspect(run, entries):
                 for field in ("input_tokens", "output_tokens"):
                     counts[field] += engine[field]
                 times.append(engine["total_ns"] / 1e6)
+        if rejected:
+            missing |= not (engine and not engine["valid"] and dispatched and not proof)
         if status == "ok":
-            missing |= not (engine and engine["valid"] and dispatched)
+            missing |= not (engine and engine["valid"] != rejected and dispatched)
             counts["successes"] += 1
-            counts["proof_successes" if proof else "personal_successes"] += 1
+            if not missing:
+                if rejected:
+                    counts["personal_rejections"] += 1
+                else:
+                    counts["proof_successes" if proof else "personal_successes"] += 1
         if probe == "ok":
             counts["health"] += 1
         for code in (probe, status):
@@ -128,10 +139,10 @@ def inspect(run, entries):
         incomplete += int(missing)
     digest, personal = sha256(), sha256()
     contiguous = True
-    for expected, (index, (key, status, epoch, proof)) in enumerate(sorted(positions.items()), 1):
+    for expected, (index, (key, status, epoch, proof, rejected)) in enumerate(sorted(positions.items()), 1):
         contiguous &= expected == index and ((proof and index == epoch) or (not proof and index > 2))
         if status == "ok":
-            raw = (key + "\n").encode("ascii")
+            raw = (("rejected:" if rejected else "") + key + "\n").encode("ascii")
             digest.update(raw)
             if not proof:
                 personal.update(raw)
@@ -141,7 +152,7 @@ def inspect(run, entries):
                       and digest.hexdigest() == end["pairs_sha256"]
                       and (not start or counts["proof_successes"] == 2))
     summary = {k: counts[k] for k in ("health", "dispatches", "successes", "proof_successes", "personal_successes",
-                                     "measured", "validated", "input_tokens", "output_tokens")}
+                                     "personal_rejections", "measured", "validated", "input_tokens", "output_tokens")}
     summary.update(reconciled=reconciled, timing_consistent=timely, missing=incomplete, failures=dict(failed),
                    personal_model_ms=metrics.quantiles(times) if len(times) <= 4096 else {"n": len(times)},
                    closed=bool(end and end["worker_absent"] and end["listener_absent"]))

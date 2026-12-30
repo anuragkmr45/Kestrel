@@ -50,6 +50,37 @@ class Audit(TestCase):
                                                for k in keys[2:]).encode()).hexdigest())
         self.assertNotIn(keys[0], str(result))
 
+    def test_rejection_needs_negative_engine_tag_and_distinct_ordered_digest(self):
+        run, rows = records(4)
+        keys = [k for kind, k, _ in rows if kind == "cdispatch"]
+        tags = [("rejected:" if i == 2 else "") + private_record.external_id(k) + "\n"
+                for i, k in enumerate(keys)]
+        digest = sha256("".join(tags).encode()).hexdigest()
+        entries = []
+        for kind, key, data in rows:
+            event = fixture.decode(data)
+            if key == keys[2] and kind == "cengine":
+                rejected = {k: event[k] for k in ("phase", "epoch", "utc")}
+                data = fixture.encode(event | dict(valid=False))
+                entries.append(("creject", key, fixture.encode(rejected | dict(category="invalid_plan_scope"))))
+            if kind == "cend":
+                data = fixture.encode(event | dict(pairs_sha256=digest))
+            entries.append((kind, key, data))
+        result, personal = continuous_audit.inspect(run, reversed(entries))
+        self.assertTrue(result["reconciled"])
+        self.assertEqual((result["successes"], result["personal_successes"], result["personal_rejections"],
+                          result["validated"]), (4, 1, 1, 3))
+        self.assertEqual(personal, sha256("".join(tags[2:]).encode()).hexdigest())
+        self.assertFalse(continuous_audit.inspect(run, entries[:-1] + [rows[-1]])[0]["reconciled"])
+        partial, _ = continuous_audit.inspect(run, (e for e in entries if e[0] != "creject"))
+        self.assertFalse(partial["reconciled"])
+        self.assertEqual((partial["personal_successes"], partial["personal_rejections"]), (1, 0))
+        tag = next(e for e in entries if e[0] == "creject")
+        self.assertFalse(continuous_audit.inspect(run, rows + [tag])[0]["reconciled"])
+        for change in (dict(category="unavailable"), dict(phase="proof"), dict(untrusted="field")):
+            with self.assertRaises(ValueError):
+                continuous_audit.inspect(run, rows + [("creject", keys[2], fixture.encode(rejected | change))])
+
     def test_lost_outcome_or_shutdown_cannot_be_called_reconciled(self):
         run, rows = records(3)
         for kind in ("cadmit", "chealth", "cengine", "cdispatch", "cfinish", "cprobe", "cend"):
