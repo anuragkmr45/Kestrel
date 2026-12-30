@@ -133,7 +133,7 @@
   },
   "K24": {
     "state": "working",
-    "note": "MAC-K24-016 active once for GPU-K24-016 at 6b9141d. Latest cutoff 07:53:13 UTC on 2026-12-30. No extension or replay."
+    "note": "MAC-K24-017. One interrupted execution and one probe-only replacement matched. Settled once, original INR 350 preserved, local access retired. Await final Windows confirmation."
   },
   "K28": {
     "state": "verified",
@@ -165,7 +165,7 @@
   },
   "K33": {
     "state": "blocked",
-    "note": "MAC-K33-004. Fixed missing recovery warning after sender death. API and worker verified with scoped counts. Keep successful K21 trace. Await K24 and paired outage."
+    "note": "MAC-K33-005. Both observers retained the warning until settlement. No effect after interruption. K24 and Windows resource and withdrawal review pending."
   },
   "K25": {
     "state": "blocked",
