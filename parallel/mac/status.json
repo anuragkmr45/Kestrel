@@ -117,7 +117,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "MAC-R08-012. Git fetch recovered through 1cb3003. Prior window retired unused. 29 isolated TLS, 29 PG graph, four comparator checks. Await K19, reverse evidence, enrollment confirmation and effective route before one new window."
+    "note": "MAC-R08-013 at Mac 76bab30 plus GPU 626dece. Both restricted Git directions confirmed. Dedicated key recognized, prior grant retired. Need K19 clean repeat, effective route, single pairing, matching receipts and cleanup."
   },
   "R11": {
     "state": "blocked",

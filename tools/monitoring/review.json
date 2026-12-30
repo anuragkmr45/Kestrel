@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "1cb300301e42a6d047dcaf81a25ab5c8eadebf29",
+  "peer": "626decef2d8b3ae9d1d48b3240a65c2c0ac8aa9c",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -164,9 +164,9 @@
     "K19": {
       "owner": "gpu",
       "severity": "P1",
-      "problem": "Await verified Windows after-boot evidence",
-      "cause": "Last reviewed snapshot contains the original observation only",
-      "action": "Windows OPS checks boot status and resumes the original pair only on a later clean boot",
+      "problem": "Orderly Windows restart required",
+      "cause": "GPU-K19-REPEAT-007 found unexpected shutdown events on the later boot",
+      "action": "Owner performs an orderly restart. Windows OPS verifies the clean review and completes the original pair.",
       "intervention": true
     },
     "R11": {
@@ -203,8 +203,8 @@
     }
   },
   "environment": {
-    "gpu": "Native vLLM and BF16 controls passed. Windows checked the owner report and found the same boot. Existing pair remains open.",
+    "gpu": "Driver and model artifacts retained. The unexpected boot was held before a second CUDA observation.",
     "mac": "ARM64 CPU synthetic dashboard and recovery tests. Preserve 20 GiB free and two warehouse sessions."
   },
-  "mac": "daa2f997146ec74e5760c81fc625c30b220b8173"
+  "mac": "76bab301906d56df21481db9959370b9878946d6"
 }
