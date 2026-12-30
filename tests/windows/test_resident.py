@@ -161,7 +161,7 @@ class Lifecycle(unittest.TestCase):
 
     def test_actual_device_and_gate_checks_precede_durable_binding(self):
         host.mark(self.root, RUN)
-        project = Mock(worker={"deploy": {}}, model="selected")
+        project = Mock(worker={"deploy": {}}, model=self.root / host.stage_model.PIN["revision"])
         with (patch.object(host, "identity"),
               patch.object(host, "docker", return_value=fixture.encode([dict(Id=ID)])),
               patch.object(host.compose, "validate_running") as verify,
@@ -178,6 +178,7 @@ class Lifecycle(unittest.TestCase):
                 host.check_started(self.root, RUN, project, ID)
             project.worker = {"deploy": {}}
             host.check_started(self.root, RUN, project, ID)
+            gate.assert_called_with("K21")
             self.assertEqual(host.bound_id(self.root, RUN), ID)
 
 

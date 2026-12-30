@@ -1,4 +1,4 @@
-"""Windows K21 host supervisor. A fixed local image, one isolated 4B worker and no published port."""
+"""Windows host supervisor. A fixed local image, one isolated worker and no published port."""
 import argparse
 import asyncio
 from contextlib import asynccontextmanager
@@ -221,7 +221,7 @@ def check_started(root, run, project, cid):
     require(data["Id"] == cid, "container_identity")
     compose.validate_running(data, project.worker, compose.PROJECT, run)
     require(project.model is not None and "deploy" in project.worker, "device_required")
-    pilot_gates.check("K21")
+    pilot_gates.check(compose.model_gate(project.model))
     check_machine(driver_media.probe("host"))
     bind(root, run, cid)
 
@@ -240,17 +240,30 @@ async def wait_for_worker(child, run):
 
 
 @asynccontextmanager
-async def resident(watch):
+async def resident(watch, *, challenger=False):
     require(not watch.held and watch.worker is None, "launch_pressure")
+    backend_type = worker_pipe.Backend
+    revision = stage_model.PIN["revision"]
+    inputs = INPUTS + tuple(f"deploy/windows/{name}.py" for name in MODULES)
+    if challenger:
+        from . import challenger_profile, challenger_trial
+        require(challenger is True, "candidate_scope")
+        await asyncio.to_thread(pilot_gates.check, "K26")
+        backend_type = challenger_trial.Candidate
+        revision = challenger_profile.REVISION
+        inputs += ("deploy/windows/challenger_profile.py", "deploy/windows/fp8_probe.py",
+                   "deploy/windows/qwen9b.files.json")
     root = await asyncio.to_thread(preflight)
+    if challenger:
+        await asyncio.to_thread(gpu_kit.verify, root, "9b", challenger_profile.MEDIA_PIN)
     require(not watch.held, "launch_pressure")
     with tempfile.TemporaryDirectory(prefix="kestrel-service-") as tmp:
         work = Path(tmp).resolve() / "work"
         require(not work.is_relative_to(fixture.ROOT), "use_external_store")
-        checks_image.copy_inputs(work, INPUTS + tuple(f"deploy/windows/{name}.py" for name in MODULES))
+        checks_image.copy_inputs(work, inputs)
         run = uuid4().hex
-        model = root / "models" / stage_model.PIN["revision"]
-        project = await asyncio.to_thread(compose.Project, work, model)
+        model = root / "models" / revision
+        project = await asyncio.to_thread(compose.Project, work, model, challenger=challenger)
         cmd = project.command("resident", NAME, run=run)
         require(not watch.held, "launch_pressure")
         mark(root, run)
@@ -258,7 +271,7 @@ async def resident(watch):
         child = await asyncio.create_subprocess_exec(
             *cmd, env=project.env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL, limit=runtime_worker.OUT_CAP)
-        backend = worker_pipe.Backend(child)
+        backend = backend_type(child)
         try:
             cid = await wait_for_worker(child, run)
             await asyncio.to_thread(check_started, root, run, project, cid)

@@ -77,3 +77,15 @@ python -B -m deploy.windows.challenger_media --verify $TrustedCandidateDigest
 ```
 
 Stop after any nonzero exit. The verifier reads each pinned digest, both safetensors headers, 903 exact index entries and 128 scale pairs. The index total includes headers in this release. Preserve the 4B pins. Candidate presence does not qualify a service or add this experiment to the offline baseline. Keep the candidate disconnected and restore the verified primary on a failed check.
+
+## Offline K26 measurement and primary restoration
+
+Run only on a reviewed GPU checkout with the complete verified primary, candidate, approved K25 and K21 synthetic inputs, and no outstanding worker or pairing. The separate expected candidate manifest SHA-256 is `6ba19800a4c94b8737793c055b3f6ebf0c5c5e3049784c6a7506e4f4a2d03107`, computed from pinned payload hashes and independently verified metadata. A matching digest is required even for an already present snapshot. The checks do not grant permission to use another snapshot.
+
+The metadata-only CUDA check is `python -B -m deploy.windows.engine_probe --device-candidate`. It mounts six small files and no weights. The pinned vLLM SDK must select compressed-tensors, BF16 compute, 4,096 hidden units and the candidate alias. A passing cache plan covers neither workspace requirements nor end-to-end latency.
+
+After the media checks, use `python -B -m deploy.windows.challenger_trial --compare` once for the approved comparison. This starts the same network-disabled Compose resident under K26, with its own exact read-only snapshot and internal pipe. The ordinary 4B worker does not stage the candidate module. Both ends check the frozen positions separately before dispatch. The 4B request envelope is part of the frozen input. The guest identifies the real candidate on replies. The host verifies this before using a private copy for the shared proposal check. No candidate service, public route, fallback switch or automatic retry exists.
+
+Measure the family on the SDK clock against GPU-K25-014. Preserve every miss and the omitted suffix after a broken state transition. Only a complete matching family reaches the separate 6,144-token control with 2,048 reserved. Do not mix its counters with the ten answers or infer tail latency from ten samples.
+
+On a hold, reconcile the durable receipt and independently check container absence and an idle device before any further launch. Preserve uncertainty. Never retry an ambiguous position. After retirement restore the approved primary through `python -B -m deploy.windows.model_service smoke` or the independently gated real 4B guard replay if still due. Confirm authenticated 4B responses, worker exit, device idle and no pending receipt. Keep the primary selected on parity, insufficient coverage or any failed control.

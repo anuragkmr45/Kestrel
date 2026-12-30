@@ -348,7 +348,7 @@ def check_telemetry(env, modules):
     require(not any(k.startswith("opentelemetry.exporter.otlp.common") for k in modules))
 
 
-def load(budget):
+def load(budget, *, challenger=False):
     from . import guest_isolation
 
     check_telemetry(os.environ, sys.modules)
@@ -359,12 +359,18 @@ def load(budget):
     require(os.environ.get("TRITON_CACHE_DIR") == str(cache / "triton")
             and os.environ.get("TORCHINDUCTOR_CACHE_DIR") == str(cache / "torch"))
     require({p.name for p in Path("/sys/class/net").iterdir()} == {"lo"})
-    require({p.name for p in MODEL_DIR.iterdir()} == stage_model.EXPECTED)
-    for name, spec in stage_model.expected_files().items():
+    if challenger:
+        from . import challenger_profile
+        files = challenger_profile.expected_files()
+    else:
+        files = stage_model.expected_files()
+    require({p.name for p in MODEL_DIR.iterdir()} == set(files))
+    for name, spec in files.items():
         stage_model.verify_file(MODEL_DIR / name, spec)
         budget.sample()
     tokenizer = token_budget.load_local(MODEL_DIR)
-    args = args_for(MODEL_DIR)
+    if challenger:
+        challenger_profile.validate_snapshot(MODEL_DIR)
     from vllm.v1.engine.async_llm import AsyncLLM
     import torch
 
@@ -373,12 +379,14 @@ def load(budget):
     free, total = torch.cuda.mem_get_info()
     require(free > total * 0.85)
     budget.sample()
-    config = resolve_profile(args)
+    config = challenger_profile.resolve(MODEL_DIR) if challenger else resolve_profile(args_for(MODEL_DIR))
     budget.sample()
     engine = AsyncLLM.from_vllm_config(config, enable_log_requests=False, disable_log_stats=False)
     try:
         check_telemetry(os.environ, sys.modules)
         check_profile(engine.vllm_config, torch.bfloat16)
+        if challenger:
+            challenger_profile.verify_engine(engine.vllm_config)
         live = engine.get_tokenizer()
         require(live.get_vocab() == tokenizer.get_vocab()
                 and token_budget.check_stops(live) == token_budget.check_stops(tokenizer))
@@ -395,8 +403,10 @@ def send(wire, value):
     wire.flush()
 
 
-async def loop(worker, reader, wire):
+async def loop(worker, reader, wire, *, trial=None):
     """EOF during generation or a second concurrent command cancels and retires the worker."""
+    revision = PIN["revision"] if trial is None else trial.REVISION
+    series = None if trial is None else trial.Series()
     incoming = asyncio.create_task(reader.readline())
     job = None
     try:
@@ -408,9 +418,11 @@ async def loop(worker, reader, wire):
             require(type(key) is str and IDENTIFIER.fullmatch(key))
             if set(packet) == {"op", "id"} and packet["op"] == "health":
                 memory = await worker.ready()
-                send(wire, {"id": key, "status": "ready", "revision": PIN["revision"], "memory": memory})
+                send(wire, {"id": key, "status": "ready", "revision": revision, "memory": memory})
                 continue
             require(set(packet) == {"op", "id", "payload"})
+            if series is not None:
+                series.claim(packet["op"], packet["payload"])
             if packet["op"] == "interrupt":
                 job = asyncio.create_task(worker.interrupt(key, packet["payload"]))
             else:
@@ -419,7 +431,11 @@ async def loop(worker, reader, wire):
             done, _ = await asyncio.wait((job, incoming), return_when=asyncio.FIRST_COMPLETED)
             if incoming in done:
                 return
-            send(wire, job.result())
+            reply = job.result()
+            if trial is not None and reply["status"] == "ok":
+                # The internal benchmark wire must identify the model that produced the proposal.
+                reply["completion"]["model"] = trial.NAME
+            send(wire, reply)
             job = None
             if packet["op"] == "interrupt":
                 # Expire this worker without processing another packet. Let the host
@@ -440,14 +456,21 @@ async def main(wire):
                                                         sys.stdin.buffer)
     # The host only sends this after checking the committed prerequisites and the media.
     async with asyncio.timeout(60):
-        require(await reader.readline() == b'{"op":"start"}\n')
+        command = await reader.readline()
+    trial = None
+    if command == b'{"op":"k26"}\n':
+        # Only the gated offline benchmark stages this module and the separate file pins.
+        from . import challenger_profile as trial
+    else:
+        require(command == b'{"op":"start"}\n')
     start = monotonic_ns()
-    worker = load(Budget())
+    worker = load(Budget(), challenger=True) if trial else load(Budget())
     try:
         await worker.ready()
-        send(wire, {"status": "ready", "model": proposal.MODEL, "revision": PIN["revision"],
+        send(wire, {"status": "ready", "model": trial.NAME if trial else proposal.MODEL,
+                    "revision": trial.REVISION if trial else PIN["revision"],
                     "vllm": version("vllm"), "load_ns": monotonic_ns() - start})
-        await worker.budget.supervise(lambda: loop(worker, reader, wire))
+        await worker.budget.supervise(lambda: loop(worker, reader, wire, trial=trial))
     finally:
         try:
             if os.environ.get("KESTREL_HEALTH") == "1":

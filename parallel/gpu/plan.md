@@ -183,3 +183,7 @@ The protected operator uses the earlier of the local and authenticated peer dead
 ## K26 and K32 after joint K25
 
 Reuse the authenticated K25 comparison format with a single pinned K21 projection for the K32 year edit. Keep browser and application authority on Mac. Stage K26 separately with byte checks, the same frozen workload and an idle device. Serialize actual GPU work. Give the K32 pairing priority when both operators are ready. Preserve the approved 4B release and keep experimental media out of its restore kit. See the separate authorizations in decisions.md.
+
+## K26 comparison boundary
+
+Use the same offline Compose isolation and the same model SDK clock as the ten K25 positions. The candidate uses a separate gated handshake, guest identity and input sequence. No additional network route. Stop the family on a broken transition and keep the unattempted suffix in the denominator. Only the matched family proceeds to the separate K21 pressure control. Verify the primary again after retiring the challenger. K34 runs independently on 4B after joint K32. See docs/windows/gpu-media.md.

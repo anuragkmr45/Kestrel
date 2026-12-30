@@ -11,6 +11,10 @@ from .runtime_worker import require
 
 class Backend:
     """One client for the lifetime of one isolated child. Never reconnect an uncertain request."""
+    start_op = "start"
+    model = proposal.MODEL
+    revision = runtime_worker.PIN["revision"]
+
     def __init__(self, process):
         self.process = process
         self.lock = asyncio.Lock()
@@ -48,10 +52,10 @@ class Backend:
         require(not self.started and not self.retired)
         try:
             async with self.lock, asyncio.timeout(600):
-                wire = await self.exchange({"op": "start"})
+                wire = await self.exchange({"op": self.start_op})
                 elapsed = wire.pop("load_ns")
                 require(type(elapsed) is int and 0 < elapsed <= 600 * 10**9 and wire == {
-                    "status": "ready", "model": proposal.MODEL, "revision": runtime_worker.PIN["revision"],
+                    "status": "ready", "model": self.model, "revision": self.revision,
                     "vllm": runtime_worker.VERSIONS["vllm"]})
                 self.started, self.load_ns = True, elapsed
                 self.last_ok = monotonic_ns()
@@ -64,7 +68,7 @@ class Backend:
             raise fixture.Rejected("unavailable", 503)
         if monotonic_ns() - self.last_ok > 15 * 10**9 and not self.lock.locked():
             raise fixture.Rejected("unavailable", 503)
-        return {"model": proposal.MODEL, "synthetic": False, "ready": True}
+        return {"model": self.model, "synthetic": False, "ready": True}
 
     async def check(self):
         if self.lock.locked():
@@ -75,7 +79,7 @@ class Backend:
                 key = uuid4().hex
                 reply = await self.exchange({"op": "health", "id": key})
                 memory = guest_memory.checked(reply.pop("memory", None), self.memory)
-                require(reply == {"status": "ready", "id": key, "revision": runtime_worker.PIN["revision"]})
+                require(reply == {"status": "ready", "id": key, "revision": self.revision})
                 self.memory = memory
                 self.last_ok = monotonic_ns()
         except BaseException:

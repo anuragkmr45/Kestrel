@@ -165,14 +165,29 @@ def runtime_image(digest):
             and data["Architecture"] == "amd64" and data["Config"]["User"] == "65534:65534", "checks_identity")
 
 
+def model_gate(model):
+    """Only the two named snapshots have a gate. Recheck before launch and after inspection."""
+    if model.name == stage_model.PIN["revision"]:
+        return "K21"
+    from . import challenger_profile
+    require(model.name == challenger_profile.REVISION, "selected_snapshot")
+    return "K26"
+
+
 class Project:
     """Validate a private copy of the deployment before composing any command."""
-    def __init__(self, work, model=None):
+    def __init__(self, work, model=None, *, challenger=False):
         require(work == work.resolve(strict=True) and work.name == "work"
                 and not work.is_relative_to(kit.ROOT), "private_work")
+        expected = stage_model.PIN["revision"]
+        if challenger:
+            from . import challenger_profile
+            require(model is not None and challenger is True, "candidate_required")
+            pilot_gates.check("K26")
+            expected = challenger_profile.REVISION
         if model is not None:
             require(model == model.resolve(strict=True) and not model.is_relative_to(kit.ROOT)
-                    and model.name == stage_model.PIN["revision"] and model.is_dir(), "selected_snapshot")
+                    and model.name == expected and model.is_dir(), "selected_snapshot")
         self.folder = work.parent
         self.model = model
         self.spec = self.folder / FILE.name
@@ -203,7 +218,7 @@ class Project:
         if job == "resident":
             require(name == RESIDENT and self.model is not None and type(run) is str
                     and re.fullmatch("[a-f0-9]{32}", run), "supervised_only")
-            pilot_gates.check("K21")
+            pilot_gates.check(model_gate(self.model))
             return [*common, "-i", "--label", LABEL + "=" + run, job]
         require(self.model is None and run is None and name.startswith("kestrel-check-"), "job_scope")
         return [*common, "-i=false", "--label", "org.kestrel.check=" + name, job]
