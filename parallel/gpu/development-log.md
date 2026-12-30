@@ -953,3 +953,7 @@ Windows AI on `6a91573` reviewed Mac `cfbbcc4`. MAC-R11-003 matches GPU-R11-003 
 ## K23 · win-live-period-01 · 2026-12-30 UTC
 
 Windows AI at `384f7a6` ran `python -B -m deploy.windows.model_replay --local-history` after the joint gate. Exit 1. GPU-K23-009 records a genuine held result at history turn 3. 400 and 410 input tokens. Two dispatches, one validated. End to end 4,449.954 and 2,778.340 ms. No lost reply or outstanding worker. 753 samples, 16,767 MiB peak VRAM, 20,379 MiB peak host RAM. No pressure, fault or timeout. Deterministic path retained. No retries. Diagnose the invalid result without exporting private generated data.
+
+## K25 · win-application-meter-01 · 2026-12-30 UTC
+
+Windows AI on `384f7a6` plus the positive meter and fixed template receiver. `python -B -m deploy.windows.positive_meter` returned the 54 needed counts from the Mac-approved inputs. The pins matched and the local chat renderer agreed with vLLM. Native and Docker Python 3.12 passed 34 tests each across the affected meter, template, history and runtime suites. Mutation, count drift and unexpected input checks passed. See GPU-K25-008. Rollback by withholding the counts on any changed input. K24 required for live evaluation.

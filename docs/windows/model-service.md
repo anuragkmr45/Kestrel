@@ -249,3 +249,7 @@ For rollback keep the model service off and use the deterministic Mac adapter. A
 ### K23 hidden-instruction supplement
 
 The `model_replay --local-history` command checks two independent freezes. Only after all 109 period positions match, a fresh loopback mutual TLS session uses the existing worker to check six additional controls. Three untrusted instruction fields in citation metadata must fail before queueing. Three quoted data variants in the user field must retain the original nine-field answer. The worker sees no expected values. Preserve the first report if the supplement fails, hold the run for review and never blindly replay it. The supplement has its own denominator and does not qualify K34, check persisted state, contact a peer or score holdout data.
+
+### Application token counts for the positive family
+
+Use `python -B -m deploy.windows.positive_meter` on a reviewed Windows checkout to reproduce [the offline counts](../../parallel/gpu/handoffs/K25.md#gpu-k25-008--offline-counts-for-mac-k25-004). The tool checks the original template, projected packets, 70 ordered positions and four compact answers. It uses the pinned tokenizer with no network, accelerator or weights and returns counts only. A changed pin, count, token budget or render disagreement stops the check. Do not supply reconstructed state or reference answers to an inference engine.

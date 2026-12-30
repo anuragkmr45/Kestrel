@@ -8,6 +8,7 @@ COMMON = ("contracts/workflow.json", "examples/agent.json", "deploy/windows/fixt
           "deploy/windows/token_budget.py", "deploy/windows/template_probe.py")
 PROGRAMS = {
     "turn_two": ("deploy/windows/turn_two.py",),
+    "positive_meter": ("deploy/windows/positive_meter.py",),
     "history_budget": ("contracts/agent.schema.json", "deploy/windows/development_cases.py",
                        "deploy/windows/proposal.py", "deploy/windows/history_budget.py"),
 }
@@ -34,6 +35,10 @@ def invoke(name):
     if name == "turn_two":
         from .turn_two import original
         raw = original()  # The only peer input is a verified fixed synthetic turn.
+    elif name == "positive_meter":
+        from . import positive_meter
+        raw = b"".join(positive_meter.inputs())
+        positive_meter.split(raw)
     gpu_kit.inspect_local()
     folder = Path(os.environ["LOCALAPPDATA"]) / "Kestrel/development/models" / stage_model.PIN["revision"]
     with TemporaryDirectory(prefix="kestrel-render-") as tmp:
