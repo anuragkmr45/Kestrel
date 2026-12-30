@@ -26,7 +26,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 K25 verified 2ac1408 with Mac 6d778db. Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. GPU-K26-004 verified the 9B no-go and 4B return on 6b5a4ff. Never replay P02, restart the challenger or repeat the rollback. Preserve both snapshots. No competing GPU work during the human workspace.
 
-I03/I05/I06 · RELIABILITY-SECOND active 2026-12-30 14:58:11 through 20:58:11 UTC. Two proofs and all 70 positions settled. GPU-RELIABILITY-026 and MAC-RELIABILITY-024 agree. QA-RELIABILITY-019 and 020 hold release. One 296a49b worker plus b8b1277 selector, isolated from GPU-RELIABILITY-028 offline changes. Do not replace it. No further submissions, restart, replay, permission or extension. Monitor the two supervisors and reconcile the protected audit with Mac after shutdown. K35 deferred, K36/R14 inactive.
+I03/I05/I06 · RELIABILITY-SECOND remains supervised until 20:58:11 UTC on Dec 30 or joint early release. All 72 settled. One authorized third QA deployment only, 20 minutes preparation and six hours after joint proof. Reviewed selector 98e6300 and policy c78f071. See GPU-RELIABILITY-035 and QA-027. Await Mac OPS approval and pins, both retirement receipts, inactive promotion and a new preflight before the one scoped Windows prompt. No live changes, replay or extra panel. K35 deferred, K36 and R14 inactive.
 
 ## Resume in PowerShell at the repository root
 
