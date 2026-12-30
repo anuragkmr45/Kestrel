@@ -18,17 +18,34 @@ _TERMS = {
     "max": "max|maximum",
     "stddev": "stddev|standard deviation",
     "median": "median",
-    "count_distinct": "(?:count|number|how many)(?: of)? (?:the )?(?:distinct|different|unique)|(?:distinct|unique) count",
+    "count_distinct": r"(?:count|number|how many)(?: of)?(?:\s+|\s*\(\s*)(?:the )?(?:distinct|different|unique)|(?:distinct|unique) count",
     "count": "count|counts|number of|how many",
 }
 _ACTION = re.compile(r"\b(?:" + "|".join(f"(?P<{k}>{v})" for k, v in _TERMS.items()) + r")\b")
-_GLUE = re.compile(r"(?:\s|[-(),:]|\b(?:of|the|all|a|an|for|ka|ki|ke)\b|का|की|के)*")
-_LIST = re.compile(r"\s*(?:,|and|, and|&|plus|as well as)\s*(?:the\s+)?")
+_GLUE = re.compile(
+    r"(?:\s|[-(),:]|\b(?:of|the|all|a|an|for|those|these|ka|ki|ke|non[- ]null)\b|का|की|के)*"
+)
+_LIST = re.compile(r"\s*(?:,\s*and\b|,|and\b|&|plus\b|as well as\b)\s*(?:the\s+)?")
 _POST = re.compile(r"^\s+(?:(?:का|की|के|ka|ki|ke)\s+)?")
 _COUNT_NOUN = re.compile(r"\b(?:of\s+)?(?:the\s+)?number of\s*(?:the\s+)?$")
+_ROWS = re.compile(r"\bcount\s*\(\s*\*\s*\)")
+_ALTERNATIVE = re.compile(r"\b(?:either|or)\b(?!\s+(?:equal to|more|less)\b)")
+_MISSING_PREFIX = re.compile(r"\b(?:missing|absent|null|unrecorded)\s+$")
+_MISSING_SUFFIX = re.compile(
+    r"\s+(?:(?:values?|names?|entries)\s+)?(?:(?:that|which)\s+)?(?:(?:is|are)\s+)?(?:missing|absent|nulls?|unrecorded)\b"
+)
+_NULL_MODIFIER = re.compile(
+    r"\s+(?:(?:of|the|all)\s+)*(?:missing|absent|null|unrecorded|present|populated|non[- ]?null)\s+"
+)
+_NEXT_CLAUSE = re.compile(
+    r"(?:for|during|from|in|where|with|except|without|exclude|excluding|omit|keep|"
+    r"include|including|filter|before|after|between|until|since|only|by|per|each|"
+    r"group|grouped|sort|sorted|rank|ranked|order|ordered|show|display|compare|"
+    r"as|using|over|across|then|break|split|plot|chart|top|bottom)\b"
+)
 
 
-def evidence(text, start, end, keys, refs):
+def evidence(text, start, end, keys, refs, accounted):
     """Collect operators next to this actual label, including a shared operand."""
     prefix = text[:start]
     operations = []
@@ -37,16 +54,22 @@ def evidence(text, start, end, keys, refs):
     for hit in reversed(verbs):
         gap = prefix[hit.end() : at]
         if operations:
+            if operations == ["count_distinct"] and hit.group() == "total" and _GLUE.fullmatch(gap):
+                accounted.add(hit.start())
+                break
             if operations == ["count"] and _COUNT_NOUN.search(prefix) and _GLUE.fullmatch(gap):
                 if hit.group() != "total" or any(
                     isinstance(refs[k], Column) and "sum" in refs[k].aggregates for k in keys
                 ):
                     operations.clear()
                 else:
+                    accounted.add(hit.start())
                     break
             elif not _LIST.fullmatch(gap):
                 break
-        elif not _GLUE.fullmatch(gap):
+        elif not _GLUE.fullmatch(gap) and not (
+            hit.lastgroup == "count" and _NULL_MODIFIER.fullmatch(gap)
+        ):
             break
         # "Percent of total" is a calculation, not evidence for a sum.
         if hit.group() == "total" and re.search(
@@ -54,6 +77,7 @@ def evidence(text, start, end, keys, refs):
         ):
             break
         operations.append(hit.lastgroup)
+        accounted.add(hit.start())
         at = hit.start()
     if not operations and (post := _POST.match(text[end:])):
         hit = _ACTION.match(text, end + post.end())
@@ -61,18 +85,57 @@ def evidence(text, start, end, keys, refs):
             r"\s*(?:$|[,.?!;)]|\b(?:and|by|per|from|for|in|each|over|chahiye|dikhao)\b|दिखाओ)",
             text[hit.end() :],
         ):
-            operations.append(hit.lastgroup)
+            op = hit.lastgroup
+            if op == "count" and re.search(r"\b(?:unique|different|distinct)\s+$", prefix):
+                op = "count_distinct"
+            operations.append(op)
+            accounted.add(hit.start())
     return operations
+
+
+def check_list(text, end, fields):
+    """A coordinated list cannot silently end at its first known subject."""
+    connector = _LIST.match(text, end)
+    if not connector:
+        return
+    start = connector.end()
+    check(
+        any(a == start for a, _, _ in fields)
+        or _ACTION.match(text, start)
+        or _NEXT_CLAUSE.match(text, start),
+        "metric_missing",
+    )
+
+
+def check_operations(text, fields, accounted, required, previous, p):
+    """Every explicit count and every verb in a measure list must bind."""
+    for verb in _ACTION.finditer(text):
+        if verb.start() in accounted or any(a <= verb.start() < b for a, b, _ in fields):
+            continue
+        if p.calculation in ("running_total", "percent_of_total") and verb.group() == "total":
+            continue
+        if previous and len(previous.measures) == 1 and previous.measures[0].ref == p.measures[0].ref:
+            from apps.interactive.changes import direct_aggregate
+
+            if direct_aggregate(text) == verb.lastgroup == p.measures[0].aggregate:
+                continue
+        # Preserve the single descriptive-column path for arithmetic. The
+        # subject and operation are independently checked by the caller.
+        check(not required and not verb.lastgroup.startswith("count"), "metric_subject")
 
 
 def measure_names(ctx, fragment, source):
     names = names_for(ctx, fragment, {source})
     for m in ctx.metrics:
         if m.table == source:
-            for word in (m.name, *fragment.metrics[m.id].get("aliases", [])):
+            for word in (
+                m.name,
+                ctx.refs()[source].name + "." + m.name,
+                *fragment.metrics[m.id].get("aliases", []),
+            ):
                 names[cues(word)].add(m.id)
     table = ctx.refs()[source].name.rsplit(".", 1)[-1]
-    for word in (table, "row", "record", "entry"):
+    for word in (ctx.refs()[source].name, table, "row", "record", "entry"):
         names[cues(word)].add(source)
     return names
 
@@ -95,7 +158,12 @@ def verify_measures(ctx, fragment, p, raw, text):
     actual = normalized_measures(ctx, fragment, p)
     previous = ctx.state if raw.follow_up else None
     fields = find_fields(text, measure_names(ctx, fragment, p.source))
-    required = set()
+    check(not _ALTERNATIVE.search(text), "metric_ambiguous")
+    accounted = set()
+    for row in _ROWS.finditer(text):
+        check_list(text, row.end(), fields)
+        accounted.add(row.start())
+    required = {(p.source, "count")} if accounted else set()
     known_metrics = set()
     prior_end = 0
     last = []
@@ -108,7 +176,7 @@ def verify_measures(ctx, fragment, p, raw, text):
             key = next(iter(metric_keys))
             known_metrics.add(key)
             required.add((key, fragment.metrics[key]["operation"]))
-        actions = evidence(text, start, end, keys, refs)
+        actions = evidence(text, start, end, keys, refs, accounted)
         if (
             not actions
             and last
@@ -121,6 +189,15 @@ def verify_measures(ctx, fragment, p, raw, text):
             actions = last
         prior_end = end
         last = actions
+        if actions or metric_keys:
+            # A closing parenthesis or a generic field suffix is not a new
+            # subject. Still check any list which continues after it.
+            suffix = re.match(r"(?:\s+(?:names?|values?))?\s*\)?", text[end:])
+            check_list(text, end + suffix.end(), fields)
+        if actions and re.match(r"\s+(?:ids?|keys?|identifiers?|records?|codes?)\b", text[end:]):
+            # A label is not evidence that it uniquely identifies an entity.
+            # An actual declared compound identifier is matched as one field.
+            check(not any(isinstance(refs[k], Column) for k in keys), "metric_subject")
         for action in actions:
             choices = set()
             for key in keys:
@@ -130,11 +207,28 @@ def verify_measures(ctx, fragment, p, raw, text):
                         choices.add((key, action))
                 elif isinstance(obj, Column):
                     if action in obj.aggregates:
-                        choices.add((key, action))
+                        # Counting missing values means counting matching rows.
+                        # COUNT(the_missing_column) would always produce zero.
+                        if action.startswith("count") and (
+                            any(f.column == key and f.op == "is_null" for f in p.filters)
+                            or p.calculation == "nulls"
+                        ):
+                            check(
+                                action == "count"
+                                and (
+                                    _MISSING_PREFIX.search(text[:start])
+                                    or _MISSING_SUFFIX.match(text[end:])
+                                ),
+                                "metric_subject",
+                            )
+                            choices.add((key if p.calculation == "nulls" else p.source, "count"))
+                        else:
+                            choices.add((key, action))
                 elif fragment.metrics[key]["operation"] == action:
                     choices.add((key, action))
             check(len(choices) == 1, "metric_operator")
             required.update(choices)
+    check_operations(text, fields, accounted, required, previous, p)
     for m in p.measures:
         if (
             m.ref not in fragment.metrics
@@ -158,10 +252,22 @@ def verify_measures(ctx, fragment, p, raw, text):
         check(required <= set(actual), "metric_missing")
         # A model may not append an unrelated calculation to a fully bound list.
         if not previous or raw.measures:
-            inherited = set(normalized_measures(ctx, fragment, previous)) if previous else set()
+            additive = re.search(r"\b(?:also|add|include|alongside|retain|keep)\b", text)
+            inherited = (
+                set(normalized_measures(ctx, fragment, previous)) if previous and additive else set()
+            )
             check(set(actual) <= required | inherited, "metric_extra")
     elif len(actual) > 1:
         # Without an independently bound list, a grouping label can accidentally
         # become a second aggregate. Only an unchanged saved list may carry over.
         check(previous and p.measures == previous.measures, "metric_extra")
+    elif isinstance(refs[p.measures[0].ref], Table):
+        # A guessed table-wide count is especially misleading when the user
+        # named an unavailable entity. Missing-value targets must already
+        # have passed the independent column and polarity check.
+        missing = any(f.op in {"is_null", "not_null"} for f in p.filters) and re.search(
+            r"\b(?:nulls?|missing|absent|present|populated|unrecorded|incomplete|nonnull)\b", text
+        )
+        prior = previous and p.measures == previous.measures and not _ACTION.search(text)
+        check(prior or missing or p.calculation == "duplicates", "metric_subject")
     return bool(required)

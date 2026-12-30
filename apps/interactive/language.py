@@ -52,7 +52,7 @@ for terms in (
 COUNT_WORDS.update({"पाँच": 5, "छः": 6, "panch": 5, "char": 4, "chhah": 6})
 
 _WORDS = {
-    "count": ("गिनती", "गिनें", "कितने", "कितनी", "kitni", "kitne", "sankhya", "संख्या"),
+    "count": ("गिनती", "गिनें", "कितने", "कितनी", "kitni", "kitne", "gino", "ginti", "sankhya", "संख्या"),
     "distinct": ("अलग-अलग", "भिन्न", "alag alag", "alag-alag"),
     "sum": ("योग", "जोड़", "कुल", "kul", "jod"),
     "avg": ("औसत", "ausat"),

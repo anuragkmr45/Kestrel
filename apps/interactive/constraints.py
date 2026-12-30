@@ -377,20 +377,17 @@ def null_evidence(ctx, fragment, p, prior, text, fields, scope):
         op = "not_null" if present != negated else "is_null"
         if (
             op == "not_null"
-            and any(measure.ref == key and measure.aggregate == "count" for measure in p.measures)
+            and len(p.measures) == 1
+            and p.measures[0].ref == key
+            and p.measures[0].aggregate in ("count", "count_distinct")
             and p.calculation == "none"
             and (key, op) not in actual
         ):
             continue
         expected.add((key, op))
     check(expected <= actual <= expected | old, "filter")
-    if expected and re.search(r"\b(?:count|many|number)\b", text):
-        check(len(p.measures) == 1 and p.measures[0].aggregate == "count", "metric")
-        ref = refs[p.measures[0].ref]
-        check(
-            isinstance(ref, Table) or p.calculation == "nulls" or (ref.id, "not_null") in expected,
-            "metric",
-        )
+    # A null predicate can target a different field than the count. Check
+    # the predicate here and bind each operator to its subject in verify_measures.
     if re.search(r"\b(?:count|many|number)\b", text) and not re.search(
         r"\b(?:unique|distinct|different)\b", text
     ):
