@@ -16,7 +16,8 @@ def external_id(value):
 def record(folder, kind, internal, value):
     """The caller supplies a previously ACL-checked directory, never an HTTP field."""
     external_id(internal)
-    require(kind in {"runtime", "span", "binding", "reserved", "dispatch"}, "unknown_record")
+    require(kind in {"runtime", "span", "binding", "reserved", "dispatch",
+                     "dreserve", "dplan", "dhealth", "danswer", "dsummary"}, "unknown_record")
     target = offline_checks.store_root(folder) / (kind + "-" + internal + ".json")
     raw = fixture.encode(value)
     require(0 < len(raw) <= 2048 and fixture.encode(fixture.decode(raw, 2048)) == raw, "record_bound")

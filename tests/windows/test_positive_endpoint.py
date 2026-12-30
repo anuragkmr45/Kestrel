@@ -561,6 +561,88 @@ class FrozenService(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(doc["held"] and not doc["closed"])
         self.assertEqual(close, {"held": True})
 
+    async def test_dynamic_held_after_two_pairs_persists_without_a_positive_close(self):
+        await self.dynamic()
+        exchange = self.worker.backend.exchange
+
+        async def reject_third(packet):
+            reply = await exchange(packet)
+            if packet["op"] == "plan" and self.worker.calls.count("plan") == 3:
+                reply.pop("completion")
+                reply["status"] = "invalid_output"
+            return reply
+
+        self.worker.backend.exchange = reject_third
+        channel = Channel()
+        async with self.supervised(channel, self.window.settings), asyncio.timeout(12):
+            task = asyncio.create_task(trial.run(channel, trial="DYNAMIC"))
+            self.assertTrue((await channel.outgoing.get())["ready"])
+            for i in range(3):
+                key = str(uuid4())
+                self.assertEqual(await self.call(channel.address, key), 200)
+                self.receipt(key)
+                self.assertEqual(await self.call(channel.address, key, i), 503 if i == 2 else 200)
+                self.receipt(key, status="unknown" if i == 2 else "answered")
+            channel.incoming.put_nowait(self.frame("held_reconcile"))
+            self.assertEqual(await channel.outgoing.get(), {"held": True})
+            doc = await task
+        self.assertTrue(doc["held"] and doc["retired"] and not doc["closed"])
+        self.assertEqual(self.worker.calls.count("plan"), 3)
+        private = list(self.folder.glob("d*-*.json"))
+        self.assertEqual(len(private), 3 + 3 + 3 + 2 + 1)
+        for item in private:
+            raw = item.read_bytes()
+            self.assertNotIn(b"different", raw)
+            self.assertNotIn(self.token.encode(), raw)
+            self.assertNotIn(b'"c3"', raw)
+            self.assertNotIn(b'"m1"', raw)
+        def row(prefix, turn):
+            return fixture.decode((self.folder / (prefix + "-" + UUID(turn).hex + ".json")).read_bytes())
+
+        second = row("dplan", self.rows[2]["key"])
+        self.assertTrue(second["prior"] and second["named_filter"])
+        self.assertFalse(second["changed_measure"] or second["follow_up"])
+        third = row("danswer", key)
+        self.assertTrue(third["handler_dispatched"] and third["reserved"] and third["worker_called"])
+        self.assertTrue(third["measured"] and not third["valid"])
+        self.assertEqual(third["refusal"], "invalid_output")
+        self.assertEqual(third["input_tokens"], 403)
+        summary = row("dsummary", str(self.run))
+        self.assertTrue(summary["held"] and summary["local_idle"])
+        self.assertEqual(summary["terminal"], 6)
+        self.assertEqual(summary["comparison"]["unresolved"], 1)
+        self.assertFalse(summary["comparison"]["transport_complete"])
+
+    async def test_dynamic_post_dispatch_storage_fault_is_uncertain(self):
+        from deploy.windows.admission import Uncertain
+        await self.dynamic()
+        with self.assertRaises(Uncertain):
+            async with self.service.loopback(self.server) as address:
+                key = uuid4()
+                self.assertEqual(await self.call(address, str(key)), 200)
+                blocked = self.folder / ("dplan-" + key.hex + ".json")
+                blocked.write_bytes(b"retained")
+                self.assertEqual(await self.call(address, str(key), 0), 503)
+                self.assertEqual(blocked.read_bytes(), b"retained")
+                self.assertEqual(self.worker.calls.count("plan"), 1)
+                self.assertTrue(self.service.journal.held and self.service.gate.uncertain)
+        self.assertEqual(self.service.human.accepted, 0)
+
+    async def test_dynamic_blocked_journal_is_never_overwritten_or_dispatched(self):
+        await self.dynamic()
+        key = uuid4()
+        async with self.service.loopback(self.server) as address:
+            self.assertEqual(await self.call(address, str(key)), 200)
+            existing = self.folder / ("dreserve-" + key.hex + ".json")
+            existing.write_bytes(b"reserved")
+            self.assertEqual(await self.call(address, str(key), 0), 503)
+            self.assertEqual(existing.read_bytes(), b"reserved")
+            self.assertTrue(self.service.journal.held and self.service.stopped)
+            self.assertFalse(self.service.gate.uncertain)
+            self.assertFalse(self.service.generated)
+            self.assertNotIn("plan", self.worker.calls)
+            self.assertEqual(await self.call(address, str(uuid4())), 503)
+
     async def test_dynamic_annual_backend_and_frozen_controls_rejected(self):
         with self.assertRaisesRegex(ValueError, "fresh_worker"):
             trial.Comparison(self.window, self.worker.backend, metrics.ResourcePeaks(), None, trial="DYNAMIC")

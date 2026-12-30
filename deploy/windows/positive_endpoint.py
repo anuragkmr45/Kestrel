@@ -3,7 +3,8 @@ import asyncio
 from datetime import UTC, datetime
 from time import monotonic, monotonic_ns
 
-from . import (comparison_record, dynamic_plan, fixture, gateway, human_profile, live_endpoint, metrics,
+from . import (comparison_record, dynamic_plan, fixture, gateway, human_profile, interactive_record,
+               live_endpoint, metrics,
                model_service, observations,
                period_cases, pilot_gates, positive_cases as cases, positive_review as review,
                private_endpoint, private_record, proposal, qualification_case, resident, runtime_worker,
@@ -115,6 +116,7 @@ class Comparison(gateway.Gateway):
         observations.Window(self, 2 * self.count)
         self.window, self.peaks = window, peaks
         self.run = backend.run_id
+        self.journal = interactive_record.Journal(window.folder, self.run) if self.dynamic else None
         self.keys = []
         self.validated = []
         self.generated = set()
@@ -163,9 +165,17 @@ class Comparison(gateway.Gateway):
         return await super().execute(request, reader, deadline)
 
     async def handle(self, reader, writer):
+        index = len(self.observations.rows)
         try:
             await super().handle(reader, writer)
         finally:
+            if self.journal is not None:
+                try:
+                    self.journal.finish(self, self.observations.rows[index])
+                except (IndexError, OSError, ValueError):
+                    self.journal.held = True
+                if self.journal.held:
+                    self.freeze()
             # A denied or disconnected caller cannot reopen the same position.
             if self._drained != self.accepted or self.responses != self.accepted:
                 self.freeze()
@@ -201,6 +211,13 @@ class Comparison(gateway.Gateway):
                 raise fixture.Rejected("unavailable", 503)
             if self.waves:
                 self.waves.observe(self.gate)
+            if self.journal is not None:
+                try:
+                    self.journal.reserve(position, request.key)
+                except ValueError:
+                    # This rejection precedes the worker call. Later failures stay uncertain.
+                    self.freeze()
+                    raise fixture.Rejected("unavailable", 503) from None
             self.generated.add(position)
             answer = await action()
             # A completed command with a different measured input must withhold its answer.
@@ -219,6 +236,8 @@ class Comparison(gateway.Gateway):
             model_service.last_stat(self.backend, position + 1, expected_tokens)
             if not self.dynamic:
                 decision = proposal.verify(payload, answer)
+            if self.journal is not None:
+                self.journal.generated(position, request.key, payload, decision, self.backend.stats[-1])
             if self.human:
                 self.human.confirm(position, decision)
                 correct = True
@@ -318,8 +337,12 @@ async def paired(service, channel):
     raw = await await_comparison(service, channel)
     matched = False
     comparison = close = None
-    if raw is not None:
-        comparison, close = comparison_record.compare(service, service.run, raw)
+    try:
+        if raw is not None:
+            comparison, close = comparison_record.compare(service, service.run, raw)
+    finally:
+        if service.journal is not None:
+            service.journal.reconcile(service, comparison, eligible=close is not None)
     observed = service.summary(comparison)
     authority(service)
     if close is not None:
