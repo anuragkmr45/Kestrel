@@ -80,6 +80,7 @@ class Fragment:
     ambiguous: bool = False
     truncated_links: bool = False
     include_ties: bool = False
+    interrupted: bool = False
 
     def checkpoint(self, plan):
         refs = [plan.source, *plan.dimensions, *plan.links, plan.date]
@@ -118,11 +119,17 @@ def memory(control, actor, claim):
     thread, position = claim["thread_id"], claim["position"]
     with scoped(control, actor, "createTurn") as c:
         last = c.execute(
-            """SELECT result,policy_revision,scope_version,catalogue_id,expires_at>clock_timestamp()
-            FROM kestrel.live_requests WHERE thread_id=%s AND position<%s AND phase='answered'
-            AND result ? 'state' ORDER BY position DESC LIMIT 1""",
+            """SELECT result,policy_revision,scope_version,catalogue_id,expires_at>clock_timestamp(),
+            phase FROM kestrel.live_requests WHERE thread_id=%s AND position<%s
+            AND (phase<>'answered' OR result ? 'state') ORDER BY position DESC LIMIT 1""",
             (thread, position),
         ).fetchone()
+        # An unresolved edit is a boundary even when the thread originated at a
+        # branch. An older checkpoint must not appear current after that boundary.
+        if last:
+            if last[-1] != "answered" or last[1:-1] != (*scope, True):
+                return None, "", [], True
+            last = last[:-1]
         branch = claim["parent_id"]
         if not last and not branch and position > 1:
             parent = c.execute(
@@ -141,7 +148,7 @@ def memory(control, actor, claim):
             permit(last and last[1:] == (*scope, True))
         recent = c.execute(
             """SELECT question,phase FROM kestrel.live_requests
-               WHERE thread_id=%s AND position<%s AND phase IN ('answered','clarify')
+               WHERE thread_id=%s AND position<%s
                AND policy_revision=%s AND scope_version=%s AND catalogue_id=%s AND expires_at>clock_timestamp()
                ORDER BY position DESC LIMIT 3""",
             (thread, position, *scope),
@@ -153,12 +160,14 @@ def memory(control, actor, claim):
         and saved["state"]["bindings"][saved["state"]["plan"]["source"]][1] != claim["focus"]
     ):
         saved, recent = None, []
-    notes = []
-    if saved:
-        notes.append(saved["summary"])
-    if recent and recent[0][1] == "clarify":
-        notes.append("The previous analysis needs clarification.")
-    return saved, " ".join(notes)[:500], [q for q, _ in reversed(recent)]
+    # Do not reintroduce unanswered edits through the short text window after
+    # a new self-contained query has established a verified checkpoint.
+    history = []
+    for question, phase in recent:
+        if phase != "answered":
+            break
+        history.append(question)
+    return saved, saved["summary"][:500] if saved else "", history[::-1], False
 
 
 def select_tables(db, question, focus, saved, bounds):
@@ -491,10 +500,10 @@ def project(
 
 def context(control, warehouse, actor, claim):
     access = source(warehouse, actor, claim)
-    saved, note, recent = memory(control, actor, claim)
+    saved, note, recent, interrupted = memory(control, actor, claim)
     today = claim["admitted_at"].astimezone(ZoneInfo(access.zone)).date().isoformat()
     with warehouse.session(actor) as db:
-        return project(
+        request, fragment = project(
             db,
             access,
             question=claim["question"],
@@ -504,3 +513,4 @@ def context(control, warehouse, actor, claim):
             summary=note,
             recent=recent,
         )
+    return request, replace(fragment, interrupted=interrupted)

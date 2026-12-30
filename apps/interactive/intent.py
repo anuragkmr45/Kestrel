@@ -210,6 +210,30 @@ def time_evidence(ctx, p, raw, words):
         check(dated or p.grain != "none", "date")
 
 
+def previous_reference(words):
+    return words & {
+        "that",
+        "those",
+        "them",
+        "same",
+        "there",
+        "remaining",
+        "instead",
+        "earlier",
+        "again",
+        "above",
+        "it",
+        "keep",
+        "retain",
+        "reverse",
+        "वही",
+        "उसी",
+        "उन",
+        "wahi",
+        "usi",
+    }
+
+
 def verify_intent(ctx, fragment, p, raw):
     verify_predicates(ctx, fragment, p, raw)
     text = cues(ctx.question)
@@ -217,6 +241,10 @@ def verify_intent(ctx, fragment, p, raw):
     refs = ctx.refs()
     missing = words & _MISSING
     bound = verify_measures(ctx, fragment, p, raw, text)
+    if fragment.interrupted:
+        # A fresh proposal still needs a self-contained, authorized subject.
+        # Do not trust a missing continuation flag or an inferred count.
+        check(not previous_reference(words) and bound and not raw.follow_up, "ambiguous")
 
     wants_count = bool(words & {"count", "counts", "many", "number"})
 
