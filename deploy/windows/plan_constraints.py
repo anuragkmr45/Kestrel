@@ -11,7 +11,7 @@ from .plan_labels import (AGGREGATION, BOUNDARY, COUNT, DECIMAL, DISTINCT, GROUP
                           after, before, cohort, comparison, fields, folded, group_fields, has, mentions,
                           measure_delta, measure_hits, operator_hits, phrase,
                           ranked_change, ranking as requested_ranking, selection, suffix_bound, table_terms)
-from .plan_periods import POINT, calendar_window, calendar_years, time_signal
+from .plan_periods import MONTH, POINT, calendar_window, calendar_years, time_signal
 from .proposal import require
 
 RESET = (r"new (?:analysis|question|dataset|topic|report)|start (?:over|fresh)|reset (?:context|everything)|"
@@ -603,7 +603,10 @@ def unresolved_target(scope, text, names, hits, metrics):
     return False
 
 
-def incomplete_members(text, hits, names, metrics, qualified):
+PERIOD_CHANGE = r"(?:change|shift|move|replace|switch|update) (?:the )?(?:calendar )?(?:year|month|quarter|week|day|period|window|date range)"
+
+
+def incomplete_members(text, hits, names, metrics, qualified, *, period=None):
     """Hold a partial value list or an explicit comparison without its operand.
 
     Public names are data. Ignore connectors and polarity words inside them.
@@ -662,6 +665,8 @@ def incomplete_members(text, hits, names, metrics, qualified):
         if not connection or any(b == end for b, _ in carried):
             continue
         other = end + connection.end()
+        if period and after(PERIOD_CHANGE, text[other:]):
+            continue
         if other not in anchors and not after(
                 rf"(?:{NEGATIVE})|but|with|for|in|by|where|{MISSING_CUE}|{PRESENT_CUE}|"
                 r"(?:group|order|sort|rank)(?:ed)? by|(?:retain|keep|preserve|show|find|calculate|display|retaining|keeping|preserving)",
@@ -755,6 +760,40 @@ def projection_only(scope, text, hits, metrics):
     return not re.sub(modifiers, "", "".join(remaining)).strip(" .?!,()&।॥")
 
 
+def grouping_change(scope, text, hits, grouped, delta):
+    """Bind explicit retention to prior dimensions, never to a lookalike field."""
+    if not delta:
+        return grouped, False, False
+    state = scope.context["state"]
+    additive = bool(grouped and (has(r"also (?:group|split|break|by|per)", text)
+                    or any(key in grouped and after(r"too|as well", text[b:])
+                           for _, b, ids, _ in hits for key in ids)))
+    retain = []
+    for index, (a, b, ids, _) in enumerate(hits):
+        if not before(r"(?:keep|retain|preserve)(?: the)?", text[:a]):
+            continue
+        clause = re.match(r"\s+(?:(?:grouping|breakdown|groups) )?and (add|group|split|break)\b", text[b:])
+        if not clause:
+            continue
+        if len(ids) != 1 or ids[0] not in state["dimensions"]:
+            return (), False, True
+        retain.append(ids[0])
+        if clause[1] == "add":
+            if index+1 >= len(hits):
+                return (), False, True
+            start, _, choices, _ = hits[index+1]
+            if (len(choices) != 1 or choices[0] not in scope.role("group")
+                    or text[b+clause.end():start].strip() not in ("", "the")):
+                return (), False, True
+            grouped = (*grouped, choices[0])
+    if not (additive or retain):
+        return grouped, False, False
+    if not grouped or has(r"instead|replace|rather than", text):
+        return (), False, True
+    existing = state["dimensions"] if additive else retain
+    return tuple(dict.fromkeys([*existing, *grouped])), True, False
+
+
 def inspect(scope):
     text = folded(scope.context["question"])
     state = scope.context["state"]
@@ -781,11 +820,14 @@ def inspect(scope):
     ranking, exclude_first, invalid_rank = requested_ranking(text, state, retain)
     change, conflicted = ranked_change(text) if ranking else (None, False)
     metrics = list(mentions(text, scope.metrics))
-    ambiguous |= invalid_threshold or invalid_frame or incomplete_members(text, hits, names, metrics, qualified)
+    ambiguous |= invalid_threshold or invalid_frame
     ambiguous |= unresolved_target(scope, text, names, hits, metrics)
     delta = bool(state and not metrics and not calculate and not has(RESET, text))
     period, grain, invalid_time = calendar_window(scope, text, years, delta=delta,
                                                   grounded=bool(state or metrics or calculate or ranking))
+    ambiguous |= incomplete_members(text, hits, names, metrics, qualified, period=period)
+    if state and not period and (has(PERIOD_CHANGE, text) or has(rf"(?:change|switch) to (?:{MONTH})", text)):
+        invalid_time = True
     ranked = ranking or has(r"rank|ranking|ranked|leading|top|bottom|highest|lowest|greatest|fewest|first|last place|"
                  r"sheersh|शीर्ष|निचले|neeche|सबसे कम वाले", text)
     if state:
@@ -799,9 +841,11 @@ def inspect(scope):
                 follow = True
 
     grouped, targets, uncertain_group = group_fields(text, scope, hits, {a for a, _ in qualified.values()})
+    grouped, extended, invalid_extension = grouping_change(scope, text, hits, grouped, delta and not foreign)
+    ambiguous |= invalid_extension
     group_edit = bool(delta and not foreign and grouped and not (ranked or grain or retain or exclude_first)
                       and not has(r"clear|reset|remove|unfiltered|drop", text)
-                      and (follow or after(r"now|group|split|by|per|break|drill|grouping|ab|अब", text)))
+                      and (extended or follow or after(r"now|group|split|by|per|break|drill|grouping|ab|अब", text)))
     drill = group_edit and has(r"drill|further break|subdivide", text)
     rank_edit = bool(delta and ranking and not (foreign or hits or values or grain or period or retain or change)
                      and state["dimensions"] and not has(r"remove|replace|exclude|clear|reset", text))
@@ -847,6 +891,8 @@ def inspect(scope):
         keep = True
     period_edit = bool(keep and period and not values and not ranked and not has(
         r"remove|clear|exclude|reset|without|except|missing|only|drop|unfiltered|हटाएँ|हटाओ|बिना|hatao", text))
+    if keep and period and not ranked and exact and required_edit and has(PERIOD_CHANGE, text):
+        period_edit = True
     simple = calculate and not ranked and state is None
     if simple and (count or measures) and not (names or values) and projection_only(scope, text, hits, metrics):
         exact = True

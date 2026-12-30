@@ -550,6 +550,39 @@ class Edits(TestCase):
             self.check_tool(ctx, delta(intent="clarify", reason="ambiguous"),
                             dict(intent="visualize", reason="none", chart=view))
 
+    def test_an_additive_grouping_preserves_the_accepted_dimension_list(self):
+        for ask in ("Group by vehicle too", "Group by vehicle as well", "Also split by vehicle",
+                    "Keep carrier name and group by vehicle", "Retain carrier name and add vehicle",
+                    "Preserve carrier name and split by vehicle", "Also group by vehicle",
+                    "By carrier name and vehicle"):
+            with self.subTest(ask=ask):
+                ctx = fragment(ask, prior=previous())
+                # The authored projection includes the exact link to the prior dimension.
+                right = delta(dimensions=["c7", "c3"], links=["j1"])
+                self.verify(ctx, right, dict(dimensions=["c7"]), dict(dimensions=["c3"]),
+                            dict(links=["j2"]),
+                            dict(dimensions=["c7", "c4", "c3"]), dict(edit="clear"),
+                            dict(measures=[measure("c8", "max")]))
+                self.assertEqual(ctx["state"], previous())
+        for unsupported in ("Keep area and group by vehicle", "Group by vehicle too instead",
+                            "Retain carrier name and add unknown subfield"):
+            self.hold(fragment(unsupported, prior=previous()))
+
+    def test_period_and_member_edit_does_not_authorize_a_third_change(self):
+        for ask in ("Exclude Nimbus and change the year to 2038",
+                    "Change the year to 2038 and exclude Nimbus"):
+            ctx = fragment(ask, prior=previous())
+            right = delta(date="c1", start="2038-01-01", end_exclusive="2039-01-01",
+                          edit="add", filters=[predicate("c3", "ne", "v1")])
+            with self.subTest(ask=ask):
+                self.verify(ctx, right, dict(date="", start="", end_exclusive=""),
+                            dict(edit="inherit", filters=[]), dict(dimensions=["c4"]),
+                            dict(edit="replace"), dict(measures=[measure("c2", "max")]),
+                            dict(filters=[predicate("c3", "eq", "v1")]))
+        for incomplete in ("Exclude Nimbus and change the year", "Group by area and change the period",
+                           "Switch to February", "Now change to April"):
+            self.hold(fragment(incomplete, prior=previous()))
+
     def test_group_edit_is_distinct_from_adding_a_drill_down(self):
         for ask in ("Now group by vehicle", "By vehicle instead", "Break it down by vehicle"):
             ctx = fragment(ask, prior=previous())
