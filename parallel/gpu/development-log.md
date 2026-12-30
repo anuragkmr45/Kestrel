@@ -1001,3 +1001,7 @@ Windows OPS support on `51fda73`. Added `deploy/windows/interruption_trial.py` a
 ## R09 and K24 · inactive operator checkpoint · 2026-12-30 UTC
 
 Windows AI and OPS on `3254820`. Accepted MAC-R09-005 and reviewed MAC-K24-012/013 at `0f416df`. The K24 gate passed. New restricted directories created with the same owner and ACL checks as the Windows store helper. Local K24 enrollment verified without issue or network activation. No policy or time service changes. Windows Time was stopped. A bounded UTC comparison was within 634 ms. Require direct status brackets within two seconds for the actual operation. The private operator tested distinct sessions, native binary channel framing and three refusals without a network service or GPU. The firewall scope preview passed. Activation requires an effective limited rule, a new peer receipt and a fresh gate check. Stop and reconcile any loss without replay. K25 remains inactive.
+
+## K24 · pre-issue cutoff · 2026-12-30 UTC
+
+Windows OPS and Mac OPS on `9d996d4` and `1b9ff83`. UAC and exact effective permission passed. The operator bound both reviewed commits and verified read-only status. Local pre-issue time reserve held before any signing request or model operation. The rule was removed and the one empty abort was acknowledged. Confirmed no credentials, runtime or pending GPU receipt. See GPU-K24-014. Retain all claims and await Mac retirement. Correct the preflight budget using measured costs, with identical peer limits. No change to the original K24 acceptance criteria or K25 authorization.

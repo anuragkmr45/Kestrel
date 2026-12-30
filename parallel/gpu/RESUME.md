@@ -24,7 +24,7 @@ K25 and K36 are gated. Continue the isolated Windows transport checks without we
 
 ## Next executable action
 
-GPU-K24-013 requested activation after UAC and verified effective permission. Review the newest peer handoff and local one-shot records first. If no claim, confirm the scoped permission remains effective, verify the new active peer receipt and arm only that reviewed pair. After activation use the protected K24 supervisor once. On any claim, check original and replacement retirement, disabled configuration and permission removal. Never repeat an uncertain operation. Preserve K19 through R09. K25 remains inactive until K24 is accepted.
+GPU-K24-014 closed the first activation before issuance. UAC permission removed and empty abort acknowledged. No service credentials, listener, worker or generation. Do not reuse this grant. Confirm independent Mac retirement, test the corrected preflight against actual startup costs and verify replacement authority before any new UAC prompt. Preserve the unissued signing request, all records and earlier successes. K25 stays inactive until joint K24.
 
 ## Resume in PowerShell at the repository root
 
