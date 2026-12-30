@@ -51,7 +51,8 @@ def measure(tokenizer, compiler):
 
     spec = plan.grammar(metadata())
     require(not unsupported(spec), "dynamic_grammar_support")
-    compiled = compiler.compile_json_schema(spec)
+    # Mirror the vLLM XGrammar backend's compact mode.
+    compiled = compiler.compile_json_schema(spec, any_whitespace=False, separators=(",", ":"))
     rows = []
     rejected = 0
     empty = dict(source="", measures=[], dimensions=[], date="", grain="none", start="", end_exclusive="",
@@ -60,12 +61,16 @@ def measure(tokenizer, compiler):
     for payload, answer in (
         (request(), vector()),
         (request(state=vector(), recent=["context"]), vector(**empty, intent="explain", reason="calculation")),
-        (request(question="\u0935\u0930\u094d\u0937"), vector(**empty, intent="clarify", reason="date")),
+        (request(question="\u0935\u0930\u094d\u0937"), vector(**(empty | {"follow_up": False}),
+                                                      intent="clarify", reason="date")),
     ):
         job = plan.prepare(tokenizer, payload)
+        if job.schema != spec:
+            spec = job.schema
+            compiled = compiler.compile_json_schema(spec, any_whitespace=False, separators=(",", ":"))
         params = runtime_worker.sampling(job, dynamic=True)
         require(params.n == 1 and params.temperature == 0 and params.max_tokens == 2048
-                and params.structured_outputs.json == spec and params.structured_outputs.json is not job.schema,
+                and params.structured_outputs.json == job.schema and params.structured_outputs.json is not job.schema,
                 "dynamic_sampler")
         validate_xgrammar_grammar(params)
         match = xgr.GrammarMatcher(compiled, terminate_without_stop_token=True)

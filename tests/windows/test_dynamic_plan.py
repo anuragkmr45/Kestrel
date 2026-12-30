@@ -91,7 +91,7 @@ class Dynamic(TestCase):
                 plan.verify(request(), other, stats)
 
     def test_actual_structural_reports_only(self):
-        report = dict(counts=[[885, 125], [1008, 72], [886, 72]], mask=plan.MASK, rejections=5)
+        report = dict(counts=[[967, 125], [1090, 72], [968, 72]], mask=plan.MASK, rejections=5)
         self.assertEqual(dynamic_probe.report(report), report)
         with self.assertRaises(ValueError):
             dynamic_probe.report(dict(report, mask=runtime_worker.ANNUAL_MASK))
@@ -131,9 +131,7 @@ class ScopeTests(TestCase):
                 plan.parse(request(**changed))
         minimal = metadata() | dict(tables=[], columns=[], metrics=[], links=[], values=[], capabilities=["schema"])
         scope = plan.Scope(plan.parse(request(**minimal)))
-        missing = vector(intent="unsupported", source="", measures=[], dimensions=[], date="", grain="none",
-                         start="", end_exclusive="", edit="inherit", filters=[], rank="none", limit=0,
-                         comparison="none", reason="unavailable")
+        missing = plan.DEFAULTS | dict(intent="unsupported", reason="unavailable")
         self.assertEqual(plan.validate(missing, scope), missing)
         with self.assertRaises(fixture.Rejected):
             plan.validate(vector(), scope)
@@ -187,6 +185,74 @@ class ScopeTests(TestCase):
             with self.assertRaises(fixture.Rejected):
                 plan.parse(request(budget=budget | {field: value}))
 
+    def test_live_metadata_changes_invalidate_a_previous_plan_before_model_execution(self):
+        # Mac supplies a fresh snapshot and rebinds or drops state. A removed or revoked leaf must
+        # never be kept solely because an earlier query used it.
+        original = vector()
+        before = metadata() | dict(state=original)
+        plan.parse(request(**before))
+        for key in ("tables", "columns", "metrics", "values"):
+            after = dict(before, snapshot="revoked") | {key: []}
+            with self.assertRaises(fixture.Rejected):
+                plan.parse(request(**after))
+        after = metadata() | dict(snapshot="expanded", state=original)
+        after["tables"].append(dict(id="t2", name="new_domain.report", description="new measurement", kind="view"))
+        after["columns"].append(dict(id="c4", table="t2", name="rate", description="", type="number",
+                                     roles=[], aggregates=["median"], unit="kW"))
+        fresh = vector(source="t2", measures=[dict(ref="c4", aggregate="median")], dimensions=[], date="",
+                       grain="none", start="", end_exclusive="", edit="inherit", filters=[],
+                       rank="none", limit=0, comparison="none", order="auto")
+        plan.validate(fresh, plan.Scope(plan.parse(request(**after))))
+        with self.assertRaises(fixture.Rejected):
+            plan.validate(fresh, plan.Scope(before))
+        with self.assertRaises(fixture.Rejected):
+            plan.validate(fresh | dict(follow_up=True), plan.Scope(after))
+
+    def test_null_filter_and_filter_candidate_are_typed(self):
+        scope = plan.Scope(metadata())
+        for op, value in (("is_null", ""), ("not_null", "")):
+            plan.validate(vector(filters=[dict(column="c2", op=op, value=value)]), scope)
+        for op, value in (("is_null", "v1"), ("eq", "v1"), ("between", ""), ("gt", "1"), ("eq", "")):
+            with self.assertRaises(fixture.Rejected):
+                plan.validate(vector(filters=[dict(column="c2", op=op, value=value)]), scope)
+
+    def test_principal_and_snapshot_do_not_enter_the_rendered_prompt(self):
+        context = request(snapshot="unrelated-registry-version", summary="agency-note")
+        codec = Counter()
+        with patch.object(codec, "apply_chat_template", wraps=codec.apply_chat_template) as render:
+            plan.prepare(codec, context)
+        system, user = render.call_args.args[0]
+        self.assertNotIn("unrelated-registry-version", system["content"] + user["content"])
+        self.assertNotIn("agency-note", system["content"])
+        self.assertIn("agency-note", user["content"])
+        for key in ("principal", "records", "entitlements", "grant", "rows", "sql", "raw"):
+            with self.assertRaises(fixture.Rejected):
+                plan.parse(request(**{key: []}))
+
+    def test_no_full_schema_can_enter_the_worker(self):
+        for kind, cap in (("tables", 6), ("columns", 32), ("metrics", 8), ("values", 20), ("links", 8)):
+            with self.assertRaises(fixture.Rejected):
+                plan.parse(request(**{kind: [None] * (cap + 1)}))
+        packet = request()
+        packet["messages"][0]["content"] = "x" * 24001
+        with self.assertRaisesRegex(fixture.Rejected, "input_budget"):
+            plan.parse(packet)
+
+    def test_neutral_plans_and_half_open_calendar(self):
+        for year in (1987, 2000, 2041):
+            result = plan.calendar(f"{year}-06-30")
+            self.assertEqual(result["last_year"], [f"{year - 1}-01-01", f"{year}-01-01"])
+        scope = plan.Scope(metadata())
+        neutral = plan.DEFAULTS | dict(intent="schema", reason="relationships")
+        plan.validate(neutral, scope)
+        for bad in (dict(measures=vector()["measures"]), dict(follow_up=True),
+                    dict(intent="visualize"), dict(dimensions=["c3"])):
+            with self.assertRaises(fixture.Rejected):
+                plan.validate(neutral | bad, scope)
+        for bad in (dict(follow_up=True), dict(reason="metric")):
+            with self.assertRaises(fixture.Rejected):
+                plan.validate(vector(**bad), scope)
+
     def test_no_incompatible_state_carryover(self):
         ctx = plan.parse(request(state=vector()))
         inherited = vector(source="", measures=[], follow_up=True, rank="same", limit=0, edit="inherit", filters=[])
@@ -227,6 +293,38 @@ class Interactive(IsolatedAsyncioTestCase):
         with self.assertRaises(fixture.Rejected):
             await backend.boundary(request())
         self.assertEqual(backend.exchange.await_count, 1)
+
+    async def test_a_health_probe_does_not_discard_a_real_submission(self):
+        from tests.windows.test_guest_memory import summary
+        backend = pipe()
+        await backend.start()
+        busy, release = asyncio.Event(), asyncio.Event()
+        sent = []
+
+        async def exchange(packet):
+            sent.append(packet["op"])
+            if packet["op"] == "health":
+                busy.set()
+                await release.wait()
+                return dict(id=packet["id"], status="ready", revision=backend.revision, memory=summary())
+            return accept(packet)
+
+        backend.exchange = exchange
+        async with asyncio.timeout(3):
+            heartbeat = asyncio.create_task(backend.check())
+            await busy.wait()
+            original = asyncio.create_task(backend.prepare(request())())
+            await asyncio.sleep(0)
+            self.assertTrue(backend.generating)
+            with self.assertRaises(fixture.Rejected):
+                await backend.prepare(request())()
+            self.assertEqual(sent, ["health"])
+            release.set()
+            await heartbeat
+            result = await original
+        self.assertFalse(backend.generating)
+        self.assertTrue(backend.validate(request(), result))
+        self.assertEqual(sent, ["health", "plan"])
 
     async def test_inconsistent_counters_retire_the_pipe(self):
         def wrong(packet):

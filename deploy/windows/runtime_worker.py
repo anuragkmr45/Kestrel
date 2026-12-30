@@ -60,7 +60,7 @@ def require(ok):
         raise RuntimeError("unavailable")
 
 
-def args_for(folder):
+def args_for(folder, *, dynamic=False):
     """Construction is also tested CPU-only. Missing local paths must not trigger Hub resolution."""
     folder = Path(folder)
     require(folder.is_absolute() and folder == folder.resolve() and (folder / "config.json").is_file()
@@ -79,7 +79,7 @@ def args_for(folder):
         gpu_memory_utilization=0.80, tensor_parallel_size=1, seed=0, enforce_eager=True,
         enable_prefix_caching=False, enable_log_requests=False, disable_log_stats=False,
         max_logprobs=0, log_level="ERROR", generation_config="vllm", reasoning_parser="qwen3",
-        structured_outputs_config=StructuredOutputsConfig(backend="xgrammar"))
+        structured_outputs_config=StructuredOutputsConfig(backend="xgrammar", disable_any_whitespace=dynamic))
 
 
 def check_profile(config, dtype):
@@ -364,11 +364,12 @@ def check_telemetry(env, modules):
     require(not any(k.startswith("opentelemetry.exporter.otlp.common") for k in modules))
 
 
-def load(budget, *, challenger=False):
+def load(budget, *, challenger=False, dynamic=False):
     from . import guest_isolation
 
     check_telemetry(os.environ, sys.modules)
     guest_isolation.verify()
+    require(type(dynamic) is bool and not (dynamic and challenger))
     require(os.name == "posix" and os.geteuid() == 65534 and Path("/dev/dxg").is_char_device())
     budget.sample()
     cache = Path("/run/kestrel-cache")
@@ -395,12 +396,17 @@ def load(budget, *, challenger=False):
     free, total = torch.cuda.mem_get_info()
     require(free > total * 0.85)
     budget.sample()
-    config = challenger_profile.resolve(MODEL_DIR) if challenger else resolve_profile(args_for(MODEL_DIR))
+    config = (challenger_profile.resolve(MODEL_DIR) if challenger
+              else resolve_profile(args_for(MODEL_DIR, dynamic=dynamic)))
+    if dynamic:
+        require(config.structured_outputs_config.disable_any_whitespace is True)
     budget.sample()
     engine = AsyncLLM.from_vllm_config(config, enable_log_requests=False, disable_log_stats=False)
     try:
         check_telemetry(os.environ, sys.modules)
         check_profile(engine.vllm_config, torch.bfloat16)
+        if dynamic:
+            require(engine.vllm_config.structured_outputs_config.disable_any_whitespace is True)
         if challenger:
             challenger_profile.verify_engine(engine.vllm_config)
         live = engine.get_tokenizer()
@@ -489,7 +495,7 @@ async def main(wire):
     else:
         require(command == b'{"op":"start"}\n')
     start = monotonic_ns()
-    worker = load(Budget(), challenger=True) if trial else load(Budget())
+    worker = load(Budget(), challenger=True) if trial else load(Budget(), dynamic=dynamic)
     try:
         await worker.ready()
         send(wire, {**({"mask": dynamic_plan.MASK} if dynamic else {}),

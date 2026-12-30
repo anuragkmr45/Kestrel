@@ -63,7 +63,8 @@ def verify_controls(tokenizer, compiler):
 def measure(tokenizer, paired=False, *, history=False, positive=False, dynamic=False):
     import xgrammar as xgr
 
-    args = runtime_worker.args_for(Path("/tokenizer"))
+    args = runtime_worker.args_for(Path("/tokenizer"), dynamic=dynamic)
+    require(args.structured_outputs_config.disable_any_whitespace is dynamic, "whitespace_policy")
     require(args.max_model_len == 8192 and args.dtype == "bfloat16" and args.language_model_only
             and args.max_num_seqs == args.max_num_active_seqs == args.max_num_queued_reqs == 1
             and args.max_num_queued_tokens == 6144 and args.gpu_memory_utilization == 0.80

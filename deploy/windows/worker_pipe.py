@@ -208,10 +208,15 @@ class Backend:
                 self.unavailable += 1
             raise fixture.Rejected("unavailable", 503)
 
+
 class Interactive(Backend):
     """No trial, repair, benchmark or direct HTTP path into the dynamic worker."""
     start_op = "dynamic"
     request_op = "plan"
+
+    def __init__(self, process):
+        super().__init__(process)
+        self.generating = False
 
     @property
     def ready_fields(self):
@@ -227,10 +232,15 @@ class Interactive(Backend):
 
         async def generate():
             nonlocal used
-            if used or self.lock.locked() or admitted != fixture.encode(payload):
+            # A bounded internal health check also occupies the pipe. Serialize behind it,
+            # while rejecting any concurrent generation or replay of this admission.
+            if used or self.generating or admitted != fixture.encode(payload):
                 raise fixture.Rejected("unavailable", 503)
-            used = True
-            return await self._one(fixture.decode(admitted))
+            used = self.generating = True
+            try:
+                return await self._one(fixture.decode(admitted))
+            finally:
+                self.generating = False
 
         return generate
 
