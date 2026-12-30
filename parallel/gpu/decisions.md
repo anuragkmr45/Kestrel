@@ -25,3 +25,9 @@ Anurag Kumar authorized a Windows-owned Compose implementation under `deploy/win
 ## K24 and K25 · Separate synthetic trials authorized, implementation pending
 
 Anurag Kumar approved two independent temporary windows on 2026-12-30. After all committed prerequisites and coordinated reviews, K24 permits one deliberate interruption under independent supervision and one generation-disabled replacement probe. K25 permits the ten frozen 4B turns only after joint K24. Each uses its own fresh 15-minute mTLS credentials, one-use protected operations, scoped temporary route with UAC and automatic retirement. No retries, credential reuse, unbounded access, new model, holdout or production use. Retain every original receipt. Approval is distinct from activation and acceptance.
+
+## D03 D05 D08 D10 · Separate development authorizations after K25
+
+On 2026-12-30 the project owner approved one fresh K32 pairing and the two later bounded K36 and R14 grants described in GPU-K32-012 and GPU-K36-009. Keep each grant independent and inactive pending its gates, scoped UAC and readiness. All earlier grants stay retired.
+
+The owner approved staging only the official RedHatAI/Qwen3.5-9B-FP8-dynamic snapshot at b7b02b9b0e128b5961be3226ce85d71cd52a94a7 plus isolated K26 comparison and 4B restoration. Metadata lists 15 files and 14,029,792,302 bytes under Apache-2.0. Native FP8 controls passed in R11. Neither proves fit. Retain one model at a time, the existing pressure guards and the original fallback. No 9B network endpoint, automatic promotion or holdout tuning.

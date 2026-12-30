@@ -24,7 +24,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 ## Next executable action
 
-GPU-K25-014 at the current checkpoint matches MAC-K25-010 on `fe196f1`. Live comparison on `c00a79a` and `2582991` had ten matches and both retirements. Check latest Mac K25 status and run K32 and K26 gates. Prepare one restricted K32 follow-up per GPU-K32-011 without activating it. Keep K26 acquisition separate. K34, K35 and K36 require K32. R14 needs K36. Mac owns R15 and K37. No production, holdout tuning, new live route or additional model under an earlier permission.
+K25 verified at `2ac1408` and Mac `6d778db`, both retired. Do not repeat. K32 and K26 prerequisites passed. Prepare GPU-K32-012 without activating until ready. Check for existing K26 media before continuing approved resumable staging. Never overlap live work. K34, K35 and K36 need K32. R14 needs K36. See GPU-K36-009 for the two conditional grants. Mac owns R15 and K37. No production or holdout tuning.
 
 ## Resume in PowerShell at the repository root
 
@@ -34,7 +34,7 @@ git log -5 --oneline
 if ((git branch --show-current) -ne 'dev/gpu' -or (git remote get-url --push origin) -ne 'DISABLED') { throw 'Review Git settings' }
 git fetch --no-tags mac refs/heads/dev/mac:refs/remotes/peer/dev/mac
 if ($LASTEXITCODE) { throw 'Keep the last verified peer snapshot and work offline' }
-git log --oneline fe196f1..refs/remotes/peer/dev/mac
+git log --oneline 6d778db..refs/remotes/peer/dev/mac
 git show refs/remotes/peer/dev/mac:parallel/mac/status.json
 python -B checks/queue.py gpu --peer refs/remotes/peer/dev/mac
 nvidia-smi

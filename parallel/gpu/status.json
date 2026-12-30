@@ -72,16 +72,16 @@
     "note": "win-positive-live-01 and MAC-K25-010 at fe196f1 matched 20 ordered observations. Both branches 10/10 answers, 90/90 fields, 70/70 facts. 652 generated tokens. Both retired. No retries."
   },
   "K26": {
-    "state": "blocked",
-    "note": "K21 and R11 verified. Await joint K25, FP8 fit and separately authorized evaluation or documented incompatibility. Keep 4B on parity."
+    "state": "working",
+    "note": "K21 K25 R11 passed. Owner approved pinned 9B acquisition and isolated comparison. Verify byte integrity, fit, same workload and actual 4B restoration."
   },
   "R13": {
     "state": "verified",
     "note": "Joint MAC-R13-002 at c0afa79, Windows 863f145. 72 observations in mac-view-isolation-01 and win-view-target-01, two sessions, ordered 350/180 and disabled cache. Repeat after any change and for K32."
   },
   "K32": {
-    "state": "blocked",
-    "note": "GPU-K32-011 accepts MAC-K32-011. Await joint K25, distinct approval and paired year-only thread with the live 15-operation browser journey."
+    "state": "working",
+    "note": "K25 jointly verified at 6d778db. MAC-K32-011 and GPU-K32-011 accepted. One separate pairing approved. Keep inactive until independent gates, UAC and readiness."
   },
   "K34": {
     "state": "blocked",

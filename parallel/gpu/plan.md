@@ -179,3 +179,7 @@ The isolated diagnosis reproduced an invalid exclusive end. Use the union of bot
 ## K24 · Share one fixed deadline across the whole exchange
 
 The protected operator uses the earlier of the local and authenticated peer deadlines. Check for over 760 seconds on status and over 725 again at issue, preserving the peer minimum of over 720. Reserve 650 at service preparation and over 375 before the original. Prior complete Windows trials took 234 to 254 seconds rounded up including shutdown. Keep the actual admission, probe and receipt deadlines independent and clip every operation to the remaining grant. Abort on clock uncertainty or insufficient time. Never restart the clock or resubmit an operation.
+
+## K26 and K32 after joint K25
+
+Reuse the authenticated K25 comparison format with a single pinned K21 projection for the K32 year edit. Keep browser and application authority on Mac. Stage K26 separately with byte checks, the same frozen workload and an idle device. Serialize actual GPU work. Give the K32 pairing priority when both operators are ready. Preserve the approved 4B release and keep experimental media out of its restore kit. See the separate authorizations in decisions.md.

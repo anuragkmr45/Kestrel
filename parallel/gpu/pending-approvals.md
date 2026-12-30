@@ -9,7 +9,8 @@ Review on return. Anurag Kumar owns the project decisions. Windows OPS and the M
 | K21 | Closed after one authenticated real model turn. | GPU-K21-021 and MAC-K21-017 matched. Windows and Mac both retired. | No replay, extension or new enrollment. |
 | K24 | Both hosts retired. No further permission. | One interruption, one distinct replacement probe, matching close and independent removal confirmed. | Do not repeat. Mac owns K24 acceptance. |
 | K25 | Closed on both hosts. | Ten frozen pairs matched and retired. | Preserve the original records. Never repeat the comparison. |
-| K32 | Separate restricted browser turn and temporary UAC needed. | MAC-K32-011 uses the existing year-only profile and one isolated authenticated follow-up. Prior permissions are closed. | Permit a distinct pairing only after both sides are ready. Browser preparation can continue independently. |
-| K26 | Separate authorization would be needed for the optional 9B acquisition once K21, K25 and R11 pass. | Only the approved 4B and vLLM 0.33.0 were acquired. No current request for a download. | Defer until live baseline fit, quality and rollback measurements exist. Retain one model at a time. |
+| K32 | One separate browser pairing approved. | Prepare MAC-K32-011. Earlier permissions stay closed. | Wait for the single scoped UAC prompt after both sides are ready. |
+| K26 | Only the pinned official 9B snapshot and isolated comparison approved. | Fit and performance pending. | Keep 4B available and verify it after any switch. |
+| K36 and R14 | Two bounded 15-minute grants approved after K32 and joint checks. | GPU-K36-009. Load series and separate interruption inactive. | Each needs its own scoped UAC at readiness. No automatic retry or activation. |
 
 The authorized restricted peer repair passed. No further action on Git access, downloads, installations or policies. Mac owns publication. Windows pushes remain disabled. Operator notified of the clean restart and conditional temporary route elevation together on 2026-12-30.
