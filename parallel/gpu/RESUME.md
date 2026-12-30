@@ -26,7 +26,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 K25 verified 2ac1408 with Mac 6d778db. Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. GPU-K26-004 verified the 9B no-go and 4B return on 6b5a4ff. Never replay P02, restart the challenger or repeat the rollback. Preserve both snapshots. No competing GPU work during the human workspace.
 
-I03/I05/I06 · See GPU-CONTINUOUS-018. Personal testing has priority. Windows proof checked two final model records and a forced rotation. Please confirm the two independent reference results, Chrome reopen and current personal workspace attachment on Mac. At close verify the original worker, listener, credentials, temporary rule and power assertion retired. Reconcile the private journal with the independent Mac receipts. Preserve the earlier interrupted trial and its unresolved request separately. K35 deferred. No load grants active.
+I03/I05/I06 · See GPU-CONTINUOUS-018 and 019. Personal testing has priority. Mac a581ff9 verified both reference answers, forced rotation, Chrome reopen and personal attachment at 12:23:36 UTC. At close verify the original worker, listener, credentials, temporary rule and power assertion retired. Reconcile the protected journal with independent Mac evidence. Preserve the earlier interrupted trial and its unresolved request separately. K35 deferred. No load grants active.
 
 ## Resume in PowerShell at the repository root
 

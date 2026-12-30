@@ -148,8 +148,72 @@ class Audit(TestCase):
         self.assertEqual(result["failures"], {"cancelled": 1})
         self.assertEqual(result["dispatches"], 3)
         self.assertEqual(result["personal_successes"], 0)
+        # Cancellation can precede an independent final engine measurement.
+        delayed = [(kind, key, fixture.encode(fixture.decode(raw) | {"utc": continuous_control.utc(1900000009)}))
+                   if kind == "cengine" and fixture.decode(raw)["phase"] == "personal"
+                   else (kind, key, raw) for kind, key, raw in entries]
+        self.assertTrue(continuous_audit.inspect(run, delayed)[0]["reconciled"])
         self.assertEqual(result["denied"], 1)
         self.assertEqual(personal, sha256().hexdigest())
         missing, _ = continuous_audit.inspect(run, [r for r in entries if r[0] != "cengine"])
         self.assertFalse(missing["reconciled"])
         self.assertEqual(missing["missing"], 3)
+
+    def test_event_reordering_and_stale_epochs_prevent_reconciliation(self):
+        run, rows = records(4)
+        keys = [k for kind, k, _ in rows if kind == "cdispatch"]
+
+        def stamp(offset):
+            return continuous_control.utc(1900000000 + offset)
+
+        def observation(edits):
+            entries = []
+            for kind, key, raw in rows:
+                position = keys.index(key) + 1 if key in keys else 0
+                row = fixture.decode(raw)
+                for n, tag, changes in edits:
+                    if n == position and tag in (kind, "*"):
+                        row.update(changes)
+                entries.append((kind, key, fixture.encode(row)))
+            return continuous_audit.inspect(run, reversed(entries))[0]
+
+        for edits in (
+            [(3, "cengine", dict(utc=stamp(10)))],
+            [(4, "cadmit", dict(utc=stamp(6)))],
+            [(3, "chealth", dict(utc=stamp(2)))],
+            [(4, "*", dict(epoch=2))],
+            [(2, "*", dict(utc=stamp(0)))],
+            [(3, "*", dict(utc=stamp(8)))],
+            [(0, "cbegin", dict(utc=stamp(7))), (0, "cend", dict(reason="withdrawn", utc=stamp(6)))],
+            [(3, "cfinish", dict(utc=stamp(7))), (4, "*", dict(epoch=5))],
+            [(0, "cbegin", dict(utc=stamp(4)))],
+        ):
+            with self.subTest(edits=edits):
+                result = observation(edits)
+                self.assertFalse(result["timing_consistent"])
+                self.assertFalse(result["reconciled"])
+                self.assertEqual(result["measured"], 4)
+        # Idle credential rotations may produce epochs with no requests.
+        self.assertTrue(observation([(4, "*", dict(epoch=6))])["reconciled"])
+        # Concurrent admissions may overlap in a single epoch. Ordering follows dispatch.
+        overlap = [(4, tag, dict(utc=stamp(3))) for tag in ("cprobe", "chealth", "cadmit")]
+        self.assertTrue(observation(overlap)["reconciled"])
+
+    def test_personal_measurement_provenance_and_partial_coverage(self):
+        run, rows = records(5)
+        keys = [k for kind, k, _ in rows if kind == "cdispatch"]
+        result, _ = continuous_audit.inspect(run, rows)
+        self.assertTrue(result["reconciled"])
+        self.assertEqual(result["personal_first_ms"]["n"], 3)
+        self.assertEqual(result["personal_wait_ms"], {"n": 3, "min": 1, "max": 1, "p50": 1})
+        self.assertEqual(result["personal_gateway_ms"]["p50"], 800)
+        self.assertNotIn("p95", result["personal_gateway_ms"])
+        partial = [entry for entry in rows if entry[:2] not in (("cengine", keys[2]), ("cfinish", keys[3]))]
+        observed, _ = continuous_audit.inspect(run, partial)
+        self.assertFalse(observed["reconciled"])
+        self.assertEqual(observed["missing"], 2)
+        self.assertEqual(observed["personal_first_ms"]["n"], 2)
+        self.assertEqual(observed["personal_gateway_ms"]["n"], 2)
+        self.assertEqual(observed["personal_wait_ms"]["n"], 2)
+        self.assertEqual(observed["personal_successes"], 1)
+        self.assertEqual(observed["measured"], 4)
