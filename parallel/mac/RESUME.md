@@ -25,7 +25,7 @@
 
 ## Current priority · dynamic interactive analytics
 
-Use the [separate engineering register](../../planning/Interactive.md) and [MAC-HUMAN-011](handoffs/K36.md). Human testing on the existing simulation remains separate. No K35 execution, K36 load measurements or competing model work. First real grouped answer matched three reference rows on the new schema. The 8fd855e proof was held on position three. Both hosts retired. Keep all evidence, including the original unknown, unchanged. Never reuse this proof store or repeat the uncertain submission. A new isolated proof needs a new casebook, private authority, operator checks, effective Windows permission and explicit handoffs. Keep the personal interval separate. The pilot counts above do not measure this expansion.
+Use the [separate engineering register](../../planning/Interactive.md) and [MAC-HUMAN-014](handoffs/K36.md). Human testing on the existing simulation remains separate. No K35 execution, K36 load measurements or competing model work. First real grouped answer matched three reference rows on the new schema. The 8fd855e proof was held on position three. Both hosts retired. Keep all evidence, including the original unknown, unchanged. Never reuse this proof store or repeat the uncertain submission. The separate e103d4b proof closed cleanly with seven GPU answers, five exact numerical matches, one appropriate clarification and one omitted currency predicate safely withheld. A separate personal interval requires independent Windows retirement, fresh scoped permission and explicit activation. The pilot counts above do not measure this expansion.
 
 ## Resume
 
