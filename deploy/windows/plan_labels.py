@@ -16,8 +16,8 @@ GROUP = r"by|per|each|every|across|according to|group(?:ed)? on|har|हर|प�
 GROUP_AFTER = (r"(?:(?:donon?|sabhi) )?ke (?:(?:hisab|hisaab|mutabik) se|anusar)|"
                r"(?:(?:दोनों|सभी) )?के (?:हिसाब से|अनुसार)")
 LIST = r"\s*(?:(?:,|and|&|aur|और)\s*)+"
-OPERATOR = (("ge", r"at least|not less than|no less than|कम से कम|kam se kam", (">=", "≥")),
-            ("le", r"at most|no more than|not (?:greater|more) than|ज्यादा से ज्यादा", ("<=", "≤")),
+OPERATOR = (("ge", r"at least|not under|not below|(?:not|no) (?:less|lower|fewer) than|कम से कम|kam se kam", (">=", "≥")),
+            ("le", r"at most|not above|not over|(?:not|no) (?:greater|more|higher) than|ज्यादा से ज्यादा", ("<=", "≤")),
             ("gt", r"greater than|more than|over|above", (">",)),
             ("lt", r"less than|below|under", ("<",)),
             ("ne", NEGATIVE, ("!=", "<>", "≠")), ("eq", INCLUDE, ("=",)))
@@ -330,14 +330,26 @@ def measure_delta(scope, text, metrics, measures):
     return ((key, op),)
 
 
+POSTFIX = ((r"se (?:zyada|jyada|adhik)|से (?:अधिक|ज्यादा)", "gt", "le"),
+           (r"se kam|से कम", "lt", "ge"))
+
+
+def suffix_bound(text, *, entire=False):
+    """Read the entire ordered comparison before choosing strict or inclusive."""
+    for direction, strict, inclusive in POSTFIX:
+        pattern = rf"(?:{direction})(?: (nahi[n]?|नहीं|नही))?"
+        matched = re.match(phrase(pattern) + ("$" if entire else ""), text.strip())
+        if matched:
+            return inclusive if matched[1] else strict
+    return None
+
+
 def comparison(prefix, suffix):
     left, right = prefix.rstrip(), suffix.lstrip()
     if after(SUFFIX_NEGATIVE + r"|(?:ko |को )?(?:nahi[n]?|नहीं)|excluded|omitted|removed|not included", right):
         return "ne"
-    if after(r"se zyada|se adhik|से अधिक|से ज्यादा", right):
-        return "gt"
-    if after(r"se kam|से कम", right):
-        return "lt"
+    if bound := suffix_bound(right):
+        return bound
     if left.endswith(("!=", "<>", "≠")) or before(rf"(?:{NEGATIVE}) (?:both|all)", left):
         return "ne"
     for op, clause, signs in OPERATOR:

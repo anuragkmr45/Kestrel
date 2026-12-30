@@ -367,6 +367,55 @@ class Contrasts(TestCase):
                     dict(measures=[measure("c2", "sum")]))
         self.hold(fragment("Vehicle and batch size summed"))
 
+    def test_negated_bounds_bind_inclusive_same_field_across_languages(self):
+        from deploy.windows.plan_labels import comparison
+
+        for op, forms in (("ge", ("not under 13", "not below 13", "१३ से कम नहीं।", "13 से कम नही",
+                                   "13 se kam nahi", "13 se kam nahin")),
+                          ("le", ("is not over 13", "not above 13", "13 से अधिक नहीं।", "13 से ज्यादा नही",
+                                   "13 se adhik nahin", "13 se jyada nahi", "13 se zyada nahin")),
+                          ("gt", ("over 13", "13 से अधिक।", "13 se jyada", "13 se adhik")),
+                          ("lt", ("below 13", "13 से कम", "13 se kam"))):
+            for phrase in forms:
+                with self.subTest(form=phrase):
+                    prefix, suffix = phrase.replace("१३", "13").split("13")
+                    self.assertEqual(comparison(prefix, suffix), op)
+                    ctx = fragment("Count trips where batch size " + phrase)
+                    ctx["values"].append(dict(id="v5", column="c2", label="13"))
+                    right = query(measure("t1", "count"), edit="add", filters=[predicate("c8", op, "v4")])
+                    self.verify(ctx, right, dict(edit="inherit", filters=[]),
+                                dict(filters=[predicate("c2", op, "v5")]),
+                                *(dict(filters=[predicate("c8", bad, "v4")])
+                                  for bad in ("eq", "ne", "ge", "gt", "le", "lt") if bad != op))
+
+    def test_numeric_condition_cannot_use_a_fragment_of_a_number_or_lose_one_bound(self):
+        for condition in ("over 13.08", "under 13,500", "over 13%", "below 13 thousand", "under 13 percent",
+                          "under 77", "over transit hours", "exceeds transit hours", "is above 13 and below",
+                          "above 13 and transit hours under 42", ">= 13 and transit hours over batch size",
+                          ">= 13 and <= 21", "is below 13 se kam nahi", "over -13", "under 1.13"):
+            with self.subTest(condition=condition):
+                self.hold(fragment("Count trips where batch size " + condition))
+        for clause in ("13 se kam nahi and vehicle is Kite", "१३ से कम नहीं और vehicle is Kite"):
+            ctx = fragment("Count trips where batch size " + clause)
+            bounds = [predicate("c8", "ge", "v4"), predicate("c3", "eq", "v3")]
+            self.verify(ctx, query(measure("t1", "count"), edit="add", filters=bounds),
+                        dict(filters=bounds[1:]), dict(filters=bounds[:1]),
+                        dict(filters=[predicate("c8", "lt", "v4"), bounds[1]]))
+
+    def test_second_threshold_uses_the_same_field_and_its_own_projected_value(self):
+        for condition in (">= 13 and <= 21", "at least 13 and not over 21",
+                          "13 se kam nahi aur 21 se zyada nahi", "१३ से कम नहीं और २१ से अधिक नहीं"):
+            ctx = fragment("Count trips where batch size " + condition)
+            ctx["values"].append(dict(id="v5", column="c2", label="21"))
+            with self.subTest(condition=condition):
+                self.hold(ctx)
+                ctx["values"].append(dict(id="v6", column="c8", label="21"))
+                wanted = [predicate("c8", "ge", "v4"), predicate("c8", "le", "v6")]
+                self.verify(ctx, query(measure("t1", "count"), edit="add", filters=wanted),
+                            dict(filters=wanted[:1]), dict(filters=wanted[1:]),
+                            dict(filters=[wanted[0], predicate("c2", "le", "v5")]),
+                            dict(filters=[wanted[0], predicate("c8", "lt", "v6")]))
+
     def test_count_lists_preserve_individual_targets_and_distinctness(self):
         for text, operations in (
                 ("Count vehicles and areas by area", ["count", "count"]),

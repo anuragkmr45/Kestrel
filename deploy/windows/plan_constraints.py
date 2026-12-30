@@ -6,11 +6,11 @@ resolve new entities, grant an operation, execute SQL or write accepted state.
 from dataclasses import dataclass
 import re
 
-from .plan_labels import (AGGREGATION, BOUNDARY, COUNT, DISTINCT, GROUP, INCLUDE, INTERVAL, LIST, NEGATIVE,
+from .plan_labels import (AGGREGATION, BOUNDARY, COUNT, DECIMAL, DISTINCT, GROUP, INCLUDE, INTERVAL, LIST, NEGATIVE,
                           OPERATOR, SUFFIX_INCLUDE, SUFFIX_NEGATIVE,
                           after, before, cohort, comparison, fields, folded, group_fields, has, mentions,
                           measure_delta, measure_hits, operator_hits, phrase,
-                          ranked_change, ranking as requested_ranking, selection, table_terms)
+                          ranked_change, ranking as requested_ranking, selection, suffix_bound, table_terms)
 from .plan_periods import POINT, calendar_window, calendar_years, time_signal
 from .proposal import require
 
@@ -78,6 +78,20 @@ def exclusion_field(text, names, qualified, offset, scope):
     return None
 
 
+ORDERED = {"lt", "le", "gt", "ge"}
+
+
+def second_bound(bridge, suffix):
+    """An omitted field in a pair of bounds inherits the first operand's field."""
+    link = re.fullmatch(r"(?:(?:and|aur|और) |, *)(.*)", bridge.strip())
+    if link and re.fullmatch(ATTRIBUTE_COMPARISON, link[1]):
+        return comparison(link[1], "")
+    first = re.fullmatch(r"(.+) (?:and|aur|और)", bridge.strip())
+    if first and suffix_bound(first[1], entire=True):
+        return suffix_bound(suffix)
+    return None
+
+
 def value_occurrences(text, scope, years, hits):
     """Qualify projected aliases by one adjacent field, never by catalogue order."""
     date_spans = [m.span() for m in (*years, *POINT.finditer(text))]
@@ -108,7 +122,12 @@ def value_occurrences(text, scope, years, hits):
             start, end, _, _ = prior
             outer = before(rf"(?:{NEGATIVE})(?: the)?", text[:start])
             gap = text[end:a].strip()
-            if re.fullmatch(ATTRIBUTE_COMPARISON, gap):
+            suffix = suffix_bound(text[b:])
+            if suffix and gap in ("", "is", "was", "are", "were"):
+                field, op = prior, suffix
+                if outer:
+                    ids = []
+            elif re.fullmatch(ATTRIBUTE_COMPARISON, gap):
                 field, op = prior, comparison(gap, "") or "eq"
                 if outer:
                     if op != "eq":
@@ -116,6 +135,14 @@ def value_occurrences(text, scope, years, hits):
                     op = "ne"
             elif not gap and before(rf"(?:{OPERAND_CUE})(?: the)?", text[:start]):
                 field, op = prior, "ne" if outer else "eq"
+        if not field and names:
+            left, right, prior_ids = names[-1]
+            carry = second_bound(text[right:a], text[b:])
+            if (carry in ORDERED and left in qualified and qualified[left][1] in ORDERED
+                    and len(prior_ids) == 1):
+                column = scope.values[prior_ids[0]]["column"]
+                ids = [key for key in ids if scope.values[key]["column"] == column]
+                qualified[a] = (qualified[left][0], carry)
         if (following and not following[3] and not text[b:following[0]].strip()
                 and (field or before(rf"(?:{OPERAND_CUE})(?: the)?", text[:a]))):
             if field:
@@ -126,6 +153,30 @@ def value_occurrences(text, scope, years, hits):
             qualified[a] = field[0], op
         names.append((a, b, ids))
     return names, qualified
+
+
+def incomplete_threshold(text, scope, hits, names, qualified):
+    """Require an authorized whole numeric operand for each explicit bound."""
+    linked = {start for start, _ in qualified.values()}
+    for start, end, ids, short in hits:
+        if short or start in linked or not any(scope.columns[c]["type"] in ("integer", "number") for c in ids):
+            continue
+        tail = text[end:].lstrip()
+        if after(rf"{ATTRIBUTE_COMPARISON}|exceeds?|exceeding", tail):
+            if after(rf"(?:(?:is|was|are|were) )?(?:{MISSING_CUE}|{PRESENT_CUE})", tail):
+                continue
+            if after(r"over", tail) and time_signal(scope, tail):
+                continue
+            return True
+    for a, b, ids in names:
+        if not any(scope.columns[scope.values[v]["column"]]["type"] in ("integer", "number") for v in ids):
+            continue
+        if not re.fullmatch(DECIMAL, text[a:b]):
+            continue
+        if (re.search(r"[+\-−]$|[0-9][.,]$", text[:a]) or re.match(r"[.,][0-9]|\s*%", text[b:])
+                or after(r"percent|hundred|thousand|million|billion|lakhs?|crores?", text[b:])):
+            return True
+    return False
 
 
 def retained_frame(text, hits, names, state):
@@ -538,6 +589,10 @@ def unresolved_target(scope, text, names, hits, metrics):
         if cue.end() in targets or any(i <= cue.start() < j for i, j, *_ in spans):
             continue
         right = text[cue.end():]
+        if cue[0] == "and not ":
+            bounds = ("not " + text[cue.end():a].strip() for a, _, _ in names if a >= cue.end())
+            if any(re.fullmatch(ATTRIBUTE_COMPARISON, part) and comparison(part, "") in ORDERED for part in bounds):
+                continue
         if scope.context["state"] and after(REFERENCE, right):
             continue
         if re.match(BOUNDARY, right) and not after(syntax, right):
@@ -564,9 +619,14 @@ def incomplete_members(text, hits, names, metrics, qualified):
         return True
     labels = {a for a, _, _ in names}
     fields_with_value = {a for a, _ in qualified.values()}
+    carried = [(b, c) for (a, b, _), (c, _, _) in zip(names, names[1:])
+               if a in qualified and c in qualified and qualified[a][0] == qualified[c][0]
+               and qualified[a][1] in ORDERED and qualified[c][1] in ORDERED]
     # An explicit comparison sign must bind to a projected field. Do not
     # reinterpret an unavailable field as the owner of a known value.
     for sign in re.finditer(r"[<>=≠≥≤!]+", outside):
+        if any(b <= sign.start() < c for b, c in carried):
+            continue
         if sign.group() != "!" and not any(a in fields_with_value and b <= sign.start()
                                            and text[b:sign.start()].strip() in ("", "is", "was", "are", "were")
                                            for a, b, *_ in hits):
@@ -599,7 +659,7 @@ def incomplete_members(text, hits, names, metrics, qualified):
         return True
     for _, end, _ in names:
         connection = re.match(r"\s*(?:, *|(?:and|aur|और|&) +)(?:(?:and|aur|और) +)?", text[end:])
-        if not connection:
+        if not connection or any(b == end for b, _ in carried):
             continue
         other = end + connection.end()
         if other not in anchors and not after(
@@ -701,6 +761,7 @@ def inspect(scope):
     years = calendar_years(scope, text)
     hits = fields(text, scope)
     names, qualified = value_occurrences(text, scope, years, hits)
+    invalid_threshold = incomplete_threshold(text, scope, hits, names, qualified)
     text, invalid_frame = retained_frame(text, hits, names, state)
     # Literal content is never a second aggregation, grouping, time or negation cue.
     masked = list(text)
@@ -720,7 +781,7 @@ def inspect(scope):
     ranking, exclude_first, invalid_rank = requested_ranking(text, state, retain)
     change, conflicted = ranked_change(text) if ranking else (None, False)
     metrics = list(mentions(text, scope.metrics))
-    ambiguous |= invalid_frame or incomplete_members(text, hits, names, metrics, qualified)
+    ambiguous |= invalid_threshold or invalid_frame or incomplete_members(text, hits, names, metrics, qualified)
     ambiguous |= unresolved_target(scope, text, names, hits, metrics)
     delta = bool(state and not metrics and not calculate and not has(RESET, text))
     period, grain, invalid_time = calendar_window(scope, text, years, delta=delta,

@@ -1363,3 +1363,7 @@ Added a distinct third resident scope to identity_store, enrollment, Test-Kestre
 ## I03/I05 · E08/E15 · GPU-RELIABILITY-033
 
 Matched new Mac arithmetic and saved-subject requirements in dynamic_plan and plan_labels with independent regression controls in test_plan_fields and test_plan_edits. The alternate sampler f0b45cf8e826 needs independent approval before selection. Native 114 tests with one dependency skip, offline verify.py and 160 focused Linux tests passed. The 93 grammar controls peaked at 1,449 input and 99 reference tokens. Keep 391aa5c and the second isolated deployment available until the joint decision. No live inference or holdout input used.
+
+## I03/I05 · E04/E08/E15 · GPU-RELIABILITY-034
+
+On 718db0c the full isolated checks ran 992 tests with 29 platform skips. Peer review then found an incorrect strict comparison when the value was followed by a negated Hindi or Hinglish suffix. Corrected plan_labels, plan_constraints and dynamic_plan with test_plan_fields and test_plan_edits. Numeric conditions must bind to the requested field and full projected value. Include both sides of a range. Refuse wrong-field, inverted or incomplete proposals. Added collision checks for plural display references. Python 3.12 offline verification and 164 focused tests passed, plus 53 real-tokenizer controls, 170 rejected mutations and 1,401/111 peak input/reference tokens. Results concern constrained decoding only. Keep the second service isolated and hold promotion pending joint review. No reuse of an earlier authorization.

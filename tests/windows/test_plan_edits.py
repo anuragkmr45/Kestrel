@@ -540,6 +540,16 @@ class Edits(TestCase):
             self.check_tool(ctx, delta(intent="clarify", reason="ambiguous"),
                             dict(intent="visualize", reason="none"))
 
+    def test_plural_demonstrative_does_not_override_a_projected_member(self):
+        for name, action in (("इनका", "चार्ट बनाओ।"), ("Unki", "table dikhao"),
+                             ("उन", "का ग्राफ दिखाओ।"), ("इन्हें", "टेबल में दिखाओ।")):
+            ctx = fragment(f"{name} {action}", prior=previous())
+            view = "table" if "table" in action or "टेबल" in action else "auto"
+            self.check_tool(ctx, delta(intent="visualize", chart=view), dict(chart="histogram"))
+            ctx["values"].append(dict(id="v5", column="c3", label=name))
+            self.check_tool(ctx, delta(intent="clarify", reason="ambiguous"),
+                            dict(intent="visualize", reason="none", chart=view))
+
     def test_group_edit_is_distinct_from_adding_a_drill_down(self):
         for ask in ("Now group by vehicle", "By vehicle instead", "Break it down by vehicle"):
             ctx = fragment(ask, prior=previous())

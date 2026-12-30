@@ -139,7 +139,7 @@ def base_fields(scope, base, connected, edges, cue):
 FRAME = frozenset((
     "please can could would you me i want to see show display give use put make turn change switch this that it "
     "these those my our the a an as in into of for on from current prior previous last same result results answer "
-    "inka inki unka unki इनका इनकी उनका उनकी उत्तर विश्लेषण "
+    "inka inki unka unki इनका इनकी उनका उनकी उत्तर विश्लेषण इनको उनको इन्हें उन्हें inhe unhe inko unko "
     "convert परिणाम परिणामों नतीजा नतीजे नतीजों जवाब इन उन isi us iske इसी के "
     "analysis view data output original format now yeh ye is iska iski ise isko uska uski usse iss pichla pichle "
     "ka ki ko mein me mujhe dikhao dikhaiye karo kar do kripya यह ये इसे इसका इसकी इस उस उसका उसकी पिछला पिछले "
@@ -176,7 +176,7 @@ def saved_subject(text):
     for position in re.finditer(plan_labels.phrase(r"ka|ki|ke|ko|mein|का|की|के|को|में"), text):
         head = text[:position.start()].rstrip()
         if plan_labels.before(r"results?|answer|view|output|analysis|परिणाम(?:ों)?|नतीजा|नतीजे|नतीजों|जवाब|उत्तर|विश्लेषण"
-                              r"|ise|isko|इसे|इसी|यह|ये", head):
+                              r"|ise|isko|इसे|इसी|यह|ये|इन|उन", head):
             continue
         if position[0] in ("mein", "में") and head and head.split()[-1] in PLOT:
             continue
@@ -196,7 +196,9 @@ def inspection(scope):
         # Even an ordinary presentation word can be an authorized member.
         # Never use an empty payload to resolve an ambiguous condition.
         for a, b, _ in plan_labels.mentions(text, scope.values, "label"):
-            if (plan_labels.before(r"for|from|of|in|on", text[:a])
+            if (text[a:b] in {"इन", "उन", "इनका", "इनकी", "उनका", "उनकी", "इन्हें", "उन्हें",
+                              "इनको", "उनको", "inhe", "unhe", "inko", "unko", "inka", "inki", "unka", "unki"}
+                    or plan_labels.before(r"for|from|of|in|on", text[:a])
                     or plan_labels.after(plan_labels.SUFFIX_INCLUDE + r"|ke|के", text[b:])):
                 return None
         views = {VIEWS[word] for word in words if word in VIEWS}
