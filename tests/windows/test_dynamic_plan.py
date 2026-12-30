@@ -10,7 +10,7 @@ from deploy.windows import (dynamic_plan as plan, dynamic_probe, fixture, model_
 from deploy.windows.admission import Uncertain
 from deploy.windows.dynamic_probe import metadata, request, vector
 from tests.windows.test_resident import readiness, wire_reply
-from tests.windows.test_runtime_worker import Counter
+from tests.windows.test_runtime_worker import Counter, Engine, step
 
 
 class Dynamic(TestCase):
@@ -335,6 +335,117 @@ class Interactive(IsolatedAsyncioTestCase):
             self.assertFalse(backend.stats[-1]["valid"])
             self.assertEqual(backend.exchange.await_count, 1)
 
+    async def observed(self, *, first=None, final=None, fail=False):
+        backend = pipe()
+        await backend.start()
+        events = []
+
+        def observe(**values):
+            events.append(values)
+            if fail:
+                raise OSError("evidence_failure")
+
+        def respond(data):
+            reply = accept(data)
+            self.assertEqual(data["op"], "observed_plan")
+            msg = dict(id=data["id"], status="first_token", input_tokens=400, first_ns=10)
+            backend.receive = AsyncMock(return_value=reply if final is None else final(reply, msg))
+            return msg if first is None else first(reply, msg)
+
+        backend.exchange = AsyncMock(side_effect=respond)
+        return backend, events, backend.prepare(request(), on_first=observe)
+
+    async def test_streaming_dispatch_holds_the_private_pipe_until_interruption(self):
+        # Connect both production frame readers. Only the scheduler and SDK are synthetic.
+        inbound, outbound = asyncio.StreamReader(), asyncio.StreamReader()
+        process, wire = Mock(returncode=None), Mock()
+        process.stdin.is_closing.return_value = False
+        process.stdin.drain = AsyncMock()
+        process.stdin.write.side_effect = inbound.feed_data
+        process.stdin.close.side_effect = inbound.feed_eof
+        process.stdout = outbound
+        wire.write.side_effect = outbound.feed_data
+        outbound.feed_data(fixture.encode(dict(readiness(), mask=plan.MASK)) + b"\n")
+        host = worker_pipe.Interactive(process)
+        await host.start()
+        # The entry point consumes the initial start command before loop().
+        self.assertEqual(fixture.decode(await inbound.readline()), {"op": "dynamic"})
+        engine = Engine()
+        worker = runtime_worker.Worker(engine, Counter(), Mock())
+        first = asyncio.Event()
+        progress = []
+
+        def observe(**fields):
+            progress.append(fields)
+            first.set()
+
+        async def blocked(prompt, params, key, **kwargs):
+            yield step(request_id=key, final=False, count=2)
+            await asyncio.Event().wait()
+
+        engine.generate = blocked
+        with patch.object(runtime_worker, "sampling", return_value=object()):
+            async with asyncio.timeout(4):
+                device = asyncio.create_task(runtime_worker.loop(worker, inbound, wire, dynamic=True))
+                action = host.prepare(request(), on_first=observe)
+                call = asyncio.create_task(action())
+                try:
+                    await first.wait()
+                    self.assertTrue(host.lock.locked() and host.generating and worker.active)
+                    self.assertEqual(progress[0]["input_tokens"], 3)
+                    self.assertFalse(call.done() or host.stats)
+                    with self.assertRaises(fixture.Rejected):
+                        await action()
+                finally:
+                    call.cancel()
+                    await asyncio.gather(call, return_exceptions=True)
+                    await device
+                self.assertIsInstance(call.exception(), Uncertain)
+        self.assertTrue(host.retired and not worker.active)
+        self.assertEqual(len(progress), 1)
+        engine.abort.assert_awaited_once()
+        self.assertEqual(wire.write.call_count, 1)
+
+    async def test_progress_is_single_fixed_and_reconciled_with_the_measured_answer(self):
+        backend, events, once = await self.observed()
+        result = await once()
+        self.assertTrue(backend.validate(request(), result))
+        self.assertEqual(events, [dict(input_tokens=400, first_ns=10)])
+        with self.assertRaises(fixture.Rejected):
+            await once()
+        self.assertEqual(backend.exchange.await_count, 1)
+        self.assertEqual(backend.receive.await_count, 1)
+
+    async def test_unmatched_progress_is_never_evidence_and_never_retried(self):
+        for update in (dict(id="0" * 32), dict(first_ns=False), dict(first_ns=0), dict(input_tokens=10000),
+                       dict(status="unrecognized"), dict(extra=1), dict(input_tokens=1.0), None):
+            backend, events, once = await self.observed(
+                first=lambda reply, msg: msg | update if update else reply)
+            with self.assertRaises(Uncertain):
+                await once()
+            self.assertFalse(events or backend.stats)
+            self.assertTrue(backend.retired)
+            self.assertEqual(backend.exchange.await_count, 1)
+
+    async def test_lost_or_changed_terminal_preserves_only_first_observation(self):
+        for final in (lambda r, m: m, lambda r, m: {},
+                      lambda r, m: dict(id=r["id"], status="invalid_input"),
+                      lambda r, m: r | {"stats": r["stats"] | {"first_ns": 11}},
+                      lambda r, m: r | {"stats": r["stats"] | {"input_tokens": 401}}):
+            backend, events, once = await self.observed(final=final)
+            with self.assertRaises(Uncertain):
+                await once()
+            self.assertTrue(backend.retired and not backend.stats)
+            self.assertEqual(events, [dict(input_tokens=400, first_ns=10)])
+            with self.assertRaises(fixture.Rejected):
+                await once()
+            self.assertEqual(backend.exchange.await_count, 1)
+        backend, _, once = await self.observed(fail=True)
+        with self.assertRaises(Uncertain):
+            await once()
+        self.assertTrue(backend.retired and not backend.stats)
+        backend.receive.assert_not_called()
+
     async def test_single_admission_no_fallback_boundary_or_repair(self):
         backend = pipe()
         await backend.start()
@@ -402,7 +513,8 @@ class Interactive(IsolatedAsyncioTestCase):
         self.assertTrue(backend.retired and not backend.stats)
 
     async def test_no_crossover_or_second_model(self):
-        for dynamic, op in ((True, "interrupt"), (True, "boundary"), (True, "generate"), (False, "plan")):
+        for dynamic, op in ((True, "interrupt"), (True, "boundary"), (True, "generate"),
+                            (False, "plan"), (False, "observed_plan")):
             reader = asyncio.StreamReader()
             reader.feed_data(fixture.encode(dict(id="1" * 32, op=op, payload=request())) + b"\n")
             worker = AsyncMock()

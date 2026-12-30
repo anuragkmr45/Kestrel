@@ -129,7 +129,67 @@ class ClosedStore(TestCase):
         self.assertTrue([call.args[0] for call in checked.call_args_list] == expected, "descriptor mismatch")
 
 
+def observed():
+    run, rows = records(3)
+    sequence = []
+    for kind, key, raw in rows:
+        row = fixture.decode(raw)
+        if kind == "cdispatch":
+            raw = fixture.encode(row | {"first_required": True})
+        if kind == "cengine":
+            event = {k: row[k] for k in ("epoch", "phase", "utc", "input_tokens", "first_ns")}
+            sequence.append(("cfirst", key, fixture.encode(event)))
+        sequence.append((kind, key, raw))
+    return run, sequence
+
+
 class Audit(TestCase):
+    def test_progress_required_if_dispatched_by_instrumented_pipe(self):
+        run, rows = observed()
+        report, _ = continuous_audit.inspect(run, reversed(rows))
+        self.assertTrue(report["reconciled"])
+        self.assertEqual(report["first_observed"], 3)
+        self.assertEqual(report["first_unsettled"], 0)
+        target = next(k for kind, k, raw in rows if kind == "cfirst" and fixture.decode(raw)["phase"] == "personal")
+        index = next(i for i, row in enumerate(rows) if row[:2] == ("cfirst", target))
+        entry = fixture.decode(rows[index][2])
+        for delta in (None, dict(input_tokens=9), dict(first_ns=11),
+                      dict(utc=continuous_control.utc(1900000005))):
+            extra = [] if delta is None else [("cfirst", target, fixture.encode(entry | delta))]
+            report, _ = continuous_audit.inspect(run, rows[:index] + extra + rows[index + 1:])
+            self.assertFalse(report["reconciled"])
+        for delta in (dict(first_ns=True), dict(first_ns=0), dict(input_tokens=6145), dict(untrusted=1)):
+            with self.assertRaises(ValueError):
+                continuous_audit.verified("cfirst", target, fixture.encode(entry | delta))
+        without_marker = []
+        for tag, key, raw in rows:
+            if tag == "cdispatch" and key == target:
+                data = fixture.decode(raw)
+                del data["first_required"]
+                raw = fixture.encode(data)
+            without_marker.append((tag, key, raw))
+        self.assertFalse(continuous_audit.inspect(run, without_marker)[0]["reconciled"])
+
+    def test_timeout_after_a_first_token_is_never_a_completed_measurement(self):
+        run, rows = observed()
+        kept = []
+        for kind, key, raw in rows:
+            row = fixture.decode(raw)
+            if row.get("phase") == "personal":
+                if kind == "cengine":
+                    continue
+                if kind == "cfinish":
+                    raw = fixture.encode(row | dict(outcome="cancelled"))
+            kept.append((kind, key, raw))
+        result, _ = continuous_audit.inspect(run, kept)
+        self.assertEqual(result["first_observed"], 3)
+        self.assertEqual(result["first_unsettled"], 1)
+        self.assertEqual(result["personal_model_ms"]["n"], 0)
+        self.assertEqual(result["personal_first_ms"]["n"], 0)
+        self.assertEqual(result["failures"], {"cancelled": 1})
+        self.assertEqual((result["output_tokens"], result["input_tokens"]), (0, 0))
+        self.assertFalse(result["reconciled"])
+
     def test_reconcile_after_rotation_without_counting_proof_as_personal(self):
         run, rows = records(17)
         result, digest = continuous_audit.inspect(run, reversed(rows))

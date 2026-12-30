@@ -1329,3 +1329,7 @@ Updated deploy/windows/{plan_labels,plan_constraints,dynamic_plan}.py and tests/
 ### E06/E08/E15 · Time and measure edits
 
 Changed deploy/windows/plan_periods.py, plan_labels.py, plan_constraints.py, dynamic_plan.py and tests/windows/test_plan_edits.py. Verified independent reference dates, bounds, earlier comparison anchors, approved aggregate-only changes and rejected incompatible edits. The offline Python 3.12 project checks and 128 tests passed. See GPU-RELIABILITY-016 for decoder controls, review request and the remaining live requirement. No change to the active worker. Rollback by reverting this isolated candidate.
+
+### E09 · Progress survives an uncertain worker exit
+
+The prior worker exposed time to first token only with the final engine record. Updated runtime_worker, worker_pipe, continuous_endpoint, private_record, continuous_audit and four matching Windows test modules in an isolated candidate. See docs/windows/continuous-service.md and GPU-RELIABILITY-017. The first negative tests reproduced missing frames. The new pre-terminal budget check retires earlier, so lost-record and over-budget tests now have independent fixtures. Confirmed no retry on malformed progress, mismatched completion, cancellation or evidence loss. Docker Python 3.12 checks/verify.py passed. unittest continuous, continuous_audit, resident, runtime_worker, dynamic_plan, admission and gateway passed 129 with the one platform skip covered on Windows among 85 passes. No live timing measurements for this candidate. Roll back both pipe ends together while idle.

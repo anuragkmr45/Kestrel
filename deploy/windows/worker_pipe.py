@@ -46,6 +46,9 @@ class Backend:
         require(len(data) <= runtime_worker.MAX_LINE)
         self.process.stdin.write(data)
         await self.process.stdin.drain()
+        return await self.receive()
+
+    async def receive(self):
         raw = await self.process.stdout.readline()
         require(not self.retired and self.process.returncode is None
                 and raw.endswith(b"\n") and len(raw) <= runtime_worker.OUT_CAP)
@@ -166,7 +169,7 @@ class Backend:
         require(self._binding is None and not self.lock.locked())
         return await self._one(payload, boundary=True)
 
-    async def _one(self, payload, *, boundary=False, claim=None):
+    async def _one(self, payload, *, boundary=False, claim=None, progress=None):
         async with self.lock:
             try:
                 self.health()
@@ -180,7 +183,11 @@ class Backend:
                     check(request)
                     require(asyncio.get_running_loop().time() < deadline and not self.retired)
                 packet = {"id": key, "op": "boundary" if boundary else self.request_op, "payload": payload}
-                result = await self.exchange(packet)
+                if progress is None:
+                    result = await self.exchange(packet)
+                else:
+                    require(not boundary and self._binding is None and self.request_op == "plan")
+                    result = await self._observed(packet, *progress)
                 require(result.pop("id", None) == key)
                 status = result.pop("status", None)
                 self.last_ok = monotonic_ns()
@@ -238,12 +245,30 @@ class Interactive(Backend):
         from . import dynamic_plan
         return {"mask": dynamic_plan.MASK}
 
-    def prepare(self, payload):
+    async def _observed(self, packet, on_first, budget):
+        # This frame is progress only. The operation retains the pipe and
+        # its original deadline until a matching terminal response or EOF.
+        key = packet["id"]
+        row = await self.exchange(packet | {"op": "observed_plan"})
+        if row.get("status") in ("invalid_input", "unsupported"):
+            return row  # Rejection before tokenization or generation.
+        require(set(row) == {"id", "status", "input_tokens", "first_ns"}
+                and row["id"] == key and row["status"] == "first_token"
+                and type(row["input_tokens"]) is int and 0 < row["input_tokens"] <= budget["input"]
+                and type(row["first_ns"]) is int and 0 < row["first_ns"] <= 120 * 10**9)
+        on_first(input_tokens=row["input_tokens"], first_ns=row["first_ns"])
+        reply = await self.receive()
+        require(all(reply["stats"][field] == row[field] for field in ("input_tokens", "first_ns")))
+        return reply
+
+    def prepare(self, payload, *, on_first=None):
         from . import dynamic_plan
         self.health()
-        dynamic_plan.parse(payload)
+        budget = dynamic_plan.parse(payload)["budget"]
         admitted = fixture.encode(payload)
         used = False
+
+        progress = (on_first, budget) if on_first is not None else None
 
         async def generate():
             nonlocal used
@@ -253,7 +278,7 @@ class Interactive(Backend):
                 raise fixture.Rejected("unavailable", 503)
             used = self.generating = True
             try:
-                return await self._one(fixture.decode(admitted))
+                return await self._one(fixture.decode(admitted), progress=progress)
             finally:
                 self.generating = False
 

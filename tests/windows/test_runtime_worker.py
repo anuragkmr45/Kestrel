@@ -371,6 +371,56 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.engine.abort.assert_awaited_once_with(KEY)
         self.assertFalse(self.model.active)
 
+    async def test_first_observation_precedes_failure_and_never_contains_content(self):
+        events = []
+
+        async def lost():
+            yield step(final=False, count=0)
+            self.assertFalse(events)
+            yield step(final=False, count=2)
+            self.assertEqual(len(events), 1)
+            yield step(final=False, count=4)
+            raise RuntimeError("failed after progress")
+
+        job = Row(ids=[3, 4, 5], output=16)
+        with self.assertRaisesRegex(RuntimeError, "after progress"):
+            await worker.collect(lost(), job, KEY, monotonic_ns(), on_first=events.append)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(set(events[0]), {"id", "status", "input_tokens", "first_ns"})
+        self.assertEqual(events[0]["id"], KEY)
+        self.assertEqual((events[0]["status"], events[0]["input_tokens"]), ("first_token", 3))
+        self.assertGreater(events[0]["first_ns"], 0)
+        for bad in (step(request_id="other"), step(prompt_token_ids=[3., 4, 5])):
+            with self.assertRaises(RuntimeError):
+                await worker.collect(sequence(bad), job, KEY, monotonic_ns(), on_first=events.append)
+        self.assertEqual(len(events), 1)
+
+    async def test_observed_plan_sends_only_a_fixed_frame_before_the_matched_terminal(self):
+        reader, wire = asyncio.StreamReader(), io.BytesIO()
+        reader.feed_data(fixture.encode(dict(id=KEY, op="observed_plan", payload=self.request)) + b"\n")
+        release = asyncio.Event()
+
+        async def generate(key, payload, *, dynamic, on_first):
+            self.assertTrue(dynamic)
+            self.assertEqual(key, KEY)
+            self.assertEqual(payload, self.request)
+            on_first(dict(status="first_token", id=key, input_tokens=3, first_ns=4))
+            await release.wait()
+            return dict(status="ok", id=key)
+
+        async with asyncio.timeout(3):
+            task = asyncio.create_task(worker.loop(Row(generate=generate), reader, wire, dynamic=True))
+            while not wire.getvalue() and not task.done():
+                await asyncio.sleep(0)
+            self.assertEqual(fixture.decode(wire.getvalue()),
+                             dict(status="first_token", id=KEY, input_tokens=3, first_ns=4))
+            release.set()
+            while wire.getvalue().count(b"\n") < 2 and not task.done():
+                await asyncio.sleep(0)
+            reader.feed_eof()
+            await task
+        self.assertEqual(fixture.decode(wire.getvalue().splitlines()[1]), dict(status="ok", id=KEY))
+
     async def test_control_frames_are_bounded_and_single_use(self):
         reader, writer = asyncio.StreamReader(), io.BytesIO()
         reader.feed_data(fixture.encode({"op": "health", "id": KEY}) + b"\n")

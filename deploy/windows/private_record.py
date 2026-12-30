@@ -18,7 +18,7 @@ def record(folder, kind, internal, value):
     external_id(internal)
     require(kind in {"runtime", "span", "binding", "reserved", "dispatch",
                      "dreserve", "dplan", "dhealth", "danswer", "dsummary",
-                     "cprobe", "chealth", "cadmit", "cdispatch", "cengine", "creject", "cfinish",
+                     "cprobe", "chealth", "cadmit", "cdispatch", "cfirst", "cengine", "creject", "cfinish",
                      "cbegin", "cend"}, "unknown_record")
     target = offline_checks.store_root(folder) / (kind + "-" + internal + ".json")
     raw = fixture.encode(value)

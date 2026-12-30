@@ -6,14 +6,14 @@ import os
 import re
 import stat
 
-from . import continuous_control as control, fixture, metrics, private_record, runtime_worker, trace
+from . import continuous_control as control, fixture, metrics, private_record, runtime_worker, token_budget, trace
 from . import enrollment, identity_store as store, private_endpoint, windows_probe
 from .gpu_kit import require
 
 KINDS = {
     "cprobe": (), "cadmit": (), "cdispatch": ("sequence",), "cengine": (*runtime_worker.STATS, "valid"),
     "chealth": ("outcome", "duration_ms", "wait_ms"), "cfinish": ("outcome", "duration_ms", "wait_ms"),
-    "creject": ("category",),
+    "creject": ("category",), "cfirst": ("input_tokens", "first_ns"),
     "cbegin": ("start", "end", "successes", "vram_mib"),
 }
 TERMINAL = {"reason", "worker_absent", "listener_absent", "committed", "epochs", "health", "dispatches",
@@ -39,11 +39,20 @@ def verified(kind, key, raw):
                 and row["peak_waiting"] <= 1 and row["reason"] in DEADLINES
                 and re.fullmatch("[0-9a-f]{64}", row["pairs_sha256"]), "terminal")
         return row
-    require(kind in KINDS and set(row) == {"epoch", "phase", "utc", *KINDS[kind]}
+    # Older stores have terminal-only timing. A new dispatch explicitly
+    # commits to a first-token frame, so a missing frame cannot count as success.
+    extra = ()
+    if kind == "cdispatch" and "first_required" in row:
+        require(row["first_required"] is True, "dispatch_progress")
+        extra = ("first_required",)
+    require(kind in KINDS and set(row) == {"epoch", "phase", "utc", *KINDS[kind], *extra}
             and row["phase"] in {"proof", "personal"} and number(row["epoch"], 1), "evidence_fields")
     if kind == "creject":
         require(row["phase"] == "personal" and type(row["category"]) is str
                 and row["category"] in runtime_worker.PLAN_ERRORS | {"invalid_output"}, "rejection_category")
+    if kind == "cfirst":
+        require(number(row["input_tokens"], 1) and row["input_tokens"] <= token_budget.PROFILE["input_cap"]
+                and number(row["first_ns"], 1) and row["first_ns"] <= 120 * 10**9, "progress_sample")
     if kind == "cengine":
         runtime_worker.stats_valid({k: row[k] for k in runtime_worker.STATS})
         require(type(row["valid"]) is bool, "engine_sampling")
@@ -63,10 +72,11 @@ def verified(kind, key, raw):
 def ordered(stamps, status):
     """Compare causal stages within one request. A cancelled pipe may finish draining later."""
     steps = ["cprobe", "chealth", "cadmit", "cdispatch"]
-    if status == "ok" or "creject" in stamps:
-        steps.extend(("cengine", "creject"))
-    elif "cengine" in stamps and "cdispatch" in stamps and stamps["cengine"] < stamps["cdispatch"]:
+    progress = [stamps[kind] for kind in ("cdispatch", "cfirst", "cengine") if kind in stamps]
+    if progress != sorted(progress):
         return False
+    if status == "ok" or "creject" in stamps:
+        steps.extend(("cfirst", "cengine", "creject"))
     steps.append("cfinish")
     times = [stamps[kind] for kind in steps if kind in stamps]
     return times == sorted(times)
@@ -87,7 +97,7 @@ def inspect(run, entries):
     service = records.pop(runtime, {})
     end = service.get("cend")
     start = service.get("cbegin")
-    positions, proofs = {}, set()
+    positions, proofs, modes = {}, set(), set()
     epoch_limits = {}
     timely = True
     if start:
@@ -139,11 +149,21 @@ def inspect(run, entries):
         rejected = "creject" in group
         missing = ("cprobe" not in group or not probe or not status or "cadmit" not in group
                    or probe != "ok" or (dispatched and engine is None))
+        sample = group.get("cfirst")
         if dispatched:
+            observed = group["cdispatch"].get("first_required", False)
+            modes.add(observed)
+            missing |= observed != bool(sample)
             position = group["cdispatch"]["sequence"]
             require(position not in positions, "repeated_dispatch")
             positions[position] = (key, status, epoch, proof, rejected, stamps["cdispatch"])
             counts["dispatches"] += 1
+        if sample:
+            missing |= not dispatched
+            counts["first_observed"] += 1
+            counts["first_unsettled"] += int(engine is None)
+            if engine:
+                missing |= any(sample[k] != engine[k] for k in KINDS["cfirst"])
         if engine:
             missing |= not dispatched
             counts["validated"] += engine["valid"]
@@ -185,13 +205,16 @@ def inspect(run, entries):
             digest.update(raw)
             if not proof:
                 personal.update(raw)
-    reconciled = bool(timely and end and not incomplete and contiguous and end["worker_absent"] and end["listener_absent"]
+    reconciled = bool(timely and end and not incomplete and contiguous and len(modes) <= 1
+                      and end["worker_absent"] and end["listener_absent"]
                       and end["committed"] == bool(start) and sum(failed.values()) == end["errors"]
                       and all(counts[k] == end[k] for k in ("health", "dispatches", "successes"))
                       and digest.hexdigest() == end["pairs_sha256"]
                       and (not start or counts["proof_successes"] == 2))
     summary = {k: counts[k] for k in ("health", "dispatches", "successes", "proof_successes", "personal_successes",
                                      "personal_rejections", "measured", "validated", "input_tokens", "output_tokens")}
+    if True in modes or counts["first_observed"]:
+        summary.update(first_observed=counts["first_observed"], first_unsettled=counts["first_unsettled"])
     summary.update(reconciled=reconciled, timing_consistent=timely, missing=incomplete, failures=dict(failed),
                    personal_model_ms=distribution(times), personal_first_ms=distribution(first),
                    personal_wait_ms=distribution(waiting), personal_gateway_ms=distribution(gateway),

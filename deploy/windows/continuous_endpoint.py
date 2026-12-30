@@ -244,7 +244,10 @@ class Listener(gateway.Gateway):
                                    total_tokens=exc.prompt + exc.generated))
 
     def prepare(self, request, payload, deadline):
-        action = self.backend.prepare(payload)
+        def first(**counters):
+            self.journal.event("cfirst", request.key, **counters)
+
+        action = self.backend.prepare(payload, on_first=first)
 
         async def generate():
             try:
@@ -263,7 +266,7 @@ class Listener(gateway.Gateway):
             # The admission gate owns the pipe until settlement. One observation
             # per operation, retained on disk before the bounded deque is reused.
             self.backend.stats.clear()
-            self.journal.event("cdispatch", request.key, sequence=self.lease.dispatches + 1)
+            self.journal.event("cdispatch", request.key, sequence=self.lease.dispatches + 1, first_required=True)
             self.lease.dispatches += 1
             job = asyncio.create_task(generate())
             try:

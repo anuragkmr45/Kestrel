@@ -24,7 +24,15 @@ Inspect the dedicated protected store only with the approved local operator. Che
 
 Check the order of health, admission, execution, measurement, rejection and final response for each turn. UTC stamps can tie. A cancelled request can finish draining its engine after the cancel event. A successful response must follow the engine measurement. Overlapping admissions can share a credential epoch, but rotation requires the previous epoch to have drained. An idle epoch can have no requests. Reversed stages, a stale epoch or admissions preceding the commit marker prevent reconciliation even when the ordered count and digest match.
 
-The personal latency summaries report time to first token and model time from completed engine samples, queue waiting time when recorded, and local gateway duration from final outcomes. Each reports its own sample count. A missing engine record gives no evidence of a first token. These measurements include recorded failures and exclude the two startup proof turns. Display and database latency require separate Mac measurements. Preserve all partial records.
+The personal latency summaries report time to first token and model time from completed engine samples, queue waiting time when recorded, and local gateway duration from final outcomes. Each reports its own sample count. Legacy deployments report first-token time only on completion. Future instrumented deployments also count private progress markers independently. These measurements include recorded failures and exclude the two startup proof turns. Display and database latency require separate Mac measurements. Preserve all partial records.
+
+### First-token evidence for a future instrumented deployment
+
+The reviewed application and the public v3 response stay unchanged. Deploy the Python controller and worker together while idle. Only a new continuous dispatch marks `first_required` and selects the observed private pipe operation. The first nonempty validated SDK step sends the local operation ID, input count and elapsed nanoseconds. The host persists `cfirst` on the matched correlation. No partial model text or token IDs cross the pipe.
+
+The worker holds its slot and original deadline until settlement. Check the terminal measurement against both counters. Missing, duplicated, malformed, over-budget or contradictory progress cannot authorize a successful answer. A lost terminal leaves evidence of progress only. Retain the record, close the uncertain pipe and reconcile the worker independently. Never send the request again.
+
+A closed report counts `first_observed` across both proof and assessment traffic and `first_unsettled` when the engine result is absent. Partial observations remain outside completed latency and token totals. Keep legacy records intact. A mixed worker profile cannot reconcile. For rollback, withdraw the candidate and restore the prior controller and worker together after retirement. Keep a compatible reader for the new evidence.
 
 ## Deployment boundaries
 

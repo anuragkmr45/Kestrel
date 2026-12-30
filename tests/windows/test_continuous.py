@@ -10,7 +10,7 @@ import secrets
 import tempfile
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase, TestCase
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 from uuid import uuid4
 
 from deploy.windows import (admission, continuous_control as control, continuous_endpoint as endpoint,
@@ -140,7 +140,9 @@ class Renewal(IsolatedAsyncioTestCase):
         self.backend = pipe()
         await self.backend.start()
         self.backend.run_id = uuid4().hex
-        self.backend.exchange.side_effect = accept
+        self.answer = self.backend.exchange
+        self.backend.exchange = self.observed
+        self.answer.side_effect = accept
         self.lease = control.Lease(self.backend.run_id, int(control.time()))
         self.lease.open(csr())
         self.events = []
@@ -152,6 +154,14 @@ class Renewal(IsolatedAsyncioTestCase):
         self.tls, self.client = await asyncio.to_thread(r08_probe.credentials)
         self.port = None
         await self.rotate()
+
+    async def observed(self, packet):
+        reply = await self.answer(packet)
+        if packet["op"] == "observed_plan" and "stats" in reply:
+            self.backend.receive = AsyncMock(return_value=reply)
+            return dict(id=packet["id"], status="first_token",
+                        input_tokens=reply["stats"]["input_tokens"], first_ns=reply["stats"]["first_ns"])
+        return reply
 
     def load(self, bundle, cutoff):
         end = datetime.fromtimestamp(min(cutoff, int(control.time()) + 840), UTC)
@@ -209,6 +219,12 @@ class Renewal(IsolatedAsyncioTestCase):
         self.assertEqual(pong["pairs_sha256"], sha256("".join(k + "\n" for k in keys).encode()).hexdigest())
         self.assertEqual((pong["health"], pong["successes"], pong["dispatches"], pong["idle"]), (14, 14, 14, True))
         self.assertEqual(len(list(self.folder.glob("cengine-*"))), 14)
+        self.assertEqual(len(list(self.folder.glob("cfirst-*"))), 14)
+        for path in self.folder.glob("cfirst-*"):
+            sample = fixture.decode(path.read_bytes())
+            self.assertEqual(set(sample), {"phase", "utc", "epoch", "input_tokens", "first_ns"})
+            final = fixture.decode(path.with_name(path.name.replace("cfirst-", "cengine-")).read_bytes())
+            self.assertTrue(all(sample[k] == final[k] for k in sample if k != "utc"))
         self.assertEqual(len(self.backend.stats), 1)
         for path in self.folder.iterdir():
             raw = path.read_bytes()
@@ -222,7 +238,7 @@ class Renewal(IsolatedAsyncioTestCase):
         for category in sorted(runtime_worker.PLAN_ERRORS | {"invalid_output"}):
             key = str(uuid4())
             self.assertEqual((await self.send(key)).status, 200)
-            self.backend.exchange.side_effect = lambda packet: invalid(packet, category)
+            self.answer.side_effect = lambda packet: invalid(packet, category)
             reply = await self.send(key, analysis=True)
             self.assertEqual((reply.echoed, reply.status, fixture.decode(reply.body)), (True, 200, expected))
             pairs.append("rejected:" + key)
@@ -234,13 +250,32 @@ class Renewal(IsolatedAsyncioTestCase):
             self.assertEqual((pong["successes"], pong["dispatches"]), (len(pairs), len(pairs)))
         self.assertEqual(len(list(self.folder.glob("creject-*"))), len(pairs) - 2)
         self.assertFalse(self.broker.listener.rejections)
-        self.backend.exchange.side_effect = accept
+        self.answer.side_effect = accept
         pairs.append(await self.turn())
         self.assertEqual(self.lease.pairs.hexdigest(), sha256("".join(k + "\n" for k in pairs).encode()).hexdigest())
         self.assertFalse(self.backend.retired)
 
+    async def test_lost_terminal_after_first_token_retires_pipe_and_keeps_evidence(self):
+        await self.proof()
+        key = str(uuid4())
+        self.assertEqual((await self.send(key)).status, 200)
+
+        async def disconnect(packet):
+            self.backend.receive = AsyncMock(side_effect=EOFError)
+            return dict(id=packet["id"], status="first_token", input_tokens=310, first_ns=75)
+
+        self.backend.exchange = disconnect
+        self.assertEqual((await self.send(key, analysis=True)).status, 503)
+        self.assertTrue(self.backend.retired)
+        self.assertEqual((self.lease.dispatches, self.lease.successes), (3, 2))
+        self.assertEqual(len(list(self.folder.glob("cfirst-*"))), 3)
+        self.assertEqual(len(list(self.folder.glob("cengine-*"))), 2)
+        self.assertFalse(list(self.folder.glob("creject-*")))
+        with self.assertRaises(admission.Uncertain):
+            await self.broker.close_epoch()
+
     async def test_proof_never_accepts_invalid_output(self):
-        self.backend.exchange.side_effect = invalid
+        self.answer.side_effect = invalid
         key = str(uuid4())
         self.assertEqual((await self.send(key)).status, 200)
         self.assertEqual((await self.send(key, analysis=True)).status, 503)
@@ -253,7 +288,7 @@ class Renewal(IsolatedAsyncioTestCase):
 
     async def test_unsupported_or_unmatched_worker_cannot_complete_via_prior_rejection(self):
         await self.proof()
-        self.backend.exchange.side_effect = invalid
+        self.answer.side_effect = invalid
         await self.turn()
         for code, expected in (("unsupported", 503), ("invalid_input", 422), ("mismatch", 503)):
             def broken(packet):
@@ -261,7 +296,7 @@ class Renewal(IsolatedAsyncioTestCase):
                     return invalid(packet) | {"id": uuid4().hex}
                 return dict(id=packet["id"], status=code)
 
-            self.backend.exchange.side_effect = broken
+            self.answer.side_effect = broken
             key = str(uuid4())
             self.assertEqual((await self.send(key)).status, 200)
             self.assertEqual((await self.send(key, analysis=True)).status, expected)
@@ -271,9 +306,9 @@ class Renewal(IsolatedAsyncioTestCase):
         with self.assertRaises(admission.Uncertain):
             await self.broker.close_epoch()
 
-    async def test_out_of_request_budget_or_lost_evidence_cannot_publish_rejection(self):
+    async def test_over_budget_progress_retires_before_any_rejection_or_use_of_the_terminal(self):
         await self.proof()
-        self.backend.exchange.side_effect = invalid
+        self.answer.side_effect = invalid
         key = str(uuid4())
         self.assertEqual((await self.send(key)).status, 200)
         payload = dynamic_probe.request(budget=dict(input=399, output=100, rows=10))
@@ -281,6 +316,17 @@ class Renewal(IsolatedAsyncioTestCase):
         self.assertEqual(result.status, 503)
         self.assertEqual(self.lease.successes, 2)
         self.assertFalse(list(self.folder.glob("creject-*")))
+        self.assertTrue(self.backend.retired)
+        self.assertEqual(len(list(self.folder.glob("cfirst-*"))), 2)
+        self.assertEqual(len(list(self.folder.glob("cengine-*"))), 2)
+        self.backend.receive.assert_not_called()
+        self.assertEqual((await self.send(str(uuid4()))).status, 503)
+        with self.assertRaises(admission.Uncertain):
+            await self.broker.close_epoch()
+
+    async def test_lost_evidence_cannot_publish_rejection(self):
+        await self.proof()
+        self.answer.side_effect = invalid
         other = str(uuid4())
         self.assertEqual((await self.send(other)).status, 200)
         original = endpoint.private_record.record
@@ -294,7 +340,8 @@ class Renewal(IsolatedAsyncioTestCase):
             self.assertEqual((await self.send(other, analysis=True)).status, 503)
         self.assertEqual(self.lease.successes, 2)
         self.assertEqual(self.lease.reason, "evidence_failure")
-        self.assertEqual(len(list(self.folder.glob("cengine-*"))), 4)
+        self.assertEqual(len(list(self.folder.glob("cfirst-*"))), 3)
+        self.assertEqual(len(list(self.folder.glob("cengine-*"))), 3)
 
     async def test_credential_change_during_negative_reply_withholds_receipt(self):
         await self.proof()
@@ -305,7 +352,7 @@ class Renewal(IsolatedAsyncioTestCase):
             self.broker.listener.identity.rotate(secrets.token_hex(32))
             return invalid(packet)
 
-        self.backend.exchange.side_effect = withdraw
+        self.answer.side_effect = withdraw
         self.assertEqual((await self.send(key, analysis=True)).status, 401)
         self.assertEqual(self.lease.successes, 2)
         self.assertEqual(len(list(self.folder.glob("cengine-*"))), 3)
@@ -315,7 +362,7 @@ class Renewal(IsolatedAsyncioTestCase):
         await self.proof()
         key = str(uuid4())
         self.assertEqual((await self.send(key)).status, 200)
-        self.backend.exchange.side_effect = invalid
+        self.answer.side_effect = invalid
         listener = self.broker.listener
         send = listener.send
 
@@ -373,7 +420,7 @@ class Renewal(IsolatedAsyncioTestCase):
             await release.wait()
             return accept(packet)
 
-        self.backend.exchange.side_effect = delayed
+        self.answer.side_effect = delayed
         key = str(uuid4())
         self.assertEqual((await self.send(key)).status, 200)
         work = asyncio.create_task(self.send(key, analysis=True))
@@ -407,7 +454,7 @@ class Renewal(IsolatedAsyncioTestCase):
             await release.wait()
             return accept(packet)
 
-        self.backend.exchange.side_effect = delayed
+        self.answer.side_effect = delayed
         calls = []
         try:
             for index in range(2):

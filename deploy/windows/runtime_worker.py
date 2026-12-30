@@ -217,7 +217,7 @@ def engine_times(m, count):
     return times
 
 
-async def collect(stream, job, key, start):
+async def collect(stream, job, key, start, *, on_first=None):
     """Consume cumulative output privately. No partial text or reasoning crosses this boundary."""
     first = None
     tokens = ()
@@ -240,6 +240,9 @@ async def collect(stream, job, key, start):
             tokens = current
             if first is None and tokens:
                 first = monotonic_ns()
+                if on_first is not None:
+                    require(first > start and all(type(v) is int for v in step.prompt_token_ids))
+                    on_first(dict(id=key, status="first_token", input_tokens=len(job.ids), first_ns=first - start))
             if step.finished:
                 # The SDK may reuse objects during the final iteration or aclose().
                 # Freeze data before either can run. Check the full type sequence once.
@@ -307,9 +310,9 @@ class Worker:
         return dict(id=key, status="interrupted", input_tokens=len(job.ids),
                     first_ns=first - start, settled_ns=monotonic_ns() - start)
 
-    async def generate(self, key, payload, *, boundary=False, dynamic=False):
+    async def generate(self, key, payload, *, boundary=False, dynamic=False, on_first=None):
         require(not self.active and type(key) is str and IDENTIFIER.fullmatch(key))
-        require(not (dynamic and boundary))
+        require(not (dynamic and boundary) and (on_first is None or dynamic and callable(on_first)))
         await self.ready()
         try:
             if dynamic:
@@ -328,7 +331,7 @@ class Worker:
         try:
             start = monotonic_ns()
             stream = self.engine.generate(engine_input(job), params, key, reasoning_ended=True)
-            output, stats = await collect(stream, job, key, start)
+            output, stats = await collect(stream, job, key, start, on_first=on_first)
         except BaseException:
             # Local cancellation acknowledgement is not proof of retirement on the device.
             # The supervisor also withdraws the route and requires process exit.
@@ -451,8 +454,10 @@ async def loop(worker, reader, wire, *, trial=None, dynamic=False):
             if series is not None:
                 series.claim(packet["op"], packet["payload"])
             if dynamic:
-                require(packet["op"] == "plan")
-                job = asyncio.create_task(worker.generate(key, packet["payload"], dynamic=True))
+                require(packet["op"] in ("plan", "observed_plan"))
+                # Only the resident supervisor requests progress on its private pipe.
+                kw = {"on_first": lambda event: send(wire, event)} if packet["op"] == "observed_plan" else {}
+                job = asyncio.create_task(worker.generate(key, packet["payload"], dynamic=True, **kw))
             elif packet["op"] == "interrupt":
                 job = asyncio.create_task(worker.interrupt(key, packet["payload"]))
             else:
