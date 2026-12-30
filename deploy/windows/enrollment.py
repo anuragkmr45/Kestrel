@@ -198,7 +198,7 @@ def request(*, create=False, expected_request=None, model=False, trial=None):
             item, prior_owner = store.directory(model=True, trial=earlier)
             require(owner == prior_owner, "owner_changed")
             retired.append(item)
-        if trial in ("RELIABILITY-ATTENDED", "RELIABILITY-SECOND"):
+        if trial in ("RELIABILITY-ATTENDED", "RELIABILITY-SECOND", "RELIABILITY-THIRD"):
             unused_preparation(folder.parent / store.scope(True, "RELIABILITY"), owner)
     if model:
         previous, previous_owner = store.directory()

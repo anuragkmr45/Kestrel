@@ -86,7 +86,7 @@ TRIALS = {"K24": "interruption-service", "K25": "comparison-service", "K32": "br
           "DYNAMIC": "planning-service", "REVIEW": "review-4b", "PERSONAL": "personal-4b",
           "CONTINUOUS": "resident-4b", "RENEWED": "renewed-4b", "GUARDED": "guarded-4b",
           "RELIABILITY": "reliability-4b", "RELIABILITY-ATTENDED": "reliability-attended-4b",
-          "RELIABILITY-SECOND": "reliability-second-4b"}
+          "RELIABILITY-SECOND": "reliability-second-4b", "RELIABILITY-THIRD": "reliability-third-4b"}
 PREVIOUS = {"K24": (None,), "K25": (None, "K24"), "K32": (None, "K24", "K25"),
             "K36": (None, "K24", "K25", "K32"), "K36-fault": (None, "K24", "K25", "K32", "K36"),
             "HUMAN": (None, "K24", "K25", "K32"), "DYNAMIC": (None, "K24", "K25", "K32"),
@@ -102,12 +102,14 @@ PREVIOUS["RELIABILITY"] = PREVIOUS["GUARDED"] + ("GUARDED",)
 PREVIOUS["RELIABILITY-ATTENDED"] = PREVIOUS["RELIABILITY"] + ("RELIABILITY",)
 # One replacement after the first automated assessment has been retired and reconciled.
 PREVIOUS["RELIABILITY-SECOND"] = PREVIOUS["RELIABILITY-ATTENDED"] + ("RELIABILITY-ATTENDED",)
+# Independent third assessment requires the second service to retire first.
+PREVIOUS["RELIABILITY-THIRD"] = PREVIOUS["RELIABILITY-SECOND"] + ("RELIABILITY-SECOND",)
 # Independent supervised enrollments. A terminated proof is never reopened as a personal session.
 CATALOGUE = ("DYNAMIC", "REVIEW", "PERSONAL")
 INTERACTIVE = ("HUMAN", *CATALOGUE)
 # The renewable service must never be selected by a single-window launcher.
 RESIDENT_STORES = ("CONTINUOUS", "RENEWED", "GUARDED", "RELIABILITY", "RELIABILITY-ATTENDED",
-                   "RELIABILITY-SECOND")
+                   "RELIABILITY-SECOND", "RELIABILITY-THIRD")
 HUMAN_STORES = (*INTERACTIVE, *RESIDENT_STORES)
 
 
