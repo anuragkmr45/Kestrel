@@ -21,3 +21,7 @@ The [plan](plan.md) records implementation and rollback. The Windows administrat
 ## Docker-first extension · Approved development default
 
 Anurag Kumar authorized a Windows-owned Compose implementation under `deploy/windows` with local AMD64 images. Use Docker for the application runtime and keep Windows device, ACL, peer verification, admission receipts and Docker process control local to the operator. Preserve all active policies and existing environments. The Mac now has explicit development approval for independent local CPU Superset. Leave dashboard images and database credentials on the Mac. Windows will supply GPU and interference evidence where applicable. No live inference, persistent dashboard writes, public exposure or production approval follows from this direction.
+
+## K24 and K25 · Separate synthetic trials authorized, implementation pending
+
+Anurag Kumar approved two independent temporary windows on 2026-12-30. After all committed prerequisites and coordinated reviews, K24 permits one deliberate interruption under independent supervision and one generation-disabled replacement probe. K25 permits the ten frozen 4B turns only after joint K24. Each uses its own fresh 15-minute mTLS credentials, one-use protected operations, scoped temporary route with UAC and automatic retirement. No retries, credential reuse, unbounded access, new model, holdout or production use. Retain every original receipt. Approval is distinct from activation and acceptance.
