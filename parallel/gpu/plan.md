@@ -187,3 +187,7 @@ Reuse the authenticated K25 comparison format with a single pinned K21 projectio
 ## K26 comparison boundary
 
 Use the same offline Compose isolation and the same model SDK clock as the ten K25 positions. The candidate uses a separate gated handshake, guest identity and input sequence. No additional network route. Stop the family on a broken transition and keep the unattempted suffix in the denominator. Only the matched family proceeds to the separate K21 pressure control. Verify the primary again after retiring the challenger. K34 runs independently on 4B after joint K32. See docs/windows/gpu-media.md.
+
+## I03, I05 and I06 · Dynamic development
+
+Use the Mac interactive register for the expansion. Keep the original 60 tasks and frozen controls unchanged. For live proofs, distinguish local 4B transport and token counts from independently authorized SQL, browser results and follow-up semantics. Require a fresh identity and private route for each approved interval. Preserve unknown outcomes even when withdrawal succeeds. Defer competing GPU work and preserve the separate personal workspace.
