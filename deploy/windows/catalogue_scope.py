@@ -31,7 +31,8 @@ RESTRICTED = re.compile(
     r"(?i)(?:\bselect\b.{0,500}\bfrom\b|\b(?:drop|alter|create|truncate)\s+(?:table|schema|role|database)\b"
     r"|\b(?:insert\s+into|delete\s+from|update\s+\S+\s+set|grant\s+.+\s+to)\b"
     r"|\b(?:postgres(?:ql)?|jdbc|dsn|private[_ -]?key|user(?:name)?|tenant_id|principal_id|host)\s*[:=]"
-    r"|(?:\b[a-z0-9+/_-]{48,}\b)|-----BEGIN|[{}]|[\u2028\u2029])")
+    r"|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b(?:\d{1,3}\.){3}\d{1,3}\b"
+    r"|(?:[a-z0-9+/_-]{48,})|-----BEGIN|[{}]|[\u2028\u2029])")
 
 
 def iso(value):
@@ -101,7 +102,7 @@ class Scope:
         for row in self.links.values():
             left, right = [self.columns[member(row[k], self.columns)] for k in ("left", "right")]
             member(row["kind"], ("many_one", "one_one"))
-            require(left["table"] != right["table"])
+            require(left["table"] != right["table"] and left["type"] == right["type"])
         for row in self.metrics.values():
             member(row["table"], self.tables)
             text(row["name"], 1, 128)
@@ -109,6 +110,7 @@ class Scope:
             text(row["unit"], 0, 32)
             if row["date"] != "":
                 member(row["date"], self.role("date"))
+                require(self.columns[row["date"]]["table"] == row["table"])
             proposal.subset(row["dimensions"], self.role("group"), len(self.columns))
         for row in self.values.values():
             member(row["column"], self.role("filter"))

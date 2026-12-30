@@ -31,6 +31,8 @@ PERIODS = (("2024-01-01", "2025-01-01"), ("2025-01-01", "2026-01-01"))
 # Internal dispositions only. The HTTP response always remains unavailable.
 INVALID = frozenset({"invalid_output", "invalid_period_start", "invalid_period_end",
                      "invalid_population", "invalid_comparison", "invalid_shape"})
+PLAN_ERRORS = frozenset({"invalid_plan_shape", "invalid_plan_date", "invalid_plan_metric",
+                         "invalid_plan_link", "invalid_plan_edit", "invalid_plan_scope"})
 
 
 def rejected_fields(content):
@@ -354,8 +356,10 @@ class Worker:
                 raise
             response = proposal.completion(key, value)
             proposal.require(proposal.approved(payload, response) is True)
-        except fixture.Rejected:
-            return {"id": key, "status": "invalid_output", "stats": stats}
+        except fixture.Rejected as error:
+            # A bounded diagnostic class only. Never send rejected text, aliases or exception details.
+            reason = error.code if dynamic and error.code in PLAN_ERRORS else "invalid_output"
+            return {"id": key, "status": reason, "stats": stats}
         return {"id": key, "status": "ok", "stats": stats, "completion": response}
 
 

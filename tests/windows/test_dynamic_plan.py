@@ -91,7 +91,8 @@ class Dynamic(TestCase):
                 plan.verify(request(), other, stats)
 
     def test_actual_structural_reports_only(self):
-        report = dict(counts=[[967, 125], [1090, 72], [968, 72]], mask=plan.MASK, rejections=5)
+        report = dict(counts=[[1100, 120], [1001, 87], [967, 125], [1090, 72], [968, 72]],
+                      mask=plan.MASK, rejections=5)
         self.assertEqual(dynamic_probe.report(report), report)
         with self.assertRaises(ValueError):
             dynamic_probe.report(dict(report, mask=runtime_worker.ANNUAL_MASK))
@@ -170,6 +171,18 @@ class ScopeTests(TestCase):
         data["links"] = [dict(id="j1", left="c3", right="c4", kind="many_one")]
         scope = plan.Scope(plan.parse(request(**data)))
         joined = vector(dimensions=["c4"], links=["j1"])
+        variants = [v["properties"] for v in plan.grammar(data)["anyOf"]
+                    if v["properties"]["intent"] == {"enum": ["query"]}]
+        remote = [v for v in variants if v["source"] == {"enum": ["t1"]}
+                  and "c4" in v["dimensions"].get("items", {}).get("enum", [])]
+        self.assertTrue(remote)
+        self.assertTrue(all(v["links"] == {"const": ["j1"]} for v in remote))
+        self.assertTrue(all(b'"m1"' not in fixture.encode(v["measures"])
+                            for v in variants if v["source"] == {"enum": ["t2"]}))
+        changed = deepcopy(data)
+        changed["columns"][-1]["type"] = "integer"
+        with self.assertRaises(fixture.Rejected):
+            plan.Scope(changed)
         self.assertEqual(plan.validate(joined, scope), joined)
         for other in (dict(links=[]), dict(links=["j1", "j1"]), dict(source="t2"),
                       dict(measures=[{"ref": "c4", "aggregate": "count_distinct"}])):
@@ -263,6 +276,27 @@ class ScopeTests(TestCase):
             with self.assertRaises(fixture.Rejected):
                 plan.validate(vector(**bad), scope)
 
+    def test_dense_scope_cannot_expand_the_grammar_without_a_bound(self):
+        from deploy.windows import dynamic_budget
+        data = dynamic_budget.projection(100)
+        data["links"] = [dict(id="j" + str(i + 1), left="c2", right="c5" if i % 2 else "c9",
+                              kind="many_one") for i in range(8)]
+        scope = plan.Scope(data)
+        self.assertEqual(len(plan.projections(scope)), len(scope.tables))
+        self.assertLessEqual(len(plan.grammar(data)["anyOf"]), 40)
+        with self.assertRaisesRegex(fixture.Rejected, "invalid_plan_link"):
+            plan.validate(data["state"] | dict(links=["j2", "j4"]), scope)
+
+    def test_contact_details_and_cross_table_metric_dates_are_rejected(self):
+        from deploy.windows import dynamic_budget
+        for text in ("somebody" + "@" + "example.test", ".".join(["203", "0", "113", "5"])):
+            with self.assertRaises(fixture.Rejected):
+                plan.parse(request(question=text))
+        data = dynamic_budget.projection(10)
+        data["metrics"][0]["date"] = "c7"
+        with self.assertRaises(fixture.Rejected):
+            plan.parse(request(**data))
+
     def test_no_incompatible_state_carryover(self):
         ctx = plan.parse(request(state=vector()))
         inherited = vector(source="", measures=[], follow_up=True, rank="same", limit=0, edit="inherit", filters=[])
@@ -281,6 +315,25 @@ class Interactive(IsolatedAsyncioTestCase):
         with self.assertRaises(RuntimeError):
             await backend.start()
         self.assertTrue(backend.retired)
+
+    async def test_dynamic_diagnostics_are_private_bounded_and_scope_specific(self):
+        for category in runtime_worker.PLAN_ERRORS:
+            self.assertNotIn(category, worker_pipe.Backend.refusals)
+            backend = pipe()
+            await backend.start()
+
+            async def refuse(packet):
+                data = accept(packet)
+                data.pop("completion")
+                return data | {"status": category}
+
+            backend.exchange = AsyncMock(side_effect=refuse)
+            with self.assertRaises(fixture.Rejected) as held:
+                await backend.prepare(request())()
+            self.assertEqual((held.exception.code, held.exception.status), ("unavailable", 503))
+            self.assertEqual(backend.last_refusal, category)
+            self.assertFalse(backend.stats[-1]["valid"])
+            self.assertEqual(backend.exchange.await_count, 1)
 
     async def test_single_admission_no_fallback_boundary_or_repair(self):
         backend = pipe()

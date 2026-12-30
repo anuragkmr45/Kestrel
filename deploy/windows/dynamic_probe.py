@@ -37,7 +37,7 @@ def report(value):
     require(type(value) is dict and set(value) == {"counts", "mask", "rejections"}
             and value["mask"] == plan.MASK and value["rejections"] == 5, "dynamic_control")
     rows = value["counts"]
-    require(type(rows) is list and len(rows) == 3, "dynamic_count")
+    require(type(rows) is list and len(rows) == 5, "dynamic_count")
     for row in rows:
         require(type(row) is list and len(row) == 2, "token_pair")
         token_budget.enforce_count(*row)
@@ -58,7 +58,14 @@ def measure(tokenizer, compiler):
     empty = dict(source="", measures=[], dimensions=[], date="", grain="none", start="", end_exclusive="",
                  edit="inherit", filters=[], rank="none", order="auto", limit=0,
                  comparison="none", chart="auto", follow_up=True)
+    linked = metadata()
+    linked["tables"].append(dict(id="t2", kind="table", name="geography", description=""))
+    linked["columns"].append(dict(linked["columns"][2], table="t2", id="c4", name="district"))
+    linked["metrics"][0]["dimensions"].append("c4")
+    linked["links"] = [dict(id="j1", left="c3", right="c4", kind="many_one")]
     for payload, answer in (
+        (request(**linked), vector(dimensions=["c4"], links=["j1"])),
+        (request(state=vector()), vector(**(empty | {"edit": "add", "filters": vector()["filters"]}))),
         (request(), vector()),
         (request(state=vector(), recent=["context"]), vector(**empty, intent="explain", reason="calculation")),
         (request(question="\u0935\u0930\u094d\u0937"), vector(**(empty | {"follow_up": False}),

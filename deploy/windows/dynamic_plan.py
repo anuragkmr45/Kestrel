@@ -1,6 +1,7 @@
 """GPU-HUMAN-006. Schema-driven, request-scoped 4B planning without data access or SQL."""
 from copy import deepcopy
 from hashlib import sha256
+from itertools import combinations
 from pathlib import Path
 import re
 
@@ -66,31 +67,92 @@ def array(patterns, limit):
     return {"type": "array", "maxItems": limit, "items": sub}
 
 
-def grammar(context):
-    scope = Scope(context)
-    grants = scope.grants
-    fields = {k: options(v) for k, v in choices(scope).items()}
-    refs = [shape({"ref": options([key]), "aggregate": options(aggs)}) for key, aggs in scope.measures().items()]
-    fields.update(source=options(["", *scope.tables]), measures=array(refs, 3))
-    for field, grant, aliases, limit in (("dimensions", "group", scope.role("group"), 4),
-                                        ("links", "join", list(scope.links), 5)):
-        fields[field] = array([options(aliases)] if aliases and grant in grants else [], limit)
-    dates = scope.role("date") if "date" in grants else []
-    fields["date"] = options(["", *dates])
+def projections(scope):
+    """A small join tree fixes the exact link sequences before decoding.
+
+    Bound expansion independently of the size of the catalogue. For dense fragments the
+    general array grammar remains available with the same independent graph validation.
+    """
+    joins = list(scope.links) if "join" in scope.grants else []
+    paths = []
+    for base in scope.tables:
+        for n in range(min(len(joins), len(scope.tables) - 1) + 1):
+            for path in combinations(joins, n):
+                try:
+                    connected = scope.graph(base, path)
+                except Rejected:
+                    continue
+                paths.append((base, connected, {"const": list(path)}))
+                if len(paths) > 14:
+                    return [(key, set(scope.tables), array([options(joins)], 5)) for key in scope.tables]
+    return paths
+
+
+def base_fields(scope, base, connected, edges):
+    """Bind measures to a single grain. A dimension-side field cannot become a fact."""
+    def aliases(role):
+        return [key for key in scope.role(role) if scope.columns[key]["table"] in connected]
+
+    def belongs(key):
+        if key in scope.tables:
+            return key == base
+        return (scope.metrics.get(key) or scope.columns[key])["table"] == base
+
+    refs = [shape({"ref": options([key]), "aggregate": options(aggs)})
+            for key, aggs in scope.measures().items() if belongs(key)]
+    dims = aliases("group") if "group" in scope.grants else []
+    dates = aliases("date") if "date" in scope.grants else []
+    available = dict(source=options([base]), measures=dict(array(refs, 3), minItems=1),
+                     dimensions=array([options(dims)] if dims else [], 4),
+                     links=edges, date=options(["", *dates]))
     for field in ("start", "end_exclusive"):
-        fields[field] = {"type": "string", "pattern": catalogue.DATE} if dates else options([""])
+        available[field] = {"type": "string", "pattern": catalogue.DATE} if dates else options([""])
+    if not dates:
+        available["grain"] = options(["none"])
     filters = []
-    if "filter" in grants:
-        for col in scope.role("filter"):
+    if "filter" in scope.grants:
+        for col in aliases("filter"):
             values = [key for key, row in scope.values.items() if row["column"] == col]
             for operations, values_for_op in ((NULL_OPS, [""]), (OPS, values)):
                 if values_for_op:
                     filters.append(shape({"column": options([col]), "op": options(operations),
                                           "value": options(values_for_op)}))
+    return available, filters
+
+
+def query_shapes(scope):
+    state = scope.context["state"]
+    for base, connected, edges in projections(scope):
+        available, filters = base_fields(scope, base, connected, edges)
+        modes = (False, True) if state and state["source"] == base else (False,)
+        for follow in modes:
+            projection = dict(available, intent=options(["query"]), reason=options(["none"]),
+                              follow_up=options([follow]))
+            if follow:
+                # Empty slots are explicit inheritance. Mac still rebinds the prior snapshot.
+                projection.update(source=options(["", base]), measures=dict(available["measures"], minItems=0))
+            unchanged = ["inherit"]
+            if follow and "filter" in scope.grants:
+                unchanged.extend(["clear", "exclude_first"])
+            edits = [(unchanged, {"const": []})]
+            if filters:
+                actions = ["add", "replace"] if follow else ["add"]
+                edits.append((actions, dict(array(filters, 6), minItems=1)))
+            ranks = [(["none", "same"] if follow and "rank" in scope.grants else ["none"], [0])]
+            if "rank" in scope.grants and (available["dimensions"] != {"const": []}
+                                          or "date" in scope.grants or follow):
+                ranks.append((["top", "bottom"], range(1, scope.budget["rows"] + 1)))
+            for edit, predicates in edits:
+                for ranking, limits in ranks:
+                    yield dict(projection, edit=options(edit), filters=predicates,
+                               rank=options(ranking), limit=options(limits))
+
+
+def grammar(context):
+    scope = Scope(context)
+    fields = {k: options(v) for k, v in choices(scope).items()}
     has_state = context["state"] is not None
     fields["follow_up"] = {"type": "boolean"} if has_state else options([False])
-    # Encode mutually dependent slots together, before sampling. A neutral edit cannot
-    # add a predicate, and an explicit filter change must supply a real predicate.
     variants = []
 
     def include(**overrides):
@@ -98,22 +160,9 @@ def grammar(context):
         variants.append(shape({key: branch[key] for key in DECODE_ORDER}))
 
     intents = fields["intent"]["enum"]
-    if "query" in intents and refs:
-        fields.update(intent=options(["query"]), reason=options(["none"]))
-        if not has_state:
-            fields.update(source=options(scope.tables), measures=dict(fields["measures"], minItems=1))
-        unchanged = ["inherit"]
-        if has_state and "filter" in grants:
-            unchanged.extend(["clear", "exclude_first"])
-        edits = [(unchanged, {"const": []})]
-        if filters:
-            edits.append((["add", "replace"], dict(array(filters, 6), minItems=1)))
-        ranks = [(["none", "same"] if has_state and "rank" in grants else ["none"], [0])]
-        if "rank" in grants:
-            ranks.append((["top", "bottom"], range(1, scope.budget["rows"] + 1)))
-        for edit, predicates in edits:
-            for ranking, limits in ranks:
-                include(edit=options(edit), filters=predicates, rank=options(ranking), limit=options(limits))
+    if "query" in intents:
+        for variant in query_shapes(scope):
+            include(**variant)
 
     # Discovery, clarification and display-only requests do not silently start a query.
     empty = {"const": []}
@@ -159,7 +208,10 @@ def validate(plan, scope, *, previous=False):
     when = member(plan["date"], ["", *scope.role("date")])
     start, end = plan["start"], plan["end_exclusive"]
     if start != "" or end != "":
-        require(iso(start) < iso(end))
+        try:
+            require(iso(start) < iso(end))
+        except Rejected:
+            raise Rejected("invalid_plan_date") from None
     filters = items(plan["filters"], 6)
     filtered = set()
     for row in filters:
@@ -192,11 +244,15 @@ def validate(plan, scope, *, previous=False):
         base = base or prior["source"]
         measures = measures or prior["measures"]
         links = links or prior["links"]
-    require(base and measures)
-    require(not filters or plan["edit"] in ("add", "replace") or previous)
-    require(plan["edit"] not in ("add", "replace") or filters)
-    require(previous or prior or (rank != "same" and plan["edit"] not in ("clear", "exclude_first")))
-    connected = scope.graph(base, links)
+    require(base and measures, "invalid_plan_metric")
+    require(not filters or plan["edit"] in ("add", "replace") or previous, "invalid_plan_edit")
+    require(plan["edit"] not in ("add", "replace") or filters, "invalid_plan_edit")
+    require(previous or prior or (rank != "same" and plan["edit"] not in ("clear", "exclude_first")),
+            "invalid_plan_edit")
+    try:
+        connected = scope.graph(base, links)
+    except Rejected:
+        raise Rejected("invalid_plan_link") from None
     fields = dims | {col for col, _, _ in filtered}
     if when:
         fields.add(when)
@@ -206,11 +262,11 @@ def validate(plan, scope, *, previous=False):
             require(ref == base)
         elif ref in scope.metrics:
             metric = scope.metrics[ref]
-            require(metric["table"] == base and dims <= set(metric["dimensions"]))
+            require(metric["table"] == base and dims <= set(metric["dimensions"]), "invalid_plan_metric")
         else:
             # Never aggregate a dimension-side column once a fact table is selected.
             require(scope.columns[ref]["table"] == base)
-    require(all(scope.columns[k]["table"] in connected for k in fields))
+    require(all(scope.columns[k]["table"] in connected for k in fields), "invalid_plan_link")
     return plan
 
 
@@ -227,22 +283,28 @@ RULES = (
     "Missing business definition or object: unsupported. Unclear choice: clarify. "
     "For catalogue questions use schema with the precise reason. Query for new calculations including charts. "
     "Use visualize only to replot a previous result. "
-    "Set follow_up true for modifications of state. Retain compatible state unless explicitly changed. "
+    "Choose follow_up BEFORE the fields. With state present, a modification means follow_up true. "
+    "An edit to the current analysis keeps the prior source. Use measures [] to retain the prior measure, "
+    "dimensions [] to retain grouping, and leave date and both bounds empty to keep the period. "
+    "Set follow_up false when a new analysis or domain starts. A vague request lacking a clear measure "
+    "and grouping needs clarify, not a guess. "
     "Decide row conditions before grouping. No new non-date condition: edit inherit with empty filters. "
     "An explicit value restriction uses edit add or replace. Each filter is {column,op,value}. "
     "Only matching value aliases v can be used with eq,ne,gt,ge,lt,le. Excluding a named value means add a ne "
     "filter, never add that column to dimensions. Excluding the top ranked item uses exclude_first. "
-    "Counting missing entries means edit add, filter is_null with empty value, count rows using the table id. "
+    "To count missing values first filter the requested column using add and is_null with empty value, "
+    "then count rows on the TABLE. No column average or group is implicit. "
     "Only use is_null or not_null for explicit missingness. "
     "Source is the base table. Each measure is {ref,aggregate}. Count rows with table id and count. "
     "Use a certified metric id and metric for business concepts, or column id and allowed aggregate for direct "
     "calculations. Never mix currencies or incompatible units. "
-    "Dimensions only for requested groups. Include links to reach them. "
+    "Dimensions must be [] for a single total, count or average. Never group by the value being counted. "
+    "For explicit groups use their c aliases. Use the smallest approved path to reach them. "
     "For time bounds use date alias and [start,end_exclusive) as YYYY-MM-DD, otherwise empty. "
     "Last year is the previous calendar year. A year starts Jan 1 and ends Jan 1 of the next year. "
-    "Use grain none EVEN FOR A FULL YEAR. Only group by time when explicitly requested. "
+    "Use grain none unless explicitly grouping by time. An absent period means empty date, start and end. "
     "For top or bottom ranking use the requested limit (one for a superlative), same for a retained cohort. "
-    "Otherwise rank none, limit 0. Use neutral fields for everything else."
+    "Otherwise rank none, limit 0. Use chart auto unless a format was requested. Use neutral fields elsewhere."
 )
 
 
@@ -286,8 +348,13 @@ def validate_output(job, tokenizer, content, generated, finish):
     require(finish == "stop" and type(content) is str and len(content) <= 8192)
     token_budget.check_completion(tokenizer, content, job.output, generated)
     value = fixture.decode(content.encode(), 8192)
-    require(Draft202012Validator(sampler(job)).is_valid(value))
-    validate(value, Scope(job.context))
+    require(Draft202012Validator(sampler(job)).is_valid(value), "invalid_plan_shape")
+    try:
+        validate(value, Scope(job.context))
+    except Rejected as error:
+        if error.code == "invalid_fields":
+            raise Rejected("invalid_plan_scope") from None
+        raise
     # Reorder fields only after checking the exact generated text, token counts and semantics.
     return {key: value[key] for key in ORDER}
 

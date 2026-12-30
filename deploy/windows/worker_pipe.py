@@ -13,6 +13,7 @@ class Backend:
     """One client for the lifetime of one isolated child. Never reconnect an uncertain request."""
     start_op = "start"
     request_op = "generate"
+    refusals = runtime_worker.INVALID
     ready_fields = {}
     model = proposal.MODEL
     revision = runtime_worker.PIN["revision"]
@@ -192,7 +193,7 @@ class Backend:
                         require(self.validate_metered(payload, reply, stats) is True)
                         self._record(stats, True)
                         return reply
-                    require(type(status) is str and status in runtime_worker.INVALID and not result)
+                    require(type(status) is str and status in self.refusals and not result)
                     self._record(stats, False)
             except (Exception, asyncio.CancelledError):
                 self.withdraw()
@@ -201,7 +202,7 @@ class Backend:
             if status == "invalid_input":
                 self.invalid_inputs += 1
                 raise fixture.Rejected("input_budget")
-            if status in runtime_worker.INVALID:
+            if status in self.refusals:
                 self.last_refusal = status
                 self.invalid_outputs += 1
             else:
@@ -213,6 +214,7 @@ class Interactive(Backend):
     """No trial, repair, benchmark or direct HTTP path into the dynamic worker."""
     start_op = "dynamic"
     request_op = "plan"
+    refusals = runtime_worker.PLAN_ERRORS | {"invalid_output"}
 
     def __init__(self, process):
         super().__init__(process)

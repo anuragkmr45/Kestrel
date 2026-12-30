@@ -5,7 +5,7 @@ delivery receipt. A reservation without a terminal outcome remains uncertain.
 """
 from uuid import UUID
 
-from . import comparison_record, dynamic_plan, private_record, runtime_worker, trace
+from . import comparison_record, dynamic_plan, private_record, trace
 from .gpu_kit import require
 
 
@@ -65,7 +65,7 @@ class Journal:
         if not probe:
             backend = service.backend
             refusal = backend.last_refusal
-            require(refusal is None or refusal in runtime_worker.INVALID, "interactive_refusal")
+            require(refusal is None or refusal in backend.refusals, "interactive_refusal")
             meta.update(reserved=self.dispatched > pos, handler_dispatched=row.service_ms is not None,
                         worker_called=pos in service.generated, measured=len(backend.stats) > pos,
                         uncertain=bool(service.gate.uncertain), invalid_input=bool(backend.invalid_inputs),
