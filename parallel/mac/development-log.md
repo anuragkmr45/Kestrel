@@ -830,3 +830,7 @@ On Mac 2963213 reviewed win-day-path-01 and win-local-4b-01 from ce1334a. The 88
 ## K21 · Isolated operator review · 2026-12-30 UTC
 
 Mac integration, 4f0ebea and peer ce1334a. Python 3.12 ARM64, scoped local mTLS, synthetic PG17 over a local socket. MAC-K21-010 records the operator-only test_pair, test_cleanup and test_window observations. Verified strict source, purpose and time checks, fresh scoped issuance, exactly three exchanges and two authorized calls, one answered PG reservation, one matched comparison and a held mismatch in separate disposable sessions. Abort and malformed input left no service or temporary test grant. Independent relay preflight matched both heads and prior key restrictions. All four operator scenarios used dummy authorization stores. No change to SSH. Roll back by keeping pairing inactive. Windows AI review and an effective restricted route are pending.
+
+## K21 · Listener lifetime parity and failure contract · 2026-12-30 UTC
+
+Mac b27a90b reviewed GPU-K21-015 at 27a18a5. Matched the inactive runtime envelope to the peer's strict lower limit and 300-second upper limit. Seven disposable time checks and a fresh loopback operator rehearsal with the changed envelope passed. Matching execution, no duplicate, private cleanup and original dummy grant restored. MAC-K21-011 documents the exact dispositions. No authorization change or real operation. Remain disabled until Windows OPS attests the effective route.
