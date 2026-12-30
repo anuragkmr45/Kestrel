@@ -1,5 +1,6 @@
 // Only the disposable, loopback development fixture configured by compose_admission.
 import { chromium, expect } from "@playwright/test"
+import { createHash } from "node:crypto"
 import { isDeepStrictEqual } from "node:util"
 import { readFileSync } from "node:fs"
 
@@ -134,7 +135,24 @@ try {
     )
   )
     throw Error("Browser persistence")
-  console.log("PASS admission replay")
+  // The Python parent compares these two commitments in memory. No browser key,
+  // ticket, URL, body or credential leaves this process for the comparison.
+  const digest = (action, revision, { key, ticket }) =>
+    createHash("sha256")
+      .update(
+        JSON.stringify([
+          action,
+          revision,
+          key,
+          ticket.thread_id,
+          ticket.branch_id,
+          ticket.turn_id,
+        ]),
+      )
+      .digest("hex")
+  process.stdout.write(
+    [digest("createTurn", 1, first), digest("reviseDashboard", 2, second)].join("\n"),
+  )
 } catch {
   console.error("HELD " + phase)
   process.exitCode = 1
