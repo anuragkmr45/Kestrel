@@ -957,3 +957,7 @@ Windows AI at `384f7a6` ran `python -B -m deploy.windows.model_replay --local-hi
 ## K25 · win-application-meter-01 · 2026-12-30 UTC
 
 Windows AI on `384f7a6` plus the positive meter and fixed template receiver. `python -B -m deploy.windows.positive_meter` returned the 54 needed counts from the Mac-approved inputs. The pins matched and the local chat renderer agreed with vLLM. Native and Docker Python 3.12 passed 34 tests each across the affected meter, template, history and runtime suites. Mutation, count drift and unexpected input checks passed. See GPU-K25-008. Rollback by withholding the counts on any changed input. K24 required for live evaluation.
+
+## R09 · win-delay-prep-01 · 2026-12-30 UTC
+
+Windows AI prepared `delayed_history.py`, the operation name and tests on `384f7a6`. A completed wrong-period output first produced an uncertain engine disposition. Limit the typed refusal to validation of an already received result. Actual engine failures keep the existing hold. Native and offline checks passed 34 tests each including five delay controls. Synthetic worker behind real loopback mutual TLS. Two deliveries, three stale denials and two malformed requests rejected before generation. K23 and actual model delay evidence remain open. Roll back by leaving the operator command off.

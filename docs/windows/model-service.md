@@ -253,3 +253,7 @@ The `model_replay --local-history` command checks two independent freezes. Only 
 ### Application token counts for the positive family
 
 Use `python -B -m deploy.windows.positive_meter` on a reviewed Windows checkout to reproduce [the offline counts](../../parallel/gpu/handoffs/K25.md#gpu-k25-008--offline-counts-for-mac-k25-004). The tool checks the original template, projected packets, 70 ordered positions and four compact answers. It uses the pinned tokenizer with no network, accelerator or weights and returns counts only. A changed pin, count, token budget or render disagreement stops the check. Do not supply reconstructed state or reference answers to an inference engine.
+
+### Local delayed delivery for R09
+
+Only after `python -B -m deploy.windows.pilot_gates R09` succeeds, use `python -B -m deploy.windows.delayed_history --local-delay` with the 4B worker idle. Keep the external route off. This synthetic recipient uses a loopback TLS gateway. It pauses after real output validation and before delivery, then changes the recipient's version or grant. The original branch may receive a still-current answer across a fork. A regrant, superseding version or lost receipt must hold a stale answer. An independent fresh control has no optional history. Two invalid metadata controls must fail before dispatch. On error stop, reconcile and preserve receipts. This does not exercise PostgreSQL or confer live application authority. Compare separately to MAC-R09-004.
