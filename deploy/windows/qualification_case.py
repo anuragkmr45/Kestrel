@@ -93,11 +93,11 @@ def measure(tokenizer, compiler, raw):
     """Count actual template, separate engine grammar and independently checked application output."""
     import xgrammar as xgr
     from vllm.v1.structured_output.backend_xgrammar import validate_xgrammar_grammar
-    from .runtime_worker import sampling
+    from .runtime_worker import sampler_schema, sampling
 
     job, messages = checked_render(tokenizer, validate(raw, "adapter"))
     validate_xgrammar_grammar(sampling(job))
-    compiled = compiler.compile_json_schema(job.schema)
+    compiled = compiler.compile_json_schema(sampler_schema(job))
     candidate = dict(fixture.FIXTURES["fixture:t4"], dimensions=[], source=None, population="all_permitted")
     content = fixture.encode(candidate).decode()
     def count(text):

@@ -171,3 +171,7 @@ After the first load withdrawal, isolate the failing measurement without relaxin
 ## R11 and K23 · 2026-12-30
 
 Use the two independently retired and authenticated K21 starts for the R11 comparison as agreed in MAC-R11-002. This preserves the measured cold-start cost without rerunning an unchanged GPU trial. Use an idle, weightless FP8 check. After joint R11, run the six frozen instruction controls in a separate local TLS session following the 109 matched positions to avoid an extra model load. Keep separate denominators, no holdout and no cross-machine grant.
+
+## K23 · Annual edits after the first held output
+
+The isolated diagnosis reproduced an invalid exclusive end. Use the union of both approved annual deltas in the private vLLM sampling grammar. Leave the original rendered decoder and both validators intact. Verify the full MAC-K23-009 grid and wrong-year control before a fresh, separately scored live replay. Never infer a target from the incoming state or turn. Keep all previous holds.

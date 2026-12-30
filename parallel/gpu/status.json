@@ -37,7 +37,7 @@
   },
   "K23": {
     "state": "working",
-    "note": "GPU-K23-009 on 384f7a6. First live history attempt held at turn 3. One match, one invalid output, 107 omissions. Worker retired, no pressure. Diagnose locally. No external effects."
+    "note": "GPU-K23-010. Failure at turn three isolated to invalid exclusive end. Both annual intervals retained. CUDA mask and CPU grid passed. Keep first hold and diagnostic. Need fresh live history, instruction results and peer review."
   },
   "R09": {
     "state": "blocked",
@@ -69,7 +69,7 @@
   },
   "K25": {
     "state": "blocked",
-    "note": "MAC-K25-003 reviewed. win-positive-stop-01 settled one interrupted CPU dispatch with one unknown, nine omitted and no retry or p95. Need K24 and a paired live comparison."
+    "note": "MAC-K25-005 reconciled the 70 template measurements. GPU-K25-009 separates sampler identity. K24, separate authority and paired comparison required."
   },
   "K26": {
     "state": "blocked",

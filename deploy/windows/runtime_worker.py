@@ -3,6 +3,7 @@ import asyncio
 from contextlib import aclosing
 from copy import deepcopy
 from dataclasses import dataclass
+from hashlib import sha256
 from importlib.metadata import version
 import math
 import os
@@ -24,6 +25,9 @@ MAX_LINE = fixture.MAX_BODY + 512
 OUT_CAP = 20_480
 STATS = ("input_tokens", "output_tokens", "first_ns", "total_ns", "prefill_ns", "decode_ns", "engine_queue_ns")
 
+ANNUAL_MASK = "ed2e1b2f24d238366552f79030e566519aeefa17ff0146816a9ad714c10e7dc5"
+PERIODS = (("2024-01-01", "2025-01-01"), ("2025-01-01", "2026-01-01"))
+
 # Internal dispositions only. The HTTP response always remains unavailable.
 INVALID = frozenset({"invalid_output", "invalid_period_start", "invalid_period_end",
                      "invalid_population", "invalid_comparison", "invalid_shape"})
@@ -40,10 +44,9 @@ def rejected_fields(content):
     period = value["period"]
     if type(period) is not dict or set(period) != {"start", "end_exclusive"}:
         return "invalid_shape"
-    years = ("2024-01-01", "2025-01-01")
-    if period["start"] not in years:
+    if all(period["start"] != start for start, _ in PERIODS):
         return "invalid_period_start"
-    if period["end_exclusive"] != ("2025-01-01", "2026-01-01")[years.index(period["start"])]:
+    if (period["start"], period["end_exclusive"]) not in PERIODS:
         return "invalid_period_end"
     if value["population"] not in ("all_permitted", "inherit") or value["top_n"] is not None:
         return "invalid_population"
@@ -122,6 +125,30 @@ def resolve_profile(args):
     return config
 
 
+def sampler_schema(job):
+    """Intersect the reviewed decoder with the legal annual edits, independently of intent.
+
+    Keep both intervals for every eligible input. Never condition on the target,
+    text, old year, language, sequence position or previously observed outputs.
+    The renderer and final validator continue to use the original job schema.
+    """
+    spec = deepcopy(job.schema)
+    if not proposal.year_only(job.context):
+        return spec
+    require(fixture.encode(spec) == fixture.encode(proposal.guided(job.context)))
+    fields = spec["properties"]
+    original = fields["period"]
+    fields["period"] = {"anyOf": [
+        dict(original, properties={"start": {"const": start}, "end_exclusive": {"const": end}})
+        for start, end in PERIODS
+    ]}
+    fields["population"] = {"enum": ["inherit", "all_permitted"]}
+    fields["comparison"] = {"enum": ["none", "inherit"]}
+    fields["top_n"] = {"enum": [None]}
+    require(sha256(fixture.encode(spec)).hexdigest() == ANNUAL_MASK)
+    return spec
+
+
 def sampling(job):
     from vllm.sampling_params import RequestOutputKind, SamplingParams, StructuredOutputsParams
 
@@ -130,7 +157,7 @@ def sampling(job):
     return SamplingParams(n=1, temperature=0, max_tokens=job.output, seed=0,
                           bad_words=[token_budget.PAD],
                           output_kind=RequestOutputKind.CUMULATIVE,
-                          structured_outputs=StructuredOutputsParams(json=deepcopy(job.schema)))
+                          structured_outputs=StructuredOutputsParams(json=sampler_schema(job)))
 
 
 def check_exclusion(params, tokenizer):

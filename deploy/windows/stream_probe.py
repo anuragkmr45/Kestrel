@@ -95,7 +95,7 @@ async def measure(tokenizer, control):
                     and options["reasoning_ended"] is True and sampling.n == 1
                     and sampling.output_kind == RequestOutputKind.CUMULATIVE
                     and sampling.bad_words == [tokenizer.pad_token]
-                    and sampling.max_tokens == job.output and sampling.structured_outputs.json == job.schema,
+                    and sampling.max_tokens == job.output and sampling.structured_outputs.json == runtime_worker.sampler_schema(job),
                     "sdk_input")
             collector = RequestOutputCollector(sampling.output_kind, key)
             if self.mode in processed:

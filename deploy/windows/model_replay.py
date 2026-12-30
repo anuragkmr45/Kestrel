@@ -222,6 +222,7 @@ async def run():
             "resource_or_engine")
     files = stage_model.expected_files()
     report.update(scope="development_period_deltas", saved_state_verified=False, business_scored=False,
+                  sampler_sha256=cases.ANNUAL_MASK,
                   model_revision=stage_model.PIN["revision"], engine_image=gpu_kit.DIGEST,
                   tokenizer_sha256=files["tokenizer.json"]["sha256"],
                   template_blob=files["chat_template.jinja"]["git_blob"], rendered_digest=cases.TOKEN_COUNTS,

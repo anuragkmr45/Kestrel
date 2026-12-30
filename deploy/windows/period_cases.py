@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 
 from . import fixture, history_budget, proposal, qualification_case as seed, token_budget
+from .runtime_worker import ANNUAL_MASK
 
 CHECKPOINTS = (5, 20, 50, 100)
 MIX = ("en",) * 7 + ("hi_en",) * 2 + ("hi",)
@@ -87,10 +88,46 @@ def adverse(candidate):
         yield dict(candidate, **delta)
 
 
+def verify_annual_sampler(job, compiled, tokenizer, value, target):
+    """MAC-K23-009. Exhaust the independent diagnostic grid, never use its values as model input."""
+    from itertools import product
+
+    from jsonschema import Draft202012Validator, FormatChecker
+    import xgrammar as xgr
+    from .runtime_worker import sampler_schema
+
+    original = Draft202012Validator(job.schema, format_checker=FormatChecker())
+    allowed = Draft202012Validator(sampler_schema(job), format_checker=FormatChecker())
+    admitted = exact = other = 0
+    for start, end, population, comparison, count in product(
+            (2024, 2025), (2025, 2026), ("inherit", "all_permitted", "fixed", "rank"),
+            ("none", "inherit", "prior_year"), (None, 1)):
+        sample = dict(value, period=dict(start=f"{start}-01-01", end_exclusive=f"{end}-01-01"),
+                      population=population, comparison=comparison, top_n=count)
+        seed.check(original.is_valid(sample), "decoder_contract")
+        expected = (end == start + 1 and population in ("inherit", "all_permitted")
+                    and comparison in ("none", "inherit") and count is None)
+        data = fixture.encode(sample).decode()
+        tokens = tokenizer.encode(data, add_special_tokens=False)
+        matcher = xgr.GrammarMatcher(compiled, terminate_without_stop_token=True)
+        masked = all(matcher.accept_token(i) for i in tokens) and matcher.is_terminated()
+        seed.check(allowed.is_valid(sample) == masked == expected, "annual_mask")
+        try:
+            proposal.guard(job.context, sample)
+        except fixture.Rejected:
+            seed.check(not expected, "expected_accepted")
+        else:
+            seed.check(expected, "protected_edit")
+            admitted += 1
+            exact += int(start == target)
+            other += int(start != target)
+    seed.check((admitted, exact, other) == (8, 4, 4), "annual_choices")
+
+
 def measure(tokenizer, compiler, control):
     import xgrammar as xgr
     from vllm.v1.structured_output.backend_xgrammar import validate_xgrammar_grammar
-    from .runtime_worker import sampling
+    from .runtime_worker import sampler_schema, sampling
 
     cases = frozen(control)
     counts, recent = [], []
@@ -98,11 +135,14 @@ def measure(tokenizer, compiler, control):
     for case in cases:
         job, _ = seed.checked_render(tokenizer, case.payload)
         seed.check(job.output == 2048 and job.context["state"]["excluded"] == ["e8"], "protected_fields")
+        seed.check(sha256(fixture.encode(sampler_schema(job))).hexdigest() == ANNUAL_MASK, "sampler_drift")
         if compiled is None:
             validate_xgrammar_grammar(sampling(job))
-            compiled = compiler.compile_json_schema(job.schema)
+            compiled = compiler.compile_json_schema(sampler_schema(job))
         value = dict(fixture.FIXTURES["fixture:t4"], population="all_permitted", source=None, dimensions=[],
                      period=calendar(case.target))
+        if case.group == "history" and case.position in (2, 3):
+            verify_annual_sampler(job, compiled, tokenizer, value, case.target)
         output = fixture.encode(value).decode()
         ids = tokenizer.encode(output, add_special_tokens=False)
         matcher = xgr.GrammarMatcher(compiled, terminate_without_stop_token=True)

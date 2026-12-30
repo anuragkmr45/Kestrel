@@ -65,7 +65,7 @@ def packets(raw):
 
 def measure(tokenizer, compiler, raw):
     from vllm.v1.structured_output.backend_xgrammar import validate_xgrammar_grammar
-    from .runtime_worker import sampling
+    from .runtime_worker import sampler_schema, sampling
 
     rendered, recent = [], []
     for index, packet in enumerate(packets(raw), 1):
@@ -75,7 +75,7 @@ def measure(tokenizer, compiler, raw):
                    and prep.context["editable"] == ["period"] and prep.output == 2048, "membership")
         validate_xgrammar_grammar(sampling(prep))
         if index == 1:  # checked_render verifies the same sealed decoder for every input.
-            compiler.compile_json_schema(prep.schema)
+            compiler.compile_json_schema(sampler_schema(prep))
         rendered.append(len(prep.ids))
         recent.append(prep.sections[history_budget.SECTION])
     return report(dict(requests=REQUESTS, rendered=rendered, recent=recent, output_reserve=2048))

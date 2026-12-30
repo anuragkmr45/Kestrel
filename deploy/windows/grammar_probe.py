@@ -53,7 +53,7 @@ def core_request(task, tokenizer, job):
     require(decoded.external_req_id == external and decoded.request_id == task.request_id
             and decoded.request_id != external
             and decoded.reasoning_ended is True and decoded.prompt_token_ids == job.ids
-            and decoded.mm_features is None and params.structured_outputs.json == job.schema
+            and decoded.mm_features is None and params.structured_outputs.json == worker.sampler_schema(job)
             and params.max_tokens == job.output and params.temperature == 0 and params.n == 1)
     worker.check_exclusion(params, tokenizer)
     return Request.from_engine_core_request(decoded, block_hasher=None)
@@ -153,7 +153,7 @@ def measure(config, task, tokenizer, job):
     text = fixture.encode(candidate).decode()
     tokens = tokenizer.encode(text, add_special_tokens=False)
     require(worker.proposal.validate_output(job, tokenizer, text, len(tokens), "stop") == candidate)
-    require(task.prompt_token_ids == job.ids and task.sampling_params.structured_outputs.json == job.schema)
+    require(task.prompt_token_ids == job.ids and task.sampling_params.structured_outputs.json == worker.sampler_schema(job))
     start = monotonic_ns()
     request = core_request(task, tokenizer, job)
     manager = StructuredOutputManager(config)

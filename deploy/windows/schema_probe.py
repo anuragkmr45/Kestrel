@@ -27,11 +27,11 @@ def verify_controls(tokenizer, compiler):
         require(not unsupported(job.schema), name + "_unsupported")
         params = runtime_worker.sampling(job)
         require(params.n == 1 and params.max_tokens == 2048 and params.temperature == 0
-                and params.structured_outputs.json == job.schema
+                and params.structured_outputs.json == runtime_worker.sampler_schema(job)
                 and params.structured_outputs.json is not job.schema,
                 "sampling_profile")
         validate_xgrammar_grammar(params)
-        compiled = compiler.compile_json_schema(job.schema)
+        compiled = compiler.compile_json_schema(runtime_worker.sampler_schema(job))
         match = xgr.GrammarMatcher(compiled, terminate_without_stop_token=True)
         content = fixture.encode(expected).decode()
         tokens = tokenizer.encode(content, add_special_tokens=False)

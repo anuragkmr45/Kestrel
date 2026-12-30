@@ -6,7 +6,7 @@ from hashlib import sha256
 import unittest
 from unittest.mock import patch
 
-from deploy.windows import development_cases, fixture, period_cases as cases, proposal, schema_probe
+from deploy.windows import development_cases, fixture, period_cases as cases, proposal, runtime_worker as worker, schema_probe
 
 
 def control():
@@ -54,6 +54,52 @@ class Projection(unittest.TestCase):
             self.assertEqual(cases.misses(frame, dict(expected(frame.target), population="inherit",
                                                        comparison="inherit")), ())
         self.assertNotIn("conditions", repr(self.frames))
+
+    def test_mask_is_detached_target_independent_and_never_replaces_the_renderer(self):
+        for frame in self.frames:
+            context = proposal.servable(frame.payload)
+            schema = proposal.guided(context)
+            original = fixture.encode(schema)
+            self.assertEqual(sha256(original + b"\n").hexdigest(), cases.seed.HASHES["decoder"])
+            job = proposal.Job(context, 2048, [], schema, {})
+            spec = worker.sampler_schema(job)
+            self.assertEqual(sha256(fixture.encode(spec)).hexdigest(), cases.ANNUAL_MASK)
+            fields = spec["properties"]
+            periods = fields["period"]["anyOf"]
+            self.assertEqual([{k: v["const"] for k, v in p["properties"].items()} for p in periods],
+                             [cases.calendar(2024), cases.calendar(2025)])
+            self.assertEqual(fields["population"], {"enum": ["inherit", "all_permitted"]})
+            self.assertEqual(fields["comparison"], {"enum": ["none", "inherit"]})
+            self.assertEqual(fields["top_n"], {"enum": [None]})
+            fields["dimensions"]["const"].append("e2")
+            self.assertEqual(fixture.encode(job.schema), original)
+
+    def test_no_target_in_mask_and_no_credit_for_opposite_period(self):
+        for frame in self.frames[:2]:
+            for year in (2024, 2025):
+                for population in ("all_permitted", "inherit"):
+                    for comparison in ("none", "inherit"):
+                        candidate = dict(expected(year), population=population, comparison=comparison)
+                        self.assertEqual(cases.misses(frame, candidate), () if year == frame.target else ("period",))
+                bad = dict(expected(year), period=dict(cases.calendar(year), end_exclusive="2025-06-01"))
+                with self.assertRaises(fixture.Rejected):
+                    cases.misses(frame, bad)
+
+    def test_changed_decoder_is_held_and_other_actions_keep_their_original_grammar(self):
+        base = proposal.servable(self.packet)
+        edited = proposal.guided(base)
+        edited["additionalProperties"] = True
+        with self.assertRaisesRegex(RuntimeError, "unavailable"):
+            worker.sampler_schema(proposal.Job(base, 2048, [], edited, {}))
+        original = proposal.guided(base)
+        with patch.object(worker, "PERIODS", worker.PERIODS[:1]), self.assertRaisesRegex(RuntimeError, "unavailable"):
+            worker.sampler_schema(proposal.Job(base, 2048, [], original, {}))
+        for _, context, _ in development_cases.controls():
+            if not proposal.year_only(context):
+                schema = proposal.guided(context)
+                copy = worker.sampler_schema(proposal.Job(context, 2048, [], schema, {}))
+                self.assertEqual(copy, schema)
+                self.assertIsNot(copy["properties"], schema["properties"])
 
     def test_freeze_detects_omission_reorder_language_or_state_change(self):
         pin = cases.digest(self.frames)

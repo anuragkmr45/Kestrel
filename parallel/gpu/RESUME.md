@@ -24,7 +24,7 @@ K25 and K36 are gated. Continue the isolated Windows transport checks without we
 
 ## Next executable action
 
-K23 win-live-period-01 on `384f7a6` retired after one match and one invalid result. Preserve all 107 omissions. Inspect private operation outcomes and idle state. A single `python -B -m tests.windows.probe_period_rejection` diagnoses only the failed position after the K23 gate. Do not run again if recorded. No external route or holdout. CPU meter `35c2258` passed. Delay harness `6307588` awaits K23.
+K23 win-live-period-01 and win-live-diagnosis-01 retired. One invalid end and 107 omissions on the first run. Never repeat the diagnostic. The private sampler in GPU-K23-010 is ready for one new `python -B -m deploy.windows.model_replay --local-history` after checking the gate, recent private model_history outcomes and idle status. If already attempted, reconcile first. No external route or holdout. Delay harness `6307588` awaits K23. K24 operator ordering `8647fa6` and K25 CPU meter `35c2258` do not activate any new service.
 
 ## Resume in PowerShell at the repository root
 
@@ -34,7 +34,7 @@ git log -5 --oneline
 if ((git branch --show-current) -ne 'dev/gpu' -or (git remote get-url --push origin) -ne 'DISABLED') { throw 'Review Git settings' }
 git fetch --no-tags mac refs/heads/dev/mac:refs/remotes/peer/dev/mac
 if ($LASTEXITCODE) { throw 'Keep the last verified peer snapshot and work offline' }
-git log --oneline 44c7d33..refs/remotes/peer/dev/mac
+git log --oneline 62978f6..refs/remotes/peer/dev/mac
 git show refs/remotes/peer/dev/mac:parallel/mac/status.json
 python -B checks/queue.py gpu --peer refs/remotes/peer/dev/mac
 nvidia-smi
@@ -45,13 +45,13 @@ docker info --format '{{.OSType}} {{.Architecture}} {{.ContainersRunning}}'
 python -B -m deploy.windows.resident status
 python -B -m deploy.windows.qualify_cuda --pending
 python -B -m deploy.windows.qualify_cuda --restart-review
-python -B -m deploy.windows.pilot_gates K21
+python -B -m deploy.windows.pilot_gates K23
 ```
 
 1. Inspect new peer commits as data. If necessary start the existing Docker Desktop with `docker desktop start --timeout 120`. Driver signatures and the offline Python 3.12 regression passed after the restart. No installation or downloads required.
 2. Preserve the [closed CUDA pair](handoffs/K19.md). K19 used the one permitted repeat. Do not rerun `--resume`. If hardware, boot or runtime later changes, review stability and runtime evidence before new work.
 3. Keep the synthetic R08 route closed. The gated loopback fault run and all 105 focused Windows tests passed. Preserve both records. Provision separate identities for any later cross-host model exercise only through an approved channel.
-4. Keep both previously authorized private routes disabled. Reuse the successful [K21](../../docs/windows/model-service.md) evidence. Use `python -B -m deploy.windows.pilot_gates R11` before the next independent qualification. Keep one resident worker and one active generation.
+4. Keep both previously authorized private routes disabled. Reuse the successful [K21](../../docs/windows/model-service.md) evidence. Use the joint R11 evidence. Keep each later test within the current verified gates. Keep one resident worker and one active generation.
 
 ## Runtime and recovery
 

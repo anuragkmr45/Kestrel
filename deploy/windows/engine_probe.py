@@ -58,7 +58,7 @@ def measure(*, cache=False, mask=False):
         sampling = task.sampling_params
         worker.require(task.prompt_token_ids == job.ids and len(job.ids) == count and task.mm_features is None
                        and sampling.n == 1 and sampling.max_tokens == job.output == 2048
-                       and sampling.structured_outputs.json == job.schema)
+                       and sampling.structured_outputs.json == worker.sampler_schema(job))
         worker.check_exclusion(sampling, tokenizer)
         if job is standard:
             reference = task
