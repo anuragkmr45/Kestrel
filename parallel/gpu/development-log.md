@@ -945,3 +945,7 @@ Windows AI on `e4e2fa7` plus `model_replay.py` and tests. Separate six fixed dev
 ## R11 · win-fallback-01 · 2026-12-30 UTC
 
 Windows AI at `67459e9` reviewed K21, K22, frozen Mac evidence through `adb4e02`, distinct bound receipts and the unchanged model and control paths. `pilot_gates R11`, `fallback_review --commit`, `runtime_check --device --fp8` and `resident status` passed. GPU-R11-003 compares matched controls and measurements. The aborted first pairing is excluded. Temporary access remains removed, no worker pending. See the compatibility guide for measured recovery and failure actions. Return the combined disposition before K23. MAC-K24-006 and MAC-K25-004 reviewed for Windows-side preparation.
+
+## R11 · win-fallback-join-01 · 2026-12-30 UTC
+
+Windows AI on `6a91573` reviewed Mac `cfbbcc4`. MAC-R11-003 matches GPU-R11-003 and closes R11. No optional purchase, acquisition or new service. MAC-K33-003 may reuse the successful K21 trace. MAC-K23-008 confirms the Mac application rejected the three compound requests before admission and the three summary edits before saving. Windows measures a different boundary with fixed edit rights. Next run the gated Windows K23 controls from a clean tree.

@@ -32,12 +32,12 @@
     "note": "Joint K22 accepted at Mac 322caad. Windows 29a93ed matched all ten paths. Dense skipped under D05. Mac b36d830 accepted CPU token counts from GPU 1de883d including the 6144 boundary. K21 still owns engine parity. GPU-K22-002 accepted the v2 evidence supplement at f799abb."
   },
   "R11": {
-    "state": "working",
-    "note": "GPU-R11-003. Two clean 4B starts. Fallback matches MAC-R11-002. Two native FP8 controls passed without weights. Await joint Mac disposition."
+    "state": "verified",
+    "note": "GPU-R11-004. Windows 6a91573 and Mac cfbbcc4 match on two clean 4B starts, six retrieval paths, four abstentions, rollback and two native FP8 controls. No optional weights."
   },
   "K23": {
-    "state": "blocked",
-    "note": "K21 verified. Await joint R11. 67459e9 adds separate instruction controls to the original 109 positions. 50 tests per host environment. Live replay pending."
+    "state": "working",
+    "note": "Joint R11 passed. MAC-K23-008 matched the six adverse inputs. Gate then replay the existing 109 positions plus separate six controls on 67459e9. No holdout."
   },
   "R09": {
     "state": "blocked",
@@ -65,7 +65,7 @@
   },
   "K33": {
     "state": "blocked",
-    "note": "K24 pending. MAC-K33-002 accepted Windows CPU evidence at f799abb. win-observation-01 matched 400 CPU successes, 108 interrupted calls and 12 replacements. Local cleanup outlasted caller timeout on both platforms. Need paired trace, measured GPU operation and outage."
+    "note": "GPU-K33-004 and MAC-K33-003 agree on successful paired trace, 839 samples. Retain win-observation-01 CPU withdrawal and queue controls. K24, outage and incident evidence pending."
   },
   "K25": {
     "state": "blocked",
