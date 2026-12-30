@@ -50,9 +50,10 @@ def clock(before, remote, after, elapsed):
     return after
 
 
-def runtime(run, raw, now, sampler, *, restarted=None):
+def runtime(run, raw, now, sampler, *, restarted=None, series=False):
     stamp(now)
-    checked = private_record.envelope("runtime", run, raw, now)
+    require(not series or restarted is None, "series_has_no_replacement")
+    checked = private_record.envelope("runtime", run, raw, now, series=series)
     envelope = fixture.decode(checked, MAXIMUM)
     require(sampler == runtime_worker.ANNUAL_MASK, "sampler_changed")
     envelope["sampler_sha256"] = sampler

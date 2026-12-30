@@ -57,7 +57,7 @@
   },
   "K36": {
     "state": "working",
-    "note": "MAC-K36-009. Human testing has priority. Both separately approved grants inactive until Mac idle, local verification, separate effective UAC and explicit handoffs. No sharing with the human session."
+    "note": "GPU-K36-012 full and prefix CPU checks passed. MAC-K36-009. Both live grants require a new Mac idle notice after human testing, separate effective UAC and activation. Retain the earlier breach."
   },
   "K30": {
     "state": "verified",

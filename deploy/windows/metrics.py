@@ -141,21 +141,30 @@ class ResourcePeaks:
             else:
                 self.window.add(host, device, now)
 
-    @asynccontextmanager
-    async def interval(self):
-        """One benchmark stage shares the lifetime sampler. Include its last pre-stage reading."""
+    def begin_interval(self):
+        """Open one interval on this sampler, even when its endpoints are separate HTTP handlers."""
         require(self.window is None and self.previous and not self.fault and not self.pressure,
                 "invalid_sample_window")
         current = ResourcePeaks()
         current.window_start = monotonic_ns()
         current._baseline(self)
         self.window = current
+        return current
+
+    def end_interval(self, current):
+        require(current is not None and self.window is current, "wrong_sample_window")
+        self.window = None
+        current.fault |= self.fault
+        current.pressure |= self.pressure
+
+    @asynccontextmanager
+    async def interval(self):
+        """One benchmark stage shares the lifetime sampler. Include its last pre-stage reading."""
+        current = self.begin_interval()
         try:
             yield current
         finally:
-            self.window = None
-            current.fault |= self.fault
-            current.pressure |= self.pressure
+            self.end_interval(current)
 
     def public(self):
         if not self.samples:

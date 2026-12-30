@@ -1,12 +1,52 @@
-"""Restricted K25 family or single K32 browser comparison. No public launcher or automatic activation."""
+"""Restricted K25, K32 and K36 serial comparisons. No public launcher or automatic activation."""
 import asyncio
 from datetime import UTC, datetime
 from time import monotonic, monotonic_ns
 
 from . import (comparison_record, fixture, gateway, live_endpoint, metrics, model_service, observations,
-               period_cases, pilot_gates, positive_cases as cases, private_endpoint, private_record,
-               proposal, qualification_case, resident, runtime_worker, termination_record as wire, worker_pipe)
+               period_cases, pilot_gates, positive_cases as cases, positive_review as review,
+               private_endpoint, private_record, proposal, qualification_case, resident, runtime_worker, termination_record as wire, worker_pipe)
 from .gpu_kit import require
+
+
+class Waves:
+    """Only the authenticated model wave of each K36 group. Mac owns the full browser measurements."""
+    def __init__(self, peaks):
+        self.peaks = peaks
+        self.current = None
+        self.rows = []
+        self.issued = 0
+        self.running = 0
+        self.waiting = 0
+
+    def begin(self, position):
+        if self.current is None:
+            require(len(self.rows) < len(review.SERIES) and position == self.issued,
+                    "stage_order")
+            self.running = self.waiting = 0
+            self.current = self.peaks.begin_interval()
+
+    def observe(self, gate):
+        require(self.current is not None and gate.running == 1 and gate.depth == 0, "load_concurrency")
+        self.running = max(self.running, gate.running)
+        self.waiting = max(self.waiting, gate.depth)
+        self.issued += 1
+
+    def finish(self, drained, *, stop=False):
+        if self.current is None:
+            return True
+        users = review.SERIES[len(self.rows)]
+        end = sum(review.SERIES[:len(self.rows) + 1])
+        if not stop and drained < 2 * end:
+            return True
+        at = monotonic_ns()
+        self.peaks.end_interval(self.current)
+        complete = not stop and drained == 2 * end and self.issued == end
+        report = self.current.stage_report(at)
+        self.rows.append(dict(users=users, complete=complete, peak_running=self.running,
+                              peak_waiting=self.waiting, **report))
+        self.current = None
+        return complete and report["covered"] and report["full_cpu_intervals"] > 0
 
 
 class Comparison(gateway.Gateway):
@@ -15,10 +55,13 @@ class Comparison(gateway.Gateway):
     def __init__(self, window, backend, peaks, raw, *, trial="K25"):
         require(type(backend) is worker_pipe.Backend and not backend.stats and not backend.stats_dropped,
                 "fresh_worker")
-        require(trial in ("K25", "K32"), "comparison_scope")
-        if trial == "K32":
-            controls = [qualification_case.validate(raw, "adapter")]
-            self.rendered = (400,)
+        require(trial in ("K25", "K32", "K36"), "comparison_scope")
+        self.waves = Waves(peaks) if trial == "K36" else None
+        if trial in ("K32", "K36"):
+            count = review.POSITIONS if trial == "K36" else 1
+            controls = [qualification_case.validate(raw, "adapter")] * count
+            self.rendered = (400,) * count
+            raw = raw * count
         else:
             controls = cases.packets(raw)
             self.rendered = cases.RENDERED
@@ -71,6 +114,8 @@ class Comparison(gateway.Gateway):
                     or not all(self.validated)):
                 self.freeze()
                 raise fixture.Rejected("unavailable", 503)
+            if self.waves:
+                self.waves.begin(len(self.keys))
             self.keys.append(request.key)
         return await super().execute(request, reader, deadline)
 
@@ -80,6 +125,8 @@ class Comparison(gateway.Gateway):
         finally:
             # A denied or disconnected caller cannot reopen the same position.
             if self._drained != self.accepted or self.responses != self.accepted:
+                self.freeze()
+            if self.waves and not self.waves.finish(self._drained, stop=self.stopped):
                 self.freeze()
 
     def decode(self, raw):
@@ -102,6 +149,8 @@ class Comparison(gateway.Gateway):
             if position in self.generated:
                 self.freeze()
                 raise fixture.Rejected("unavailable", 503)
+            if self.waves:
+                self.waves.observe(self.gate)
             self.generated.add(position)
             answer = await action()
             # A completed command with a different measured input must withhold its answer.
@@ -114,7 +163,7 @@ class Comparison(gateway.Gateway):
                 raise fixture.Rejected("unavailable", 503)
             model_service.last_stat(self.backend, position + 1, self.rendered[position])
             decision = proposal.verify(payload, answer)
-            if self.trial == "K32":
+            if self.trial in ("K32", "K36"):
                 correct = qualification_case.assess(decision)
             else:
                 context = proposal.servable(payload)
@@ -136,7 +185,10 @@ class Comparison(gateway.Gateway):
         require(len(serving) == self.gate.dispatched and len(serving) <= self.count, "dispatch_measurement")
         timings = [[round(t * 1000) if t is not None else None
                     for t in (r.wait_ms, r.service_ms, r.settled_ms)] for r in serving]
-        return dict(intervals=timings, engine_us=[[round(v["first_ns"] / 1000), round(v["total_ns"] / 1000)]
+        if self.waves:
+            self.waves.finish(self._drained, stop=True)
+        return dict(**({"waves": self.waves.rows} if self.waves else {}),
+                    intervals=timings, engine_us=[[round(v["first_ns"] / 1000), round(v["total_ns"] / 1000)]
                                                  for v in observed],
                     transport={k: comparison[k] for k in comparison_record.CLOSE} if comparison else None,
                     token_mismatches=self.token_mismatches, invalid_inputs=self.backend.invalid_inputs, invalid_outputs=self.backend.invalid_outputs,
@@ -149,7 +201,7 @@ class Comparison(gateway.Gateway):
 
 
 def settings(trial):
-    require(trial in ("K25", "K32"), "comparison_scope")
+    require(trial in ("K25", "K32", "K36"), "comparison_scope")
     pilot_gates.check(trial)
     return private_endpoint.configured(model=True, trial=trial)
 
@@ -215,13 +267,14 @@ async def paired(service, channel):
         channel.emit(wire.frame(dict(held=True)))
     await service.backend.check()
     authority(service)
-    return dict(observed, closed=matched, held=not matched)
+    complete = comparison is not None and comparison["transport_complete"]
+    return dict(observed, closed=matched, held=not (matched and complete))
 
 
 async def run(channel, *, trial="K25"):
     """Entry only from an independent restricted operator. Neither CLI nor provisioner."""
     config = settings(trial)
-    raw = fixture.encode(qualification_case.read()) + b"\n" if trial == "K32" else cases.read()
+    raw = fixture.encode(qualification_case.read()) + b"\n" if trial in ("K32", "K36") else cases.read()
     watch = model_service.Watch()
     async with (live_endpoint.watch_authority(config, watch) as permission,
                 metrics.monitor(required=True, active=watch.withdraw) as peaks):
@@ -232,8 +285,9 @@ async def run(channel, *, trial="K25"):
             _, folder, stamps = await asyncio.to_thread(settings, trial)
             require((folder, stamps) == config[1:], "configuration_changed")
             await backend.check()
-            window = live_endpoint.Window(*config, monotonic() + 300)
-            require((window.settings.expires_at - datetime.now(UTC)).total_seconds() > 365,
+            duration, reserve = (450, 490) if trial == "K36" else (300, 365)
+            window = live_endpoint.Window(*config, monotonic() + duration)
+            require((window.settings.expires_at - datetime.now(UTC)).total_seconds() > reserve,
                     "insufficient_listener_time")
             service = Comparison(window, backend, peaks, raw, trial=trial)
             private_record.runtime(window, backend.run_id)

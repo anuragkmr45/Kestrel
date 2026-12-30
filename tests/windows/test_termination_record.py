@@ -90,6 +90,26 @@ class Frames(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.close(**change)
 
+    def test_new_series_limit_is_exclusive_to_the_nonreplacement_frame(self):
+        now = self.dates[6]
+
+        def envelope(seconds, **options):
+            data = dict(private_record.pins(), expires_at=(now + timedelta(seconds=seconds)).isoformat(),
+                        run_id=self.replacement)
+            return wire.runtime(self.next, fixture.encode(data), now, runtime_worker.ANNUAL_MASK, **options)
+
+        for seconds in (420.001, 450):
+            self.assertTrue(envelope(seconds, series=True))
+            with self.assertRaisesRegex(ValueError, "runtime_window"):
+                envelope(seconds)
+            with self.assertRaisesRegex(ValueError, "series_has_no_replacement"):
+                envelope(seconds, series=True, restarted=now)
+        for seconds in (300, 420, 450.001):
+            with self.assertRaisesRegex(ValueError, "runtime_window"):
+                envelope(seconds, series=True)
+        with self.assertRaisesRegex(ValueError, "runtime_scope"):
+            envelope(445, series=1)
+
     def test_runtime_pin_is_separate_from_both_envelopes_and_model_request(self):
         run = self.next
         data = dict(private_record.pins(), expires_at=(self.dates[0]+timedelta(seconds=200)).isoformat(),

@@ -11,6 +11,8 @@ MAX_ATTEMPTS = json.loads((fixture.ROOT / "contracts/workflow.json").read_bytes(
     "model_transport_attempts_per_turn"]
 UNRESOLVED = {"issued", "unknown"}
 TERMINAL = {"answered", "not_sent", "invalid", "rejected"}
+SERIES = (1, 5, 10, 20)
+POSITIONS = sum(SERIES)
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -24,7 +26,7 @@ class Receipt:
     runtime_id: UUID
 
     def check(self, *, positions=cases.COUNT):
-        require(type(positions) is int and 1 <= positions <= 20
+        require(type(positions) is int and (1 <= positions <= 20 or positions == POSITIONS)
                 and type(self.position) is int and 1 <= self.position <= positions
                 and type(self.transport) is int and 1 <= self.transport <= MAX_ATTEMPTS
                 and type(self.runtime_id) is UUID and self.runtime_id.int
@@ -56,8 +58,10 @@ def checked_window(service, receipts, runtime_id, positions):
 
 def compare(service, receipts, runtime_id, *, positions=cases.COUNT):
     """The local service fixes the count before any admission. A missing suffix cannot shorten it."""
-    require(type(positions) is int and positions in (1, cases.COUNT)
-            and (positions == cases.COUNT or getattr(service, "count", None) == 1), "comparison_scope")
+    series = getattr(service, "trial", None) == "K36"
+    require(type(positions) is int and positions in (1, cases.COUNT, POSITIONS)
+            and positions == getattr(service, "count", cases.COUNT)
+            and series == (positions == POSITIONS), "comparison_scope")
     window, counts = checked_window(service, receipts, runtime_id, positions)
     clean = (counts["covered"] and not counts["unattributed"] and not counts["reconciliation_required"])
     active = all(r.runtime_id == runtime_id for r in receipts)

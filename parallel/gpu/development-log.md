@@ -1077,3 +1077,9 @@ After K21, K25 and R11, 6b5a4ff executed the first measured 9B comparison. The a
 ## K35, K36 and human testing
 
 Updated status, checkpoint, interventions and handoffs. Windows OPS reviewed MAC-K35-011 and independently checked its counter window using 25 positive and 575 negative controls. See GPU-K35-014 for limits. The owner deferred clean-host work. No carrier or deployment changes. MAC-K36-008/009 through d67d4a9 place the human workspace first. Both K36 operators stay inactive pending a new idle notice. GPU-HUMAN-001 proposes a separate, time-limited annual follow-up interface using the existing Mac projection. No identity, rule or live session created. Prepare offline controls next.
+
+## K36 · Bounded series controls, no load permission
+
+After K29, K32, K33 and R07, extended positive_endpoint.py, positive_review.py, comparison_record.py, private_record.py, termination_record.py, metrics.py and Test-KestrelIdentityStore.ps1. Each authenticated model wave now keeps its own sampling boundary and actual dispatch counters. The short control windows remain separate. test_positive_endpoint.py and test_termination_record.py cover successful and early closure, receipt mismatches, a missing sample and listener reserves. PowerShell parsing and 136 native focused checks passed. python -B deploy/windows/checks_image.py test passed the verifier and 755 tests with 28 skipped and no failures.
+
+The private forwarding check exposed a prior 4 KiB write limit. Increased only the load receipt transfer. Isolated full and partial readback with the fixed supervisor passed. The generated nanosecond fixture also triggered the intended implausible-throughput hold. Preserved that negative check and used bounded simulated times for the shape test. No user traffic, operator provisioning, enrollment or GPU work. GPU-K36-012 and win-load-serial-01. Keep both grants inactive under MAC-K36-009. Human profile preparation next.

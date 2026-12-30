@@ -9,7 +9,7 @@ from pathlib import Path
 import secrets
 import shutil
 import tempfile
-from time import monotonic
+from time import monotonic, monotonic_ns
 import unittest
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -283,6 +283,115 @@ class FrozenService(unittest.IsolatedAsyncioTestCase):
         self.worker.backend.exchange = self.worker.exchange
         self.service = trial.Comparison(self.window, self.worker.backend, metrics.ResourcePeaks(), raw, trial="K32")
         return raw
+
+    def sample(self, peaks):
+        # Deterministic CPU counters. Absolute sample times come from this test process.
+        tick = 1 if peaks.previous is None else peaks.previous[0] + 1
+        peaks.add((tick, 2, 20_000 * tick, 10_000 * tick, 32 * 2**30, 16 * 2**30),
+                  (20000, 4000, 67), monotonic_ns())
+
+    async def load_run(self, count, state, *, dangling=False, short=False):
+        self.browser()
+        channel = Channel()
+        settings = replace(self.window.settings, expires_at=datetime.now(UTC) + timedelta(seconds=600))
+        original = self.worker.backend.exchange
+
+        async def observed(packet):
+            if packet["op"] == "generate":
+                self.sample(self.service.peaks)
+                if not short:
+                    self.sample(self.service.peaks)
+            return await original(packet)
+
+        self.worker.backend.exchange = observed
+        async with self.supervised(channel, settings), asyncio.timeout(20):
+            task = asyncio.create_task(trial.run(channel, trial="K36"))
+            message = await channel.outgoing.get()
+            self.assertTrue(message["ready"])
+            self.assertLessEqual(self.service.window.end - monotonic(), 450)
+            self.assertGreater(self.service.window.end - monotonic(), 420)
+            self.sample(self.service.peaks)
+            for i in range(count + int(dangling)):
+                key = str(uuid4())
+                self.assertEqual(await self.call(channel.address, key), 200)
+                self.receipt(key)
+                if i == count:
+                    break
+                self.assertEqual(await self.call(channel.address, key, 0), 200)
+                self.receipt(key, status="answered")
+            response = self.frame(state)
+            channel.incoming.put_nowait(response)
+            close = await channel.outgoing.get()
+            if "held" not in close:
+                self.assertEqual(close["receipts_sha256"], sha256(fixture.encode(self.rows)).hexdigest())
+                channel.incoming.put_nowait(True)
+            result = await task
+        self.assertEqual(self.worker.calls.count("generate"), count)
+        self.assertTrue(result["retired"] and self.worker.backend.retired)
+        self.assertIsNone(self.service.peaks.window)
+        self.assertNotIn(key, str(result))
+        return result, close, response
+
+    async def test_four_serial_groups_require_all_pairs_and_fresh_counters(self):
+        result, close, raw = await self.load_run(36, "compared_pending")
+        self.assertEqual(tuple(close[k] for k in record.CLOSE), (True, 36, 72, 36, 0, 0, 0, True, True))
+        self.assertTrue(result["closed"] and not result["held"])
+        self.assertEqual((result["validated"], result["matches"], result["measured"]), (36, 36, 36))
+        self.assertEqual([r["users"] for r in result["waves"]], [1, 5, 10, 20])
+        for row in result["waves"]:
+            self.assertTrue(row["complete"] and row["covered"])
+            self.assertEqual((row["peak_running"], row["peak_waiting"]), (1, 0))
+            self.assertGreater(row["full_cpu_intervals"], 0)
+        self.assertTrue(record.BOUND < len(raw) <= record.SERIES_BOUND + 1)
+        with self.assertRaisesRegex(ValueError, "result_bound"):
+            record.read(raw)
+        with self.assertRaisesRegex(ValueError, "result_bound"):
+            record.read(raw + b" " * 16384, positions=36)
+        with self.assertRaisesRegex(ValueError, "comparison_scope"):
+            record.review.compare(self.service, [], self.run, positions=10)
+        changed = list(self.rows)
+        changed[-1] = changed[-1] | dict(key=changed[-3]["key"])
+        wrong = fixture.encode(dict(result="compared_pending", receipts=changed)) + b"\n"
+        bad, ack = record.compare(self.service, self.service.run, wrong)
+        self.assertIsNone(ack)
+        self.assertFalse(bad["transport_complete"])
+
+    async def test_controlled_stop_reconciles_prefix_without_conferring_success(self):
+        result, close, _ = await self.load_run(6, "held_reconcile")
+        self.assertEqual(tuple(close[k] for k in record.CLOSE), (False, 6, 12, 6, 0, 30, 0, True, True))
+        self.assertTrue(result["closed"] and result["held"])
+        self.assertEqual(len(result["waves"]), 2)
+        claim = self.frame("compared_pending")
+        _, ack = record.compare(self.service, self.service.run, claim)
+        self.assertIsNone(ack)
+
+    async def test_unpaired_probe_is_held_with_exact_omissions(self):
+        result, close, _ = await self.load_run(1, "held_reconcile", dangling=True)
+        self.assertEqual(close, {"held": True})
+        self.assertTrue(result["held"] and not result["closed"])
+        self.assertEqual((result["transport"]["arrivals"], result["transport"]["omitted"]), (3, 35))
+        self.assertFalse(result["waves"][-1]["complete"])
+
+    async def test_missing_cpu_delta_prevents_growth(self):
+        result, _, _ = await self.load_run(1, "held_reconcile", short=True)
+        self.assertTrue(self.service.stopped and result["held"])
+        self.assertEqual(result["waves"][0]["full_cpu_intervals"], 0)
+
+    async def test_load_authority_requires_its_own_store_and_reserve(self):
+        with (patch.object(trial.pilot_gates, "check") as gate,
+              patch.object(trial.private_endpoint, "configured") as cfg):
+            trial.settings("K36")
+            gate.assert_called_once_with("K36")
+            cfg.assert_called_once_with(model=True, trial="K36")
+            with self.assertRaisesRegex(ValueError, "comparison_scope"):
+                trial.settings("K36-fault")
+        self.browser()
+        channel = Channel()
+        settings = replace(self.window.settings, expires_at=datetime.now(UTC) + timedelta(seconds=490))
+        async with self.supervised(channel, settings):
+            with self.assertRaisesRegex(ValueError, "insufficient_listener_time"):
+                await trial.run(channel, trial="K36")
+        self.assertIsNone(channel.address)
 
     async def test_one_scoped_browser_turn_receipt_and_retirement(self):
         self.browser()

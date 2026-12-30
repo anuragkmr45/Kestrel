@@ -35,12 +35,13 @@ def pins():
                 template_blob=files["chat_template.jinja"]["git_blob"], engine=runtime_worker.VERSIONS["vllm"])
 
 
-def envelope(kind, run, raw, now):
+def envelope(kind, run, raw, now, *, series=False):
     """Validate the exact MAC-K21-007 public observation inside the protected channel.
 
     The caller must obtain run independently from the validated resident and read
     the ACL-checked local file for that run. Never log or persist this envelope.
     """
+    require(type(series) is bool and (not series or kind == "runtime"), "runtime_scope")
     external = external_id(run)
     require(kind in ("runtime", "span") and type(raw) is bytes and 0 < len(raw) <= 2048, "record_bound")
     item = fixture.decode(raw, 2048)
@@ -49,8 +50,9 @@ def envelope(kind, run, raw, now):
         stamp = item.get("expires_at")
         require(type(stamp) is str and item == dict(pins(), expires_at=stamp, run_id=external), "runtime_pins")
         end = datetime.fromisoformat(stamp)
+        minimum, maximum = (420, 450) if series else (60, 300)
         require(end.utcoffset() == timedelta(0) and end.isoformat() == stamp
-                and 60 < (end - now).total_seconds() <= 300, "runtime_window")
+                and minimum < (end - now).total_seconds() <= maximum, "runtime_window")
     else:
         require(set(item) == {"correlation_id", "stage", "outcome", "duration_ms"}, "span_shape")
         event = trace.Span(**item)

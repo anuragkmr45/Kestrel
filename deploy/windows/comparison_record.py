@@ -1,4 +1,4 @@
-"""K25 and K32 exact private operator comparison. Never issue authority or infer observed turns."""
+"""K25, K32 and K36 exact private operator comparison. Never issue authority or infer observed turns."""
 from hashlib import sha256
 from uuid import UUID
 
@@ -6,6 +6,7 @@ from . import fixture, positive_cases as cases, positive_review as review, priva
 from .gpu_kit import require
 
 BOUND = 4096
+SERIES_BOUND = 16384
 FIELDS = ("position", "transport", "call_kind", "status", "key", "runtime_id")
 CLOSE = ("transport_complete", "transport_prefix", "arrivals", "dispatches", "unresolved", "omitted",
          "duplicate_generations", "active_runtime", "gateway_covered")
@@ -13,9 +14,10 @@ CLOSE = ("transport_complete", "transport_prefix", "arrivals", "dispatches", "un
 
 def read(raw, *, positions=cases.COUNT):
     """Accept a complete single frame including held prefixes. Keep order and original receipt bytes."""
-    require(type(positions) is int and positions in (1, cases.COUNT), "comparison_scope")
-    require(type(raw) is bytes and 0 < len(raw) <= BOUND + 1 and raw.endswith(b"\n"), "result_bound")
-    packet = fixture.decode(raw[:-1], BOUND)
+    require(type(positions) is int and positions in (1, cases.COUNT, review.POSITIONS), "comparison_scope")
+    limit = SERIES_BOUND if positions == review.POSITIONS else BOUND
+    require(type(raw) is bytes and 0 < len(raw) <= limit + 1 and raw.endswith(b"\n"), "result_bound")
+    packet = fixture.decode(raw[:-1], limit)
     require(tuple(packet) == ("result", "receipts") and packet["result"] in ("compared_pending", "held_reconcile")
             and raw == fixture.encode(packet) + b"\n", "result_changed")
     rows = packet["receipts"]
@@ -39,7 +41,14 @@ def compare(service, run, raw):
     claims = {k: report[k] for k in CLOSE}
     complete = state == "compared_pending" and report["transport_complete"] and empty
     frame = None
-    if complete:
-        require(tuple(claims.values()) == (True, positions, 2 * positions, positions, 0, 0, 0, True, True), "unmatched")
+    prefix = claims["transport_prefix"]
+    # A controlled growth stop can acknowledge only the independently matched pairs. A dangling
+    # probe, ambiguous outcome, untrusted arrival or extra row must never acquire a close receipt.
+    partial = (positions == review.POSITIONS and state == "held_reconcile" and empty and 0 < prefix < positions
+               and len(receipts) == 2 * prefix and service.gate.finished == prefix
+               and service.gate.peak_running == 1 and not service.gate.uncertain)
+    if complete or partial:
+        require(tuple(claims.values()) == (complete, prefix, 2 * prefix, prefix, 0, positions - prefix,
+                                           0, True, True), "unmatched")
         frame = termination_record.frame(dict(run_id=name, receipts_sha256=digest, **claims, empty=True))
     return report, frame
