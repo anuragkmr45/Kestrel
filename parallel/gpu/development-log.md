@@ -1179,3 +1179,7 @@ Windows ran 29 enrollment and store checks and 13 final continuous boundary test
 ## I06 · GPU-CONTINUOUS-004 operational readiness
 
 The protected controller verified executable signature, peer continuity, server enrollment, prior retirement, private route, temporary power and independent cutoff. Readback after operator UAC confirms the effective limited route. Qwen3.5-4B BF16 cold worker startup 163,099 ms, engine load 159,679 ms and whole-device peak at readiness 16,705 MiB. Docker verification via python -B deploy/windows/checks_image.py test passed 803 of 831 checks with 28 skipped. No browser or accuracy credit. On interruption withdraw the supervisor, verify route removal and reconcile the exact resident receipt before any next action.
+
+## I03/I06 · I06 browser validation ended before commit
+
+GPU-CONTINUOUS-005 and MAC-RESIDENT-005 at 3ee4ec0. Ran the pinned b3c6639 controller with the approved protected adapter and observed the first correct three-row grouped answer. Early mTLS rotation succeeded. The second generated proposal carried an additional filter but failed to preserve the intended turn relationship. Mac withheld SQL. Both transport outcomes settled. No personal service started. Windows verified the private journal, ordered digest, two complete measurement records and independent automatic shutdown. The UAC helper exited cleanly, no remaining permission or unresolved worker. The human-testing and benchmark clocks remain separate. Follow up through E06/E08 with new examples only.
