@@ -68,6 +68,31 @@ class OfflineProjection(unittest.TestCase):
             inspect.assert_not_called()
             engine.assert_not_called()
 
+    def test_dynamic_receiver_includes_the_complete_policy_and_no_assessment_files(self):
+        from deploy.windows import dynamic_plan
+
+        def inspect(command, **kwargs):
+            mounts = [arg for arg in command if arg.startswith("--mount=") and ",target=/work," in arg]
+            self.assertEqual(len(mounts), 1)
+            work = Path(mounts[0].split("source=", 1)[1].split(",", 1)[0])
+            inputs = {file.name for file in (work / "deploy/windows").glob("*.py")}
+            self.assertTrue({"dynamic_probe.py", "dynamic_plan.py", "catalogue_scope.py", "plan_labels.py",
+                             "plan_constraints.py", "plan_periods.py"} <= inputs)
+            self.assertFalse(any((work / name).exists() for name in ("tests", "parallel", "requests.bin")))
+            self.assertIn("--network=none", command)
+            self.assertIn("--read-only", command)
+            self.assertFalse(any(arg.startswith("--gpus") for arg in command))
+            data = dict(mask=dynamic_plan.MASK, counts=[[123, 20]] * 5, rejections=5)
+            return schema_probe.subprocess.CompletedProcess(command, 0, fixture.encode(data))
+
+        with (patch.dict(os.environ, LOCALAPPDATA=str(self.root)),
+              patch.object(schema_probe.gpu_kit, "inspect_local"),
+              patch.object(schema_probe.catalogue_tokens, "copy_checked"),
+              patch.object(schema_probe.subprocess, "run", side_effect=inspect)):
+            self.assertEqual(schema_probe.run(dynamic=True)["mask"], dynamic_plan.MASK)
+            with self.assertRaises(ValueError):
+                schema_probe.run(dynamic=True, from_kit=True)
+
     def test_hard_link_and_decoder_drift_are_rejected(self):
         self.send()
         with patch.object(proposal, "guided", return_value={}):

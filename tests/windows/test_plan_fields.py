@@ -531,6 +531,78 @@ class Contrasts(TestCase):
                 planner.validate(row, scope)
             self.assertEqual(error.exception.code, reason)
 
+    def test_exact_qualified_relation_is_an_authorized_source_not_a_filter(self):
+        for table, column, group in (("audio.wave_samples", "absorption", "chamber"),
+                                     ("optics.lens_readings", "transmission", "coating")):
+            for intro in ("in", "from the"):
+                for certified in (True, False):
+                    ctx = sample.metadata()
+                    ctx["question"] = f"Maximum {column} by {group} {intro} {table}."
+                    ctx["tables"][0]["name"] = table
+                    ctx["columns"][1]["name"] = column
+                    ctx["columns"][2]["name"] = group
+                    ctx["columns"].extend([dict(ctx["columns"][1], id="c4", name="offset"),
+                                           dict(ctx["columns"][2], id="c5", name="box")])
+                    ctx["metrics"][0]["name"] = "effective " + column
+                    if not certified:
+                        ctx["metrics"].clear()
+                    before = deepcopy(ctx)
+                    with self.subTest(table=table, intro=intro, certified=certified):
+                        wrong = [dict(measures=[measure("c4", "max")]), dict(dimensions=["c5"]),
+                                 dict(measures=[measure("c2", "avg")]), dict(dimensions=[]),
+                                 dict(filters=[predicate("c3", "is_null")], edit="add")]
+                        if certified:
+                            wrong.append(dict(measures=[measure("m1", "metric")]))
+                        self.verify(ctx, query(measure("c2", "max"), dimensions=["c3"]), *wrong)
+                        self.assertEqual(ctx, before)
+
+    def test_source_is_exact_even_if_a_short_name_or_temporal_token_matches(self):
+        ctx = fragment("")
+        ctx["tables"][0]["name"] = "courier.route_logs"
+        for target in ("other.route_logs", "courier.route_logs_tmp", "courier.route_logs.detail",
+                       "courier.route_logs.vehicle", "courier.route_logs.daily", "courier.route_logs..",
+                       "courier.route_logs-old", "courier.route_logs/aux", "courier.route_logs$copy",
+                       "route_logs.latest", "route_logs_bak", "unlisted.courier.route_logs",
+                       "courier.unknown", "archive.annual", "courier.route_logs where zone is Opal",
+                       "courier.route_logs excluding Opal", "courier.route_logs for Opal",
+                       "courier.route_logs where area", "courier.route_logs and unlisted",
+                       "courier.route_logs or ref.carriers", "courier.route_logs .extension",
+                       "courier.route_logs from ref.carriers", "courier.route_logs by missing"):
+            with self.subTest(target=target):
+                ctx["question"] = "Average transit hours by vehicle from " + target
+                self.hold(ctx)
+
+    def test_named_source_prevents_substituting_another_authorized_table(self):
+        ctx = fragment("Count rows from lab.trips")
+        self.verify(ctx, query(measure("t1", "count")), dict(source="t2", measures=[measure("t2", "count")]))
+        ctx["question"] = "Maximum transit hours from ref.carriers"
+        self.hold(ctx)
+        ctx["question"] = "Count rows from lab.trips"
+        ctx["tables"][1]["name"] = "LAB.TRIPS"
+        self.hold(ctx)
+
+    def test_qualified_source_does_not_capture_projected_literals_or_time_cues(self):
+        ctx = fragment("Average transit hours by area in annual.reports")
+        ctx["tables"][0]["name"] = "annual.reports"
+        self.verify(ctx, query(measure("c2", "avg"), dimensions=["c4"]),
+                    dict(date="c1", grain="year"))
+        ctx["values"][0]["label"] = "annual.reports"
+        self.hold(ctx)
+        ctx["question"] = "Average transit hours in East.2"
+        ctx["values"][0]["label"] = "East.2"
+        right = query(measure("c2", "avg"), edit="add", filters=[predicate("c3", "eq", "v1")])
+        self.verify(ctx, right, dict(filters=[], edit="inherit"))
+
+    def test_projected_source_keeps_other_predicates_and_grouping(self):
+        ctx = fragment("Average transit hours from lab.trips by area excluding Kite")
+        right = query(measure("c2", "avg"), dimensions=["c4"], edit="add",
+                      filters=[predicate("c3", "ne", "v3")])
+        self.verify(ctx, right, dict(dimensions=[]), dict(filters=[], edit="inherit"),
+                    dict(filters=[predicate("c3", "eq", "v3")]))
+        ctx["question"] = "Certified cycle by area in lab.trips"
+        self.verify(ctx, query(measure("m1", "metric"), dimensions=["c4"]), dict(dimensions=[]),
+                    dict(measures=[measure("c2", "avg")]))
+
     def test_projection_descriptions_cannot_select_a_measure(self):
         base = fragment("Average transit hours by area")
         untrusted = deepcopy(base)

@@ -26,7 +26,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 K25 verified 2ac1408 with Mac 6d778db. Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. GPU-K26-004 verified the 9B no-go and 4B return on 6b5a4ff. Never replay P02, restart the challenger or repeat the rollback. Preserve both snapshots. No competing GPU work during the human workspace.
 
-I03/I05/I06 · RELIABILITY-THIRD stopped during commissioning on 30 December. GPU-044 matched e61bc49. One proof response, control_lost before renewal, zero assessment positions, no lease start. Windows fully retired at 16:07:37 UTC. Preserve checkpoints and prior results. Confirm Mac closure and compare the protected application outcome. No new authorization, replay, rearm, further consent, load or personal session. K35 deferred. K36 and R14 inactive.
+I03/I05/I06 · RELIABILITY-THIRD retired before commitment. GPU-044 and MAC-038 matched one settled clarification at 16:07:18 UTC and zero assessment turns. No authorized restart. GPU-045 proposes a narrow source fix for review on the inactive candidate. Verify against MAC-039 and 1614aad. Preserve prior results, closed authorities, original proof and panel. K35 deferred. No K36 or R14 without separate coordinated readiness.
 
 ## Resume in PowerShell at the repository root
 

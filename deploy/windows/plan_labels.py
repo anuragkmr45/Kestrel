@@ -88,6 +88,49 @@ def table_terms(table):
     yield from label_forms(label)
 
 
+def source_clause(scope):
+    """Bind a qualified relation before folding underscores into spaces.
+
+    The original question and catalogue still go to the tokenizer. Only the
+    lexical pass masks an identifier so its words cannot become instructions.
+    """
+    raw = " ".join(normalize("NFKC", scope.context["question"]).casefold().split())
+    tables = {}
+    for key, row in scope.tables.items():
+        name = normalize("NFKC", row["name"]).casefold()
+        tables.setdefault(name, set()).add(key)
+    short = [name.rsplit(".", 1)[-1] for name in tables]
+    source = None
+    for match in re.finditer(phrase("in|from") + r" (?:the )?([^\s,]+)", raw):
+        term = match[1]
+        if match.end() == len(raw) and term[-1] in ".?!।॥":
+            term = term[:-1]
+        if "." not in term:
+            # Do not match just the prefix of a longer, unprojected name.
+            if short.count(term) > 1 or (term not in short and any(term.startswith(s + "_") for s in short)):
+                return folded(raw), None, True
+            continue
+        keys = tables.get(term, set())
+        member = any(folded(v["label"]) == folded(term) for v in scope.values.values())
+        if not keys and (member or re.fullmatch(r"[+-]?\d+\.\d+", term)):
+            continue  # the ordinary predicate checks still apply
+        if len(keys) != 1 or term.count(".") != 1 or source or member:
+            return folded(raw), None, True
+        # Do not accept a free suffix or path continuation as a new clause.
+        rest = folded(raw[match.end():]).lstrip(", ")
+        if rest and not after(
+                rf"{GROUP}|{NEGATIVE}|{COUNT}|where|with|for|from|in|group|grouped|split|"
+                r"only|filter|during|over|since|between|before|after|last|this|"
+                r"show|find|calculate|report|give|display|what|which|how|list|"
+                r"sort|order|rank|top|bottom|" + "|".join(AGGREGATION.values()), rest):
+            return folded(raw), None, True
+        source, = keys
+        start, end = match.start(1), match.start(1) + len(term)
+    if source:
+        raw = raw[:start] + "\0" + raw[end:]
+    return folded(raw), source, False
+
+
 def fields(text, scope):
     names, variants, short = {}, {}, {}
     for key, col in scope.columns.items():

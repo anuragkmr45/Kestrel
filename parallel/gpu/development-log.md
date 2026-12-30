@@ -1383,3 +1383,9 @@ After cce9b75 and 34685cd the second operator ended by agreed revocation at 15:5
 ## I06 · E09 and E10 · GPU-RELIABILITY-044
 
 After MAC-036, warmed the pinned 4B worker once, verified isolated mounts, observed one consent and matched effective permission with MAC-037. One authenticated proof settled at the Windows gateway. Commissioning ended before renewal. Both supervisors exited cleanly and the post-retirement check independently verified the protected closure, rule removal, released GPU, complete first-token record and no missing events. Preserve this attempt. Confirm Mac outcome before identifying a cause. No authority to repeat.
+
+## I03 · E04, E08 and E09 · GPU-RELIABILITY-045
+
+Matched MAC-038 and verified independent retirement. On f8ea359 the new test_plan_fields projection cases yielded eight false holds across two unrelated schemas and four spurious query paths for malformed operands. The qualified source was absent from the lexical target set. Bind only projected literal relations and verify the selected base in plan_labels, plan_constraints and dynamic_plan. No model prompt substitution. Added tests for incorrect base, altered measure, grouping, missing exclusion, unknown target and identifier collisions.
+
+Isolated Windows Docker linux/amd64 Python 3.12 passed checks/verify.py and all 171 targeted tests. The separate python -B -m deploy.windows.schema_probe --dynamic initially failed on an import. Added the missing dependencies to the explicit schema_probe manifest. Twenty packaging and control tests passed, then all five original token controls and five rejections on the actual tokenizer. Separate CPU-only XGrammar passed 36 projections and blocked 60 invalid mutations. No inference or database claim. Revert the candidate as a unit on incompatibility. Keep every prior service retired. Await independent assessment of the proposed policy.

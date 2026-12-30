@@ -10,7 +10,7 @@ from .plan_labels import (AGGREGATION, BOUNDARY, COUNT, DECIMAL, DISTINCT, GROUP
                           OPERATOR, SUFFIX_INCLUDE, SUFFIX_NEGATIVE,
                           after, before, cohort, comparison, fields, folded, group_fields, has, mentions,
                           measure_delta, measure_hits, operator_hits, phrase,
-                          ranked_change, ranking as requested_ranking, selection, suffix_bound, table_terms)
+                          ranked_change, ranking as requested_ranking, selection, source_clause, suffix_bound, table_terms)
 from .plan_periods import MONTH, POINT, calendar_window, calendar_years, time_signal
 from .proposal import require
 
@@ -437,9 +437,12 @@ class Evidence:
     value_edit: bool
     measure_edit: bool
     aggregate: str | None
+    source: str | None
 
     def describe(self):
         result = {}
+        if self.source:
+            result["source"] = self.source
         if self.follow is not None:
             result["follow_up"] = self.follow
         if self.required:
@@ -473,6 +476,7 @@ class Evidence:
     def check(self, plan, base, prior=None):
         """Constrain only executable proposals. Clarification and refusal remain possible."""
         require(not self.blocked and (self.follow is None or plan["follow_up"] == self.follow), "invalid_plan_edit")
+        require(not self.source or base == self.source, "invalid_plan_scope")
         if self.period:
             require(tuple(plan[k] for k in ("date", "start", "end_exclusive", "comparison")) == self.period,
                     "invalid_plan_date")
@@ -753,10 +757,13 @@ def counting(scope, text, hits, targets, names, metrics, values):
 def projection_only(scope, text, hits, metrics):
     """Recognize a complete measure/group expression with no selection clause."""
     remaining = list(text)
+    for slot in re.finditer(phrase("in|from") + r" (?:the )?\0", text):
+        remaining[slot.start():slot.end()] = " " * len(slot[0])
     subjects = measure_hits(text, scope, hits, metrics)
     for start, end, *_ in (*hits, *subjects, *metrics, *operator_hits(text)):
         remaining[start:end] = " " * (end-start)
-    modifiers = phrase(rf"{GROUP}|{DISTINCT}|{ROW_NAME}|the|all|of|and|plus|का|की|के|और|ka|ki|ke|aur|show|please")
+    modifiers = phrase(rf"{GROUP}|{DISTINCT}|{ROW_NAME}|the|all|of|and|plus|का|की|के|और|ka|ki|ke|aur|"
+                       r"show|please|report|find|calculate|display")
     return not re.sub(modifiers, "", "".join(remaining)).strip(" .?!,()&।॥")
 
 
@@ -795,7 +802,7 @@ def grouping_change(scope, text, hits, grouped, delta):
 
 
 def inspect(scope):
-    text = folded(scope.context["question"])
+    text, source, invalid_source = source_clause(scope)
     state = scope.context["state"]
     years = calendar_years(scope, text)
     hits = fields(text, scope)
@@ -820,7 +827,7 @@ def inspect(scope):
     ranking, exclude_first, invalid_rank = requested_ranking(text, state, retain)
     change, conflicted = ranked_change(text) if ranking else (None, False)
     metrics = list(mentions(text, scope.metrics))
-    ambiguous |= invalid_threshold or invalid_frame
+    ambiguous |= invalid_source or invalid_threshold or invalid_frame
     ambiguous |= unresolved_target(scope, text, names, hits, metrics)
     delta = bool(state and not metrics and not calculate and not has(RESET, text))
     period, grain, invalid_time = calendar_window(scope, text, years, delta=delta,
@@ -831,7 +838,8 @@ def inspect(scope):
     ranked = ranking or has(r"rank|ranking|ranked|leading|top|bottom|highest|lowest|greatest|fewest|first|last place|"
                  r"sheersh|शीर्ष|निचले|neeche|सबसे कम वाले", text)
     if state:
-        foreign = any(state["source"] not in ids for _, _, ids in mentions(text, scope.tables))
+        foreign = bool(source and source != state["source"]) or any(
+            state["source"] not in ids for _, _, ids in mentions(text, scope.tables))
         if has(RESET, text):
             follow = False
         elif not foreign:
@@ -854,6 +862,9 @@ def inspect(scope):
     measures, unclear = selection(scope, text, hits, metrics, grouped)
     count, nulls, unknown_count = counting(scope, text, hits, targets, names, metrics or measures, values)
     values += nulls
+    if source:
+        ambiguous |= bool(has(DISJUNCTION, text) or (has("where|with", text) and not (values or period)))
+        ambiguous |= bool(has(rf"by (?:{MISSING_CUE}|{PRESENT_CUE})", text) and not nulls)
     unclear |= any(op in ("count", "count_distinct") and (k, "is_null", "") in nulls for k, op in measures)
     if len(nulls) == 1 and has(COUNT, text):
         for (_, b, left, _), (a, _, right, _) in zip(hits, hits[1:]):
@@ -941,4 +952,4 @@ def inspect(scope):
     return Evidence(follow, values, grouped, count, blocked, exact,
                     simple, keep, period, ranking, simple and not has(SORT, text), period_edit, untimed, required_edit,
                     measures, exact_groups, grain, group_edit, drill, retain, rank_edit, plain, change, exclude_first,
-                    bool(operand), bool(amended), aggregate)
+                    bool(operand), bool(amended), aggregate, source)

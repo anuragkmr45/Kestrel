@@ -127,7 +127,8 @@ def run(paired=False, *, limits=False, history=False, stream=False, schedule=Fal
                    "proposal", "qualification_case", "runtime_worker",
                    "pilot_gates", "readiness", "schema_probe", "stage_model", "stream_probe", "token_budget")
         if dynamic:
-            modules += ("dynamic_plan", "dynamic_probe", "catalogue_scope")
+            modules += ("dynamic_plan", "dynamic_probe", "catalogue_scope", "plan_labels",
+                        "plan_constraints", "plan_periods")
         checks_image.copy_inputs(work, inputs + tuple(f"deploy/windows/{name}.py" for name in modules))
         cmd = ["docker", "run", "--rm", "--network=none", "--pull=never", "--read-only", "--user=65534:65534",
                "--cap-drop=ALL", "--security-opt=no-new-privileges", "--workdir=/work", "--log-driver=none",

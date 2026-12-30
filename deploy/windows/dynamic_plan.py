@@ -214,7 +214,7 @@ def query_shapes(scope):
     if inspection(scope):
         return
     cue = plan_constraints.inspect(scope)
-    if cue.blocked:
+    if cue.blocked or (cue.source and cue.follow and (not state or cue.source != state["source"])):
         return
     if cue.value_edit or cue.measure_edit:
         # The application inherits only from its independently rebound checkpoint.
@@ -233,6 +233,8 @@ def query_shapes(scope):
     if cue.period:
         columns.add(cue.period[0])
     for base, connected, edges in projections(scope):
+        if cue.source and base != cue.source:
+            continue
         if any(scope.columns[c]["table"] not in connected for c in columns):
             continue
         available, filters = base_fields(scope, base, connected, edges, cue)
