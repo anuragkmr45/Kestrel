@@ -16,7 +16,7 @@ button.primary:enabled:hover{background:#08483d}
 .login{display:grid;grid-template-columns:1fr 1fr;min-height:100dvh}
 .entry{width:min(440px,85%);display:grid;gap:26px;align-content:center;justify-self:center;padding:36px 0}
 .entry .brand{margin-bottom:24px;color:var(--green)}
-#login,#save{display:grid;gap:12px}
+#login,#save,#feedback-form{display:grid;gap:12px}
 .art{background:var(--dark);color:#54817b;display:grid;place-items:center}
 .art svg{width:min(86%,620px)}
 .entry p,.scroll>p,.small,#model,#database,.controls,.empty p,.subtle{color:var(--muted)}
@@ -110,6 +110,16 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#123d3a;padding:16px;
 dialog{width:min(420px,90%);padding:24px;border:0;border-radius:18px;color:inherit}
 dialog::backdrop{background:#082a2a66;backdrop-filter:blur(3px)}
 dialog h2{margin:0}
+#report{width:min(500px,94%)}
+#issues{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:6px 10px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:9px}
+#issues label{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}
+#issues input{accent-color:var(--green)}
+#expectation{border:1px solid var(--line);border-radius:8px;padding:10px}
+#expectation:focus-visible{outline:2px solid var(--green)}
+#report-error:empty,.report:empty{display:none}
+.report{order:10}
+.report-link{color:var(--muted);font-size:13px;background:transparent;font-weight:500;border:none;text-decoration:underline;text-underline-offset:3px;padding:3px 0}
+.correction{margin-top:8px;padding:12px;border-left:3px solid var(--green);background:var(--light);overflow-wrap:anywhere}
 @media(max-width:860px){
  .login{grid-template-columns:1fr}.art{display:none}
  #workspace{grid-template-columns:minmax(0,1fr)}

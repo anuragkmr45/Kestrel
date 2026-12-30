@@ -13,6 +13,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 
 from apps.health import HTTP
+from apps.interactive import feedback
 from apps.interactive.catalogue import browse, domains, snapshot
 from apps.interactive.catalogue import source as access_source
 from apps.interactive.install import profile
@@ -40,6 +41,7 @@ ACTIONS = {
     "cancel": "cancelTurn",
     "pin": "reviseDashboard",
     "cards": "getDashboard",
+    "feedback": "submitFeedback",
 }
 
 
@@ -213,8 +215,14 @@ def history(c, actor, source, data):
               CASE WHEN model_rejected THEN 'rejected' ELSE phase END,cancel_requested,
               result,message,input_tokens,output_tokens,model_ms,mode,
               expires_at>clock_timestamp() AND policy_revision=%s AND scope_version=%s
-              AND catalogue_id=%s
-              FROM kestrel.live_requests WHERE thread_id=%s AND position<%s
+              AND catalogue_id=%s,
+              (SELECT jsonb_build_object('categories', f.categories,
+                         'revision',coalesce(rev.revision,0),'explanation',rev.explanation)
+               FROM kestrel.live_feedback f LEFT JOIN LATERAL (
+                 SELECT revision,explanation FROM kestrel.live_correction z
+                  WHERE z.feedback_id=f.feedback_id ORDER BY revision DESC LIMIT 1
+               ) rev ON true WHERE f.command_id=r.command_id)
+              FROM kestrel.live_requests r WHERE thread_id=%s AND position<%s
               ORDER BY position DESC LIMIT 13""",
             (actor.policy_revision, source.scope_version, source.release, thread, before or 10001),
         )
@@ -234,6 +242,7 @@ def history(c, actor, source, data):
             elapsed,
             mode,
             valid,
+            report,
         ) in cursor:
             if not valid:
                 item = {"position": position, "phase": "withdrawn"}
@@ -251,6 +260,8 @@ def history(c, actor, source, data):
                     "latency": elapsed,
                     "mode": mode,
                 }
+                if report:
+                    item["feedback"] = feedback.projection(report)
             size = len(encode(item, 45000))
             if len(rows) >= 12 or used + size > 60000:
                 more = True
@@ -422,6 +433,17 @@ class Workspace:
                     value = browse(db, **data)
             elif action == "history":
                 value = history(c, actor, source, data)
+            elif action == "feedback":
+                check(set(data) == {"command", "feedback", "categories", "comment"})
+                value = feedback.submit(
+                    c,
+                    actor,
+                    source,
+                    uid(data["command"]),
+                    uid(data["feedback"]),
+                    data["categories"],
+                    data["comment"],
+                )
             elif action == "cards":
                 value = cards(c, actor, source, data)
             elif action in ("pin", "revise"):

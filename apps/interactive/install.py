@@ -90,6 +90,7 @@ def install(c):
         extension(c, "terminal")
         extension(c, "isolation")
         extension(c, "freeze")
+        extension(c, "feedback")
         return c.execute("SELECT tenant_id,owner_id,scope_ref FROM kestrel.live_operator").fetchone()
 
 

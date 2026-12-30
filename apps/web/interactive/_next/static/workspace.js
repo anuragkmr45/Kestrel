@@ -54,6 +54,7 @@ function leave(message="") {
   delete $("workspace").dataset.renew
   delete $("workspace").dataset.signed
   $("pin").close()
+  closeReport()
   for (const id of ["log","objects","cards","threads","names","chart","notice","model","database","mode","title"]) $(id).replaceChildren()
   for (const id of ["ask","login","search","save"]) $(id).reset()
   $("key").value=""
@@ -74,6 +75,7 @@ async function request(path, data, method=data?"POST":"GET") {
     value=await response.json()
   } catch {
     if (epoch!==id) throw {obsolete:true}
+    if (path==="interactive/feedback")throw {code:"uncertain"}
     if (data && !["interactive/status","interactive/history","interactive/cards","interactive/browse"].includes(path)) {
       uncertain=true
       updateControls()
@@ -237,6 +239,89 @@ function saveDialog(item,kind,edit){
   $("chart").value=kind
   $("pin").showModal()
 }
+const issueLabels={
+  wrong_answer:"Incorrect answer",wrong_metric:"Wrong metric",missing_filter:"Missing filter",
+  wrong_grouping:"Wrong grouping",wrong_date:"Wrong date",wrong_chart:"Wrong chart",
+  wrong_definition:"Wrong business definition",interpretation:"Misunderstood request"
+}
+let reportTarget
+for(const [value,text] of Object.entries(issueLabels)) {
+  const label=el("label"), box=el("input")
+  box.type="checkbox"
+  box.name="issue"
+  box.value=value
+  label.append(box,text)
+  $("issues").append(label)
+}
+function reportView(item,holder){
+  const review=item.feedback
+  if(!review) {
+    if(item.locked)return
+    holder.append(button("Report an issue",()=>{
+      if(pending||busy||!credential)return
+      reportTarget={item,holder}
+      $("feedback-form").reset()
+      $("report-error").textContent=""
+      $("report").showModal()
+    },"report-link"))
+    return
+  }
+  const names=review.categories.map(k=>issueLabels[k]).join(", ")
+  holder.append(el("p","Reported · "+names,"meta"))
+  if(review.state==="corrected") {
+    const note=el("div",undefined,"correction")
+    note.append(el("strong","Reviewed correction · v"+review.revision),el("p",review.explanation),
+      el("p","The original answer is preserved above.","small"))
+    holder.append(note)
+  }
+  if(review.state==="withdrawn")holder.append(el("p","The review team withdrew the correction.","small"))
+}
+function closeReport(){
+  reportTarget=null
+  $("report").close()
+  $("feedback-form").reset()
+  $("report-error").textContent=""
+}
+$("close-report").onclick=closeReport
+$("report").oncancel=event=>{
+  event.preventDefault()
+  if(!$("send-report").disabled)closeReport()
+}
+$("feedback-form").onsubmit=event=>{
+  event.preventDefault()
+  if(!reportTarget||$("send-report").disabled)return
+  const categories=new FormData(event.currentTarget).getAll("issue").sort()
+  if(!categories.length){
+    $("report-error").textContent="Select at least one issue."
+    return
+  }
+  const {item,holder}=reportTarget
+  const feedback=uuid()
+  $("send-report").disabled=$("close-report").disabled=true
+  $("report-error").textContent="Saving…"
+  run(async()=>{
+    try{
+      const data=await api("feedback",{command:item.command,feedback,categories,comment:$("expectation").value.trim()})
+      if(data?.command!==item.command||data?.feedback!==feedback||
+          JSON.stringify(data.categories)!==JSON.stringify(categories))throw {code:"uncertain"}
+      item.feedback={categories,state:"recorded"}
+      holder.replaceChildren()
+      reportView(item,holder)
+      closeReport()
+    } catch(err) {
+      if(err.obsolete)return
+      if(err.code==="invalid_input"){
+        $("report-error").textContent="Use plain text without markup, personal details, credentials or SQL."
+        return
+      }
+      closeReport()
+      holder.replaceChildren(el("p","Report status unconfirmed. Check this conversation before taking further action.","small"))
+      notice("Reopen the conversation to check the saved report. Do not send it again.")
+    } finally{
+      $("send-report").disabled=$("close-report").disabled=false
+    }
+  })()
+}
 function response(item,edit) {
   const card=el("article",undefined,"response")
   card.dataset.phase=item.phase
@@ -257,6 +342,12 @@ function response(item,edit) {
   const body=el("p",message)
   body.dataset.testid="answer"
   card.append(body)
+  // A rejected proposal has no analytical response to review. Keep its card inert.
+  if(!edit && item.command && ["answered","clarify","unsupported"].includes(item.phase)){
+    const holder=el("div",undefined,"report")
+    reportView(item,holder)
+    card.append(holder)
+  }
   // A settled rejection is terminal for this turn only. It cannot supply a result.
   if(item.phase==="rejected" || item.phase==="unknown")return card
   const result=item.result

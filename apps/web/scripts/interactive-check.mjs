@@ -87,6 +87,22 @@ try {
       return result.locator("tbody tr").evaluateAll(rows=>rows.map(r=>Array.from(r.cells,c=>c.textContent)))
     }
     assert.deepEqual(await asRows(),[["Cable","47"],["Panel","35"],["Valve","74"]])
+    stage="private feedback"
+    let reports=0
+    const issue=result.getByRole("button",{name:"Report an issue"})
+    const countReports=req=>{if(new URL(req.url()).pathname==="/v1/interactive/feedback")reports++}
+    page.on("request",countReports)
+    await issue.click()
+    await at("send-report").click()
+    assert((await at("report-error").textContent()).includes("Select"))
+    await page.getByLabel("Wrong grouping").check()
+    await page.getByLabel("Missing filter").check()
+    await at("expectation").fill("QA feedback note")
+    await page.evaluate(()=>{const f=document.getElementById("feedback-form");f.requestSubmit();f.requestSubmit()})
+    await result.getByText("Reported · Missing filter, Wrong grouping",{exact:true}).waitFor()
+    assert.equal(reports,1)
+    assert(!(await at("expectation").inputValue()))
+    assert(!(await log.innerText()).includes("QA feedback note"))
     stage="lineage"
     await result.locator("summary").click()
     assert((await result.getByTestId("statement").innerText()).includes('FROM "logistics"."movements"'))
@@ -112,11 +128,25 @@ try {
     stage="unsupported"
     await ask("Can you estimate the fuel tax from this?","unsupported")
     assert(!await result.locator("table").count())
+    stage="uncertain report"
+    await issue.click()
+    await page.getByLabel("Misunderstood request").check()
+    await page.route("**/v1/interactive/feedback",async route=>{
+      const reply=await route.fetch()
+      assert.equal(reply.status(),200)
+      await route.abort()
+    },{times:1})
+    await at("send-report").click()
+    await page.getByText("Reopen the conversation to check the saved report.",{exact:false}).waitFor()
     stage="history"
     await at("new").click()
     await at("threads").locator("button").first().click()
     await log.locator(".response[data-phase=unsupported]").waitFor()
     assert(await log.locator(".response").count()===3)
+    await log.getByText("Reported · Missing filter, Wrong grouping",{exact:true}).waitFor()
+    await result.getByText("Reported · Misunderstood request",{exact:true}).waitFor()
+    assert.equal(reports,2)
+    page.off("request",countReports)
     stage="branch"
     await log.getByText("Branch from here").last().click()
     await ask("Count those movements instead.","answered")

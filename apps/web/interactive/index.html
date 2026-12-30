@@ -92,6 +92,19 @@
 <div class="actions"><button type="button" id="dismiss">Cancel</button><button class="primary">Save card</button></div>
 </form>
 </dialog>
+<dialog id="report" aria-labelledby="report-title">
+<form id="feedback-form" autocomplete="off">
+  <h2 id="report-title">Report an issue</h2>
+  <p class="small">This private report stays with this response. It won’t change the answer or teach the model.</p>
+  <fieldset id="issues"><legend>What went wrong?</legend></fieldset>
+  <label for="expectation">What did you expect? <span class="small">(optional)</span></label>
+  <textarea id="expectation" rows="3" maxlength="300" spellcheck="false" placeholder="Use synthetic details only. Leave out names, credentials and SQL."></textarea>
+  <div class="small" role="alert" id="report-error"></div>
+  <div class="actions"><button type="button" id="close-report">Cancel</button>
+    <button class="primary" id="send-report" type="submit">Submit report</button>
+  </div>
+</form>
+</dialog>
 <noscript>Enable JavaScript for the private workspace.</noscript>
 </body>
 </html>
