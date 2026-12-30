@@ -117,7 +117,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "MAC-R08-015 matched GPU-R08-023. Await original K19 pair, current reverse read and effective temporary permission before activation. One paired test, matched receipts and retirement remain."
+    "note": "MAC-R08-015 at 1fd6da7. K19 accepted at 4c3ef85. Await private permission readback before fresh activation, then one Windows-initiated exchange, matched receipts and retirement."
   },
   "R11": {
     "state": "blocked",

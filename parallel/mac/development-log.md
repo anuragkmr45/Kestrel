@@ -786,3 +786,7 @@ Mac integration after 4fdeca7 and Windows 6d09884. Updated the interim recommend
 ## R08 · Check the synthetic lifetime before pairing · 2026-12-30 UTC
 
 On Mac base c376ed8, four out-of-range lifetimes entered the pairing context before the fix. Updated checks/inference_smoke.py and tests/integration/test_private_inference.py. Python 3.12 on ARM64 ran `python -B -m unittest discover -s tests/integration` with 30 passes. Each outlier was refused before contact. The maximum allowed lifetime passed the five-call loopback sequence. Refreshed the inactive private client and verified its eleven inputs. Disposable issuer and in-memory strict mutual TLS checks passed. No service issuance or paired traffic. To roll back, keep pairing disabled and revert this client change with its test. Await Windows OPS post-restart and route evidence per MAC-R08-015.
+
+## K19 · Accept the Windows restart evidence · 2026-12-30 UTC
+
+Reviewed the restricted fetch of 4c3ef85 against 22cca86, the original before case, the after case, driver and runtime matrix and GPU-K19-REPEAT-008. Exactly one repeat matched the original device result. No unexpected events on this boot. No repeat on Mac. Updated the Mac register and reviewed evidence pins to 36 of 52 pilot tasks verified. Eight future tasks remain gated. See MAC-K19-REPEAT-003. Retain historical denials and the deterministic fallback. If evidence is withdrawn, suspend R08 and remove the affected review pin. No live service.

@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "6d09884df7309dc624b689120be45f5dc58a503b",
+  "peer": "4c3ef8519cd4083d7d1a0c05a2bdcb32cfb24f81",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -142,6 +142,9 @@
       "mac": "mac-view-isolation-02",
       "gpu": "win-view-target-01",
       "joint": "parallel/mac/handoffs/R13.md"
+    },
+    "K19": {
+      "gpu": "win-cuda-after-01"
     }
   },
   "holds": {
@@ -149,25 +152,17 @@
       "severity": "P1",
       "owner": "mac/gpu",
       "problem": "Private inference tests gated",
-      "cause": "GPU-R08-022 confirms the enrollment identity. K19 and temporary route permission remain open.",
-      "action": "Keep provisioning inactive until both checks pass. Require fresh activation, matching receipts and retirement.",
+      "cause": "K19 passed. The retained enrollment profile passed on this boot. Windows temporary permission awaits readback.",
+      "action": "Confirm the restricted route before activating once. Reconcile both receipts and retire the session.",
       "intervention": false
     },
     "K21": {
       "owner": "gpu",
       "severity": "P1",
       "problem": "Model benchmarks gated",
-      "cause": "K19 and R08 pending",
-      "action": "Keep serving off until K19 and R08 pass",
+      "cause": "R08 pending",
+      "action": "Require paired R08 and separate live readiness checks before the 4B trial.",
       "intervention": false
-    },
-    "K19": {
-      "owner": "gpu",
-      "severity": "P1",
-      "problem": "Orderly Windows restart required",
-      "cause": "GPU-K19-REPEAT-007 found unexpected shutdown events on the later boot",
-      "action": "Owner performs an orderly restart. Windows OPS verifies the clean review and completes the original pair.",
-      "intervention": true
     },
     "R11": {
       "owner": "mac/gpu",
@@ -203,8 +198,8 @@
     }
   },
   "environment": {
-    "gpu": "Driver and model artifacts retained. The unexpected boot was held before a second CUDA observation.",
+    "gpu": "K19 verified on the original pair. Driver 621.47, Docker, BF16, native kernel and NCCL passed. No model response yet.",
     "mac": "ARM64 CPU synthetic dashboard and recovery tests. Preserve 20 GiB free and two warehouse sessions."
   },
-  "mac": "4fdeca75f4c9b3858107d6efda21752999cbd9db"
+  "mac": "1fd6da72658a448b95406257169be000e8f8349c"
 }
