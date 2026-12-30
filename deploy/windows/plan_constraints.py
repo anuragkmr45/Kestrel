@@ -158,6 +158,66 @@ def predicates(text, scope):
     return tuple(dict.fromkeys(clauses)), len(found) > 1 and has(DISJUNCTION, text)
 
 
+LAST = r"(?:last|previous|prior) (?:calendar )?year|pichh?le saal|पिछले (?:साल|वर्ष)|गत वर्ष"
+THIS = r"(?:this|current) (?:calendar )?year|is saal|इस (?:साल|वर्ष)"
+COMPARE = r"compar(?:e|ing|ison)|versus|vs|तुलना|mukabla"
+SORT = r"sort|sorted|order|ordered|ascending|descending|क्रम|chhote se|bade se"
+RANK_COUNT = (("top", r"top|highest|leading|largest|sheersh|शीर्ष|सबसे अधिक वाले"),
+              ("bottom", r"bottom|lowest|smallest|neeche ke|निचले|सबसे कम वाले"))
+
+
+def rank_request(text):
+    for side, prefix in RANK_COUNT:
+        match = re.search(phrase(prefix) + r"\s+([1-9][0-9]{0,5})(?![\w%]|\.[0-9])", text)
+        if match and not re.match(r"\s*(?:%|percent|प्रतिशत)", text[match.end():]):
+            return side, int(match[1])
+    return None
+
+
+def annual(scope, text):
+    """Bind only unambiguous whole calendar periods. Never treat a projected code as a date."""
+    if has(r"fiscal|financial|fy|ytd|since|until|through|between|before|after|quarter|month|"
+           r"week|day|तिमाही|माह|महीने|वित्तीय|से पहले|के बाद|mahina|hafte", text):
+        return None
+    years = list(re.finditer(phrase(r"[0-9]{4}"), text))
+    compare = has(COMPARE, text)
+    last, current = has(LAST, text), has(THIS, text)
+    if len(years) > 1 or (last and current) or (compare and not years):
+        return None
+    if years:
+        year, = years
+        prefix, tail = text[:year.start()], text[year.end():]
+        if (prefix.endswith(("-", "/")) or tail.startswith(("-", "/")) or
+                not (before(r"in|for|to|during|year|over|वर्ष|साल", prefix)
+                     or after(r"में|का|की|के|के लिए|ka|ki|ke|mein|me", tail))):
+            return None
+        if any(folded(row["label"]) == year.group() for row in scope.values.values()):
+            return None
+        if current or (last and not compare):
+            return None
+        start = int(year.group())
+    elif last or current:
+        start = int(scope.context["today"][:4]) - int(last)
+    else:
+        return None
+    if not 1 <= start < 9999:
+        return None
+    if compare and (not last or "%" in text or has(r"percent|percentage|growth|change|प्रतिशत", text)):
+        return None
+    dates = scope.role("date")
+    prior = scope.context["state"]
+    targets = {c for _, _, ids in mentions(text, scope.columns) for c in ids if c in dates}
+    if not targets and prior and has(REFERENCE, text) and prior["date"]:
+        targets = {prior["date"]}
+    if not targets:
+        targets = {scope.metrics[k]["date"] for _, _, ids in mentions(text, scope.metrics)
+                   for k in ids if scope.metrics[k]["date"]} or set(dates)
+    if len(targets) != 1:
+        return None
+    field, = targets
+    return field, f"{start:04}-01-01", f"{start+1:04}-01-01", "prior_year" if compare else "none"
+
+
 @dataclass(frozen=True)
 class Evidence:
     follow: bool | None
@@ -168,6 +228,10 @@ class Evidence:
     exact_filters: bool
     simple_aggregate: bool
     keep_measure: bool
+    period: tuple | None
+    ranking: tuple | None
+    neutral_order: bool
+    period_edit: bool
 
     def describe(self):
         result = {}
@@ -181,11 +245,24 @@ class Evidence:
             result["count_target"] = self.count
         if self.keep_measure:
             result["keep_prior_measure"] = True
+        if self.period:
+            result["calendar_bounds"] = self.period
+        if self.ranking:
+            result["rank_limit"] = self.ranking
         return result
 
     def check(self, plan, base):
         """Constrain only executable proposals. Clarification and refusal remain possible."""
         require(not self.blocked and (self.follow is None or plan["follow_up"] == self.follow), "invalid_plan_edit")
+        if self.period:
+            require(tuple(plan[k] for k in ("date", "start", "end_exclusive", "comparison")) == self.period,
+                    "invalid_plan_date")
+        if self.ranking:
+            side, limit = self.ranking
+            require((plan["rank"], plan["limit"]) == self.ranking and
+                    plan["order"] in {"auto", "asc" if side == "bottom" else "desc"}, "invalid_plan_edit")
+        if self.period_edit:
+            require(plan["edit"] == "inherit" and not plan["filters"], "invalid_plan_edit")
         seen = {(x["column"], x["op"], x["value"]) for x in plan["filters"]}
         require(set(self.required) <= seen and set(self.grouped) <= set(plan["dimensions"]), "invalid_plan_edit")
         if self.count:
@@ -209,8 +286,10 @@ def inspect(scope):
     follow = None
     calculate = has(COUNT, text) or has(r"total|mean|average|maximum|minimum|sum|min|max|avg|median|"
                                        r"औसत|न्यूनतम|अधिकतम|योग|ausat|sabse kam|sabse zyada", text)
+    period = annual(scope, text)
+    ranking = rank_request(text)
     metrics = list(mentions(text, scope.metrics))
-    ranked = has(r"rank|ranking|ranked|leading|top|bottom|highest|lowest|greatest|fewest|first|last place|"
+    ranked = ranking or has(r"rank|ranking|ranked|leading|top|bottom|highest|lowest|greatest|fewest|first|last place|"
                  r"sheersh|शीर्ष|निचले|neeche|सबसे कम वाले", text)
     if state:
         foreign = any(state["source"] not in ids for _, _, ids in mentions(text, scope.tables))
@@ -252,7 +331,10 @@ def inspect(scope):
               and "filter" in scope.grants):
             values += ((field, "is_null", ""),)
             count = ("", "count")
-    blocked = ambiguous or len(values) > 6 or len(set(grouped)) > 4
+    blocked = bool(ambiguous or len(values) > 6 or len(set(grouped)) > 4
+                   or (ranking and ("rank" not in scope.grants or ranking[1] > scope.budget["rows"]))
+                   or (period and ("date" not in scope.grants or
+                                   (period[3] != "none" and "compare" not in scope.grants))))
     for column, op, alias in values:
         if op == "eq":
             blocked |= any(c == column and ((k == op and v != alias) or (k == "ne" and v == alias))
@@ -264,7 +346,10 @@ def inspect(scope):
                  and not has(r"between|unless|except when|instead of|ki jagah|की जगह", text)
                  and not (names and has(MISSING, text)) and not has(DISJUNCTION, text))
     keep = bool(follow and not metrics and not calculate and not grouped
-                and (values or has(r"period|year|week|month|quarter|वर्ष|साल|mahina|saal", text))
+                and (values or period or has(r"period|year|week|month|quarter|वर्ष|साल|mahina|saal", text))
                 and not has(r"metric|measure|another|different|compare|comparison|ratio|change to", text))
+    period_edit = bool(keep and period and not values and not ranked and not has(
+        r"remove|clear|exclude|reset|without|except|missing|only|drop|unfiltered|हटाएँ|हटाओ|बिना|hatao", text))
+    simple = calculate and not ranked and state is None
     return Evidence(follow, values, tuple(dict.fromkeys(grouped)), count, blocked, exact,
-                    calculate and not ranked and state is None, keep)
+                    simple, keep, period, ranking, simple and not has(SORT, text), period_edit)

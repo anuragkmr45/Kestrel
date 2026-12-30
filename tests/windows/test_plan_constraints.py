@@ -125,3 +125,53 @@ class ScopedLanguage(TestCase):
         foreign = bound("Keep the same grouping for listeners", prior=True)
         foreign["tables"].append(dict(id="t2", name="listeners", kind="view", description=""))
         self.assertIsNone(self.guard(foreign).follow)
+
+    def test_annual_edits_inherit_state_and_do_not_guess_unavailable_calendars(self):
+        for ask in ("Shift that to 2041", "Wahi 2041 ke liye", "उसी को २०४१ में दिखाएँ"):
+            ctx = bound(ask, prior=True)
+            evidence = self.guard(ctx)
+            self.assertTrue(evidence.period_edit)
+            plan_row = candidate(follow_up=True, measures=[], date="c1",
+                                 start="2041-01-01", end_exclusive="2042-01-01")
+            self.decision(ctx, plan_row)
+            shapes = list(plan.query_shapes(plan.Scope(ctx)))
+            self.assertTrue(shapes)
+            for shape in shapes:
+                self.assertEqual(shape["edit"], {"enum": ["inherit"]})
+                self.assertEqual(shape["measures"], {"const": []})
+                self.assertEqual(shape["dimensions"], {"const": []})
+            for edit in (dict(start="2040-01-01"), dict(date=""), dict(edit="clear"),
+                         dict(comparison="prior_year")):
+                with self.assertRaises(fixture.Rejected):
+                    self.decision(ctx, plan_row | edit)
+        for ask in ("For fiscal year 2044", "In 2044-08-14", "In 2044 and 2045",
+                    "In quarter 3 of 2044", "From 2044 through 2046", "Depth > 2044"):
+            self.assertIsNone(self.guard(bound(ask)).period)
+        alias = bound("For 2044")
+        alias["values"][0]["label"] = "2044"
+        self.assertIsNone(self.guard(alias).period)
+
+    def test_relative_period_comparison_and_permissions(self):
+        for ask in ("How many rows last year?", "Pichhle saal kitne records?", "पिछले वर्ष कितनी पंक्तियाँ?"):
+            ctx = bound(ask) | {"today": "2092-03-28"}
+            self.assertEqual(self.guard(ctx).period, ("c1", "2091-01-01", "2092-01-01", "none"))
+        ctx = bound("Compare mean depth during 2017 versus the prior year")
+        self.assertEqual(self.guard(ctx).period, ("c1", "2017-01-01", "2018-01-01", "prior_year"))
+        ctx["capabilities"].remove("compare")
+        self.assertTrue(self.guard(ctx).blocked)
+        self.assertEqual(list(plan.query_shapes(plan.Scope(ctx))), [])
+        multiple = bound("Count records in 2049")
+        multiple["columns"].append(dict(multiple["columns"][0], id="c5", name="revised"))
+        self.assertIsNone(self.guard(multiple).period)
+
+    def test_rank_direction_and_limit_cannot_be_inverted_or_clipped(self):
+        ctx = bound("Bottom 7 fleet groups by depth")
+        row = candidate(rank="bottom", limit=7, order="asc", dimensions=["c3"])
+        self.decision(ctx, row)
+        for field in (dict(limit=6), dict(order="desc"), dict(rank="top")):
+            with self.assertRaises(fixture.Rejected):
+                self.decision(ctx, row | field)
+        self.assertTrue(self.guard(bound("Top 5000 by fleet")).blocked)
+        for ask in ("Top 5 percent", "Highest 12%", "top 3.1", "Smallest depth"):
+            self.assertIsNone(self.guard(bound(ask)).ranking)
+        self.assertEqual(self.guard(bound("शीर्ष ८")).ranking, ("top", 8))
