@@ -1021,3 +1021,9 @@ Windows QA on `880b137`. Reviewed MAC-K25-007/008 at `91636c8`. Added comparison
 ## K33 · Matched incident and recovery
 
 K12, K24 and R03 verified at Windows 2e1ba4f and Mac f553e86. Windows OPS reconciled the actual cancellation and independently retired probe in GPU-K24-017 with MAC-K33-005/006. One cancelled dispatch, no replacement generation or exposed answer, 1589 bounded observations, both warnings held until settlement. See handoffs/K33.md and cases.csv for timings and rollback. The K33 gate passed. Updated status, handoff index and recovery checkpoint. No repeat outage. Next is the independent K25 comparison.
+
+## K25 · Compared live 4B against the identical deterministic family
+
+K18 and K24 verified. Windows QA on c00a79a and Mac QA on 2582991. The dedicated supervisor ran once after separate UAC, fresh effective permission and MAC-K25-009. GPU-K25-014 matches MAC-K25-010 at fe196f1. Both routes 10/10, 90/90 fields, 70/70 facts. Twenty ordered receipts, 652 output tokens, 2386.665 ms service p50, 16787 MiB peak VRAM. Recomputed token totals and timing ranks and rejected twelve altered alignments. Both retirements passed. No replay, extension, holdout evaluation or capacity claim.
+
+Updated cases.csv, status, K25 and K32 handoffs, index, pending approvals and RESUME. The K25 gate passed. The isolated Python 3.12 checks image ran the verifier and 717 tests with 28 skips and zero failures. Roll back by leaving the route closed and retaining deterministic operation. Next K32 and K26 after the Mac disposition. MAC-K32-011 requires a separate single-turn operation.

@@ -57,7 +57,7 @@
   },
   "K36": {
     "state": "blocked",
-    "note": "MAC-K36-004 accepted. 19 answers and one cancellation. win-series-02 matched 800 CPU positions and 1600 transports. Both duration guards verified. K32, K33 and live outage pending."
+    "note": "K33 jointly passed. MAC-K36-004 and win-series-02 retained as CPU controls. Need K32, live capacity and worker and GPU recovery."
   },
   "K30": {
     "state": "verified",
@@ -68,12 +68,12 @@
     "note": "win-incident-live-01 reconciled MAC-K33-005/006 with GPU-K24-017. One cancelled dispatch, no answer or replacement generation. Warnings held until independent retirement and settlement."
   },
   "K25": {
-    "state": "working",
-    "note": "K18 K24 verified. GPU-K25-012 and MAC-K25-008 agree. Distinct operator preflight passed. Await separate effective permission and joint comparison."
+    "state": "verified",
+    "note": "win-positive-live-01 and MAC-K25-010 at fe196f1 matched 20 ordered observations. Both branches 10/10 answers, 90/90 fields, 70/70 facts. 652 generated tokens. Both retired. No retries."
   },
   "K26": {
     "state": "blocked",
-    "note": "K21 and R11 passed. Await joint K25 and verified fit. No 9B acquisition authorization or residency. Keep the measured 4B rollback."
+    "note": "K21 and R11 verified. Await joint K25, FP8 fit and separately authorized evaluation or documented incompatibility. Keep 4B on parity."
   },
   "R13": {
     "state": "verified",
@@ -81,15 +81,15 @@
   },
   "K32": {
     "state": "blocked",
-    "note": "MAC-K32-010 resolved GPU-K29-003. Independent position check rejected 39 changes. Mac reported two settled revisions. Need K25 and joint browser replay."
+    "note": "GPU-K32-011 accepts MAC-K32-011. Await joint K25, distinct approval and paired year-only thread with the live 15-operation browser journey."
   },
   "K34": {
     "state": "blocked",
-    "note": "MAC-K34-001 reconciled. win-frame-01 and win-terminal-01 hold tampering, missing review and terminal padding. 9 schema and 14 SDK cases. K23, K32 and live effects remain open."
+    "note": "K23 passed. MAC-K34-001, win-frame-01 and win-terminal-01 retained. Need K32 and live adverse replay with independent effects."
   },
   "K35": {
     "state": "blocked",
-    "note": "MAC-K35-010 observations reviewed. win-portable-08 verifies 232 sources and 55 media records on the existing sender. Need K32, K33, clean host, independent egress and joint recovery."
+    "note": "K33 jointly passed. Retain MAC-K35-010 and win-portable-08. Need K32, clean host, independent egress and joint recovery."
   },
   "R14": {
     "state": "blocked",
