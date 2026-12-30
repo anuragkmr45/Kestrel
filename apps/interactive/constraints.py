@@ -5,7 +5,7 @@ from collections import defaultdict
 from itertools import pairwise
 
 from apps.interactive.entities import mask_literal_operators, projected_matches
-from apps.interactive.language import cues, literal, noun_forms, word_tokens
+from apps.interactive.language import WORD_CHAR, cues, literal, noun_forms, word_tokens
 from apps.interactive.period_check import calendar_mentions, calendar_numbers, period_offset
 from apps.interactive.query import NUMERIC, Clarify, check, typed
 from apps.interactive.ranking import direction
@@ -505,7 +505,7 @@ def group_evidence(ctx, fragment, p, prior, text, fields):
             )
 
 
-def verify_presence_target(text, fields, literals):
+def verify_presence_target(text, fields, literals, plan):
     """A missing link or unspecified entity is not evidence for a nullable attribute."""
     # Only a registered name or an understood comparison can consume a negative
     # cue. A missing reference can be an unmatched key or a withheld relation.
@@ -542,7 +542,19 @@ def verify_presence_target(text, fields, literals):
                 "filter",
             )
         if re.match(r"(?:has|have|exists|does not exist)\b", after):
-            check(_NULL.match(after), "filter")
+            # A grouped superlative uses "has" as a verb of comparison.
+            # Only exempt the adjacent rank cue for the proposed dimension.
+            rank = re.match(r"(?:has|have) (?:the )?(\w+)\b", after)
+            check(
+                _NULL.match(after)
+                or (
+                    rank
+                    and any(direction(rank[1]))
+                    and plan.rank in {"top", "bottom"}
+                    and keys.intersection(plan.dimensions)
+                ),
+                "filter",
+            )
         if re.search(r"\b(?:missing|absent|null|unrecorded) (?:the |a |an )?$", left):
             check(
                 not re.match(
@@ -804,7 +816,8 @@ def verify_selection_targets(ctx, fragment, plan, text, fields, literals, scope)
             _ANALYTICAL_TARGET.match(tail)
             or _NULL.match(tail)
             or re.match(
-                r"(?:by|per|using|sort|order|group|regroup|compare|split|except|excluding)\b", tail
+                r"(?:by|per|using|sort|order|group|regroup|compare|split|except|exclude|excluding|omit|omitting|without)\b",
+                tail,
             )
             or re.match(
                 r"(?:change|shift|move) (?:the )?(?:period|year|month|quarter|week|day|window)\b", tail
@@ -819,7 +832,9 @@ def verify_selection_targets(ctx, fragment, plan, text, fields, literals, scope)
     for left, end in literals:
         if any(a <= left and end < b for a, b in spans):
             continue
-        more = re.match(r"""["'”’]?\s*(?:,\s*(?:and\s+)?|(?:and|&)\s+)""", text[end:])
+        more = re.match(
+            r"""["'”’]?(?:\s+(?:ko|को) except)?\s*(?:,\s*(?:and\s+)?|(?:and|&)\s+)""", text[end:]
+        )
         if more and end + more.end() < len(text):
             start = end + more.end()
             if not _INTRODUCER.match(text, start):
@@ -950,6 +965,10 @@ def require_explicit_operands(ctx, fragment, raw, text, fields, literals, visibl
     for match in re.finditer(
         r"\b(?:exclude|excluding|except|omitting|omit|without|other than)\s+(?:the\s+)?", text
     ):
+        if re.search(r"\b(?:ko|को) $", text[: match.start()]):
+            head = re.sub(r"\s+(?:ko|को) $", "", text[: match.start()])
+            check(any(b == len(head) for _, b in literals), "filter")
+            continue
         start = match.end()
         if _NULL.match(text, start):
             continue
@@ -1094,11 +1113,78 @@ def value_spans(ctx, fragment, text, visible):
     return literals
 
 
+def postposed_exclusions(text, spans):
+    """Bind a trailing exclusion to its adjacent list, never to an earlier clause."""
+    excluded = set()
+    markers = {
+        hit.end()
+        for hit in re.finditer(r"\bko except\b", text)
+        if not any(a <= hit.start() and hit.end() <= b for a, b in spans)
+    }
+    for i, (_, b) in enumerate(spans):
+        end = spans[i + 1][0] if i + 1 < len(spans) else len(text)
+        tail = text[b:end]
+        # Double negation and unrecognized commands are not positive filters.
+        if re.match(r"\s+(?:ko|को|ka|का|ki|की|ke|के)\s+", tail) and re.search(
+            rf"(?<!{WORD_CHAR})(?:mat|मत|na|न|not)(?!{WORD_CHAR})", tail
+        ):
+            raise Clarify("operand_conflict")
+        if re.match(
+            r"\s+(?:(?:ko|को|ke|के) )?(?:"
+            r"(?:मत|mat|na|न)\s|"
+            r"not (?:remove|except|exclude|hata\w*|chhod\w*|हटा|छोड़|बल्कि|balki)|"
+            r"(?:remove|except|exclude|hata\w*|chhod\w*|हटा|छोड़) (?:not|मत|mat)|"
+            r"(?:shaa?mil|शामिल|include) (?:not|मत|mat|na|न)|alag )",
+            tail,
+        ):
+            raise Clarify("operand_conflict")
+        suffix = re.match(r"\s+(?:ko|को) except\b", tail)
+        if not suffix:
+            continue
+        markers.discard(b + suffix.end())
+        rest = tail[suffix.end() :]
+        more = i + 1 < len(spans)
+        if more:
+            # An adjacent member needs its own direction.
+            check(
+                rest.lstrip().startswith(",")
+                or re.match(r"\s+(?:and|but|by|where|in|for|from|per)\b", rest),
+                "operand_conflict",
+            )
+        else:
+            check(not re.match(r"[\s,]*(?:and|but|then|for|in|where)\b", rest), "operand_missing")
+        remainder = rest.strip(" ,.!?।॥")
+        if remainder:
+            check(
+                re.match(
+                    r"(?:and|but|by|where|in|for|from|per|show|group|then|count|dikhao|दिखाओ)\b",
+                    remainder,
+                ),
+                "operand_conflict",
+            )
+            check(
+                not re.search(r"\b(?:not|except|remove|include|exclude)\b", remainder),
+                "operand_conflict",
+            )
+        j = i
+        while j and re.fullmatch(r"\s*(?:and|,|, and|&)\s*", text[spans[j - 1][1] : spans[j][0]]):
+            j -= 1
+        head = text[spans[j - 1][1] if j else 0 : spans[j][0]]
+        check(
+            not re.search(r"\b(?:only|just|include|keep|not|except|exclude|without)\s+$", head),
+            "operand_conflict",
+        )
+        excluded.update(spans[j : i + 1])
+    check(not markers, "operand_missing")
+    return excluded
+
+
 def comparisons(text, literals, intervals):
     """Give each operand its own polarity, including a coordinated exclusion list."""
     prev = 0
     last = None
     items = sorted(literals, key=lambda t: (t[0], -t[1]))
+    trailing = postposed_exclusions(text, items)
     for pos, (start, end) in enumerate(items):
         if start < prev:
             continue
@@ -1116,11 +1202,8 @@ def comparisons(text, literals, intervals):
             op = "ne"
         if last == "ne" and re.fullmatch(r"\s*(?:and|,|nor|, and|&)\s*", gap):
             op = "ne"
-        if (
-            re.match(r"\s+(?:and|,)\s+", post)
-            and re.search(r"\bexcept\b", text[end:])
-            and re.search(r"\b(?:ko|को)\s+except\b", text[end:])
-        ):
+        if (start, end) in trailing:
+            check(op in {"eq", "ne"} and operator(gap, "") == "eq", "operand_conflict")
             op = "ne"
         yield start, end, op
         prev = end
@@ -1162,7 +1245,7 @@ def verify_predicates(ctx, fragment, p, raw):
     old = {(f.column, f.op, refs[f.value].label) for f in prior.filters if f.value} if prior else set()
     actual = {(f.column, f.op, refs[f.value].label) for f in p.filters if f.value}
     literals = value_spans(ctx, fragment, text, visible)
-    verify_presence_target(text, fields, literals)
+    verify_presence_target(text, fields, literals, p)
     null_evidence(ctx, fragment, p, prior, text, fields, scope)
     require_explicit_operands(ctx, fragment, raw, text, fields, literals, visible)
     # A filtered business metric has a predicate in its calculation. It cannot

@@ -168,3 +168,124 @@ class PresenceTests(TestCase):
         for wrong in (valid[:1], valid[1:], [*PRESENT, valid[1]]):
             with self.assertRaises(Clarify):
                 check_many(q, ROWS, conditions=wrong)
+
+    def test_member_postpositions_and_negated_actions_preserve_polarity(self):
+        for fragment in (
+            "East के बिना",
+            "East ke bina",
+            "East के अलावा",
+            "East ke alawa",
+            "East ko mat shamil karo",
+            "East को शामिल मत करो",
+            "East को मत लेना",
+            "East को नहीं रखना",
+            "East nahin lena",
+            "East ko rakho nahi",
+            "East ko mat gino",
+            "East को न गिनें",
+            "East ko bahar rakho",
+            "East ko chhod do",
+            "East को हटा दें",
+            "East nahi chahiye",
+            "East ko shamil na karo",
+            "division East नहीं है",
+            "East ko include nahi karna",
+        ):
+            text = "Count claims " + fragment
+            with self.subTest(fragment=fragment):
+                check_many(text, ROWS, conditions=[("c3", "ne", "East")])
+                for bad in [[], [("c3", "eq", "East")]]:
+                    with self.assertRaises(Clarify):
+                        check_many(text, ROWS, conditions=bad)
+        for phrase in (
+            "East ko exclude mat karo",
+            "East को मत हटाओ",
+            "East ko mat hatana",
+            "East को शामिल मत करना और नहीं हटाना",
+            "East ko include mat karo aur hatao",
+        ):
+            for op in ("ne", "eq"):
+                with self.subTest(phrase=phrase, op=op), self.assertRaises(Clarify):
+                    check_many("Count claims " + phrase, ROWS, conditions=[("c3", op, "East")])
+
+    def test_exclusion_list_ends_at_a_qualified_condition(self):
+        for wording, left, right in (
+            ("East and exclude Flex", "eq", "ne"),
+            ("East, omit Flex", "eq", "ne"),
+            ("East aur Flex ko mat lena", "ne", "ne"),
+            ("East और Flex को छोड़कर", "ne", "ne"),
+            ("East को छोड़कर और Flex भी नहीं", "ne", "ne"),
+            ("East ke bina aur tier Flex", "ne", "eq"),
+            ("East ke liye aur tier Flex ko chhod kar", "eq", "ne"),
+            ("East ko chhodkar aur tier Flex ke liye", "ne", "eq"),
+            ("East ko hatao aur Flex ko rakho", "ne", "eq"),
+            ("only East and tier Flex ko hatao", "eq", "ne"),
+            ("East ko mat lena aur tier Flex bhi nahi", "ne", "ne"),
+        ):
+            with self.subTest(wording=wording):
+                text = "Count claims " + wording
+                wanted = [("c3", left, "East"), ("c4", right, "Flex")]
+                check_many(text, ROWS, conditions=wanted)
+                for first in ("ne", "eq", None):
+                    for second in ("ne", "eq", None):
+                        if (first, second) == (left, right):
+                            continue
+                        proposal = [
+                            (key, op, label)
+                            for key, op, label in (("c3", first, "East"), ("c4", second, "Flex"))
+                            if op
+                        ]
+                        with self.assertRaises(Clarify):
+                            check_many(text, ROWS, conditions=proposal)
+        check_many(
+            "Count claims East aur West ke bina",
+            ROWS,
+            conditions=[("c3", "ne", "East"), ("c3", "ne", "West")],
+        )
+        for wording in (
+            "East ke bina aur Atlantis",
+            "East ko mat lena aur tier",
+            "East ke bina aur tier Atlantis",
+            "East ko chhodkar aur Saffron ko hatao",
+            "East को शामिल मत करना और नहीं हटाना",
+            "East ko bilkul mat rakho",
+            "East ko nahi hatana",
+            "East को नहीं हटाना",
+            "East ko chhodna nahi",
+        ):
+            for op in ("eq", "ne"):
+                with self.subTest(wording=wording, op=op), self.assertRaises(Clarify):
+                    check_many("Count claims " + wording, ROWS, conditions=[("c3", op, "East")])
+
+    def test_contradictory_postpositions_cannot_establish_a_new_selection(self):
+        for phrase in ("East नहीं बल्कि West", "East के अलावा West भी", "East ke bina West"):
+            for bad in (
+                [],
+                [("c3", "ne", "East"), ("c3", "eq", "West")],
+                [("c3", "eq", "East"), ("c3", "ne", "West")],
+                [("c3", "ne", "East"), ("c3", "ne", "West")],
+            ):
+                with self.subTest(phrase=phrase, bad=bad), self.assertRaises(Clarify):
+                    check_many("Count claims " + phrase, ROWS, conditions=bad)
+
+    def test_rank_elsewhere_does_not_authorize_an_unresolved_presence_clause(self):
+        for suffix in ("where agency has no match", "where agency has no assigned value"):
+            with self.subTest(suffix=suffix), self.assertRaises(Clarify):
+                run_query(
+                    "Which division has the highest total duration " + suffix,
+                    measure=("c5", "sum"),
+                    groups=["c3"],
+                    rank="top",
+                    limit=1,
+                )
+
+    def test_no_postposed_action_can_drop_an_unseen_member(self):
+        for text in (
+            "Atlantis ke bina",
+            "Atlantis ko mat lena.",
+            "Atlantis ko mat shamil karo",
+            "Atlantis को छोड़कर",
+            "Atlantis ke alava",
+        ):
+            with self.subTest(text=text), self.assertRaises(Clarify):
+                check_many("Count claims " + text, ROWS)

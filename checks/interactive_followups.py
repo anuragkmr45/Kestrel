@@ -234,6 +234,91 @@ def verify_qualified():
         print("PASS", passed, "qualified-source reference queries and", held, "holds")
 
 
+def verify_exclusions():
+    """Check postposed exclusions alone, in lists and against a saved grouping."""
+    require(
+        profile() == "local_test" and os.environ["KESTREL_INTERACTIVE"].startswith("kestrel-live-check-")
+    )
+    with migrate.admin("warehouse", migrate.WAREHOUSE) as db, db.transaction(force_rollback=True):
+        db.execute("SET LOCAL ROLE k_warehouse_owner")
+        db.execute("SET LOCAL search_path=pg_catalog")
+        db.execute("SET LOCAL lock_timeout='2s'")
+        db.execute("SET LOCAL statement_timeout='4s'")
+        db.execute("""SELECT set_config('kestrel.tenant_id',tenant::text,true),
+                      set_config('kestrel.principal_id',principal::text,true),
+                      set_config('kestrel.scope_ref',scope,true) FROM insight.subject""")
+        db.execute("SET LOCAL ROLE k_executor")
+        source = "logistics.movements"
+        base = "SELECT sku,sum(units) FROM logistics.movements {where} GROUP BY sku ORDER BY sku"
+        no_valve = base.format(where="WHERE sku <> 'Valve'")
+        no_valve_panel = base.format(where="WHERE sku NOT IN ('Valve','Panel')")
+        accepted = base.format(where="WHERE sku <> 'Valve' AND condition='Accepted'")
+        require(
+            len(
+                {
+                    tuple(db.execute(q).fetchall())
+                    for q in (base.format(where=""), no_valve, no_valve_panel, accepted)
+                }
+            )
+            == 4
+        )
+        filtered = ("sku", "ne", "Valve")
+        panel = ("sku", "ne", "Panel")
+        allowed = ("condition", "eq", "Accepted")
+        checked = held = 0
+        for i, (clause, filters, statement) in enumerate(
+            [
+                ("excluding Valve", [filtered], no_valve),
+                ("Valve के बिना", [filtered], no_valve),
+                ("Valve ko mat shamil karo", [filtered], no_valve),
+                ("Valve को हटा दें", [filtered], no_valve),
+                ("Valve aur Panel ke bina", [filtered, panel], no_valve_panel),
+                ("Valve और Panel को छोड़कर", [filtered, panel], no_valve_panel),
+                ("Valve ko chhodkar aur condition Accepted ke liye", [filtered, allowed], accepted),
+                ("condition Accepted ke liye aur Valve ko hatao", [filtered, allowed], accepted),
+            ]
+        ):
+            a = Analyst(db)
+            question = "Sum units by sku in logistics.movements " + clause
+            args = {"measure": "units", "group": ["sku"]}
+            try:
+                a.turn(question, source, None, conditions=filters[:-1], negative=True, **args)
+                a.turn(
+                    question,
+                    source,
+                    None,
+                    conditions=[("sku", "eq", "Valve"), *filters[1:]],
+                    negative=True,
+                    **args,
+                )
+                a.turn(question, source, statement, conditions=filters, **args)
+                checked += a.checks
+                held += a.held
+            except Exception as exc:
+                raise AssertionError(f"clause {i}") from exc
+        a = Analyst(db)
+        a.turn(
+            "Sum units by sku in logistics.movements",
+            source,
+            base.format(where=""),
+            measure="units",
+            group=["sku"],
+        )
+        previous = deepcopy(a.saved)
+        for i, edit in enumerate(("Valve के बिना", "Valve ko mat lena", "Valve को शामिल मत करो")):
+            a.saved = deepcopy(previous)
+            try:
+                for invalid in ([], [("sku", "eq", "Valve")]):
+                    a.turn(edit, source, None, conditions=invalid, follow=True, negative=True)
+                a.turn(edit, source, no_valve, conditions=[filtered], follow=True)
+            except Exception as exc:
+                raise AssertionError(f"edit {i}") from exc
+        checked += a.checks
+        held += a.held
+        require(checked == 12 and held == 22)
+        print("PASS", checked, "multilingual reference queries and", held, "holds")
+
+
 def verify():
     require(
         profile() == "local_test" and os.environ["KESTREL_INTERACTIVE"].startswith("kestrel-live-check-")
@@ -423,3 +508,4 @@ def verify():
 if __name__ == "__main__":
     verify()
     verify_qualified()
+    verify_exclusions()

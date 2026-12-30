@@ -14,6 +14,7 @@ class Ranking(unittest.TestCase):
     def test_superlative_and_explicit_cardinality(self):
         for text, side, count in (
             ("Which division has the highest total duration?", "top", 1),
+            ("Which departments have the lowest total duration?", "bottom", 1),
             ("Which two departments had the greatest total duration?", "top", 2),
             ("Top 3 divisions by total duration", "top", 3),
             ("Bottom five divisions by sum of hours", "bottom", 5),

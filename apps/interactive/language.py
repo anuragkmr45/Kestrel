@@ -96,13 +96,11 @@ _WORDS = {
         "छोड़कर",
         "छोड़ के",
         "हटाकर",
-        "को हटाओ",
         "chhodkar",
         "chhod kar",
         "chhod ke",
         "chod kar",
         "hata kar",
-        "ko hatao",
     ),
     "over": ("से अधिक", "से ज्यादा", "se adhik", "se zyada", "se jyada"),
     "under": ("से कम", "se kam"),
@@ -141,8 +139,28 @@ _MAPPING = {folded(token): name for name, tokens in _WORDS.items() for token in 
 _PATTERN = re.compile("|".join(literal(k) for k in sorted(_MAPPING, key=len, reverse=True)))
 
 
+# Normalize postposed commands separately from leading exclusions. Keeping a
+# case marker lets the verifier check the direction and extent of a value list.
+_INCLUDE = r"(?:include|shaa?mil|शामिल|gin|गिन|count)"
+_NEGATE = r"(?:mat|मत|not|na|न)"
+_COMMAND_END = r"(?:karo|karna|kar(?:en|ein)|करो|करना|करें)"
+_EXCLUDE_AFTER = re.compile(
+    rf"(?<!{WORD_CHAR})(?:"
+    r"(?:के|ke) (?:without|अलावा|alawa|alava)|"
+    r"(?:ko|को)(?: (?:bhi|भी))? (?:"
+    rf"{_NEGATE} (?:{_INCLUDE}(?: {_COMMAND_END})?|lena|लेना|lo|लो|गिनो|ginna|गिनना|rakho|rakhna|रखो|रखना)|"
+    rf"{_INCLUDE} {_NEGATE} {_COMMAND_END}|"
+    rf"exclude {_COMMAND_END}|(?:bahar|बाहर) (?:rakho|रखो)|"
+    r"(?:हटा|hata|छोड़|chhod) (?:दें|दो|do|den)|"
+    r"(?:rakho|रखो|rakhna|रखना) not|except|remove)|"
+    r"(?:bhi|भी) not(?: (?:hai|hain|है|हैं))?|"
+    rf"not (?:chahiye|चाहिए|lena|लेना|rakhna|रखना))(?!{WORD_CHAR})"
+)
+
+
 def cues(text):
-    return _PATTERN.sub(lambda m: _MAPPING[m.group()], folded(text))
+    normalized = _PATTERN.sub(lambda m: _MAPPING[m.group()], folded(text))
+    return _EXCLUDE_AFTER.sub("ko except", normalized)
 
 
 # A syntactic token alone cannot act as a dimension value (including from memory).
