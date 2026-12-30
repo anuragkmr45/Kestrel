@@ -128,6 +128,161 @@ def compile_case(
     return query.compile_query(*validated_plan(raw, ctx, fragment)).query
 
 
+def verify_presence():
+    """Distinguish column counts from groups eliminated by a WHERE condition."""
+    require(
+        profile() == "local_test" and os.environ["KESTREL_INTERACTIVE"].startswith("kestrel-live-check-")
+    )
+    governor = SimpleNamespace(budget=Budget(), stats=Measurements())
+    cases = [
+        ("where agent has no value", "is_null", "", "agent IS NULL"),
+        ("where agent has a value", "not_null", "", "agent IS NOT NULL"),
+        ("where agent has not been recorded", "is_null", "", "agent IS NULL"),
+        ("where agent is not recorded", "is_null", "", "agent IS NULL"),
+        ("excluding non-null agent", "is_null", "", "agent IS NULL"),
+        ("where agent गायब नहीं है", "not_null", "", "agent IS NOT NULL"),
+        ("where agent उपलब्ध नहीं है", "is_null", "", "agent IS NULL"),
+        ("where agent null nahin hai", "not_null", "", "agent IS NOT NULL"),
+        ("with non-blank agent", "ne", "Empty text", "length(agent)>0"),
+        ("where agent is non-empty", "ne", "Empty text", "length(agent)>0"),
+        ("where agent khali hai", "eq", "Empty text", "length(agent)=0"),
+        ("where agent खाली नहीं है", "ne", "Empty text", "length(agent)>0"),
+        ("where agent is unknown", "eq", "Unknown", "agent='~'"),
+        ("where agent unknown nahi hai", "ne", "Unknown", "agent IS NOT NULL AND agent<>'~'"),
+    ]
+    tests = held = 0
+    with migrate.admin("warehouse", migrate.WAREHOUSE) as c:
+        before = c.execute("SELECT revision FROM insight.epoch WHERE NOT dirty").fetchone()
+        with c.transaction(force_rollback=True):
+            c.execute("SET LOCAL ROLE k_warehouse_owner")
+            c.execute("SET LOCAL search_path=pg_catalog")
+            c.execute("SET LOCAL statement_timeout='4s'")
+            c.execute("SET LOCAL lock_timeout='2s'")
+            setup(c)
+
+            def compare(q, ref, op, statement, **kwargs):
+                compiled = compile_case(c, q, ref, op, **kwargs)
+                query.inspect(c, compiled, governor, datetime.now(UTC) + timedelta(seconds=3))
+                result = c.execute(compiled.sql, compiled.args).fetchmany(101)
+                expected = c.execute(statement).fetchmany(101)
+                require(result == expected and len(result) < 101)
+                return result
+
+            def reject(q, ref, op, **kwargs):
+                try:
+                    compile_case(c, q, ref, op, **kwargs)
+                except query.Clarify:
+                    return
+                raise AssertionError("unverified missing condition")
+
+            for dist, sql in (
+                ("mixed", None),
+                ("empty-group", "UPDATE dispatch.bills SET agent=NULL WHERE unit_name='Pine'"),
+                ("empty", "DELETE FROM dispatch.lines; DELETE FROM dispatch.bills"),
+            ):
+                if sql:
+                    c.execute("SET LOCAL ROLE k_warehouse_owner")
+                    c.execute(sql)
+                    c.execute("SET LOCAL ROLE k_executor")
+                require(c.execute("SELECT current_user").fetchone() == ("k_executor",))
+                for i, (suffix, op, value, condition) in enumerate(cases, 1):
+                    q = "Count rows in dispatch.bills " + suffix
+                    try:
+                        compare(
+                            q,
+                            "bills",
+                            "count",
+                            "SELECT count(1) FROM dispatch.bills WHERE " + condition,
+                            conditions=[("agent", op, value)],
+                        )
+                        tests += 1
+                        for alt in (
+                            [],
+                            [
+                                (
+                                    "agent",
+                                    {
+                                        "is_null": "not_null",
+                                        "not_null": "is_null",
+                                        "eq": "ne",
+                                        "ne": "eq",
+                                    }[op],
+                                    value,
+                                )
+                            ],
+                        ):
+                            reject(q, "bills", "count", conditions=alt)
+                            held += 1
+                    except Exception as exc:
+                        raise AssertionError(f"{dist} case {i}") from exc
+                for agg, verb, fn in (
+                    ("count", "", "count(agent)"),
+                    ("count_distinct", "distinct ", "count(distinct agent)"),
+                ):
+                    q = "Count " + verb + "agents by unit_name in dispatch.bills where agent is not null"
+                    filtered = compare(
+                        q,
+                        "agent",
+                        agg,
+                        "SELECT unit_name,"
+                        + fn
+                        + " FROM dispatch.bills WHERE agent IS NOT NULL GROUP BY unit_name ORDER BY unit_name",
+                        groups=["unit_name"],
+                        conditions=[("agent", "not_null", "")],
+                    )
+                    tests += 1
+                    reject(q, "agent", agg, groups=["unit_name"])
+                    held += 1
+                    if dist == "empty-group":
+                        alternative = c.execute(
+                            "SELECT unit_name,"
+                            + fn
+                            + " FROM dispatch.bills GROUP BY unit_name ORDER BY unit_name"
+                        ).fetchmany(101)
+                        require(filtered != alternative and ("Pine", 0) in alternative)
+                q = "Count non-null agents by unit_name in dispatch.bills"
+                direct = compare(
+                    q,
+                    "agent",
+                    "count",
+                    "SELECT unit_name,count(*) FILTER(WHERE agent IS NOT NULL) FROM dispatch.bills GROUP BY unit_name ORDER BY unit_name",
+                    groups=["unit_name"],
+                )
+                tests += 1
+                if dist == "empty-group":
+                    require(("Pine", 0) in direct)
+                reject(q, "agent", "count", groups=["unit_name"], conditions=[("agent", "not_null", "")])
+                held += 1
+                for phrase in (
+                    "with no agent",
+                    "with no match for agent",
+                    "that lack agent",
+                    "with no dispatcher",
+                    "with null agent link",
+                    "with an agent",
+                    "with missing agent record",
+                    "where agent has no match",
+                    "with no known agent",
+                    "that do not have an agent",
+                    "where agent has no entry",
+                ):
+                    reject("Count rows in dispatch.bills " + phrase, "bills", "count")
+                    held += 1
+        require(
+            before
+            and c.execute("SELECT revision FROM insight.epoch WHERE NOT dirty").fetchone() == before
+        )
+        require(c.execute("SELECT to_regnamespace('dispatch')").fetchone() == (None,))
+    require(tests == 51 and held == 126)
+    print(
+        "PASS",
+        tests,
+        "independent SQL references,",
+        held,
+        "held, two grouped count discriminators, rollback",
+    )
+
+
 # Each reference is independently authored. Never use a model or the compiler to create expected rows.
 CASES = [
     (
@@ -570,3 +725,4 @@ def verify():
 
 if __name__ == "__main__":
     verify()
+    verify_presence()

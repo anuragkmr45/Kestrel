@@ -59,6 +59,8 @@ for terms in (
     COUNT_WORDS.update({word: i for i, word in enumerate(terms.split(), 1)})
 COUNT_WORDS.update({"पाँच": 5, "छः": 6, "panch": 5, "char": 4, "chhah": 6})
 
+EMPTY_TRANSLATIONS = ("खाली", "khali")
+EMPTY_WORDS = ("empty", "blank", *EMPTY_TRANSLATIONS)
 _WORDS = {
     "count": ("गिनती", "गिनें", "कितने", "कितनी", "kitni", "kitne", "gino", "ginti", "sankhya", "संख्या"),
     "distinct": ("अलग-अलग", "भिन्न", "alag alag", "alag-alag"),
@@ -86,8 +88,8 @@ _WORDS = {
     ),
     "current": ("इस", "चालू", "वर्तमान", "iss", "vartaman"),
     "missing": ("गायब", "अनुपलब्ध", "दर्ज नहीं", "लापता", "gayab", "darj nahi"),
-    "empty": ("खाली", "khali"),
-    "present": ("दर्ज हैं", "उपलब्ध", "maujood"),
+    "empty": EMPTY_TRANSLATIONS,
+    "present": ("दर्ज हैं", "उपलब्ध", "मौजूद", "maujood"),
     "not": ("नहीं", "नही", "nahi", "nahin"),
     "without": ("बिना", "bina"),
     "except": (

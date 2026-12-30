@@ -34,7 +34,8 @@ _CONDITION = re.compile(
 )
 _NUMBER = re.compile(r"(?<![\w.-])-?\d{1,18}(?:\.\d{1,8})?(?![\w-]|\.\d)")
 _NULL = re.compile(
-    r"\b(?:missing|absent|nulls?|unrecorded|unknown|incomplete|present|nonnull|populated|blank|empty)\b"
+    r"\b(?:missing|absent|nulls?|unrecorded|unknown|incomplete|present|non[- ]?null|populated|blank|empty|"
+    r"(?:has|have) (?:no (?:recorded )?value|a value|not been recorded)|not recorded)\b"
 )
 _GROUP = r"(?:by|per|for each|each|every|across|breakdown of|grouped on)"
 
@@ -504,6 +505,63 @@ def group_evidence(ctx, fragment, p, prior, text, fields):
             )
 
 
+def verify_presence_target(text, fields, literals):
+    """A missing link or unspecified entity is not evidence for a nullable attribute."""
+    # Only a registered name or an understood comparison can consume a negative
+    # cue. A missing reference can be an unmatched key or a withheld relation.
+    spans = [*literals, *((a, b) for a, b, _ in fields)]
+    for cue in re.finditer(
+        r"\b(?:no|lacks?|lacking|unmatched|not associated with|not assigned to)\b", text
+    ):
+        if any(a <= cue.start() and cue.end() <= b for a, b in spans):
+            continue
+        tail = text[cue.start() :]
+        check(
+            _COMPARISON.match(tail)
+            or (
+                re.search(r"\b(?:has|have) $", text[: cue.start()])
+                and re.match(r"no (?:recorded )?value\b", tail)
+            ),
+            "filter",
+        )
+    for a, b, keys in fields:
+        left, right = text[:a], text[b:]
+        after = right.lstrip()
+        if re.search(r"\b(?:with|having|have|has) (?:a|an|any) $", left):
+            of = re.match(r"\s+of\s+", right)
+            check(
+                _COMPARISON.match(after)
+                or _NULL.match(after)
+                or (
+                    of
+                    and any(
+                        start == b + of.end() and any(k in keys for k, _ in opts)
+                        for (start, _), opts in literals.items()
+                    )
+                ),
+                "filter",
+            )
+        if re.match(r"(?:has|have|exists|does not exist)\b", after):
+            check(_NULL.match(after), "filter")
+        if re.search(r"\b(?:missing|absent|null|unrecorded) (?:the |a |an )?$", left):
+            check(
+                not re.match(
+                    r"\s+(?:links?|records?|matches?|references?|relationships?|codes?|keys?|ids?)\b",
+                    right,
+                ),
+                "path",
+            )
+
+
+def suffix_negative(tail):
+    """A postposed negation belongs to this condition, not the next value."""
+    return bool(
+        re.match(
+            r"\s+not(?:\s+(?:hai|hain|है|हैं|था|थे))?(?=\s+(?:and|by|but|in|where|count)\b|[.!?,।॥]|$)", tail
+        )
+    )
+
+
 def null_evidence(ctx, fragment, p, prior, text, fields, scope):
     refs = ctx.refs()
     targets = {
@@ -525,14 +583,28 @@ def null_evidence(ctx, fragment, p, prior, text, fields, scope):
         old.update((m.ref, "is_null") for m in prior.measures)
     expected = set()
     for m in _NULL.finditer(text):
+        # The longest authorized identifier may itself contain a cue. A
+        # column named "missing minutes" does not imply an IS NULL predicate.
+        if any(a <= m.start() and m.end() <= b for a, b, _ in fields):
+            continue
         before, after = text[: m.start()], text[m.end() :]
         keyset = nearest(local_fields(text, fields, *m.span()), *m.span(), targets)
         check(len(keyset) == 1, "filter")
         key = next(iter(keyset))
-        present = m.group() in ("present", "nonnull", "populated")
-        negated = operator(before, after) == "ne" or bool(
-            re.search(r"(?:\bnon[- ]|\bignore\s+)$", before)
+        present = m.group() in (
+            "present",
+            "nonnull",
+            "non-null",
+            "non null",
+            "populated",
+            "has a value",
+            "have a value",
         )
+        clause = re.split(r"\bwith\b", before)[-1]
+        negated = operator(clause, after) == "ne" or bool(re.search(r"\bignore\s+$", clause))
+        if suffix_negative(after):
+            check(operator(clause, "") == "eq", "operand_conflict")
+            negated = True
         if m.group() in ("empty", "blank") or any(
             m.group() in {cues(x) for x in fragment.mentions.get(f.value, ())}
             and f.column == key
@@ -556,7 +628,9 @@ def null_evidence(ctx, fragment, p, prior, text, fields, scope):
             and p.measures[0].ref == key
             and p.measures[0].aggregate in ("count", "count_distinct")
             and p.calculation == "none"
-            and (key, op) not in actual
+            # A count modifier describes the aggregate. A WHERE predicate is
+            # separate and can remove entire groups, even those with count zero.
+            and re.search(r"\b(?:count|many|number)(?: of)?(?: distinct| unique)? $", before)
         ):
             continue
         expected.add((key, op))
@@ -778,7 +852,7 @@ def require_explicit_operands(ctx, fragment, raw, text, fields, literals, visibl
         m = re.match(r"""\s*(?:["'“‘]\s*)?""", tail)
         start = pos + m.end()
         if _NULL.match(text, start) or re.match(
-            r"(?:non[- ]null|not (?:null|missing|empty|blank|present))\b", text[start:]
+            r"(?:non[- ](?:null|empty|blank)|not (?:null|missing|empty|blank|present))\b", text[start:]
         ):
             return
         hits = {
@@ -796,12 +870,15 @@ def require_explicit_operands(ctx, fragment, raw, text, fields, literals, visibl
             continue
         before, after = text[:start], text[end:]
         op = re.match(
-            r"\s*(?:=|!=|<>|≠|\b(?:is(?: not)?|equals|equal to|named|called|set to|of value)\b)\s*",
+            r"\s*(?:=|!=|<>|≠|\b(?:(?:is|was)(?: not)?|equals|equal to|named|called|set to|of value)\b)\s*",
             after,
         )
         # Questions about a grouping such as "which team is first" do not state a value.
         grouped = re.search(r"\b(?:which|what|by|per|every|each)\s+$", before)
         if op and not grouped:
+            # "is not recorded" is a single missing-value predicate.
+            if re.match(r"\s+(?:is|was) not recorded\b", after):
+                continue
             require_at(end + op.end(), nouns)
         elif re.search(
             r"\b(?:from|in|where|with|for|excluding|except|without|exclude|omit|including)\s+(?:the\s+)?$",
@@ -931,7 +1008,7 @@ def verify_numeric_operands(text, fields, refs, literals, intervals, temporal):
         after = text[end:].lstrip()
         condition = _CONDITION.search(before)
         null_target = re.sub(r"^(?:(?:is|was) )?(?:not |non[- ]?)?", "", after)
-        if _NULL.match(null_target):
+        if _NULL.match(null_target) or _NULL.match(re.sub(r"^(?:is|was) ", "", after)):
             continue  # null_evidence has already validated the exact field and polarity
         check(not condition or after.strip(" ?!.।॥"), "operand_missing")
         numeric = {k for k in keys if refs[k].type in NUMERIC}
@@ -1032,6 +1109,11 @@ def comparisons(text, literals, intervals):
             if (start, end) in intervals
             else operator(gap, post, another_operand=pos + 1 < len(items))
         )
+        if (text[start:end] in {"empty", "blank"} and re.search(r"\bnon[- ]$", gap)) or suffix_negative(
+            post
+        ):
+            check(operator(gap, "") == "eq", "operand_conflict")
+            op = "ne"
         if last == "ne" and re.fullmatch(r"\s*(?:and|,|nor|, and|&)\s*", gap):
             op = "ne"
         if (
@@ -1062,7 +1144,6 @@ def verify_predicates(ctx, fragment, p, raw):
     scope = {p.source, *(t for _, t, _ in ordered_links(p.source, p.links, refs))}
     fields = find_fields(text, names_for(ctx, fragment, scope))
     group_evidence(ctx, fragment, p, prior, text, fields)
-    null_evidence(ctx, fragment, p, prior, text, fields, scope)
     check(not fragment.ambiguous, "ambiguous")
     check_conjunction(ctx, p.filters, fragment.parameters)
     visible = {x.id for x in ctx.columns if x.table in scope and "filter" in x.roles}
@@ -1081,6 +1162,8 @@ def verify_predicates(ctx, fragment, p, raw):
     old = {(f.column, f.op, refs[f.value].label) for f in prior.filters if f.value} if prior else set()
     actual = {(f.column, f.op, refs[f.value].label) for f in p.filters if f.value}
     literals = value_spans(ctx, fragment, text, visible)
+    verify_presence_target(text, fields, literals)
+    null_evidence(ctx, fragment, p, prior, text, fields, scope)
     require_explicit_operands(ctx, fragment, raw, text, fields, literals, visible)
     # A filtered business metric has a predicate in its calculation. It cannot
     # account for a request to filter a different field or another measure.

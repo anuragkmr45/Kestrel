@@ -5,7 +5,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 from apps.interactive.catalogue import annotation
-from apps.interactive.language import cues, folded, literal, operator_term, quoted_strings
+from apps.interactive.language import EMPTY_WORDS, cues, folded, literal, operator_term, quoted_strings
 from apps.interactive.period_check import calendar_numbers
 from apps.interactive.wire import Value, clean, valid
 
@@ -242,6 +242,11 @@ def value_candidates(question, saved, columns, public, cap):
         names[item.id] = [item.name, *rule.get("aliases", [])]
         for label, param, words in vocabulary(rule):
             valid(param != "" or item.type == "text")
+            if param == "":
+                # Translate only the empty-string operator, and only if the
+                # publisher actually provided a text binding for that value.
+                registered = {folded(w) for w in words}
+                words = [*words, *(w for w in EMPTY_WORDS if w not in registered)]
             for word in words:
                 slug = folded(clean(word, 80))
                 aliases[slug].append((item.id, label, param))
