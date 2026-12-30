@@ -7,6 +7,7 @@ The production SQL compiler and PostgreSQL permissions require separate evidence
 from collections import Counter, defaultdict
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, replace
+from fractions import Fraction
 import sqlite3
 from unittest import TestCase
 
@@ -171,3 +172,84 @@ class Distribution(TestCase):
                 run(db, MINIMUM)
             self.assertEqual(run(db, MINIMUM.replace("minor", "revised_amount")),
                              reference(*VARIANTS["mixed"])["minimum"])
+
+# Independent E17 controls for the signed change ordering used by the planner.
+# Prior and current are consecutive calendar months of unequal length.
+CHANGE = """
+WITH totals AS (
+  SELECT partner,
+         SUM(minor) FILTER (WHERE day < '2040-02-01') AS prior,
+         SUM(minor) FILTER (WHERE day >= '2040-02-01') AS current
+  FROM permitted
+  WHERE day >= '2040-01-01' AND day < '2040-03-01' AND unit = :currency
+  GROUP BY partner
+), scores AS (
+  SELECT partner, prior, current,
+         :sign * (current - prior) /
+           CASE WHEN :pct THEN NULLIF(ABS(prior), 0) * 1.0 ELSE 1 END AS score
+  FROM totals
+)
+SELECT partner, prior, current FROM scores
+WHERE score > 0 AND score = (SELECT MAX(score) FROM scores)
+ORDER BY partner"""
+
+# None denotes no fact for that period. Zero is an observed total.
+MONTHS = {
+    "loss_recovery": ((-8, -4), (32, 40), (16, 16)),
+    "decline": ((-8, -12), (32, 24), (16, 16)),
+    "equal_gain": ((16, 20), (8, 12), (4, 1)),
+    "zero_and_missing": ((0, 64), (None, 128), (8, 9)),
+    "no_current": ((8, None), (0, 0), (4, 4)),
+}
+
+
+def leaders(pairs, sign, pct):
+    candidates = []
+    for partner, (old, new) in enumerate(pairs, 1):
+        if old is None or new is None or (pct and old == 0):
+            continue
+        score = Fraction(sign * (new - old), abs(old) if pct else 1)
+        if score > 0:
+            candidates.append((score, (partner, old, new)))
+    best = max((s for s, _ in candidates), default=None)
+    return [row for s, row in candidates if s == best]
+
+
+class RankedChange(TestCase):
+    def test_signed_rank_changes_preserve_the_requested_period_and_measure(self):
+        alternatives = {
+            "signed_denominator": CHANGE.replace("ABS(prior)", "prior"),
+            "zero_as_one": CHANGE.replace("NULLIF(ABS(prior), 0)", "MAX(ABS(prior), 1)"),
+            "filled_missing": CHANGE.replace("current - prior", "current - COALESCE(prior, 0)"),
+            "absolute_only": CHANGE.replace("WHEN :pct", "WHEN 0"),
+            "largest_current": CHANGE.replace("current - prior", "current"),
+            "wrong_direction": CHANGE.replace("current - prior", "prior - current"),
+            "no_positive_result": CHANGE.replace("score > 0 AND ", ""),
+            "single_winner": CHANGE + " LIMIT 1",
+            "currency_removed": CHANGE.replace(" AND unit = :currency", ""),
+            "previous_month_extra_day": CHANGE.replace("2040-01-01", "2039-12-31"),
+            "lost_leap_day": CHANGE.replace("2040-03-01", "2040-02-29"),
+            "included_next_month": CHANGE.replace("day < '2040-03-01'", "day <= '2040-03-01'"),
+            "unscoped": CHANGE.replace("FROM permitted", "FROM orders"),
+        }
+        witnessed = set()
+        for name, pairs in MONTHS.items():
+            rows = [Order(i * 10 + offset, i, day, UNIT, amount, None, None)
+                    for i, pair in enumerate(pairs, 1)
+                    for offset, (amount, day) in enumerate(zip(pair, ("2040-01-01", "2040-02-29"), strict=True))
+                    if amount is not None]
+            rows.extend((Order(81, 1, "2039-12-31", UNIT, 1024, None, None),
+                         Order(82, 1, "2040-03-01", UNIT, 2048, None, None),
+                         Order(83, 3, "2040-02-25", "CHF", 128, None, None),
+                         Order(84, 2, "2040-02-28", UNIT, 8192, None, None)))
+            with sample(rows, {row.number for row in rows if row.number != 84}) as db:
+                for sign in (1, -1):
+                    for pct in (True, False):
+                        with self.subTest(distribution=name, sign=sign, percent=pct):
+                            params = dict(currency=UNIT, sign=sign, pct=pct)
+                            expected = leaders(pairs, sign, pct)
+                            self.assertEqual(db.execute(CHANGE, params).fetchmany(4), expected)
+                            for defect, sql in alternatives.items():
+                                if db.execute(sql, params).fetchmany(4) != expected:
+                                    witnessed.add(defect)
+        self.assertEqual(set(alternatives) - witnessed, set())
