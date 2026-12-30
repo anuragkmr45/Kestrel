@@ -133,7 +133,7 @@
   },
   "K24": {
     "state": "blocked",
-    "note": "MAC-K24-006/007. Independent PG17 probe binding, process death and replacement passed. No effects or repeat. Need K23, R09, separate operator authority and a live interruption."
+    "note": "MAC-K24-007/008. Committed PG17 reply dropped. Recovered original INR 180 with stale summary withheld. Regrant held the same unknown. Need K23, R09, operator authority and real interruption."
   },
   "K28": {
     "state": "verified",
