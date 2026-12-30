@@ -63,16 +63,41 @@ def exercise(project, port, issue):
                     require(req["event"] == "request" and n < 13)
                     ctx = Context.read(req["payload"].encode())
                     rejected = n in (4, 5, 8)
-                    proposal = local_plan(ctx, 1 if n == 6 else 0)
+                    # Failed edits are hard boundaries, even after an earlier
+                    # answer. The next request must stand on its own.
+                    if n in (5, 6, 7, 9):
+                        require(not ctx.state and not ctx.recent and not ctx.summary)
                     if n == 6:
-                        require(
-                            ctx.state
-                            and not ctx.state.filters
-                            and ctx.state.measures[0].aggregate == "sum"
-                        )
-                        require(not any("Panel" in q or "maximum" in q for q in ctx.recent))
+                        # Guess a fresh table count for the fragmentary follow-up.
+                        # It must never inherit a stale metric or emit a new count.
+                        ref = ctx.tables[0].id
+                        proposal = Proposal.model_validate(
+                            {
+                                "intent": "query",
+                                "source": ref,
+                                "measures": [{"ref": ref, "aggregate": "count"}],
+                                "dimensions": [],
+                                "links": [],
+                                "date": "",
+                                "grain": "none",
+                                "start": "",
+                                "end_exclusive": "",
+                                "edit": "inherit",
+                                "filters": [],
+                                "rank": "none",
+                                "limit": 0,
+                                "order": "auto",
+                                "comparison": "none",
+                                "calculation": "none",
+                                "chart": "auto",
+                                "follow_up": False,
+                                "reason": "none",
+                            }
+                        ).scoped(ctx)
+                    else:
+                        proposal = local_plan(ctx, 0)
                     if n == 9:
-                        require(ctx.state and not ctx.state.filters and not proposal.follow_up)
+                        require(not proposal.follow_up)
                     if n >= 11:
                         # Full restatement with a missing continuation flag. The final
                         # turn also changes the operation without a user instruction.
@@ -99,7 +124,7 @@ def exercise(project, port, issue):
                     result = worker.call("commit", correlation=key, elapsed_ms=1, reply=reply)
                     require(
                         result["phase"]
-                        == ("rejected" if rejected else "clarify" if n == 12 else "answered")
+                        == ("rejected" if rejected else "clarify" if n in (6, 12) else "answered")
                     )
                     digest.update((("rejected:" if rejected else "") + key + "\n").encode("ascii"))
                     n += 1
