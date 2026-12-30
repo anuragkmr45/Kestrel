@@ -95,3 +95,13 @@ class InspectionTests(unittest.TestCase):
         with self.assertRaises(Clarify):
             verify_subjects(request, "plot for original result")
         verify_subjects(request, "plot for the previous answer")
+
+    def test_possessives_require_an_actual_subject(self):
+        for label in ("Original", "Current", "Last"):
+            for particle in ("का", "की", "ka", "ki"):
+                with self.subTest(label=label, particle=particle):
+                    self.assertEqual(self.call(f"{label} {particle} chart dikhao").phase, "clarify")
+        for text in ("इनका चार्ट बनाओ।", "पिछले परिणाम का चार्ट दिखाओ॥", "Is result ka chart dikhao"):
+            self.assertEqual(self.call(text).phase, "answered")
+        for text in ("Show SQL for the results", "Show SQL for that answer"):
+            self.assertEqual(self.call(text, "sql").phase, "answered")

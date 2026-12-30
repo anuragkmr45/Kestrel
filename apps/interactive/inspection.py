@@ -63,6 +63,22 @@ _FRAME = frozenset(
         "yeh",
         "ye",
         "is",
+        "inka",
+        "inki",
+        "unka",
+        "unki",
+        "ke",
+        "इनका",
+        "इनकी",
+        "उनका",
+        "उनकी",
+        "के",
+        "नतीजे",
+        "नतीजों",
+        "परिणाम",
+        "उत्तर",
+        "जवाब",
+        "विश्लेषण",
         "iska",
         "iski",
         "ise",
@@ -175,7 +191,7 @@ _EXTRA = {
 
 _SAVED = re.compile(
     r"(?:(?:this|these|that|those|it)|(?:(?:the|my|our) )?"
-    r"(?:current|last|previous|original|same|prior) (?:results?|answer|analysis|view|output|data))"
+    r"(?:(?:current|last|previous|original|same|prior) )?(?:results?|answer|analysis|view|output|data))"
     r"(?= |$)"
 )
 _DISPLAY = re.compile(
@@ -187,6 +203,19 @@ _DISPLAY = re.compile(
 def verify_subjects(request, text):
     """A presentation word alone can also denote a member, even outside the projection."""
     labels = {folded(v.label) for v in request.values if v.label.strip()}
+    # Postpositions bind to their left. A bare modifier can be an unprojected
+    # member, even if it also appears in the display vocabulary.
+    for suffix in re.finditer(r"(?<!\S)(?:का|की|के|ka|ki|ke)(?= |$)", text):
+        left = text[: suffix.start()].strip()
+        check(not any(left == name or left.endswith(" " + name) for name in labels), "ambiguous")
+        check(
+            re.search(
+                r"(?:^| )(?:इस|उस|ये|यह|is|us|it|this|that|results?|answer|analysis|output|view|"
+                r"नतीजे|नतीजों|परिणाम|उत्तर|जवाब|विश्लेषण)$",
+                left,
+            ),
+            "ambiguous",
+        )
     for match in re.finditer(r"(?<!\S)(for|from|of|in|on)(?: |$)", text):
         tail = text[match.end() :]
         check(not any(tail == name or tail.startswith(name + " ") for name in labels), "ambiguous")
@@ -194,7 +223,7 @@ def verify_subjects(request, text):
 
 
 def verify_inspection(request, proposal):
-    text = folded(request.question).strip(" .?!।")
+    text = folded(request.question).strip(" .?!।॥")
     check(re.fullmatch(r"[\w\u0900-\u097f ]+", text), "ambiguous")
     verify_subjects(request, text)
     words = set(text.split())
