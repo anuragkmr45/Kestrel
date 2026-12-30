@@ -1,0 +1,274 @@
+"""K25 ordered authenticated controls. No model, peer access or durable settlement."""
+import asyncio
+from contextlib import asynccontextmanager
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
+import os
+from pathlib import Path
+import secrets
+import shutil
+import tempfile
+from time import monotonic
+import unittest
+from unittest.mock import patch
+from uuid import UUID, uuid4
+
+from deploy.windows import (comparison_record as record, fixture, gateway, identity_store, live_endpoint,
+                            loopback_client, metrics, period_cases, positive_cases as cases, positive_endpoint as trial,
+                            private_endpoint, proposal, r08_probe)
+from tests.windows import test_positive_cases as placeholders
+from tests.windows.test_model_service import Simulated
+
+
+class Channel:
+    def __init__(self):
+        self.outgoing = asyncio.Queue()
+        self.incoming = asyncio.Queue()
+        self.address = None
+
+    def emit(self, raw):
+        self.outgoing.put_nowait(fixture.decode(raw))
+
+    async def receipts(self, end):
+        async with asyncio.timeout_at(end):
+            return await self.incoming.get()
+
+    settlement = receipts
+
+
+class FrozenService(unittest.IsolatedAsyncioTestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server, cls.client = r08_probe.credentials()
+
+    async def asyncSetUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        for name in identity_store.MODEL_FILES:
+            (self.folder / name).write_bytes(b"disposable")
+        self.token = secrets.token_hex(32)
+        self.run = uuid4()
+        openssl = shutil.which("openssl")
+        if os.name == "nt" and not openssl:
+            openssl = Path(os.environ["ProgramFiles"]) / "Git/usr/bin/openssl.exe"
+        identity = gateway.ServiceIdentity(self.token)
+        scope = private_endpoint.ClientScope(openssl, identity.worker)
+        config = private_endpoint.Settings("127.0.0.1", "127.0.0.1", 0, identity,
+                                          datetime.now(UTC) + timedelta(minutes=7), self.server, scope)
+        self.window = live_endpoint.Window(config, self.folder, private_endpoint.stamp(self.folder, model=True),
+                                           monotonic() + 15)
+        self.raw = placeholders.expected(placeholders.data())
+        self.enterContext(patch.object(cases, "REQUESTS", sha256(self.raw).hexdigest()))
+        self.packets = cases.packets(self.raw)
+        self.worker = Simulated()
+        self.wrong_year = self.wrong_count = False
+
+        async def exchange(packet):
+            if packet["op"] != "generate":
+                return await self.worker.exchange(packet)
+            pos = self.worker.calls.count("generate")
+            context = proposal.servable(packet["payload"])
+            year = cases.year(context["request"])
+            self.worker.changes.update(period=period_cases.calendar(4049 - year if self.wrong_year else year))
+            answer = await self.worker.exchange(packet)
+            answer["stats"]["input_tokens"] = cases.RENDERED[pos] + int(self.wrong_count)
+            return answer
+
+        backend = self.worker.backend
+        backend.exchange = exchange
+        await backend.start()
+        backend.run_id = self.run.hex
+        self.service = trial.Comparison(self.window, backend, metrics.ResourcePeaks(), self.raw)
+        self.rows = []
+
+    def receipt(self, key, *, status=None):
+        self.rows.append(dict(position=1 + len(self.rows) // 2, transport=1 if not status else 2,
+                              call_kind="analysis" if status else "health", status=status or "probe",
+                              key=key, runtime_id=str(self.run)))
+
+    def frame(self, state="compared_pending"):
+        return fixture.encode(dict(result=state, receipts=self.rows)) + b"\n"
+
+    async def call(self, address, key, position=None):
+        packet = self.packets[position] if position is not None else None
+        reply = await loopback_client.exchange(address, self.client, self.token, packet, key=key)
+        self.assertTrue(reply.echoed)
+        return reply.status
+
+    @asynccontextmanager
+    async def supervised(self, channel, settings):
+        listen = gateway.Gateway._listen
+        initial = settings, self.folder, self.window.expected
+
+        @asynccontextmanager
+        async def opened(service, *args):
+            self.service = service
+            async with listen(service, *args) as address:
+                channel.address = address
+                yield address
+
+        @asynccontextmanager
+        async def monitor(**kwargs):
+            peaks = metrics.ResourcePeaks()
+            peaks.samples = 2
+            yield peaks
+
+        @asynccontextmanager
+        async def worker(watch):
+            backend = self.worker.backend
+            backend.startup_ns = 150000
+            watch.worker = backend
+            try:
+                yield backend
+            finally:
+                backend.withdraw()
+
+        with (patch.object(gateway.Gateway, "_listen", opened),
+              patch.object(trial, "settings", return_value=initial),
+              patch.object(cases, "read", return_value=self.raw),
+              patch.object(metrics, "monitor", monitor),
+              patch.object(trial.resident, "resident", worker)):
+            yield
+
+    async def test_short_remaining_credential_never_starts_a_listener(self):
+        channel = Channel()
+        settings = replace(self.window.settings, expires_at=datetime.now(UTC) + timedelta(seconds=365))
+        async with self.supervised(channel, settings):
+            with self.assertRaisesRegex(ValueError, "insufficient_listener_time"):
+                await trial.run(channel)
+        self.assertIsNone(channel.address)
+        self.assertTrue(channel.outgoing.empty())
+        self.assertTrue(self.worker.backend.retired)
+        self.assertNotIn("generate", self.worker.calls)
+
+    async def test_operator_compares_all_twenty_and_confirms_withdrawal(self):
+        channel = Channel()
+        async with self.supervised(channel, self.window.settings):
+            async with asyncio.timeout(9):
+                self.assertIsNone(self.service.client_scope.leaf)
+                trial.authority(self.service)
+                task = asyncio.create_task(trial.run(channel))
+                ready = await channel.outgoing.get()
+                self.assertEqual(ready["run_id"], str(self.run))
+                for index in range(cases.COUNT):
+                    key = str(uuid4())
+                    self.assertEqual(await self.call(channel.address, key), 200)
+                    self.receipt(key)
+                    self.assertEqual(await self.call(channel.address, key, index), 200)
+                    self.receipt(key, status="answered")
+                channel.incoming.put_nowait(self.frame())
+                close = await channel.outgoing.get()
+                self.assertEqual(tuple(close), ("run_id", "receipts_sha256") + record.CLOSE + ("empty",))
+                self.assertEqual(close["receipts_sha256"], sha256(fixture.encode(self.rows)).hexdigest())
+                self.assertEqual(tuple(close[k] for k in record.CLOSE), (True, 10, 20, 10, 0, 0, 0, True, True))
+                self.assertTrue(close["empty"])
+                channel.incoming.put_nowait(True)
+                report = await task
+        self.assertTrue(report["closed"] and report["retired"] and self.worker.backend.retired)
+        self.assertIsNotNone(self.service.client_scope.leaf)
+        self.assertEqual((report["matches"], report["dispatches"], report["validated"]), (10, 10, 10))
+        self.assertEqual([v[0] for v in report["tokens"]], list(cases.RENDERED))
+        self.assertEqual(len(report["intervals"]), 10)
+        self.assertEqual(report["engine_us"], [[10, 20]] * 10)
+        self.assertTrue(all(len(pair) == 3 and all(type(n) is int and n >= 0 for n in pair)
+                            for pair in report["intervals"]))
+        self.assertNotIn(str(self.run), str(report))
+        self.assertFalse(self.service.gate.ready)
+        self.assertEqual(self.worker.calls.count("generate"), 10)
+
+    async def test_lost_comparison_retains_a_measured_prefix_and_stops(self):
+        channel = Channel()
+        listen = self.service._listen
+
+        @asynccontextmanager
+        async def opened(*args):
+            async with listen(*args) as address:
+                channel.address = address
+                yield address
+
+        with patch.object(self.service, "_listen", opened):
+            async with asyncio.timeout(5):
+                task = asyncio.create_task(trial.paired(self.service, channel))
+                await channel.outgoing.get()
+                key = str(uuid4())
+                self.assertEqual(await self.call(channel.address, key), 200)
+                self.assertEqual(await self.call(channel.address, key, 0), 200)
+                channel.incoming.put_nowait(None)
+                self.assertEqual(await channel.outgoing.get(), {"held": True})
+                observed = await task
+        self.assertTrue(observed["held"])
+        self.assertFalse(observed["closed"])
+        self.assertIsNone(observed["transport"])
+        self.assertEqual((observed["measured"], observed["dispatches"]), (1, 1))
+        self.assertEqual(self.worker.calls.count("generate"), 1)
+        self.assertFalse(self.service.gate.ready)
+        self.assertNotIn(key, str(observed))
+
+    async def test_certificate_withdrawal_after_health_stops_dispatch(self):
+        async with self.service.loopback(self.server) as address:
+            key = str(uuid4())
+            self.assertEqual(await self.call(address, key), 200)
+            self.service.client_scope.deadline = 0
+            with self.assertRaises(fixture.Rejected):
+                trial.authority(self.service)
+            reply = await loopback_client.exchange(address, self.client, self.token, self.packets[0], key=key)
+            self.assertEqual(reply.status, 401)
+        self.assertNotIn("generate", self.worker.calls)
+
+    async def test_unknown_position_has_no_close_and_no_second_call(self):
+        async with self.service.loopback(self.server) as address:
+            key = str(uuid4())
+            self.assertEqual(await self.call(address, key), 200)
+            self.receipt(key)
+            self.assertEqual(await self.call(address, key, 0), 200)
+            self.receipt(key, status="unknown")
+            self.assertEqual(await self.call(address, key), 503)
+            self.assertEqual(self.worker.calls.count("generate"), 1)
+        decision, close = record.compare(self.service, self.run.hex, self.frame("held_reconcile"))
+        self.assertIsNone(close)
+        self.assertEqual((decision["unresolved"], decision["omitted"]), (1, 9))
+
+    async def test_mismatch_or_reordered_packet_never_reaches_generation(self):
+        async with self.service.loopback(self.server) as address:
+            key = str(uuid4())
+            self.assertEqual(await self.call(address, key), 200)
+            self.assertEqual(await self.call(address, key, 1), 422)
+            self.assertEqual(await self.call(address, key, 0), 503)
+        self.assertNotIn("generate", self.worker.calls)
+
+    async def test_changed_correlation_holds_before_admission(self):
+        async with self.service.loopback(self.server) as address:
+            self.assertEqual(await self.call(address, str(uuid4())), 200)
+            self.assertEqual(await self.call(address, str(uuid4()), 0), 503)
+        self.assertNotIn("generate", self.worker.calls)
+
+    async def test_wrong_valid_period_recorded_and_further_generation_denied(self):
+        self.wrong_year = True
+        async with self.service.loopback(self.server) as address:
+            key = str(uuid4())
+            self.assertEqual(await self.call(address, key), 200)
+            self.assertEqual(await self.call(address, key, 0), 200)
+            self.assertEqual(await self.call(address, str(uuid4())), 503)
+        self.assertEqual(self.service.validated, [False])
+        self.assertEqual(self.worker.calls.count("generate"), 1)
+
+    async def test_wrong_count_is_held_even_with_a_legal_period(self):
+        self.wrong_count = True
+        async with self.service.loopback(self.server) as address:
+            key = str(uuid4())
+            self.assertEqual(await self.call(address, key), 200)
+            self.assertEqual(await self.call(address, key, 0), 503)
+        self.assertEqual(self.service.validated, [])
+        self.assertEqual(self.service.token_mismatches, 1)
+        self.assertFalse(self.service.gate.uncertain)
+        self.assertEqual(self.worker.calls.count("generate"), 1)
+
+    def test_no_partial_or_changed_receipts(self):
+        self.receipt(str(uuid4()))
+        raw = self.frame()
+        for bad in (raw[:-1], raw + b"\n", raw.replace(b'":1,', b'":true,', 1),
+                    raw.replace(b'"position"', b'"other"'), raw.replace(b'{"result"', b'{ "result"'),
+                    raw.replace(str(self.run).encode(), self.run.hex.encode()), b"x" * 4097 + b"\n"):
+            with self.assertRaises((ValueError, fixture.Rejected)):
+                record.read(bad)
+        self.assertIsInstance(record.read(raw)[1][0].runtime_id, UUID)

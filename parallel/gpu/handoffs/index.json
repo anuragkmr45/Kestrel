@@ -49,8 +49,8 @@
     "status": "COMPLETED"
   },
   "K25.md": {
-    "blob": "7115d8fd2af0ed98f7dffae8ceed36f66a4b54aa",
-    "reviewed_commit": "73ed53dd4080ec1fb774b5c7964879a10a4d0041",
+    "blob": "fb552d2c63d36c0643aad2ffb9dbf84f1dfa0cdf",
+    "reviewed_commit": "91636c8ef7d7cd42fe4d1376e36233f858f4265d",
     "task": "K25",
     "response": "K25.md",
     "status": "IN_PROGRESS"

@@ -1,0 +1,233 @@
+"""Restricted ten-position K25 comparison. No public launcher or automatic activation."""
+import asyncio
+from datetime import UTC, datetime
+from time import monotonic, monotonic_ns
+
+from . import (comparison_record, fixture, gateway, live_endpoint, metrics, model_service, observations,
+               period_cases, pilot_gates, positive_cases as cases, private_endpoint, private_record,
+               proposal, resident, runtime_worker, termination_record as wire, worker_pipe)
+from .gpu_kit import require
+
+
+class Comparison(gateway.Gateway):
+    """A serial frozen family with a separate health and model admission per position."""
+
+    def __init__(self, window, backend, peaks, raw):
+        require(type(backend) is worker_pipe.Backend and not backend.stats and not backend.stats_dropped,
+                "fresh_worker")
+        controls = cases.packets(raw)
+        require(b"".join(fixture.encode(packet) + b"\n" for packet in controls) == raw, "frozen_input")
+        super().__init__(window.settings.identity, backend, waiting=0, timeout_ms=model_service.TIMEOUT * 1000,
+                         client_scope=window.settings.client_scope)
+        observations.Window(self, 2 * cases.COUNT)
+        self.window, self.peaks = window, peaks
+        self.run = backend.run_id
+        self.controls = tuple(raw.splitlines())
+        self.keys = []
+        self.validated = []
+        self.generated = set()
+        self.token_mismatches = 0
+        self.stopped = False
+
+    def verify(self):
+        self.window.verify()
+        model_service.healthy(self.backend, self.peaks)
+        require(self.backend.run_id == self.run and not self.backend.stats_dropped, "worker_changed")
+
+    def freeze(self):
+        self.stopped = True
+        self.gate.available(False)
+
+    def current(self, request):
+        super().current(request)
+        item = request.observation
+        try:
+            self.verify()
+            expected = self._drained + 1
+            require(not self.stopped and self.gate.ready and len(self.connections) == 1
+                    and item is not None and item.arrival == self.accepted == expected <= 2 * cases.COUNT
+                    and self.responses == self._drained, "order_changed")
+            position = (expected - 1) // 2
+            require(len(self.keys) == position + 1 and request.key == self.keys[position]
+                    and request.route == ("GET /health" if expected % 2 else "POST /v1/chat/completions"),
+                    "turn_mismatch")
+        except (OSError, ValueError):
+            self.freeze()
+            raise fixture.Rejected("unavailable", 503) from None
+
+    async def execute(self, request, reader, deadline):
+        if self._drained % 2 == 0:
+            if (request.route != "GET /health" or request.key in self.keys or len(self.keys) >= cases.COUNT
+                    or len(self.keys) != self._drained // 2 or len(self.validated) != len(self.keys)
+                    or not all(self.validated)):
+                self.freeze()
+                raise fixture.Rejected("unavailable", 503)
+            self.keys.append(request.key)
+        return await super().execute(request, reader, deadline)
+
+    async def handle(self, reader, writer):
+        try:
+            await super().handle(reader, writer)
+        finally:
+            # A denied or disconnected caller cannot reopen the same position.
+            if self._drained != self.accepted or self.responses != self.accepted:
+                self.freeze()
+
+    def decode(self, raw):
+        position = self._drained // 2
+        if position >= cases.COUNT or raw != self.controls[position]:
+            raise fixture.Rejected("invalid_fields")
+        return super().decode(raw)
+
+    def prepare(self, request, payload, deadline):
+        position = self._drained // 2
+        if (self._drained % 2 != 1 or position in self.generated or position != len(self.validated)
+                or not all(self.validated) or len(self.keys) != position + 1
+                or request.key != self.keys[position] or fixture.encode(payload) != self.controls[position]):
+            self.freeze()
+            raise fixture.Rejected("unavailable", 503)
+        action = self.backend.prepare(payload)
+
+        async def once():
+            self.current(request)
+            if position in self.generated:
+                self.freeze()
+                raise fixture.Rejected("unavailable", 503)
+            self.generated.add(position)
+            answer = await action()
+            # A completed command with a different measured input must withhold its answer.
+            # Missing or invalid engine evidence remains an uncertain operation.
+            if (len(self.backend.stats) == position + 1 and not self.backend.stats_dropped
+                    and self.backend.stats[-1]["valid"] is True
+                    and self.backend.stats[-1]["input_tokens"] != cases.RENDERED[position]):
+                self.token_mismatches += 1
+                self.freeze()
+                raise fixture.Rejected("unavailable", 503)
+            model_service.last_stat(self.backend, position + 1, cases.RENDERED[position])
+            decision = proposal.verify(payload, answer)
+            context = proposal.servable(payload)
+            correct = decision["period"] == period_cases.calendar(cases.year(context["request"]))
+            self.validated.append(correct and not decision["changes"] and not decision["dimensions"])
+            # A legal but incorrect proposal remains a model observation. Mac owns the independent score.
+            return answer
+
+        return once
+
+    def summary(self, comparison):
+        counts = self.observations.report(self)
+        observed = self.backend.stats
+        require(counts["local_idle"] and len(observed) <= cases.COUNT and not self.backend.stats_dropped,
+                "unsettled")
+        # Keep per-position times across a held prefix. Missing timings have no zero substitute.
+        serving = [r for r in self.observations.rows if r.service_ms is not None]
+        require(len(serving) == self.gate.dispatched and len(serving) <= cases.COUNT, "dispatch_measurement")
+        timings = [[round(t * 1000) if t is not None else None
+                    for t in (r.wait_ms, r.service_ms, r.settled_ms)] for r in serving]
+        return dict(intervals=timings, engine_us=[[round(v["first_ns"] / 1000), round(v["total_ns"] / 1000)]
+                                                 for v in observed],
+                    transport={k: comparison[k] for k in comparison_record.CLOSE} if comparison else None,
+                    token_mismatches=self.token_mismatches, invalid_inputs=self.backend.invalid_inputs, invalid_outputs=self.backend.invalid_outputs,
+                    unavailable=self.backend.unavailable, measured=len(observed), dispatches=self.gate.dispatched,
+                    validated=len(self.validated), matches=sum(self.validated), health=len(self.keys),
+                    positions=list(self.validated), active=self.gate.active, queued=self.gate.depth,
+                    queue_ms=counts["queue_ms"], service_ms=counts["service_ms"],
+                    settlement_ms=counts["local_settlement_ms"], engine=metrics.engine(observed),
+                    tokens=[[v["input_tokens"], v["output_tokens"]] for v in observed])
+
+
+def settings():
+    pilot_gates.check("K25")
+    return private_endpoint.configured(model=True, trial="K25")
+
+
+def authority(service):
+    service.verify()
+    # No client leaf exists before the first successful TLS authentication.
+    # The gateway still requires a bound profile on every request and before every reply.
+    if service.client_scope is not None and (service.keys or service.client_scope.leaf is not None):
+        service.client_scope.check()
+    require(not service.peaks.pressure and not service.peaks.fault, "sampling_held")
+
+
+async def await_comparison(service, channel):
+    """Drain the final exchange before releasing any comparison. Missing replies carry no credit."""
+    deadline = service.window.end
+    receive = asyncio.create_task(channel.receipts(deadline))
+    heartbeat = monotonic() + 4
+
+    async def tick():
+        nonlocal heartbeat
+        authority(service)
+        require(monotonic() < deadline, "comparison_deadline")
+        if monotonic() >= heartbeat and not service.gate.active:
+            await service.backend.check()
+            heartbeat = monotonic() + 4
+        await asyncio.wait((receive,), timeout=.04)
+
+    try:
+        config = service.window.settings
+        async with service._listen(config.tls, config.address, config.port, config.source):
+            authority(service)
+            channel.emit(wire.frame(dict(ready=True, run_id=private_record.external_id(service.run),
+                                         sampler_sha256=runtime_worker.ANNUAL_MASK)))
+            while not receive.done():
+                if not service.connections and (service.stopped or service.accepted >= 2 * cases.COUNT):
+                    break
+                await tick()
+        while not receive.done():
+            await tick()
+        authority(service)
+        return receive.result()
+    finally:
+        if not receive.done():
+            receive.cancel()
+        await asyncio.gather(receive, return_exceptions=True)
+
+
+async def paired(service, channel):
+    raw = await await_comparison(service, channel)
+    matched = False
+    comparison = close = None
+    if raw is not None:
+        comparison, close = comparison_record.compare(service, service.run, raw)
+    observed = service.summary(comparison)
+    authority(service)
+    if close is not None:
+        # The independent transport receipt has no authority to upgrade the analytical score.
+        channel.emit(close)
+        receipt = await channel.settlement(min(service.window.end, monotonic() + 95))
+        matched = receipt is True
+    else:
+        channel.emit(wire.frame(dict(held=True)))
+    await service.backend.check()
+    authority(service)
+    return dict(observed, closed=matched, held=not matched)
+
+
+async def run(channel):
+    """Entry only from an independent restricted operator. Neither CLI nor provisioner."""
+    config = settings()
+    raw = cases.read()
+    watch = model_service.Watch()
+    async with (live_endpoint.watch_authority(config, watch) as permission,
+                metrics.monitor(required=True, active=watch.withdraw) as peaks):
+        permission.verify()
+        async with resident.resident(watch) as backend:
+            permission.verify()
+            require(not watch.held and watch.worker is backend, "authority_changed")
+            _, folder, stamps = await asyncio.to_thread(settings)
+            require((folder, stamps) == config[1:], "configuration_changed")
+            await backend.check()
+            window = live_endpoint.Window(*config, monotonic() + 300)
+            require((window.settings.expires_at - datetime.now(UTC)).total_seconds() > 365,
+                    "insufficient_listener_time")
+            service = Comparison(window, backend, peaks, raw)
+            private_record.runtime(window, backend.run_id)
+            result = await paired(service, channel)
+            result.update(startup_ms=round(backend.startup_ns / 1e6, 3), load_ms=round(backend.load_ns / 1e6, 3))
+            exiting = monotonic_ns()
+        watch.worker = None
+        result.update(shutdown_ms=round((monotonic_ns() - exiting) / 1e6, 3))
+        permission.verify()
+    require(not watch.held and not peaks.fault and not peaks.pressure and peaks.samples >= 2, "sampling_held")
+    return dict(result, retired=True, resources=peaks.public())
