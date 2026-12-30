@@ -403,6 +403,17 @@ def operator(before, after, *, another_operand=False):
     return "eq"
 
 
+def additive_grouping(text):
+    """A breakdown replaces its dimensions unless the user asks to add one."""
+    return bool(
+        re.search(
+            r"\b(?:drill|also (?:show |display |break (?:it )?down |group |split )?(?:by|per|group|split)|"
+            r"(?:by|per) [^,;]{1,80} (?:as well|too)|in addition to (?:the )?(?:existing|current|previous) grouping)\b",
+            text,
+        )
+    )
+
+
 def group_evidence(ctx, fragment, p, prior, text, fields):
     required = set()
     ranked = any(direction(text))
@@ -437,6 +448,7 @@ def group_evidence(ctx, fragment, p, prior, text, fields):
         )
         check(table_used, "grouping")
     allowed = set(prior.dimensions if prior else [])
+    retained = set()
     active = False
     prev = 0
     for left, right, keys in fields:
@@ -445,6 +457,15 @@ def group_evidence(ctx, fragment, p, prior, text, fields):
             continue
         pre, post = text[prev:left], text[right:]
         explicit = re.search(r"\b" + _GROUP + r"\s+(?:the\s+)?$", pre) or re.match(r"[- ]wise\b", post)
+        if (
+            prior
+            and re.search(r"\b(?:keep|retain|preserve) (?:the )?$", pre)
+            and re.match(r"\s+(?:(?:grouping|groups|breakdown) )?and (?:add|group|split|break)\b", post)
+        ):
+            check(len(group) == 1 and group <= set(prior.dimensions), "grouping")
+            retained.update(group)
+        if retained and re.fullmatch(r"\s+(?:(?:grouping|groups|breakdown) )?and add (?:the )?", pre):
+            explicit = True
         active = bool(explicit or active and re.fullmatch(r"\s*(?:,|,? and|&|/|then by)\s*", pre))
         prev = right
         if active:
@@ -464,8 +485,14 @@ def group_evidence(ctx, fragment, p, prior, text, fields):
             allowed.update(group)
     # Reject a grouping invented in lieu of a requested predicate.
     check(required <= set(p.dimensions), "grouping_missing")
-    if required and re.search(r"\b(?:instead|replace|rather than)\b", text):
-        check(set(p.dimensions) == required, "grouping")
+    if required:
+        replacing = re.search(r"\b(?:instead|replace|rather than)\b", text)
+        adding = additive_grouping(text)
+        if prior and adding:
+            retained.update(prior.dimensions)
+        check(not retained or not replacing, "grouping")
+        if prior or replacing:
+            check(set(p.dimensions) == required | retained, "grouping")
     for key in p.dimensions:
         c = ctx.refs()[key]
         if key not in allowed:
@@ -702,7 +729,12 @@ def verify_selection_targets(ctx, fragment, plan, text, fields, literals, scope)
         check(
             _ANALYTICAL_TARGET.match(tail)
             or _NULL.match(tail)
-            or re.match(r"(?:by|per|using|sort|order|group|compare|split|except|excluding)\b", tail)
+            or re.match(
+                r"(?:by|per|using|sort|order|group|regroup|compare|split|except|excluding)\b", tail
+            )
+            or re.match(
+                r"(?:change|shift|move) (?:the )?(?:period|year|month|quarter|week|day|window)\b", tail
+            )
             or re.match(r"(?:the )?(?:first|second|third|fourth) quarter\b", tail),
             "operand_missing",
         )
@@ -804,7 +836,7 @@ def require_explicit_operands(ctx, fragment, raw, text, fields, literals, visibl
                 or any(re.search(literal(cues(m.name)), text) for m in ctx.metrics)
                 or re.search(
                     r"\b(?:top|bottom|first|last|previous|current|years?|months?|weeks?|quarters?|"
-                    r"days?|yesterday|today|by|per|group|compare|count|sum|total|"
+                    r"days?|yesterday|today|by|per|each|every|wise|group|compare|count|sum|total|"
                     r"minimum|min|maximum|max|avg|average|mean|median|distinct|between|above|below|over|under)\b",
                     tail,
                 )
@@ -862,7 +894,8 @@ def require_explicit_operands(ctx, fragment, raw, text, fields, literals, visibl
                 break
             start = end + sep.end()
             if any(a == start for a, _, _ in fields) or re.match(
-                r"(?:with|for|where|by|from|in|using|show|order|sort|group|then|exclude|excluding|except|only|also|keep|compare|remove|without)\b",
+                r"(?:with|for|where|by|from|in|using|show|order|sort|group|regroup|then|exclude|excluding|except|only|also|keep|compare|remove|without|"
+                r"(?:change|shift|move) (?:the )?(?:period|year|month|quarter|week|day|window))\b",
                 text[start:],
             ):
                 break

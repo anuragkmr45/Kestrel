@@ -203,6 +203,16 @@ def time_evidence(ctx, p, raw, words):
         check(p.comparison != "none", "date")
     if p.comparison != "none" and not (previous and previous.comparison == p.comparison):
         check(compare or "change" in words, "date")
+    if not dated and re.search(
+        r"\b(?:change|shift|move|replace|switch|update) (?:the )?(?:calendar )?"
+        r"(?:year|month|week|quarter|day|period|window|date range)\b",
+        text,
+    ):
+        # An independent selection in the same turn cannot discharge an
+        # incomplete date edit. Only a validated full-range reset can omit it.
+        from apps.interactive.changes import all_periods
+
+        check(all_periods(ctx), "date")
     if p.start and not dated:
         check(
             previous and (p.start, p.end_exclusive) == (previous.start, previous.end_exclusive), "date"
@@ -333,6 +343,11 @@ def check_changes(ctx, fragment, p, raw, words):
             "also",
         }
         check(not words & references, "ambiguous")
+        if ctx.state.source == p.source and words & {"now", "regroup"}:
+            # A complete restatement with the continuation bit missing may
+            # not silently discard a restriction on the same analysis.
+            check(set(ctx.state.filters) <= set(p.filters), "operand_conflict")
+            check(not ctx.state.start or bool(p.start), "date")
 
     if words & {"duplicate", "duplicates", "duplicated"}:
         check(p.calculation == "duplicates", "calculation")

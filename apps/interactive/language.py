@@ -129,6 +129,7 @@ _WORDS = {
     "remaining": ("बाकी", "शेष", "baaki", "baki"),
     "instead": ("की जगह", "के बजाय", "ki jagah", "ke bajay"),
     "compare": ("तुलना", "tulna"),
+    "percent": ("प्रतिशत", "फ़ीसदी", "फीसदी", "pratishat", "feesadi"),
     "change": ("बदलाव", "बदलो", "badlo", "badlav"),
     "remove": ("हटाएं", "हटाओ", "हटाएँ", "hatao"),
     "add": ("जोड़ो", "jodo"),

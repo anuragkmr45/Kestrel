@@ -9,6 +9,7 @@ import re
 from apps.interactive.constraints import (
     SELECTION,
     SELECTION_GLUE,
+    additive_grouping,
     find_fields,
     names_for,
     operator,
@@ -50,7 +51,7 @@ _GLUE = _terms(
     "then same with what about how use make do again apply please only just also instead "
     "replace change switch move set analysis results result data numbers figures "
     "reporting show give display down is were was me keep prior last previous current "
-    "next all available across over during between through range against ki ka ke ko liye "
+    "next all available across over during between through range against ki ka ke ko liye se "
     "dikhao batao karo ab aur हमारे का के की को लिए और दिखाओ बताओ अब करो से तक"
 )
 _RELATIVE = re.compile(
@@ -168,7 +169,10 @@ def checkpoint_change(p, ctx, fragment):
     # A value-bearing change needs independent predicate verification. Exact echoes
     # of earlier filters are allowed, but a shortened echo is not a replacement.
     previous_filters = set(prior.filters)
-    if set(p.filters) - previous_filters:
+    added = set(p.filters) - previous_filters
+    if added and retained_selection(text, ctx, fragment) != text:
+        # filter_change validates the complete preservation clause and
+        # requires the independently bound operand before carrying it over.
         return p
 
     dates = list(calendar_mentions(text))
@@ -179,19 +183,43 @@ def checkpoint_change(p, ctx, fragment):
         rest[a:b] = " " * (b - a)
     for match in dates:
         rest[match.start() : match.end()] = " " * (match.end() - match.start())
+    # A short edit can name both a grouping or period and a new selection.
+    # Mask only the explicitly projected labels to classify the other edit.
+    # The unmodified question must still prove every predicate and dimension.
+    refs = ctx.refs()
+    for f in added:
+        if not f.value or refs[f.column].type != "text":
+            return p
+        hits = [
+            match
+            for label in (refs[f.value].label, *fragment.mentions.get(f.value, ()))
+            if label.strip()
+            for match in projected_matches(text, label, ctx, fragment, f.column)
+        ]
+        if not hits:
+            return p
+        for hit in hits:
+            rest[hit.start() : hit.end()] = " " * (hit.end() - hit.start())
     targets, remaining = group_slots("".join(rest), ctx, fragment)
     for f in prior.filters:
         if f.value:
             remaining = re.sub(literal(cues(ctx.refs()[f.value].label)), " ", remaining)
-    words = set(word_tokens(remaining))
+    words = selection_words(remaining, ctx, fragment)
     period = bool(shift or dates or _RELATIVE.search(text) or words & _PERIOD or all_periods(ctx))
     compare = bool(words & _COMPARISON)
-    grouping = bool(targets and words & _GROUP)
+    extend = "add" in words and bool(words & {"keep", "retain", "preserve"})
+    grouping = bool(targets and (words & _GROUP or extend))
+    if added and not (grouping or period or compare):
+        return p
     ranking = any(direction(text))
     op = direct_aggregate(text)
     if not (period or grouping or compare or ranking or op):
         return p
     allowed = _GLUE | _GROUP | _PERIOD | _COMPARISON | {"years", "periods", "time"}
+    if added:
+        allowed |= SELECTION | SELECTION_GLUE
+    if grouping:
+        allowed |= {"too", "well", "retain", "preserve", "as", "answers", "add"}
     if shift:
         allowed |= {"go", "window", "shift", "slide", "advance", "push", "roll", "interval", "timeframe"}
         check(not (words - allowed or words & {"or", "not"} or targets), "date")
@@ -219,7 +247,10 @@ def checkpoint_change(p, ctx, fragment):
     check(not p.source or p.source == prior.source, "scope")
     check(not fragment.ambiguous, "ambiguous")
     check(not words & {"or", "not"}, "ambiguous")
-    check(p.edit == "inherit" or set(p.filters) == previous_filters, "filter")
+    if added:
+        check(p.edit in {"add", "replace"}, "filter")
+    else:
+        check(p.edit == "inherit" or set(p.filters) == previous_filters, "filter")
     patch = {"follow_up": True}
     if op:
         check(
@@ -238,14 +269,19 @@ def checkpoint_change(p, ctx, fragment):
             old = group_slots(text.split("instead of", 1)[1], ctx, fragment)[0]
             check(old and set.union(*old) <= set(prior.dimensions), "grouping")
             wanted -= set.union(*old)
-        drill = bool(words & {"drill", "also"})
+        drill = additive_grouping(text)
         if drill:
             wanted.update(prior.dimensions)
         proposed = set(p.dimensions)
         if p.calculation == "drill":
             check(drill, "grouping")
             proposed.update(prior.dimensions)
-        check(wanted == proposed and wanted, "grouping")
+        if added:
+            # A named filter column may also be groupable. group_evidence
+            # verifies the exact group list against the original clauses.
+            check(proposed and proposed <= wanted, "grouping")
+        else:
+            check(wanted == proposed and wanted, "grouping")
     else:
         check(not p.dimensions or p.dimensions == prior.dimensions, "grouping")
         check(not p.links or p.links == prior.links, "scope")

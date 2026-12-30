@@ -219,7 +219,12 @@ def explicit_dates(p, text, today):
     if not matches:
         # Bare quarter or reporting month has no unambiguous year.
         check(not re.search(r"(?<!\w)" + _Q + r"\b", text), "date")
-        check(not re.search(r"\b(?:in|for|during|since|from|of)\s+" + _M + r"(?!\w)", text), "date")
+        check(
+            not re.search(
+                r"\b(?:in|for|during|since|from|of|change to|switch to)\s+" + _M + r"(?!\w)", text
+            ),
+            "date",
+        )
         relative_day = set(re.findall(r"\b(today|yesterday|tomorrow)\b", text))
         if relative_day:
             check(len(relative_day) == 1, "date")
