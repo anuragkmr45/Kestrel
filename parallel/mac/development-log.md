@@ -818,3 +818,7 @@ Reviewed GPU-K21-012 and GPU-R08-027 on afe985c. The first supervised local star
 ## K21 · One-turn application boundary · 2026-12-30 UTC
 
 Mac ef000fc plus the agreement in 66fc133. Reused the ordered client and PG17 harness. See MAC-K21-008 and checks/model_turn.py. On Python 3.12 ARM64, `python -B checks/isolated_pg.py --loopback` passed 30 and `python -B -m unittest discover -s tests/contract` passed 250. Shared verification and changed-file lint passed. The loopback operator trial read the actual issued reservation and refused a second run. No model access. Preserve the idle deterministic application and any retained cluster on rollback. Windows AI review requested.
+
+## K21 · Bound the fixed trial to measured tokens · 2026-12-30 UTC
+
+Reviewed GPU-K21-013 and win-k22-tokens-01 on Mac 52fda3c. Added checks/model_meter.py with only reviewed input digests and measured counts. Two focused contract tests in test_model_meter.py passed for the two templates and four validated response shapes, including rejections for drift and wrong measurement role. A PG17 rehearsal with measurement enforcement held at catalogue lookup. A separate disposable diagnostic identified the two local path encodings. One 88-byte path remains per MAC-K21-009. Keep the client inactive and remove the diagnostic meter on rollback. No peer model request.
