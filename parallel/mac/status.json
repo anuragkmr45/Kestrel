@@ -117,7 +117,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "MAC-R08-011. GPU-R08-019 late withdrawal reviewed. 26 isolated TLS, 29 PG graph and 18 Docker controls passed. Need K19, route approval, single pairing and matched evidence, cleanup and fault report."
+    "note": "MAC-R08-012. Git fetch recovered through 1cb3003. Prior window retired unused. 29 isolated TLS, 29 PG graph, four comparator checks. Await K19, reverse evidence, enrollment confirmation and effective route before one new window."
   },
   "R11": {
     "state": "blocked",

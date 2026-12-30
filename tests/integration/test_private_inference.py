@@ -16,7 +16,7 @@ from uuid import uuid4
 
 import httpx
 
-from checks.inference_smoke import configured, smoke
+from checks.inference_smoke import configured, pairing, smoke
 from checks.lab_tls import issue
 from src.kestrel.adapters.inference.analysis import BASELINE, AnalysisClient, Runtime
 from src.kestrel.adapters.inference.fixture import ALIAS, FIXTURES, Chat, complete, read_fixture
@@ -218,7 +218,7 @@ class PrivateInference(Loopback):
             await self.client.fixture(turn, "fixture:t4")
         self.assertEqual(len(self.calls), 6)
 
-    async def test_private_smoke_configuration_and_rotation(self):
+    def smoke_files(self):
         folder = self.path.resolve()
         endpoint = folder / "endpoint.json"
         identity = folder / "identity.json"
@@ -233,6 +233,11 @@ class PrivateInference(Loopback):
         identity.write_bytes(
             encode({"token": self.active.token, "expires_at": self.active.expires_at.isoformat()})
         )
+        identity.chmod(0o600)
+        return folder, endpoint, identity, config
+
+    async def test_private_smoke_configuration_and_rotation(self):
+        folder, endpoint, identity, config = self.smoke_files()
         identity.chmod(0o644)
         client = configured(folder)
         with self.assertRaisesRegex(PermissionError, "unsafe_settings"):
@@ -252,6 +257,51 @@ class PrivateInference(Loopback):
         with self.assertRaisesRegex(PermissionError, "route_disabled"):
             await smoke(client)
         self.assertEqual((self.admitted, len(self.calls)), (8, 11))
+
+    async def test_pairing_rechecks_permission_after_recording(self):
+        folder, _, _, _ = self.smoke_files()
+        enabled = True
+        with (
+            self.assertRaisesRegex(PermissionError, "pairing_retired"),
+            pairing(folder, lambda: enabled) as client,
+        ):
+            self.assertEqual(await smoke(client), 5)
+            enabled = False
+        self.assertEqual((self.admitted, len(self.calls)), (4, 5))
+        self.assertEqual(len({call[1] for call in self.calls}), 1)
+
+    async def test_pairing_rejects_rotation_between_calls(self):
+        folder, _, identity, _ = self.smoke_files()
+        with (
+            self.assertRaisesRegex(PermissionError, "pairing_retired"),
+            pairing(folder, lambda: True) as client,
+        ):
+            turn = budget()
+            await client.health(turn)
+            self.active = credential()
+            identity.write_bytes(
+                encode({"token": self.active.token, "expires_at": self.active.expires_at.isoformat()})
+            )
+            await client.fixture(turn, "fixture:t4")
+        self.assertEqual((self.admitted, len(self.calls)), (0, 1))
+
+    async def test_extra_health_attempt_stops_pairing_before_generation(self):
+        original = self.client._exchange
+        attempts = 0
+
+        async def exchange(*args):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise httpx.ConnectTimeout("synthetic")
+            return await original(*args)
+
+        with (
+            patch.object(self.client, "_exchange", exchange),
+            self.assertRaisesRegex(Unavailable, "unexpected_transport_count"),
+        ):
+            await smoke(self.client)
+        self.assertEqual((attempts, len(self.calls), self.admitted), (2, 1, 0))
 
     async def test_reject_multiple_issuers_before_contact(self):
         with tempfile.TemporaryDirectory() as scratch:
