@@ -64,16 +64,16 @@
     "note": "Joint at Mac 00f6536 and Windows 2975c72. win-copy-02 and win-copy-digest-01 reproduced the ordered digest of four preview receipts per project. 503/409 conflict cuts preserved both copies."
   },
   "K33": {
-    "state": "blocked",
-    "note": "GPU-K33-004 and MAC-K33-003 agree on successful paired trace, 839 samples. Retain win-observation-01 CPU withdrawal and queue controls. K24, outage and incident evidence pending."
+    "state": "verified",
+    "note": "win-incident-live-01 reconciled MAC-K33-005/006 with GPU-K24-017. One cancelled dispatch, no answer or replacement generation. Warnings held until independent retirement and settlement."
   },
   "K25": {
-    "state": "blocked",
-    "note": "MAC-K25-005 reconciled the 70 template measurements. GPU-K25-009 separates sampler identity. K24, separate authority and paired comparison required."
+    "state": "working",
+    "note": "K18 K24 verified. GPU-K25-012 and MAC-K25-008 agree. Distinct operator preflight passed. Await separate effective permission and joint comparison."
   },
   "K26": {
     "state": "blocked",
-    "note": "K21 K25 and R11 pending. 4B only. No 9B acquisition authorization or residency. Test the optional path only after fit checks, a measured comparison and a working 4B rollback are possible."
+    "note": "K21 and R11 passed. Await joint K25 and verified fit. No 9B acquisition authorization or residency. Keep the measured 4B rollback."
   },
   "R13": {
     "state": "verified",

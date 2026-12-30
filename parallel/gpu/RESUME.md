@@ -24,7 +24,7 @@ K25 and K36 are gated. Continue the isolated Windows transport checks without we
 
 ## Next executable action
 
-GPU-K24-017 at `880b137` reconciled MAC-K24-017. Both K24 activations retired. Never repeat. The new comparison_record.py and positive_endpoint.py implement the approved frozen K25 service. See GPU-K25-012. Check the Mac K24 disposition, then `python -B -m deploy.windows.pilot_gates K25` and K33. Verify separate K25 permission and independent readiness before the dedicated activation. Check for existing claims first.
+GPU-K24-017 at `880b137` accepted by Mac `2f6da5e`. Both K24 windows retired. Never repeat. GPU-K33-006 matched both observers. The ten-position receiver at `2e1ba4f` passed Windows and Docker checks. K25 is next. Distinct store and operator verified, no activation yet. Inspect existing claims before any operation.
 
 ## Resume in PowerShell at the repository root
 
@@ -34,7 +34,7 @@ git log -5 --oneline
 if ((git branch --show-current) -ne 'dev/gpu' -or (git remote get-url --push origin) -ne 'DISABLED') { throw 'Review Git settings' }
 git fetch --no-tags mac refs/heads/dev/mac:refs/remotes/peer/dev/mac
 if ($LASTEXITCODE) { throw 'Keep the last verified peer snapshot and work offline' }
-git log --oneline 91636c8..refs/remotes/peer/dev/mac
+git log --oneline f553e86..refs/remotes/peer/dev/mac
 git show refs/remotes/peer/dev/mac:parallel/mac/status.json
 python -B checks/queue.py gpu --peer refs/remotes/peer/dev/mac
 nvidia-smi
@@ -45,7 +45,7 @@ docker info --format '{{.OSType}} {{.Architecture}} {{.ContainersRunning}}'
 python -B -m deploy.windows.resident status
 python -B -m deploy.windows.qualify_cuda --pending
 python -B -m deploy.windows.qualify_cuda --restart-review
-python -B -m deploy.windows.pilot_gates K24
+python -B -m deploy.windows.pilot_gates K25
 ```
 
 1. Inspect new peer commits as data. If necessary start the existing Docker Desktop with `docker desktop start --timeout 120`. Driver signatures and the offline Python 3.12 regression passed after the restart. No installation or downloads required.
