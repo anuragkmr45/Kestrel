@@ -188,6 +188,55 @@ def find_fields(text, names):
     return sorted(hits)
 
 
+_PRESERVE = re.compile(
+    r"^(?:(?:keep(?:ing)?|retain(?:ing)?|preserv(?:e|ing)|maintain(?:ing)?) (?:it )?(?:the )?"
+    r"(?:(?:same|current|previous|existing) )?|(?:with|using) (?:the )?(?:same|current|existing) )"
+)
+_GROUP_LABEL = re.compile(
+    r"(?:(?:(.+) )?(?:grouping|breakdown|split|groups)|(?:grouped|grouping|breakdown|split) by (.+))$"
+)
+
+
+def retained_selection(text, ctx, fragment):
+    """Separate a verified instruction to keep the grouping from its selection.
+
+    Match an entire clause. A partial field name or another dimension cannot
+    stand in for the saved grouping. Never discard the selection itself.
+    """
+    if not ctx.state or not re.search(r"\b(?:grouping|groups|grouped|breakdown|split)\b", text):
+        return text
+    check(
+        not re.search(
+            r"\bnot (?:the )?(?:same |current |previous )?(?:grouping|breakdown|split|groups)\b", text
+        ),
+        "grouping",
+    )
+    for join in re.finditer(
+        r"[,;]\s*(?:and )?| (?:and|while|but) | (?=with (?:the )?(?:same|current|existing) )", text
+    ):
+        start, end = text[: join.start()].strip(), text[join.end() :].strip()
+        for directive, selection in ((end, start), (start, end)):
+            action = _PRESERVE.match(directive)
+            if not action:
+                continue
+            match = _GROUP_LABEL.fullmatch(directive[action.end() :].rstrip(" .?!।"))
+            if not match:
+                continue
+            prior = ctx.state
+            check(selection and (prior.dimensions or prior.grain != "none"), "grouping")
+            name = match[1] or match[2]
+            if name:
+                scope = {
+                    prior.source,
+                    *(t for _, t, _ in ordered_links(prior.source, prior.links, ctx.refs())),
+                }
+                fields = find_fields(name, names_for(ctx, fragment, scope))
+                keys = {k for a, b, ids in fields if a == 0 and b == len(name) for k in ids}
+                check(len(keys) == 1 and keys <= set(prior.dimensions), "grouping")
+            return selection
+    return text
+
+
 def clear_scope(ctx, fragment, raw):
     """A clear proposal never silently drops unrelated fields or a saved cohort."""
     old = ctx.state
@@ -834,6 +883,16 @@ def verify_predicates(ctx, fragment, p, raw):
     text = predicate_text(ctx, fragment, raw)
     refs = ctx.refs()
     prior = ctx.state if raw.follow_up else None
+    selection = retained_selection(text, ctx, fragment)
+    if selection != text:
+        check(
+            prior
+            and prior.dimensions == p.dimensions
+            and prior.grain == p.grain
+            and (p.grain == "none" or prior.date == p.date),
+            "grouping",
+        )
+        text = selection
     scope = {p.source, *(t for _, t, _ in ordered_links(p.source, p.links, refs))}
     fields = find_fields(text, names_for(ctx, fragment, scope))
     group_evidence(ctx, fragment, p, prior, text, fields)
@@ -938,16 +997,18 @@ def verify_predicates(ctx, fragment, p, raw):
         post = text[end : items[pos + 1][0] if pos + 1 < len(items) else None]
         options = literals[(start, end)]
         local = local_fields(text, fields, start, end)
-        explicit = set()
+        # A field can precede or qualify a text label. Check both sides
+        # independently, so a contradictory qualifier cannot broaden a match.
+        types = {refs[key].type for key, _ in options}
         for a, b, ids in local:
-            if b <= start and re.fullmatch(
-                r"\s*(?:(?:is|equals|of|not|equal to|is not|=|!=|<>)\s*)?", text[b:start]
-            ):
-                explicit.update(
-                    k for k in ids & visible if refs[k].type in {refs[key].type for key, _ in options}
-                )
-        if explicit:
-            options = {pair for pair in options if pair[0] in explicit}
+            before_value = b <= start and re.fullmatch(
+                r"""\s*(?:(?:is|equals|of|not|equal to|is not|=|!=|<>)\s*)?["'“‘]?""", text[b:start]
+            )
+            after_value = "text" in types and a >= end and re.fullmatch(r"""["'”’]?\s+""", text[end:a])
+            if before_value or after_value:
+                explicit = {k for k in ids & visible if refs[k].type in types}
+                if explicit:
+                    options = {pair for pair in options if pair[0] in explicit}
         if len(options) > 1:
             candidates = nearest(local, start, end, {key for key, _ in options})
             options = {pair for pair in options if pair[0] in candidates}

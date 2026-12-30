@@ -12,6 +12,7 @@ from apps.interactive.constraints import (
     find_fields,
     names_for,
     operator,
+    retained_selection,
     selection_words,
 )
 from apps.interactive.entities import projected_matches
@@ -108,7 +109,7 @@ def operand_slot(ctx, fragment):
     prior = ctx.state
     if not prior or not fragment.saved:
         return None
-    text = cues(ctx.question)
+    text = retained_selection(cues(ctx.question), ctx, fragment)
     refs = ctx.refs()
     active = {prior.source}
     for link in prior.links:
