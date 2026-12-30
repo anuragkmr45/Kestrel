@@ -24,7 +24,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 ## Next executable action
 
-Joint K32 verified 3ec0540 with Mac 10c129e. Both retired. K34 Windows live sequence passed on 7e26fda with MAC-K34-002. Never repeat. K26 download and offline verification complete, 15 files, see GPU-K26-003. No second download. Comparison code eeef86f. Inspect the pending worker, model_compare record and existing report first. If unclaimed run python -B -m deploy.windows.challenger_trial --compare once, then check retirement and run python -B -m deploy.windows.model_service smoke for primary restoration. No replay. K35 updated baseline and clean restore pending. K36 normal and withdrawal separate and inactive. R14 depends on K36. Mac owns R15 and K37.
+Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. Both retired. K26 offline verification complete, 15 files. Hold win-candidate-start-01 had zero claims and retired cleanly. The CLI identity fix is in challenger_backend.py. Inspect the current resident, operation count and report first. Only with the single known pre-dispatch hold, idle device and no pending receipt run python -B -m deploy.windows.challenger_trial --compare. Preserve each observation. After retirement verify 4B via python -B -m deploy.windows.model_service smoke. K35 independent recovery pending. K36 two distinct grants inactive. R14 needs K36. Mac owns R15 and K37.
 
 ## Resume in PowerShell at the repository root
 

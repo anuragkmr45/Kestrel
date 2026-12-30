@@ -1,11 +1,15 @@
 """Offline K26 worker, envelope, ordered family and retirement guards. No private receipts."""
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext, redirect_stdout
 from hashlib import sha256
-from io import BytesIO
+from io import BytesIO, StringIO
+import json
 from pathlib import Path
 import tempfile
+import runpy
+import sys
 from types import SimpleNamespace as Row
+import warnings
 import unittest
 from unittest.mock import AsyncMock, patch
 
@@ -62,6 +66,53 @@ class Trial(unittest.IsolatedAsyncioTestCase):
 
     async def exercise(self):
         return await trial.evaluate(self.worker, self.peaks, self.raw, self.control, self.observations)
+
+    async def test_separately_loaded_module_checks_the_same_concrete_worker(self):
+        from deploy.windows import challenger_backend
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message=".*found in sys.modules.*", category=RuntimeWarning)
+            snapshot = runpy.run_module(trial.__name__, run_name="isolated_entry")
+        self.assertIs(snapshot["Candidate"], challenger_backend.Candidate)
+        self.assertIs(type(self.worker), snapshot["Candidate"])
+        report = await snapshot["evaluate"](self.worker, self.peaks, self.raw, self.control, self.observations)
+        self.assertEqual(report["matched"], 10)
+        foreign = worker_pipe.Backend(self.sim.process)
+        with self.assertRaisesRegex(ValueError, "candidate_fresh"):
+            await snapshot["evaluate"](foreign, self.peaks, self.raw, self.control, [])
+
+    async def test_cli_entry_uses_the_actual_host_adapter_without_a_device(self):
+        @asynccontextmanager
+        async def service(watch, *, challenger):
+            self.assertTrue(challenger)
+            watch.worker = self.worker
+            self.worker.startup_ns = 400_000
+            try:
+                yield self.worker
+            finally:
+                self.worker.withdraw()
+
+        @asynccontextmanager
+        async def monitor(**_):
+            self.peaks.samples = 4
+            yield self.peaks
+
+        output = StringIO()
+
+        def invoke():
+            with (patch.object(sys, "argv", ["challenger_trial", "--compare"]),
+                  patch.object(pilot_gates, "check"), patch.object(trial.runtime_log, "measure", return_value=nullcontext()),
+                  patch.object(metrics, "monitor", monitor), patch.object(resident, "resident", service),
+                  patch.object(cases, "read", return_value=self.raw),
+                  patch.object(trial.qualification_case, "read", return_value=self.control),
+                  redirect_stdout(output), warnings.catch_warnings()):
+                warnings.filterwarnings("ignore", message=".*found in sys.modules.*", category=RuntimeWarning)
+                runpy.run_module(trial.__name__, run_name="__main__")
+
+        await asyncio.to_thread(invoke)
+        result = json.loads(output.getvalue())
+        self.assertTrue(result["retired"] and result["window"]["match"])
+        self.assertEqual(result["model"], profile.NAME)
+        self.assertEqual(result["matched"], 10)
 
     async def test_supervisor_preserves_results_after_retirement_and_holds_earlier_failure(self):
         @asynccontextmanager

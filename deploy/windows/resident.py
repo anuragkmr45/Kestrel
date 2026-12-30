@@ -246,10 +246,10 @@ async def resident(watch, *, challenger=False):
     revision = stage_model.PIN["revision"]
     inputs = INPUTS + tuple(f"deploy/windows/{name}.py" for name in MODULES)
     if challenger:
-        from . import challenger_profile, challenger_trial
+        from . import challenger_backend, challenger_profile
         require(challenger is True, "candidate_scope")
         await asyncio.to_thread(pilot_gates.check, "K26")
-        backend_type = challenger_trial.Candidate
+        backend_type = challenger_backend.Candidate
         revision = challenger_profile.REVISION
         inputs += ("deploy/windows/challenger_profile.py", "deploy/windows/fp8_probe.py",
                    "deploy/windows/qwen9b.files.json")
