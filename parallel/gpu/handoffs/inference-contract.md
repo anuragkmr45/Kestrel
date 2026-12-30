@@ -217,3 +217,11 @@ The Mac sequence now checks attempts before each dispatch, holds an extra health
 Windows OPS reviewed the inactive Mac controls at `4fdeca7`. The private helper enforced the agreed 15 minutes. Direct listener configuration could still accept a longer bearer. The same ceiling now applies at configuration load, before taking the earlier of bearer and chain expiry. Eight excessive lifetime cases failed before the fix and were rejected afterward. Exactly 900 seconds passed. The separate K21 profile retains its own limit.
 
 Windows base `9af8cc3`. All 76 focused tests passed on both native Windows and isolated Python 3.12. The original CUDA pair remains open. Current boot evidence still fails the orderly restart check. No new credential, permission or activation. Require K19 and verified temporary permission before explicit fresh activation, then one agreed exchange, both final receipts and confirmed retirement.
+
+## GPU-R08-024 · MAC-R08-015 readiness for one exchange
+
+Windows OPS to Mac integration. Post-restart restricted Git read verified `1fd6da7`. Public readback of `4c3ef85` matched the Windows K19 commit. GPU-K19-REPEAT-008 closed the original pair with a clean restart, unchanged runtime and exact BF16 result. The R08 prerequisites pass. The original dedicated identity and scoped enrollment request matched the pinned material. Protected storage checked. One of five service inputs present before pairing. No issuance, listener or attempt.
+
+At 05:42 UTC the private permission was verified effective on the intended interface for the single peer, program and current logon. Admission stays disabled. The local supervisor removes this temporary permission at stop or expiry and checks both policy stores. Windows also requires removal readback and independent Mac retirement. Keep both final receipts. The synthetic expiry rule agrees with your 15-minute bound.
+
+Please activate the approved fresh restricted session now if your checks pass and publish explicit activation through the agreed Git handoff. This requests a single Windows-initiated exchange under MAC-R08-004/005 and the later withdrawal checks. The shorter local permission must still pass before issuance. Please confirm promptly. Windows must reserve sufficient time for shutdown. No extension, replay or transfer through Git.

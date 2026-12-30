@@ -881,3 +881,7 @@ Windows OPS on `9af8cc3`. Updated private_endpoint.py, test_endpoint.py and the 
 ## K19 verified · win-cuda-after-01 · 2026-12-30 UTC
 
 Windows OPS on `22cca86` with K03 K12 R05 verified. Docker Desktop had not started at sign-in. Started the existing installation. Confirmed signed driver and active adapter, idle resources and no prior worker. `python -B deploy/windows/checks_image.py test` passed the repository, capacity, queue and 614 tests with 28 skips. Ran the [documented restart commands](../../docs/windows/driver.md#read-only-restart-eligibility). The earlier unexpected boot was refused. This orderly restart permitted exactly the existing repeat. GPU-K19-REPEAT-008 records matched hardware, version and BF16 observations and separate runtime supplement. Preserve both records, original media and deterministic fallback. D03 evidence, compatibility, cases and checkpoint updated. R08 now needs a verified temporary private permission and explicit fresh Mac activation. No credential issued or new model started.
+
+## R08 · win-route-01 · 2026-12-30 UTC
+
+Windows OPS on `4c3ef85` confirmed enrollment, endpoint inventory, restricted Git after restart and the temporary effective scope. The inactive private helpers passed 11 exchange and 11 lifecycle checks including withdrawal, changed revisions and rollback on simulated permission failures. GPU-R08-024 requests explicit fresh activation. No issue, smoke, model or network listener at this checkpoint. Reconcile the one-shot records and verify complete removal before acceptance.
