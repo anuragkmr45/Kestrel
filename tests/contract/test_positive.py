@@ -5,8 +5,11 @@ from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
+from uuid import uuid4
 
 from checks.positive import ROOT, Requests, cases, reference, score
+from scripts.validation.compose_positive import held_position
 
 
 def control(mode="simulation"):
@@ -23,10 +26,30 @@ def control(mode="simulation"):
 
 
 class PositiveControls(TestCase):
+    def test_failed_readback_keeps_cost_without_retry_or_inferred_admission(self):
+        thread = {"thread_id": str(uuid4()), "root_branch_id": str(uuid4())}
+        arguments = (None, thread, "simulation", control()[:2], "P02", 105)
+        one = b'{"correlated":true,"transports":["health/probe","analysis/unknown"],"effects":0}'
+        with patch("scripts.validation.compose_positive.sql", return_value=one) as read:
+            hold = held_position(*arguments)
+            read.assert_called_once()
+            self.assertEqual(read.call_args.kwargs["version"], 2)
+            self.assertEqual(hold.result["exact"], 1)
+            self.assertEqual(hold.result["unsettled"], 1)
+            self.assertEqual(hold.result["missing"], 8)
+            self.assertIsNone(hold.result["p95_client_us"])
+            for identifier in thread.values():
+                self.assertNotIn(identifier, str(hold))
+        for raw in (b"", one + b"\n" + one, one.replace(b"true", b"false")):
+            with patch("scripts.validation.compose_positive.sql", return_value=raw) as read:
+                with self.assertRaisesRegex(RuntimeError, "reconcile"):
+                    held_position(*arguments)
+                read.assert_called_once()
+
     def test_family_and_oracle_pins(self):
         family = cases()
         self.assertEqual(family["split"], "validation")
-        self.assertEqual(Counter(p[1] for p in family["cases"]), dict(en=7, hi_en=2, hi=1))
+        self.assertEqual(Counter(p[1] for p in family["cases"]), {"en": 7, "hi_en": 2, "hi": 1})
         self.assertEqual(list(reference())[1:], [p[0] for p in family["cases"]])
         with TemporaryDirectory() as folder:
             for name, helper in (("cases", cases), ("oracle", reference)):

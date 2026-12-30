@@ -169,7 +169,7 @@
   },
   "K25": {
     "state": "blocked",
-    "note": "c8b8634 and Windows dfb4fe5. 10/10 exact K21 projections, 90/90 fields, 10/10 source sets. Rendered 402–477 tokens on CPU. K24 and actual paired live measurement pending."
+    "note": "MAC-K25-003 and GPU-K25-006. Both CPU sessions 10/10 with 90/90 fields. P01 held with 1 unknown and 9 missing, no repeat or effect. Need K24 and actual paired model timings."
   },
   "K34": {
     "state": "blocked",
