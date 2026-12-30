@@ -929,3 +929,7 @@ Updated test_gpu_kit, test_live_endpoint and test_enrollment. Native and offline
 ## K21 · Replacement preflight · 2026-12-30 UTC
 
 Windows AI and OPS on `79547b5`. Both retirements confirmed. Ten isolated supervisor controls passed. Clean K21 gate, current CUDA evidence, empty worker, protected separate enrollment and effective scoped permission verified before GPU-K21-019. No dispatch. Close on expiry or uncertainty and reconcile receipts without retry. R11 reuse still requires successful matching controls.
+
+## K21 · win-application-01 · 2026-12-30 UTC
+
+Windows AI and OPS on `87a28b1` using the scoped supervisor, `live_endpoint --check`, `live_endpoint --serve-seconds 300`, worker and protected final comparison. See GPU-K21-020 for exact aggregate timings and refusal counts. Independent postflight found disabled settings, no bearer, no pending worker, both permissions removed and durable settlement. The first grant stayed closed. Require matching Mac retirement and reservation evidence before K21 acceptance.

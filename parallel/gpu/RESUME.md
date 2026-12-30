@@ -9,7 +9,7 @@ Continue the Kestrel synthetic pilot on `dev/gpu`. Windows owns local GPU qualif
 - **K19 verified.** The owner completed an orderly restart. `win-cuda-before-01` and `win-cuda-after-01` are one completed pair. Both BF16 controls passed on the unchanged pinned runtime. `--restart-review` confirmed a clean repeat with no unexpected events. Zero open pairs. Preserve both records, `cuda_smoke.py`, 621.47 and rollback media. Never start another pair or repeat this check on this evidence.
 - `ae13f87` added `qualify_cuda --restart-review`. `9ec3180` verified the GPU Compose limits and healthy to withdrawn transition without weights. See [K19](handoffs/K19.md). Neither this nor the two earlier runtime supplements is the after result. `5afc5f1` verified native BF16 paged attention in `attention_probe.py` and `runtime_check.py`. `7838247` passed after separating 96 measured tuning cycles from the warm recurrence. The first flat memory check held. 80 focused runtime cases per environment passed. Do not repeat on this unchanged device. Leave the device idle for the actual repeat.
 - **R08 verified on Windows against both receipts.** GPU-R08-025 and MAC-R08-017 matched. Both sides retired credentials and temporary access. Do not reuse, extend or call the closed channel. GPU-R08-026 records the joint review. Check the committed Mac status before K21.
-- **K21 in progress.** GPU-K21-019 requests the one approved replacement after fix `79547b5` and both retirement checks. Check protected markers and the latest Mac acknowledgment before any action. Never repeat a claim, recreate a request or resume an ambiguous turn. Withdraw, verify listener and permission removal, and reconcile both dispositions.
+- **K21 in progress.** Windows observation at `87a28b1` with Mac `bc1b88f` passed. One authenticated turn, both prior sessions closed. Worker and temporary permission removed. Review GPU-K21-020 against independent Mac cleanup. No retry or renewal.
 - R11, K23, R09, K25, K26, K32, K33, K34, K35, K36 and R14 have preparatory checks only. Recheck all dependencies. No 9B approval. No holdout tuning. `win-positions-01` verified the 216 CPU positions by class. Mac `ff7cbdd` matches the original warehouse result through recovery. MAC-K32-006 product rank control held 119 wrong orderings. `win-reader-02` held eight changed backports. Keep the ten original `win-reader-01` controls. Mac combined media trial pending. Both hosts still need authenticated live evidence.
 
 ## Independent metadata and CUDA checks
@@ -24,7 +24,7 @@ K25 and K36 are gated. Continue the isolated Windows transport checks without we
 
 ## Next executable action
 
-Diagnose the startup monitor and verify the correction with the same safety thresholds. Confirm idle state and `python -B -m deploy.windows.pilot_gates K21` before the next supervised local qualification. Keep cross-machine service disabled until local success and the separate pairing agreement.
+Review the latest Mac K21 handoff over the existing restricted Git remote. Check independent final retirement, reservation and matching evidence against GPU-K21-020. Verify K21 only after reconciliation. Run the R11 gate before any subsequent device check. Keep the service disabled.
 
 ## Resume in PowerShell at the repository root
 

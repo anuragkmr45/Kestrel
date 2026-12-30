@@ -21,7 +21,7 @@
   },
   "K21": {
     "state": "working",
-    "note": "GPU-K21-019. Replacement preflight passed after both prior retirements and startup fix 79547b5. Await explicit Mac activation and one matched application turn, then both cleanup verdicts."
+    "note": "GPU-K21-020 on 87a28b1. Mac request passed one denial, health and one matched real 4B generation. Worker and permission retired. Await independent Mac evidence and final review."
   },
   "R08": {
     "state": "verified",
