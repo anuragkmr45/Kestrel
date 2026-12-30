@@ -170,7 +170,7 @@ async def evaluate(cases, digest):
     rows = []
     start = monotonic_ns()
     print("preflight", len(cases), flush=True)
-    async with metrics.monitor(required=True, active=watch.withdraw) as peaks:
+    async with metrics.monitor(required=True, active=watch.withdraw, interval=1.0, interactive=True) as peaks:
         async with resident.resident(watch, dynamic=True) as backend:
             require(type(backend) is worker_pipe.Interactive and not backend.stats and not watch.held, "worker")
             model_service.healthy(backend, peaks)
@@ -211,5 +211,6 @@ if __name__ == "__main__":
         else:
             result = asyncio.run(evaluate(examples.panel(), PANEL))
     except Exception as exc:  # Private paths, inputs and service output must never reach the console.
-        raise SystemExit("Evaluation held. Inspect protected counters. " + type(exc).__name__) from None
+        from deploy.windows import runtime_log
+        raise SystemExit("Evaluation held. Inspect protected counters. " + runtime_log.outcome(exc)) from None
     print("summary", json.dumps(result, separators=(",", ":")), flush=True)

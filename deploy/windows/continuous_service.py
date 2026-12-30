@@ -153,7 +153,7 @@ async def run(operator):
     watch = model_service.Watch()
     with keep_awake():
         try:
-            async with metrics.monitor(required=True, active=watch.withdraw, interval=1.0) as peaks:
+            async with metrics.monitor(required=True, active=watch.withdraw, interval=1.0, interactive=True) as peaks:
                 async with resident.resident(watch, dynamic=True) as backend:
                     require(type(backend) is worker_pipe.Interactive and not backend.stats and not watch.held,
                             "fresh_dynamic_worker")

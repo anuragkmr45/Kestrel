@@ -6,7 +6,7 @@ import os
 import subprocess
 from time import monotonic_ns, sleep
 
-from . import bi_sample, runtime_log, runtime_worker
+from . import bi_sample, processor_time, runtime_log, runtime_worker
 from .gpu_kit import require
 
 MIB = 2**20
@@ -19,11 +19,16 @@ RAM_FLOOR = 3 * 1024 * MIB
 
 def counter_delta(before, after):
     """Compare kernel counter time to elapsed host time over exactly the same interval."""
-    ms, cpus, ticks, idle, total, free = after
-    dt, di = ticks - before[2], idle - before[3]
+    ms, cpus, ticks, counter, total, free = processor_time.fields(after)
+    busy = isinstance(after, processor_time.Busy)
+    require(isinstance(before, processor_time.Busy) == busy, "invalid_sample_delta")
+    dt, di = ticks - before[2], counter - processor_time.fields(before)[3]
+    if busy:
+        require(after.privileged >= before.privileged and after.user >= before.user, "invalid_sample_delta")
+        di = dt - di
     elapsed = ms - before[0]
     require(all(type(x) is int and x >= 0 for x in after)
-            and cpus == before[1] and total == before[4] and free <= total
+            and cpus == before[1] and total == before[-2] and free <= total
             and elapsed > 0 and dt > 0 and 0 <= di <= dt, "invalid_sample_delta")
     scale = cpus * TICKS_PER_MS
     return dt, di, elapsed, abs(dt - elapsed * scale) <= COUNTER_SLACK_MS * scale
@@ -103,10 +108,10 @@ class ResourcePeaks:
         self.samples = 1
 
     def add(self, host, device, now, *, began=None):
-        _, cpus, ticks, idle, total, free = host
+        _, cpus, ticks, counter, total, free = processor_time.fields(host)
         vram, spare, busy = device
         require(all(type(n) is int and n >= 0 for n in (*host, *device, now)), "invalid_resource")
-        require(0 < cpus <= 64 and ticks >= idle and total >= free and vram >= spare
+        require(0 < cpus <= 64 and ticks >= counter and total >= free and vram >= spare
                 and total > 0 and vram > 0 and busy <= 100, "invalid_resource")
         if self.previous:
             dt, di, ms, aligned = counter_delta(self.previous, host)
@@ -214,9 +219,11 @@ def snapshot(previous=None):
 
 
 @asynccontextmanager
-async def monitor(*, required, active=None, interval=0.25):
+async def monitor(*, required, active=None, interval=0.25, interactive=False):
     """Bounded-frequency polling during a foreground test or service lifetime only."""
     require(type(interval) in (int, float) and 0.25 <= interval <= 1, "sampling_interval")
+    require(type(interactive) is bool and (not interactive or interval == 1), "sampling_interval")
+    source = processor_time.snapshot if interactive else snapshot
     measured = ResourcePeaks()
     if os.name != "nt":
         require(not required, "windows_required")
@@ -228,7 +235,7 @@ async def monitor(*, required, active=None, interval=0.25):
         began = monotonic_ns()
         try:
             async with asyncio.timeout(SAMPLE_DEADLINE):
-                measured.add(*await asyncio.to_thread(snapshot, measured.previous), began=began)
+                measured.add(*await asyncio.to_thread(source, measured.previous), began=began)
         except Exception as exc:
             measured.fault = True
             if isinstance(exc, (TimeoutError, subprocess.TimeoutExpired)):
@@ -273,4 +280,9 @@ async def monitor(*, required, active=None, interval=0.25):
         done.set()
         await sampler
         if not measured.fault:
+            if interactive:
+                # PDH is sampled at most once a second, including the final post-worker poll.
+                remaining = 1 - (monotonic_ns() - measured.last_ns) / 1e9
+                if remaining > 0:
+                    await asyncio.sleep(remaining)
             await read()
