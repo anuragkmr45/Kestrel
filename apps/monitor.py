@@ -89,7 +89,10 @@ def workload_report(counts, ages):
         alerts.append("queue_pressure")
     if counts["stale_lease"]:
         alerts.append("lease_expired")
-    if counts["unknown"] + counts["model_unknown"]:
+    # A dead sender can leave the attempt issued. The next worker takes a
+    # reconciliation lease before the attempt has a terminal disposition.
+    # The API can see the turn even when it cannot inspect private attempts.
+    if counts["reconciling"] or counts["unknown"] or counts["model_unknown"]:
         alerts.append("reconcile")
     if max(ages[k] for k in ("unknown", "dispatching", "model_unknown", "model_issued")) >= 120000:
         alerts.append("operator_required")

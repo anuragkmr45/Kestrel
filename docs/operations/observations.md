@@ -31,7 +31,7 @@ To follow one admitted command, use `match` instead of `summary`, supplying its 
 | --- | --- |
 | `queue_pressure` | At 16 active turns or a wait of five seconds, check worker health and admission. A turn awaiting human input occupies capacity but does not add that human delay to queue time. Keep the session limits. |
 | `lease_expired` | Check worker replacement and the original operation receipt. Re-enter through reconciliation. |
-| `reconcile` | Keep the uncertain effect or model slot fenced. Match the original key and obtain authoritative evidence. Follow [dashboard recovery](dashboard-recovery.md) for private drafts. Never blindly resend. |
+| `reconcile` | A turn is reconciling or a visible operation or generation is unknown. A sender may have exited with an issued attempt. The API can report the turn while only the worker can inspect model attempts. Keep the slot fenced, match the original key and obtain authoritative evidence. Follow [dashboard recovery](dashboard-recovery.md) for private drafts. Never blindly resend. |
 | `operator_required` | An uncertain or outstanding effect is at least two minutes old. Escalate to the operation owner. Confirm the native effect or independent termination before settlement. Restarting a process does not clear this warning. |
 | `partial_scope`, `snapshot_unavailable` or reader failure | Treat missing data as unknown. Check the grants, process health, pool and lock pressure. Do not broaden permissions, clear tables or retry writes. |
 | Missing observations, redaction failure or incorrect totals | Hold the affected gate. Preserve the last verified answer and restrict new actions. Replay the changed fixture in isolation after correction. |

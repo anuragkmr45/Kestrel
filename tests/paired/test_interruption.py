@@ -4,6 +4,7 @@ from dataclasses import replace
 from hashlib import sha256
 from uuid import UUID, uuid4
 
+from apps.monitor import workload
 from checks.identities import TENANT
 from checks.install import CONTROL, connect
 from checks.interruption import Original, Replacement
@@ -58,6 +59,9 @@ class Interrupted(GraphPeerCase):
         r = self.original.pending()
         self.assertTrue(self.bound.reservation == r)
         self.assertEqual(self.attempts(), [("health", "probe"), ("analysis", "unknown")])
+        before = workload(self.workers, self.worker.jobs.owners)
+        self.assertEqual(before["counts"].get("model_unknown"), 1)
+        self.assertEqual(before["alerts"].count("reconcile"), 1)
         self.no_effect()
         with self.assertRaises(Unavailable):
             Replacement(self.bound, self.grant, lambda: self.peer.current)
@@ -74,6 +78,7 @@ class Interrupted(GraphPeerCase):
         with self.assertRaises(Unavailable):
             await client.once()
         self.assertEqual(self.attempts()[-1], ("analysis", "unknown"))
+        self.assertIn("reconcile", workload(self.pool, self.worker.jobs.owners)["alerts"])
         self.no_effect()
         doc, view = evidence(
             challenge=r.challenge,
@@ -112,6 +117,8 @@ class Interrupted(GraphPeerCase):
         self.expire()
         self.assertEqual(await self.worker.once(), "stopped")
         self.assertEqual(self.attempts()[-1], ("analysis", "terminated"))
+        for pool in (self.pool, self.workers):
+            self.assertNotIn("reconcile", workload(pool, self.worker.jobs.owners)["alerts"])
         self.assertEqual((len(self.peer.calls), self.peer.admitted), (2, 1))
         self.assertEqual((len(replacement.calls), replacement.admitted), (1, 0))
         self.assertNotEqual(str(self.correlation), replacement.calls[0][1])

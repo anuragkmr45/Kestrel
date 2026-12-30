@@ -10,6 +10,7 @@ from hashlib import sha256
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
+from apps.monitor import workload
 from checks.catalogue import refresh
 from checks.identities import INDIA, TENANT
 from checks.install import CONTROL, connect
@@ -462,11 +463,21 @@ class Integrated(GraphPeerCase):
         finally:
             self.peer.release.set()
         self.assertEqual(self.attempts(), [("health", "probe"), ("analysis", "issued")])
+        before = workload(self.workers, self.worker.jobs.owners)
+        self.assertEqual(before["counts"].get("model_issued"), 1)
+        self.assertNotIn("reconcile", before["alerts"])
         self.expire()
         fresh = await self.child("recover")
         self.assertEqual(await asyncio.wait_for(fresh.stdout.readline(), 15), b"reconcile\n")
         self.assertEqual(await asyncio.wait_for(fresh.wait(), 5), 0)
         self.assertEqual(self.peer.admitted, 1)
         self.no_effect()
+        for pool in (self.workers, self.pool):
+            pending = workload(pool, self.worker.jobs.owners)
+            self.assertEqual(pending["counts"].get("reconciling"), 1)
+            self.assertIn("reconcile", pending["alerts"])
+            self.assertNotIn(str(self.turn), str(pending))
+            self.assertEqual(pending["counts"].get("model_issued"), 1 if pool is self.workers else None)
         (marker,) = records
         await self.recover("failed", prebound=(bound, marker))
+        self.assertNotIn("reconcile", workload(self.workers, self.worker.jobs.owners)["alerts"])

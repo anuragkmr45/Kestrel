@@ -165,7 +165,7 @@
   },
   "K33": {
     "state": "blocked",
-    "note": "MAC-K33-003 and GPU-K21-020. Real turn linked to the original admission, PG17 and GPU with 839 host samples. Keep CPU alert and BI evidence. Need K24 and live outage review."
+    "note": "MAC-K33-004. Fixed missing recovery warning after sender death. API and worker verified with scoped counts. Keep successful K21 trace. Await K24 and paired outage."
   },
   "K25": {
     "state": "blocked",
