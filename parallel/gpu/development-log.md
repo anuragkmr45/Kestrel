@@ -1039,3 +1039,7 @@ A targeted Docker command referenced the wrong interruption test filename. The c
 K21, K25 and R11 passed. Windows AI on 614ed73 rechecked the official 15-entry inventory and approved revision, no existing snapshot, no pending worker and 258,408,849,408 free bytes before staging. Added challenger_media.py, challenger_profile.py, qwen9b.files.json and test_challenger_media.py. Reused stage_model.py transport, added separate gpu_kit.py validation and included public pins in checks_image.py. The K26 gate, verifier and 77 focused tests per platform passed. The staged profile declares 32 layers, token and channel scaling and the expected 903 indexed names. Native arithmetic was already measured in R11. GPU-K26-001 and docs/windows/gpu-media.md cover procedure and rollback.
 
 Acquisition in progress. No accepted manifest, engine load, fit or comparison result yet. Keep the candidate outside the baseline. Continue the K32 browser integration on 4B independently.
+
+## K26 · CUDA configuration
+
+After K21, K25 and R11, the first metadata-only check held a normalized alias. Corrected the exact check and covered this contract and the K26 prerequisite, command and report in test_engine_probe.py. Ran python -B -m deploy.windows.engine_probe --device-candidate. See GPU-K26-002 and win-candidate-plan-01. 34 focused tests passed per platform and the verifier passed in the offline checks image. Keep K32 on 4B. Seal the candidate after staging, compare in isolation and restore 4B.

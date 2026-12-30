@@ -79,12 +79,18 @@ def measure(tokenizer):
             "oversize_rejected": True, "incomplete_rejected": True}
 
 
-def copy_checked(source, target):
+def copy_checked(source, target, *, challenger=False):
     require(source == source.resolve(strict=True), "bad_tokenizer_path")
+    if challenger:
+        from . import challenger_profile
+        require(source.name == challenger_profile.REVISION, "unexpected_candidate")
+        files = challenger_profile.expected_files()
+    else:
+        files = stage_model.expected_files()
     target.mkdir()
     for name in FILES:
         original = source / name
-        spec = stage_model.expected_files()[name]
+        spec = files[name]
         stage_model.verify_file(original, spec)
         shutil.copyfile(original, target / name)
         stage_model.verify_file(target / name, spec)

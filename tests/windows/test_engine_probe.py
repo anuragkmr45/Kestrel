@@ -5,8 +5,9 @@ from types import SimpleNamespace as Row
 import unittest
 from unittest.mock import patch
 
-from deploy.windows import (catalogue_tokens, compose, engine_probe as probe, gpu_kit, qualification_case,
-                            resident, runtime_check, runtime_worker as worker, stage_model)
+from deploy.windows import (cache_profile, catalogue_tokens, challenger_profile as candidate, compose,
+                            engine_probe as probe, gpu_kit, pilot_gates, qualification_case, resident,
+                            runtime_check, runtime_worker as worker, stage_model)
 
 
 def profile():
@@ -136,3 +137,54 @@ class Profile(unittest.TestCase):
             self.assertRegex(name, "^kestrel-runtime-[a-f0-9]{32}$")
             self.assertIn("--name=" + name, run.call_args.args[0])
             self.assertEqual(run.call_args.kwargs["timeout"], 150)
+
+class ChallengerPlan(unittest.TestCase):
+    def test_candidate_is_offline_distinct_and_prerequisite_bound(self):
+        cmd = probe.command("test", Path.cwd(), challenger=True)
+        normal = probe.command("test", Path.cwd())
+        self.assertEqual(cmd[:-1], normal[:-1])
+        self.assertEqual(cmd[-1], "--candidate-receiver")
+        with self.assertRaises(RuntimeError):
+            probe.command("test", Path.cwd(), challenger=True, mask=True)
+        with (patch.object(pilot_gates, "check", side_effect=ValueError("K25")) as gate,
+              patch.object(compose, "device_preflight") as device, self.assertRaisesRegex(ValueError, "K25")):
+            probe.run(challenger=True)
+        gate.assert_called_once_with("K26")
+        device.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "unexpected_candidate"):
+            catalogue_tokens.copy_checked(Path.cwd(), Path.cwd(), challenger=True)
+
+    def test_quantized_profile_has_no_online_conversion_or_identity_fallback(self):
+        def config():
+            q = Row(get_name=lambda: "compressed-tensors", get_min_capability=lambda: 89)
+            text = Row(hidden_size=4096, num_hidden_layers=32)
+            model = Row(quantization="compressed-tensors", served_model_name=candidate.NAME, hf_text_config=text)
+            return Row(model_config=model, quant_config=q)
+
+        candidate.verify_engine(config())
+        for field, value in (("model_config.quantization", "fp8"), ("model_config.served_model_name", "kestrel-4b"),
+                             ("model_config.served_model_name", [candidate.NAME]),
+                             ("quant_config", None), ("quant_config.get_min_capability", lambda: 90),
+                             ("quant_config.get_name", lambda: "gptq"), ("model_config.hf_text_config.hidden_size", 2048)):
+            obj = cfg = config()
+            *path, name = field.split(".")
+            for part in path:
+                obj = getattr(obj, part)
+            setattr(obj, name, value)
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "candidate_engine"):
+                candidate.verify_engine(cfg)
+
+    def test_candidate_boundaries_and_arithmetic_cannot_be_live_evidence(self):
+        gpu = dict(total_mib=20169, free_mib=20165)
+        raw = dict(cache=cache_profile.reference(), revision=candidate.REVISION, method="compressed-tensors",
+                   control=400, boundary=6144, output=2048)
+        result = probe.candidate_report(raw, gpu)
+        self.assertIs(result["live_measured"], False)
+        self.assertEqual(result["stored_tensor_bytes"], 14_006_672_864)
+        self.assertEqual(result["unprofiled_budget_bytes"],
+                         20169 * 2**20 * 4 // 5 - result["stored_tensor_bytes"] - raw["cache"]["minimum_bytes"])
+        for delta in (dict(revision=worker.PIN["revision"]), dict(method="fp8"), dict(output=2049),
+                      dict(control=400.0), dict(boundary=6143), dict(live_measured=True),
+                      dict(cache=raw["cache"] | {"engine_started": True})):
+            with self.subTest(change=list(delta)), self.assertRaises(RuntimeError):
+                probe.candidate_report(raw | delta, gpu)

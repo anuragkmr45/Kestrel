@@ -103,3 +103,30 @@ def validate_snapshot(target):
             scaled_layers(header)
         else:
             require(all(v["dtype"] == "BF16" for v in header.values()), "candidate_auxiliary")
+
+
+NAME = "kestrel-9b-candidate"
+STORED_BYTES = 13_520_091_616 + 486_581_248
+
+
+def resolve(folder):
+    """Resolve the prequantized profile with the installed SDK, offline and without loading weights."""
+    from . import fp8_probe, runtime_worker
+
+    fp8_probe.inventory()
+    args = runtime_worker.args_for(folder)
+    args.dtype = PIN["dtype"]
+    args.served_model_name = [NAME]
+    # Let vLLM read the artifact's own quantization method. Never request online conversion.
+    config = runtime_worker.resolve_profile(args)
+    verify_engine(config)
+    return config
+
+
+def verify_engine(config):
+    model = config.model_config
+    require(model.quantization == "compressed-tensors" and model.served_model_name == NAME
+            and config.quant_config is not None and config.quant_config.get_name() == "compressed-tensors"
+            and config.quant_config.get_min_capability() <= 89
+            and model.hf_text_config.hidden_size == 4096 and model.hf_text_config.num_hidden_layers == 32,
+            "candidate_engine")
