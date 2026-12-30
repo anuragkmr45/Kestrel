@@ -941,3 +941,7 @@ Windows AI and OPS verified the K19, R08 and R05 prerequisites and independent M
 ## K23 · win-hidden-prep-01 · 2026-12-30 UTC
 
 Windows AI on `e4e2fa7` plus `model_replay.py` and tests. Separate six fixed development controls from the original 109. Native and offline Docker checks passed 50 targeted tests each and the 3.12 verifier. Wrong-period output, changed freeze, incomplete replay and metadata carrying instructions denied. Both freezes disjoint. Simulated worker only. Keep R11 as the remaining gate. Rollback by leaving replay off and retaining deterministic routing.
+
+## R11 · win-fallback-01 · 2026-12-30 UTC
+
+Windows AI at `67459e9` reviewed K21, K22, frozen Mac evidence through `adb4e02`, distinct bound receipts and the unchanged model and control paths. `pilot_gates R11`, `fallback_review --commit`, `runtime_check --device --fp8` and `resident status` passed. GPU-R11-003 compares matched controls and measurements. The aborted first pairing is excluded. Temporary access remains removed, no worker pending. See the compatibility guide for measured recovery and failure actions. Return the combined disposition before K23. MAC-K24-006 and MAC-K25-004 reviewed for Windows-side preparation.

@@ -167,3 +167,7 @@ Retain the completed original CUDA pair. Continue with temporary private permiss
 ## K21 · one distinct synthetic turn
 
 After the first load withdrawal, isolate the failing measurement without relaxing thresholds. Keep the external service disabled until local generation, resource safety and retirement pass. The owner separately permits the single controlled model pairing in GPU-K21-012. Preserve R08 closure and require a new matching handoff before any route change.
+
+## R11 and K23 · 2026-12-30
+
+Use the two independently retired and authenticated K21 starts for the R11 comparison as agreed in MAC-R11-002. This preserves the measured cold-start cost without rerunning an unchanged GPU trial. Use an idle, weightless FP8 check. After joint R11, run the six frozen instruction controls in a separate local TLS session following the 109 matched positions to avoid an extra model load. Keep separate denominators, no holdout and no cross-machine grant.

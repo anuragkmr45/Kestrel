@@ -10,7 +10,7 @@ Continue the Kestrel synthetic pilot on `dev/gpu`. Windows owns local GPU qualif
 - `ae13f87` added `qualify_cuda --restart-review`. `9ec3180` verified the GPU Compose limits and healthy to withdrawn transition without weights. See [K19](handoffs/K19.md). Neither this nor the two earlier runtime supplements is the after result. `5afc5f1` verified native BF16 paged attention in `attention_probe.py` and `runtime_check.py`. `7838247` passed after separating 96 measured tuning cycles from the warm recurrence. The first flat memory check held. 80 focused runtime cases per environment passed. Do not repeat on this unchanged device. Leave the device idle for the actual repeat.
 - **R08 verified on Windows against both receipts.** GPU-R08-025 and MAC-R08-017 matched. Both sides retired credentials and temporary access. Do not reuse, extend or call the closed channel. GPU-R08-026 records the joint review. Check the committed Mac status before K21.
 - **K21 verified.** GPU-K21-021 reconciles `e0e64ce` and Mac `44c7d33`. Two valid cold starts, one authenticated Mac generation, 400 to 64 tokens, 6,144 plus 2,048 boundary, 17,031 MiB peak. Mac PG17 preserved the exclusion and computed 350 then 180. Keep all prior receipts. Both grants closed, permission removed, no active worker or service. Never repeat this operation.
-- R11, K23, R09, K25, K26, K32, K33, K34, K35, K36 and R14 have preparatory checks only. Recheck all dependencies. No 9B approval. No holdout tuning. `win-positions-01` verified the 216 CPU positions by class. Mac `ff7cbdd` matches the original warehouse result through recovery. MAC-K32-006 product rank control held 119 wrong orderings. `win-reader-02` held eight changed backports. Keep the ten original `win-reader-01` controls. Mac combined media trial pending. Both hosts still need authenticated live evidence.
+- R11 Windows checks passed at `67459e9`. Mac confirmation pending. K23, R09, K25, K26, K32, K33, K34, K35, K36 and R14 have preparatory checks. No 9B approval or holdout tuning. Preserve the 216 CPU positions, interrupted positive case and the earlier offline releases.
 
 ## Independent metadata and CUDA checks
 
@@ -24,7 +24,7 @@ K25 and K36 are gated. Continue the isolated Windows transport checks without we
 
 ## Next executable action
 
-Run `python -B -m deploy.windows.pilot_gates R11` and review the latest operation record before the idle `python -B -m deploy.windows.runtime_check --device --fp8` check. Reuse the two measured 4B starts. Do not load a challenger. Return evidence to Mac before K23.
+Review the Mac response to GPU-R11-003. No need to repeat FP8 or the two cold starts. On matched joint disposition run `python -B -m deploy.windows.pilot_gates K23` then `python -B -m deploy.windows.model_replay --local-history` once from a clean checkout. Keep both old grants closed. MAC-K24-006 and MAC-K25-004 need separate offline preparation.
 
 ## Resume in PowerShell at the repository root
 

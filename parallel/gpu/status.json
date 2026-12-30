@@ -33,11 +33,11 @@
   },
   "R11": {
     "state": "working",
-    "note": "K21 and K22 passed. Matching local and paired cold starts. Review MAC-R11-002 fallback, independent idle FP8 eligibility and rollback. No challenger media."
+    "note": "GPU-R11-003. Two clean 4B starts. Fallback matches MAC-R11-002. Two native FP8 controls passed without weights. Await joint Mac disposition."
   },
   "K23": {
     "state": "blocked",
-    "note": "K21 and R11 pending. MAC-K23-006 and GPU-K23-007 matched all 109 frozen inputs. win-period-cost-01 separates lost replies, queue, failed dispatch and local cleanup in the simulated replay. No live model or saved state claim."
+    "note": "K21 verified. Await joint R11. 67459e9 adds separate instruction controls to the original 109 positions. 50 tests per host environment. Live replay pending."
   },
   "R09": {
     "state": "blocked",
