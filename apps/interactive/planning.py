@@ -6,7 +6,7 @@ from decimal import Decimal, localcontext
 
 from apps.interactive.catalogue import browse, permit, references, snapshot
 from apps.interactive.changes import all_periods, checkpoint_change, direct_aggregate, operand_slot
-from apps.interactive.constraints import clear_scope, predicate_text
+from apps.interactive.constraints import clear_scope, predicate_text, verify_currency_request
 from apps.interactive.entities import projected_matches, vocabulary
 from apps.interactive.inspection import verify_inspection
 from apps.interactive.intent import verify_intent
@@ -468,6 +468,7 @@ def semantic_check(ctx, fragment, plan, raw):
     """Reject an omitted concrete constraint or an ungrounded metric, without a question script."""
     refs = ctx.refs()
     verify_paths(ctx, fragment, plan, raw)
+    verify_currency_request(ctx, fragment, plan)
     words = set(re.findall(r"[\w\u0900-\u097f]+", folded(ctx.question)))
     for item in plan.measures:
         ref = refs[item.ref]

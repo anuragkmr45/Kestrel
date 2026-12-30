@@ -59,6 +59,74 @@ def selection_words(text, ctx, fragment):
     return set(re.findall(r"[\w\u0900-\u097f]+", text))
 
 
+def verify_currency_request(ctx, fragment, plan):
+    """A combined amount must not turn into a guessed filter or separate series.
+
+    Use only authorized currency dimensions from the proposed measures. This
+    supplies a specific refusal before subject and grouping checks. Compilation
+    still enforces the independent unit rule for every accepted calculation.
+    """
+    refs = ctx.refs()
+    fields = set()
+    for m in plan.measures:
+        if isinstance(refs[m.ref], Table):
+            continue
+        rule = fragment.metrics.get(m.ref) or fragment.columns[m.ref]["rules"]
+        if not rule.get("operation", m.aggregate).startswith("count") and rule.get("currency"):
+            fields.add(rule["currency"])
+    if not fields or fragment.ambiguous:
+        return
+    text = mask_literal_operators(cues(ctx.question), ctx, fragment, plan.filters)
+    if not re.search(
+        r"\b(?:sum|totals?|avg|average|mean|min|minimum|max|maximum|median|pool|combined?|"
+        r"add|mix|merge|aggregate)\b|मिलाकर|mila kar",
+        text,
+    ):
+        return
+    # Separate series, explicit exclusions and replacements have different
+    # semantics. Let the predicate and grouping validators check them.
+    if re.search(
+        r"\b(?:separate(?:ly)?|respectively|instead|replace|change|rather than|split|breakdown|"
+        + _NEG
+        + r")\b|!=|<>|≠",
+        text,
+    ):
+        return
+    for c in ctx.columns:
+        if c.table != plan.source or c.name not in fields or c.type != "text":
+            continue
+        names = {
+            c.name,
+            *fragment.columns[c.id]["rules"].get("aliases", []),
+            "currency",
+            "denomination",
+            "मुद्रा",
+            "मुद्राओं",
+        }
+        terms = {literal(form) for name in names for form in noun_forms(cues(name))}
+        unit = "(?:" + "|".join(sorted(terms)) + ")"
+        if re.search(r"\b(?:per|each|every|by|grouped on)\s+(?:the\s+)?" + unit, text) or re.search(
+            unit + r"(?:[- ]wise\b|\s+के अनुसार)", text
+        ):
+            continue
+        # A saved value or two aliases of the same code are not two selections.
+        codes = {
+            fragment.parameters.get(v.id, v.label)
+            for v in ctx.values
+            if v.column == c.id
+            and any(
+                next(projected_matches(text, name, ctx, fragment, c.id), None)
+                for name in (v.label, *fragment.mentions.get(v.id, ()))
+            )
+        }
+        combining = re.search(
+            r"(?:\b(?:all|both|mixed|different|multiple|across|ignoring|ignore|irrespective of|regardless of|"
+            r"sabhi)|सभी)\s+(?:the\s+)?" + unit,
+            text,
+        )
+        check(len(codes) < 2 and not combining, "units")
+
+
 def check_conjunction(ctx, filters, parameters=None):
     """SQL uses conjunction. Reject impossible intervals before planning SQL."""
     refs = ctx.refs()
