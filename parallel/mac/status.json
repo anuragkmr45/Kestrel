@@ -128,12 +128,12 @@
     "note": "MAC-K23-011 and GPU-K23-011 at a6712b3. 900/900 saved fields, 981/981 live proposal fields, 109 positions, six controls. Retain the original hold and R11."
   },
   "R09": {
-    "state": "blocked",
-    "note": "K23 verified. MAC-R09-004 and GPU 6307588. Need the five delayed real responses, two pre-admission controls and joint comparison. Windows AI owns live evidence."
+    "state": "verified",
+    "note": "MAC-R09-005 and GPU-R09-005 at 51fda73. Five real delayed proposals, two current, three held, two child denials, two invalid before queue. PG17 before and after matched."
   },
   "K24": {
     "state": "blocked",
-    "note": "5aff61f and GPU-K24-010 at aa3fe29. PG17 operator matched an isolated expired turn once, no repeated generation. R09, supervised live operation and retirement remain open."
+    "note": "MAC-K24-012 on b6e97bc. K23 and R09 verified. Private PG17 and two-process TLS preflight passed. Windows OPS to confirm dedicated identity, effective permission and readiness. No active window."
   },
   "K28": {
     "state": "verified",
