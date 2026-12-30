@@ -10,7 +10,7 @@ from .gpu_kit import require
 def report(row):
     expected = dict(fixture_tokens=400, boundary_tokens=6144, completion_tokens=65,
                     valid=3, invalid=6, protocol_failures=4, cancelled=1,
-                    processed=4, stopped_tokens=66)
+                    processed=4, stopped_tokens=66, interrupted=1)
     require(type(row) is dict and all(type(v) is int for v in row.values()) and row == expected,
             "stream_report")
     return row
@@ -79,7 +79,7 @@ async def measure(tokenizer, control):
             return {}
 
         def get_num_unfinished_requests(self):
-            return 0
+            return int(self.mode == "interrupt" and self.started.is_set() and not self.aborted)
 
         async def check_health(self):
             pass
@@ -117,7 +117,7 @@ async def measure(tokenizer, control):
 
             collector.put(packet(ids[:1], tokenizer.decode(ids[:1])))
             self.started.set()
-            if self.mode != "cancelled":
+            if self.mode not in ("cancelled", "interrupt"):
                 tokens = list(ids)
                 if self.mode == "rewrite":
                     tokens[0] += 1
@@ -172,4 +172,13 @@ async def measure(tokenizer, control):
                         and "completion" not in reply, "invalid_visible")
                 results["invalid"] += 1
         require(source.calls == 1 and not worker.active, "dispatch_count")
+    source = Synthetic("interrupt")
+    worker = runtime_worker.Worker(source, tokenizer, source)
+    reply = await asyncio.wait_for(worker.interrupt(key, control), 3)
+    require(set(reply) == {"id", "status", "first_ns", "settled_ns", "input_tokens"}
+            and reply["id"] == key and reply["status"] == "interrupted" and reply["input_tokens"] == 400
+            and 0 < reply["first_ns"] <= reply["settled_ns"] and source.aborted == [True]
+            and source.calls == 1 and not worker.active and not source.get_num_unfinished_requests(),
+            "unconfirmed_interrupt")
+    results["interrupted"] = 1
     return report(results)

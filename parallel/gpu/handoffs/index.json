@@ -42,15 +42,15 @@
     "status": "COMPLETED"
   },
   "K24.md": {
-    "blob": "3f7c5a17428794a9db002df251b960870bbe3a87",
-    "reviewed_commit": "62978f6d3646ffdf76ec820fe1bd53391048e987",
+    "blob": "a8632766a571d327bd8d026dfbc80498cdd42609",
+    "reviewed_commit": "73ed53dd4080ec1fb774b5c7964879a10a4d0041",
     "task": "K24",
     "response": "K24.md",
-    "status": "CHANGE_PROPOSED"
+    "status": "IN_PROGRESS"
   },
   "K25.md": {
-    "blob": "eaaf89cb83c52349212f6469d383d00e53406268",
-    "reviewed_commit": "62978f6d3646ffdf76ec820fe1bd53391048e987",
+    "blob": "7115d8fd2af0ed98f7dffae8ceed36f66a4b54aa",
+    "reviewed_commit": "73ed53dd4080ec1fb774b5c7964879a10a4d0041",
     "task": "K25",
     "response": "K25.md",
     "status": "IN_PROGRESS"

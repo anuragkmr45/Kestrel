@@ -111,6 +111,34 @@ class Backend:
 
         return generate
 
+    async def interrupt(self, binding, payload, request, deadline, check, admitted):
+        """Single operator-owned K24 exercise. A response can only be an interruption witness."""
+        async with self.lock:
+            try:
+                self.health()
+                require(self._binding is binding and binding is not None)
+                key = await binding.consume(self.run_id, request, payload)
+                check(request)
+                require(asyncio.get_running_loop().time() < deadline and not self.retired)
+                admitted(key)
+                start = monotonic_ns()
+                row = await self.exchange({"id": key, "op": "interrupt", "payload": payload})
+                elapsed = monotonic_ns() - start
+                require(type(row) is dict and set(row) == {"id", "status", "input_tokens", "first_ns", "settled_ns"}
+                        and row["id"] == key and row["status"] == "interrupted"
+                        and type(row["input_tokens"]) is int and row["input_tokens"] == 400
+                        and type(row["first_ns"]) is type(row["settled_ns"]) is int
+                        and 0 < row["first_ns"] <= row["settled_ns"] <= elapsed <= 15 * 10**9)
+                check(request)
+                require(asyncio.get_running_loop().time() < deadline and not self.retired)
+                # The guest waits only for EOF. Do not accept health, resume or generation.
+                self.started = False
+                return row["first_ns"], row["settled_ns"]
+            except (Exception, asyncio.CancelledError):
+                self.withdraw()
+                self.unavailable += 1
+                raise Uncertain("unconfirmed_interruption") from None
+
     def validate(self, payload, result):
         return proposal.approved(payload, result) is True
 

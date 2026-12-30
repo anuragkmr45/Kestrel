@@ -261,3 +261,11 @@ Only after `python -B -m deploy.windows.pilot_gates R09` succeeds, use `python -
 ### Probe-first interruption control
 
 The MAC-K24-007 test must use `interruption.ProbeFirst` when the caller reserves the generation after health. The older `OneCommand` covers prebound unit cases only. See [the ordered control](../../parallel/gpu/handoffs/K24.md#gpu-k24-008--probe-before-reservation-for-mac-k24-006007). `prebind` and `confirm` are operator methods without any listener or transport of their own. The cutoff must already account for the lease, deadline and clock uncertainty. No HTTP input can bind or acknowledge. Do not infer settlement from an idle GPU or marker. An uncertain exchange must retain the original claims and must never be automatically repeated.
+
+## Supervised interruption support
+
+Inspect `python -B -m deploy.windows.pilot_gates K24` before any operator preparation. The task belongs to Mac. Checking the dependency tree grants no access. The Windows path in `interruption.py` is separate from the normal K21 service. It requires one drained health probe and a committed MAC-K24-010 operator exchange before it can submit the single permitted request. There is no operator HTTP route.
+
+The guest requires a first unfinished SDK output matching the committed command, then closes its generator. The pinned SDK aborts the internal request on generator exit. Empty work, no application answer, listener withdrawal, ordered process retirement, independent device idle and an independently observed replacement health check are separate requirements. A terminal output, uncertain write, timeout, new binding, changed clock, failed probe or missing observation holds the original operation. Keep the slot reserved on the Mac. Never initiate another admission to replace an uncertain observation. The private record format is in `termination_record.py`. Do not copy operator frames or service evidence to Git or application logs.
+
+For the CPU-only regression use `python -B -m unittest tests.windows.test_interruption tests.windows.test_termination_record tests.windows.test_runtime_worker` and `python -B -m deploy.windows.schema_probe --stream`. The latter uses installed SDK code with an isolated synthetic output queue. These tests cannot settle a real interruption.

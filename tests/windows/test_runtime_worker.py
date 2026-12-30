@@ -78,6 +78,76 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(RuntimeError):
             worker.load(Row(sample=summary))
 
+    async def test_interruption_requires_explicit_eof_and_never_admits_another_frame(self):
+        for extra in (False, True):
+            reader, wire = asyncio.StreamReader(), io.BytesIO()
+            reader.feed_data(fixture.encode(dict(id=KEY, op="interrupt", payload=self.request)) + b"\n")
+            stub = Row(interrupt=AsyncMock(return_value=dict(id=KEY, status="interrupted")))
+            async with asyncio.timeout(3):
+                task = asyncio.create_task(worker.loop(stub, reader, wire))
+                while not wire.getvalue() and not task.done():
+                    await asyncio.sleep(.001)
+                if extra:
+                    reader.feed_data(fixture.encode(dict(id=KEY, op="health")) + b"\n")
+                reader.feed_eof()
+                if extra:
+                    with self.assertRaisesRegex(RuntimeError, "unavailable"):
+                        await task
+                else:
+                    await task
+            self.assertEqual(fixture.decode(wire.getvalue()), dict(id=KEY, status="interrupted"))
+            stub.interrupt.assert_awaited_once_with(KEY, self.request)
+
+    async def test_interruption_must_observe_active_generation_and_confirm_cleanup(self):
+        job = self.job
+        job.ids[:] = [3] * 400
+        value = step(count=1, final=False, prompt_token_ids=list(job.ids))
+        for before, after in ((0, 0), (2, 0), (True, 0), (1, 1)):
+            with (patch.object(worker.context_limit, "control"),
+                  patch.object(proposal, "prepare", return_value=job),
+                  patch.object(worker, "sampling", return_value=object()),
+                  patch.object(self.engine, "get_num_unfinished_requests", side_effect=[0, before, after]),
+                  patch.object(self.engine, "generate", return_value=sequence(value)),
+                  self.assertRaisesRegex(RuntimeError, "unavailable")):
+                await self.model.interrupt(KEY, self.request)
+
+    async def test_interruption_only_closes_matching_inflight_annual_output(self):
+        job = self.job
+        job.ids[:] = [3] * 400
+        call = step(count=1, final=False, prompt_token_ids=list(job.ids))
+        closed = []
+
+        async def streaming():
+            self.engine.unfinished = 1
+            try:
+                yield call
+                self.fail("must not consume a second output")
+            finally:
+                closed.append(True)
+                self.engine.unfinished = 0
+
+        with (patch.object(worker.context_limit, "control"),
+              patch.object(proposal, "prepare", return_value=job),
+              patch.object(worker, "sampling", return_value=object()),
+              patch.object(self.engine, "generate", side_effect=lambda *a, **k: streaming())):
+            reply = await self.model.interrupt(KEY, self.request)
+            self.assertEqual(set(reply), {"id", "status", "input_tokens", "first_ns", "settled_ns"})
+            self.assertEqual(reply["status"], "interrupted")
+            self.assertEqual(reply["input_tokens"], 400)
+            self.assertLessEqual(0, reply["first_ns"])
+            self.assertLessEqual(reply["first_ns"], reply["settled_ns"])
+            for attr, changed in (("finished", True), ("request_id", "c" * 32),
+                                  ("prompt_token_ids", [4] * 400), ("outputs", [])):
+                prior = getattr(call, attr)
+                setattr(call, attr, changed)
+                with self.assertRaisesRegex(RuntimeError, "unavailable"):
+                    await self.model.interrupt(KEY, self.request)
+                setattr(call, attr, prior)
+            self.assertEqual(len(closed), 5)
+            self.assertFalse(self.model.active)
+        with self.assertRaises(fixture.Rejected):
+            await self.model.interrupt(KEY, self.request)
+
     def test_stream_probe_refuses_mixed_modes_or_unexpected_evidence(self):
         with patch.object(schema_probe.gpu_kit, "inspect_local") as inspect:
             for field in ("paired", "limits", "history"):
@@ -86,7 +156,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
             inspect.assert_not_called()
         known = dict(fixture_tokens=400, boundary_tokens=6144, completion_tokens=65,
                      valid=3, invalid=6, protocol_failures=4, cancelled=1,
-                     processed=4, stopped_tokens=66)
+                     processed=4, stopped_tokens=66, interrupted=1)
         self.assertEqual(stream_probe.report(known), known)
         for field in known:
             with self.assertRaisesRegex(ValueError, "stream_report"):

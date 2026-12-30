@@ -10,9 +10,15 @@ ACTIONS = ("K19", "R08", "K21", "R11", "K22", "K23", "R09", "K25", "K26",
            "K27", "K28", "R12", "K30", "R13", "K32", "K33", "K34", "K35", "K36", "R14")
 
 
+# Inspect the Mac-owned interruption prerequisites to support its one supervised
+# worker. This does not allow a Windows status record, operator access or a trial.
+SUPPORT = ("K24",)
+
+
 def prerequisites(task, rows):
     tasks = peer.check_plan(rows)
-    peer.require(task in ACTIONS and tasks.get(task) in peer.ROLES["gpu"], "unassigned_action")
+    peer.require((task in ACTIONS and tasks.get(task) in peer.ROLES["gpu"])
+                 or (task in SUPPORT and tasks.get(task) == "Mac"), "unassigned_action")
     deps = {r["ID"]: r["Depends_on"].split() for r in rows}
     remaining = list(deps[task])
     visited = set()
@@ -75,7 +81,7 @@ def check(task):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("task", choices=ACTIONS)
+    parser.add_argument("task", choices=ACTIONS + SUPPORT)
     try:
         action = parser.parse_args().task
         gpu, mac = check(action)

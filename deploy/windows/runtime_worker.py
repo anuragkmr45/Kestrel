@@ -266,6 +266,40 @@ class Worker:
             publish(True)
         return memory
 
+    async def interrupt(self, key, payload):
+        """K24 only. Close the actual SDK stream while the exact request is unfinished.
+
+        The pinned AsyncLLM iterator aborts its internal request on GeneratorExit.
+        This is evidence of a local cancellation, never independent proof of retirement.
+        """
+        require(not self.active and type(key) is str and IDENTIFIER.fullmatch(key))
+        context_limit.control(payload)
+        await self.ready()
+        job = proposal.prepare(self.tokenizer, payload)
+        require(len(job.ids) == 400 and job.output == 2048)
+        params = sampling(job)
+        self.active = True
+        try:
+            start = monotonic_ns()
+            stream = self.engine.generate(engine_input(job), params, key, reasoning_ended=True)
+            async with aclosing(stream):
+                step = await anext(stream)
+                require(step.request_id == key and step.finished is False and step.prompt_token_ids == job.ids
+                        and all(type(i) is int for i in step.prompt_token_ids) and len(step.outputs) == 1)
+                sample = step.outputs[0]
+                pending = self.engine.get_num_unfinished_requests()
+                require(type(sample.index) is int and sample.index == 0 and sample.finish_reason is None
+                        and 0 < len(sample.token_ids) < job.output
+                        and all(type(i) is int and 0 <= i < 2**31 for i in sample.token_ids)
+                        and self.engine.is_running and type(pending) is int and pending == 1)
+                first = monotonic_ns()
+        finally:
+            self.active = False
+        # No text, partial token IDs or inferred completion cross the private pipe.
+        await self.ready()
+        return dict(id=key, status="interrupted", input_tokens=len(job.ids),
+                    first_ns=first - start, settled_ns=monotonic_ns() - start)
+
     async def generate(self, key, payload, *, boundary=False):
         require(not self.active and type(key) is str and IDENTIFIER.fullmatch(key))
         await self.ready()
@@ -376,13 +410,22 @@ async def loop(worker, reader, wire):
                 memory = await worker.ready()
                 send(wire, {"id": key, "status": "ready", "revision": PIN["revision"], "memory": memory})
                 continue
-            require(set(packet) == {"op", "id", "payload"} and packet["op"] in ("generate", "boundary"))
-            job = asyncio.create_task(worker.generate(key, packet["payload"], boundary=packet["op"] == "boundary"))
+            require(set(packet) == {"op", "id", "payload"})
+            if packet["op"] == "interrupt":
+                job = asyncio.create_task(worker.interrupt(key, packet["payload"]))
+            else:
+                require(packet["op"] in ("generate", "boundary"))
+                job = asyncio.create_task(worker.generate(key, packet["payload"], boundary=packet["op"] == "boundary"))
             done, _ = await asyncio.wait((job, incoming), return_when=asyncio.FIRST_COMPLETED)
             if incoming in done:
                 return
             send(wire, job.result())
             job = None
+            if packet["op"] == "interrupt":
+                # Expire this worker without processing another packet. Let the host
+                # withdraw its listener and drain before closing the process.
+                require(not await asyncio.wait_for(incoming, 5))
+                return
     finally:
         for task in (incoming, job):
             if task and not task.done():

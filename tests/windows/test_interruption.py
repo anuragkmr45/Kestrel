@@ -407,6 +407,67 @@ class BindingControls(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(list(self.folder.glob("binding-*.json"))), 2)
         self.assertFalse(list(self.folder.glob("dispatch-*.json")))
 
+    async def test_single_interrupt_sends_no_reply_and_rechecks_the_dispatch_marker(self):
+        service = drill.InterruptedTrial(self.window, self.backend, self.peaks, self.control)
+        commands = []
+
+        async def pipe(packet):
+            commands.append(packet["op"])
+            self.assertEqual(self.record("dispatch").read_bytes(), self.record("binding").read_bytes())
+            self.assertEqual(packet["id"], service.binding.command)
+            return dict(id=packet["id"], status="interrupted", input_tokens=400, first_ns=1, settled_ns=2)
+
+        self.backend.exchange = pipe
+        async with service.loopback(self.server) as addr:
+            self.assertEqual((await self.send(addr, probe=True)).status, 200)
+            await service.prebind(self.request_bytes(), monotonic() + 8)
+            service.confirm(drill.external_id(service.binding.command))
+            with self.assertRaisesRegex(loopback_client.Discard, "partial|transport"):
+                await self.send(addr)
+        evidence = service.drained()
+        self.assertEqual(commands, ["interrupt"])
+        self.assertTrue(evidence["covered"])
+        self.assertEqual(evidence["outcomes"], {"ok": 1, "cancelled": 1})
+        self.assertEqual(service.timing, (1, 2))
+        self.assertFalse(self.backend.started)
+        self.assertFalse(self.backend.stats)
+        self.assertFalse(service.gate.ready)
+        marker = self.record("dispatch")
+        saved = marker.with_suffix(".old")
+        marker.rename(saved)
+        marker.write_bytes(saved.read_bytes())
+        with self.assertRaisesRegex(ValueError, "binding_replaced"):
+            service.drained()
+        marker.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "binding_changed"):
+            service.drained()
+
+    async def test_interruption_does_not_accept_a_completed_answer_or_release_a_lost_claim(self):
+        service = drill.InterruptedTrial(self.window, self.backend, self.peaks, self.control)
+        # The existing simulated backend always completes a normal proposal.
+        with self.assertRaises(admission.Uncertain):
+            async with service.loopback(self.server) as addr:
+                self.assertEqual((await self.send(addr, probe=True)).status, 200)
+                await service.prebind(self.request_bytes(), monotonic() + 8)
+                service.confirm(drill.external_id(service.binding.command))
+                self.assertEqual((await self.send(addr)).status, 503)
+        self.assertTrue(service.gate.uncertain)
+        self.assertTrue(self.backend.retired)
+        self.assertIsNone(service.timing)
+        self.assertTrue(self.record("dispatch").exists())
+        with self.assertRaises(ValueError):
+            service.drained()
+
+    async def test_replacement_accepts_only_one_authenticated_health_probe(self):
+        old = drill.external_id(uuid4().hex)
+        service = drill.ProbeOnly(self.window, self.backend, self.peaks, self.control, old)
+        async with service.loopback(self.server) as addr:
+            self.assertEqual((await self.send(addr, probe=True)).status, 200)
+            self.assertEqual((await self.send(addr, key=str(uuid4()), probe=True)).status, 503)
+        self.assertEqual(service.responses, 1)
+        self.assertFalse(service.gate.ready)
+        self.assertEqual(service.gate.dispatched, 0)
+
     async def test_disconnect_retires_actual_child_and_replacement_has_probes_only(self):
         await self.interrupted(False)
 

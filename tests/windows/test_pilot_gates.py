@@ -33,6 +33,18 @@ class PilotGates(unittest.TestCase):
                          ["K19/gpu", "K25/gpu", "R08/mac", "R11/mac"])
         self.assertEqual(gates.missing("K27", self.rows, self.done), [])
 
+    def test_mac_interruption_support_inherits_both_state_and_model_checks(self):
+        self.assertNotIn("K24", gates.ACTIONS)
+        self.assertNotIn("K24", self.done["gpu"])
+        self.assertEqual(gates.missing("K24", self.rows, self.done), [])
+        for key, who in (("K21", "gpu"), ("K23", "gpu"), ("R09", "gpu"), ("R09", "mac"), ("R10", "mac")):
+            self.done[who][key] = "working"
+        self.assertEqual(gates.missing("K24", self.rows, self.done),
+                         ["K21/gpu", "K23/gpu", "R09/gpu", "R09/mac", "R10/mac"])
+        for task in ("K01", "K14", "K31", "K37"):
+            with self.assertRaisesRegex(ValueError, "unassigned_action"):
+                gates.prerequisites(task, self.rows)
+
     def test_private_drafts_and_persistent_writes_have_distinct_requirements(self):
         self.done["mac"].pop("K15")
         self.done["gpu"].pop("K27")

@@ -1,6 +1,7 @@
 """Local K24 command binding. No operator authority, network configuration or settlement API."""
 import asyncio
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
 from uuid import UUID, uuid4
@@ -218,12 +219,75 @@ class ProbeFirst(live_endpoint.Qualification):
         return command
 
 
+class InterruptedTrial(ProbeFirst):
+    """A single prebound interrupted execution. No data or normal reply can reach the caller."""
+
+    def __init__(self, window, backend, peaks, control):
+        super().__init__(window, backend, peaks, control)
+        self.admitted_at = self.withdrawn_at = self.timing = self.dispatch = None
+
+    async def consume(self, run, request, payload):
+        key = await super().consume(run, request, payload)
+        raw = fixture.encode(self.binding.reservation.bind(run, key))
+        self.dispatch = self.binding.records(run, raw, dispatched=True)
+        require(self.dispatch[:2] == self.stamps, "binding_replaced")
+        return key
+
+    def _admitted(self, key):
+        require(self.admitted_at is None and self.binding.command == key
+                and self.gate.running == self.gate.dispatched == 1, "admission_changed")
+        self.admitted_at = datetime.now(UTC)
+
+    def operation(self, request, payload, deadline):
+        self.match(self.run, request, payload)
+
+        async def interrupt():
+            try:
+                self.timing = await self.backend.interrupt(
+                    self, payload, request, min(deadline, self.cutoff), self.current, self._admitted)
+            finally:
+                self.gate.available(False)
+                self.withdrawn_at = datetime.now(UTC)
+            # Gate cancellation closes this single HTTP exchange without an answer.
+            # The Mac must keep its original admission until independent settlement.
+            raise asyncio.CancelledError
+
+        return interrupt
+
+    def drained(self):
+        """Only after the original listener has closed. No authority to settle the Mac slot."""
+        self.window.verify()
+        if self.client_scope is not None:
+            self.client_scope.check()
+        seen = self.observations.report(self)
+        require(self.timing is not None and self.admitted_at is not None
+                and self.admitted_at <= self.withdrawn_at <= datetime.now(UTC)
+                and not self.gate.ready and not self.backend.started and not self.backend.stats
+                and self.backend.run_id == self.run and not self.validated and self.confirmed and self.consumed
+                and self.generation_key == self._health_turn == self.binding.reservation.correlation
+                and seen["covered"] and not seen["reconciliation_required"] and seen["local_idle"]
+                and self.responses == self._drained == self.gate.dispatched == self.gate.cancelled == 1
+                and self.accepted == 2 and seen["failed_dispatch"] == 1
+                and self.observations.matches({self._health_turn: [("health", "ok"), ("execute", "cancelled")]}),
+                "interruption_unconfirmed")
+        canonical = fixture.encode(self.binding.reservation.bind(self.run, self.binding.command))
+        stamps = self.binding.records(self.run, canonical, dispatched=True)
+        require(stamps == self.dispatch and stamps[:2] == self.stamps, "binding_replaced")
+        return seen
+
+
 class ProbeOnly(live_endpoint.Qualification):
     """A distinct, newly observed replacement may receive only an authenticated probe."""
     def __init__(self, window, backend, peaks, control, original):
         require(external_id(backend.run_id) != trace.correlation(original), "replacement_required")
         super().__init__(window, backend, peaks, control)
         backend.dedicate(object())
+
+    def current(self, request):
+        super().current(request)
+        if self.accepted != 1 or request.route != "GET /health":
+            self.gate.available(False)
+            raise fixture.Rejected("unavailable", 503)
 
     def decode(self, raw):
         raise fixture.Rejected("unavailable", 503)
