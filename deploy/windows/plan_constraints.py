@@ -172,6 +172,87 @@ def predicates(text, scope, found, intervals):
     return tuple(dict.fromkeys(clauses)), len(found) > 1 and has(DISJUNCTION, text), len(replacements) // 2
 
 
+# A value edit needs one operand from this request. History and descriptions
+# cannot supply an operand. Treat a partly resolved list as ambiguous.
+EDIT_WORDS = frozenset((
+    "now then and but please show keep use give me too the results rows those these that this them it same also add "
+    "for of in with from to on where is equals equal filter limit restrict narrow switch change instead "
+    "what how about only just include including except exclude excluding without skip omit not leave out "
+    "sirf keval ko ab rakho dikhao ke liye me mein nahi hatao chhod chhodkar kar do se ussi wahi grouping table "
+    "उसी नतीजे में "
+    "अब सिर्फ केवल को रखें रखो दिखाओ के लिए में नहीं छोड़कर हटाओ हटा कर दें"
+).split())
+TIGHTEN = r"only|just|except|exclude|excluding|skip|omit|restrict|narrow|filter to|what about|how about|sirf|सिर्फ|केवल"
+
+
+def single_change(scope, text, hits, names):
+    """Constrain short text edits to a unique projected field on the accepted join path."""
+    state = scope.context["state"]
+    marked = has(TIGHTEN, text)
+    if not names:
+        if marked and not has(r"clear|remove|reset|filters?|all|unfiltered|date|group|sort", text):
+            return None, "hold"
+        return None, None
+    if len(names) != 1:
+        return None, None
+    (a, b, aliases), = names
+    label = text[a:b]
+    if not any(ch.isalpha() for ch in label):
+        return None, None
+    left, right = text[:a], text[b:]
+    attributes = [(i, j, keys) for i, j, keys, short in hits if not short and j <= a]
+    if len(attributes) > 1:
+        return None, None
+    if attributes:
+        i, j, keys = attributes[0]
+        # An explicit request to keep a prior field before adding another
+        # predicate does not qualify the operand of the second clause.
+        prior = set(state["dimensions"]) | {f["column"] for f in state["filters"]} if state else set()
+        split = re.match(r"(?: (?:results|rows|filters?))? (?:but|and) ", left[j:])
+        if split and has(r"retain|keep|preserve", left[:i]):
+            if len(keys) != 1 or keys[0] not in prior:
+                return None, "hold"
+            left = left[j + split.end():]
+        else:
+            aliases = [k for k in aliases if scope.values[k]["column"] in keys]
+            left = left[:i] + " " + left[j:]
+    left = re.sub(r"\b(?:do not|don['’]t) (?:show|include|keep)\b", "exclude", left)
+    rest = " ".join((left + " " + right).split()).strip(" .,?:")
+    if re.search(r"\b(?:not only|not excluding|do not exclude|don['’]t exclude)\b", rest):
+        return None, "hold"
+    words = set(re.sub(r"!=|<>|≠|==?|[,!?“”‘’\"']", " ", rest).split())
+    if words - EDIT_WORDS:
+        return None, "hold" if marked else None
+    if (not state or len(aliases) != 1 or label in EDIT_WORDS
+            or any(i < b and a < j for i, j, _, _ in hits)
+            or list(mentions(label, scope.metrics)) or list(mentions(label, scope.tables))):
+        return None, "hold"
+    alias, = aliases
+    column = scope.values[alias]["column"]
+    if scope.columns[column]["type"] != "text":
+        return None, None
+    linked = scope.graph(state["source"], state["links"])
+    if scope.columns[column]["table"] not in linked:
+        return None, "hold"
+    tail = right.strip(" .,!?:“”‘’\"'")
+    if tail and not re.fullmatch(r"only|instead|please|too|nahi|नहीं|rakho|रखें|dikhao|दिखाओ|"
+                                 + SUFFIX_INCLUDE + "|" + SUFFIX_NEGATIVE, tail):
+        return None, "hold"
+    negative = re.findall(phrase(r"skip|omit|leave out|except|exclude|excluding|without|not|nahi|नहीं|"
+                                 + SUFFIX_NEGATIVE) + r"|!=|<>|≠", rest)
+    if len(negative) > 1 or (negative and words & {"only", "just", "keep", "include", "सिर्फ", "sirf"}):
+        return None, "hold"
+    op = "ne" if negative else "eq"
+    old = [(f["op"], f["value"]) for f in state["filters"] if f["column"] == column]
+    if words & {"switch", "change", "instead"} and (len(old) != 1 or old[0][0] != "eq" or op != "eq"):
+        return None, "hold"
+    replace = (op == "eq" and len(old) == 1 and old[0][0] == "eq" and old[0][1] != alias
+               and not words & {"also", "add", "same"})
+    if op == "eq" and old and not replace and ("eq", alias) not in old:
+        return None, "hold"
+    return (column, op, alias), "replace" if replace else "add"
+
+
 @dataclass(frozen=True)
 class Evidence:
     follow: bool | None
@@ -198,6 +279,7 @@ class Evidence:
     plain: bool
     change: str | None
     exclude_first: bool
+    value_edit: bool
 
     def describe(self):
         result = {}
@@ -242,6 +324,12 @@ class Evidence:
                     and plan["grain"] == plan["comparison"] == "none", "invalid_plan_date")
         if self.filter_edit:
             require(plan["follow_up"] and plan["edit"] == self.filter_edit, "invalid_plan_edit")
+        if self.value_edit:
+            require(prior and plan["chart"] == "auto" and not plan["measures"]
+                    and not plan["dimensions"] and not plan["links"]
+                    and not any(plan[k] for k in ("date", "start", "end_exclusive"))
+                    and plan["rank"] == plan["comparison"] == plan["grain"] == plan["calculation"] == "none"
+                    and plan["order"] == "auto", "invalid_plan_edit")
         if self.ranking:
             side, limit = self.ranking
             require((plan["rank"], plan["limit"]) == self.ranking and
@@ -273,7 +361,7 @@ class Evidence:
                     and plan["comparison"] == "none", "invalid_plan_date")
         seen = {(x["column"], x["op"], x["value"]) for x in plan["filters"]}
         require(set(self.required) <= seen and set(self.grouped) <= set(plan["dimensions"]), "invalid_plan_edit")
-        if self.exact_filters:
+        if self.exact_filters or self.value_edit:
             require(set(self.required) == seen, "invalid_plan_edit")
         if self.exact_groups:
             require(set(self.grouped) == set(plan["dimensions"]), "invalid_plan_edit")
@@ -438,7 +526,15 @@ def inspect(scope):
                    or (ranking and ("rank" not in scope.grants or ranking[1] > scope.budget["rows"]))
                    or (period and ("date" not in scope.grants or
                                    (period[3] != "none" and "compare" not in scope.grants))))
-    required_edit = filter_edit(state, text, values, replacing) if follow else None
+    candidate = not (calculate or period or grain or grouped or ranking or retain or exclude_first or changes or nulls)
+    if (metrics and not names) or (has(RESET, text) and not after("switch to", text)):
+        candidate = False
+    operand, action = single_change(scope, text, hits, names) if candidate else (None, None)
+    blocked |= action == "hold"
+    if operand:
+        follow, values, required_edit = True, (operand,), action
+    else:
+        required_edit = filter_edit(state, text, values, replacing) if follow else None
     effective = effective_filters(state, values, required_edit) if required_edit else values
     blocked |= bool(uncertain_group or len(effective) > 6 or inconsistent(effective)
                     or (grouped and "group" not in scope.grants) or (values and "filter" not in scope.grants))
@@ -450,7 +546,7 @@ def inspect(scope):
     keep = bool(follow and not metrics and not calculate and not grouped
                 and (values or period or has(r"period|year|week|month|quarter|वर्ष|साल|mahina|saal", text))
                 and not has(r"metric|measure|another|different|compare|comparison|ratio|change to", text))
-    if group_edit or rank_edit or exclude_first or (follow and delta and period and not grouped):
+    if operand or group_edit or rank_edit or exclude_first or (follow and delta and period and not grouped):
         keep = True
     period_edit = bool(keep and period and not values and not ranked and not has(
         r"remove|clear|exclude|reset|without|except|missing|only|drop|unfiltered|हटाएँ|हटाओ|बिना|hatao", text))
@@ -482,4 +578,5 @@ def inspect(scope):
                   and "%" not in text)))
     return Evidence(follow, values, grouped, count, blocked, exact,
                     simple, keep, period, ranking, simple and not has(SORT, text), period_edit, untimed, required_edit,
-                    measures, exact_groups, grain, group_edit, drill, retain, rank_edit, plain, change, exclude_first)
+                    measures, exact_groups, grain, group_edit, drill, retain, rank_edit, plain, change, exclude_first,
+                    bool(operand))

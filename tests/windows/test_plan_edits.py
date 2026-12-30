@@ -21,6 +21,110 @@ class Edits(TestCase):
     verify = fields.Contrasts.verify
     hold = fields.Contrasts.hold
 
+    def test_single_operand_changes_bind_one_authorized_field_and_nothing_else(self):
+        for question, op in (("Kite?", "eq"), ("Now Kite", "eq"), ("Kite only", "eq"),
+                             ("Just show Kite", "eq"), ("And for Kite?", "eq"),
+                             ("Kite ko chhod kar", "ne"), ("Skip Kite", "ne"),
+                             ("Show only vehicle Kite", "eq"), ("Keep Kite", "eq"),
+                             ("Kite नहीं", "ne"), ("Please show vehicle = Kite", "eq"),
+                             ("Only Kite", "eq"), ("Limit it to Kite", "eq"), ("What about Kite?", "eq")):
+            ctx = fragment(question, prior=previous())
+            before = deepcopy(ctx)
+            right = delta(edit="add", filters=[predicate("c3", op, "v3")])
+            with self.subTest(question=question):
+                self.verify(ctx, right, dict(follow_up=False, source="t1", measures=previous()["measures"]),
+                            dict(filters=[], edit="inherit"), dict(edit="replace"),
+                            dict(filters=[predicate("c3", "eq" if op == "ne" else "ne", "v3")]),
+                            dict(filters=[*right["filters"], predicate("c3", "ne", "v1")]),
+                            dict(dimensions=["c4"]), dict(measures=[measure("c2", "avg")]),
+                            dict(rank="top", limit=3), dict(order="desc"), dict(calculation="duplicates"),
+                            dict(date="c1", grain="year"), dict(comparison="prior_year"))
+                self.assertEqual(ctx, before)
+
+    def test_edit_requires_one_scope_and_an_applicable_noncontradictory_slot(self):
+        ctx = fragment("Now just Kite", prior=previous())
+        ctx["values"].append(dict(id="v5", column="c4", label="KITE"))
+        self.hold(ctx)
+        ctx["question"] = "Keep only vehicle Kite"
+        self.verify(ctx, delta(edit="add", filters=[predicate("c3", "eq", "v3")]),
+                    dict(filters=[predicate("c4", "eq", "v5")]))
+        ctx["capabilities"].remove("filter")
+        self.hold(ctx)
+        for question in ("Don't exclude Kite", "Not only Kite", "Only Kite nahi", "Keep Kite नहीं"):
+            self.hold(fragment(question, prior=previous()))
+        old = previous()
+        old["filters"].append(predicate("c3", "eq", "v1"))
+        self.verify(fragment("What about Kite?", prior=old),
+                    delta(edit="replace", filters=[predicate("c3", "eq", "v3")]), dict(edit="add"))
+        self.hold(fragment("Also include Kite", prior=old))
+        self.hold(fragment("Skip Nimbus", prior=old))
+        old["filters"].append(predicate("c3", "ne", "v3"))
+        self.hold(fragment("Kite only", prior=old))
+
+    def test_selected_attribute_must_be_connected_to_the_rebound_checkpoint(self):
+        ctx = fragment("Show only Lupine", prior=previous(), alternate=True)
+        ctx["values"].append(dict(id="v5", column="c7", label="Lupine"))
+        self.verify(ctx, delta(edit="add", filters=[predicate("c7", "eq", "v5")]),
+                    dict(filters=[predicate("c4", "eq", "v2")]))
+        ctx["state"].update(dimensions=["c3"], links=[])
+        self.hold(ctx)
+        ctx["state"] = None
+        self.assertIsNot(rules.inspect(plan.Scope(ctx)).follow, True)
+
+    def test_scope_named_in_the_previous_clause_does_not_qualify_the_new_operand(self):
+        for q in ("Retain area but skip Kite", "Preserve area filters and exclude Kite too",
+                  "Keep carrier name results but omit Kite"):
+            ctx = fragment(q, prior=previous())
+            self.verify(ctx, delta(edit="add", filters=[predicate("c3", "ne", "v3")]),
+                        dict(filters=[predicate("c4", "ne", "v2")]))
+        self.hold(fragment("Keep vehicle results but omit Kite", prior=previous()))
+
+    def test_unresolved_edit_must_not_reuse_an_earlier_answer_or_guess_a_label(self):
+        for q in ("Only Lime", "Exclude Lime", "What about Lime?", "Only vehicle Lime",
+                  "Only Kite and", "Only Kite or Lime", "Only Kite and Lime", "Keep only Kite and Lime",
+                  "Only Kite by unknown", "Kite is not in this", "Only vehicle > Kite", "Only Kite and Lime!"):
+            ctx = fragment(q, prior=previous())
+            ctx["summary"] = "An earlier reply mentioned Lime"
+            ctx["recent"] = ["Only Lime"]
+            with self.subTest(q=q):
+                self.hold(ctx)
+        for q in ("Kite", "Just show Kite", "Only Kite", "Skip Kite", "And for Kite?"):
+            with self.subTest(cold=q):
+                self.hold(fragment(q))
+        ctx = fragment("Only Kite", prior=previous())
+        ctx["values"].pop()
+        ctx["values"].pop()
+        self.hold(ctx)
+        ctx = fragment("Keep only Kite", prior=previous())
+        ctx["columns"][2]["name"] = "Kite"
+        self.hold(ctx)
+        ctx = fragment("Only Kite", prior=previous())
+        ctx["metrics"][0]["name"] = "Kite"
+        self.hold(ctx)
+
+    def test_change_does_not_clobber_a_second_filter_or_invent_a_new_join(self):
+        old = previous()
+        old["filters"].append(predicate("c3", "eq", "v1"))
+        old["measures"].append(measure("c2", "max"))
+        for q in ("Switch to Kite", "Use Kite instead", "Change vehicle to Kite"):
+            ctx = fragment(q, prior=old)
+            right = delta(edit="replace", filters=[predicate("c3", "eq", "v3")])
+            self.verify(ctx, right, dict(edit="add"), dict(links=["j1"]), dict(measures=old["measures"][:1]),
+                        dict(chart="bar"))
+            self.assertEqual(rules.effective_filters(old, [("c3", "eq", "v3")], "replace"),
+                             {("c4", "eq", "v2"), ("c3", "eq", "v3")})
+        for q in ("Don't show Kite", "Do not include Kite", "vehicle != Kite",
+                  "Kite को छोड़कर", "Kite ko hatao"):
+            ctx = fragment(q, prior=previous())
+            self.verify(ctx, delta(edit="add", filters=[predicate("c3", "ne", "v3")]),
+                        dict(filters=[predicate("c3", "eq", "v3")]))
+
+    def test_named_measure_change_is_not_an_unresolved_value_edit(self):
+        for q in ("Only certified cycle", "What about certified cycle?"):
+            ctx = fragment(q, prior=previous())
+            self.verify(ctx, delta(measures=[measure("m1", "metric")]), dict(measures=[]),
+                        dict(measures=[measure("c8", "sum")]))
+
     def test_terse_period_edits_must_inherit_the_accepted_fields(self):
         for ask in ("2029?", "And in 2029?", "For 2029.", "Now 2029", "Change to 2029",
                     "२०२९ में?", "2029 ke liye?"):

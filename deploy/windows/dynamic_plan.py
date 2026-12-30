@@ -127,6 +127,15 @@ def query_shapes(scope):
     cue = plan_constraints.inspect(scope)
     if cue.blocked:
         return
+    if cue.value_edit:
+        # The full join path and all non-filter slots are inherited by the Mac.
+        column, op, value = cue.required[0]
+        change = {key: {"const": val} for key, val in DEFAULTS.items()}
+        change.update(intent=options(["query"]), follow_up=options([True]), edit=options([cue.filter_edit]),
+                      source=options(["", state["source"]]),
+                      filters={"const": [{"column": column, "op": op, "value": value}]})
+        yield change
+        return
     columns = set(cue.grouped) | {key for key, _, _ in cue.required}
     if cue.period:
         columns.add(cue.period[0])

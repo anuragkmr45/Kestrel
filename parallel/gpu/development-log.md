@@ -1317,3 +1317,7 @@ After two matched commissioning controls and a confirmed QA-only attachment, Mac
 ### I03/I05/I06 · RELIABILITY automated assessment
 
 The assessment completed exactly once, excluding two commissioning controls. GPU-RELIABILITY-013 and QA-RELIABILITY-011 match totals and preserve the manual acceptance hold. 30 exact numerical replies among the original 50 and 6 among 20 new cases. Overlapping scores 14/17 basic, 6/11 phrasing, 14/38 follow-ups and 15/36 complex. The protected active evidence check covered 437 stable stages. Terminal digest, resource and retirement evidence await expiry. Programmatic aggregation corrected a hand tally of the separate 14-input grammar counterexample. Earlier intervals and all pilot evidence remain unchanged.
+
+### E04/E06/E08 · Isolated single-operand edits
+
+Changed deploy/windows/{plan_constraints,dynamic_plan}.py and tests/windows/test_plan_edits.py. The 14 new controls initially exposed both query resets and omitted predicates. Two proposed guards also held legitimate prior-attribute exclusions and metric changes during development. Corrected both before committing. Ran python -B checks/verify.py and python -B -m unittest over the nine planning, transfer, dynamic and enterprise modules in the offline Python 3.12 image. 110 tests passed. No inference, SQL, publication or user acceptance claim. Review under GPU-RELIABILITY-014. Revert this candidate as a unit if needed and preserve the pinned service.
