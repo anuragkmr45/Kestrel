@@ -11,13 +11,15 @@ from scripts.validation.compose_viewer import chrome
 from scripts.validation.project import disposable, loopback
 
 
-async def workspace(project, *, interactive):
+async def workspace(project, *, interactive, inspect_network=None):
     async with fixture(project) as (api, prior, saved):
         posture(project.compose)
         await boundary("http://127.0.0.1:" + project.env["KESTREL_WEB_PORT"])
         saved.current()
         require((await api.getTurn(turn_id=prior["turn_id"]))["result_id"] == str(saved.fixed), "T4")
         totals(project.compose, 0)
+        if inspect_network:
+            gateway = inspect_network(project)
         if interactive:
             print("Opening the private comparison in a fresh Chrome session.", flush=True)
             print("Choose Create private dashboard under the fourth answer to try the editor.")
@@ -25,6 +27,8 @@ async def workspace(project, *, interactive):
         routes = chrome(project, "desktop" if interactive else "check")
         require({"getThread", "listThreads", "listBranches", "listTurns"} <= routes, "workspace")
         if not interactive:
+            if inspect_network:
+                require(inspect_network(project) == gateway, "same private gateway through sign out")
             totals(project.compose, 0)
             require(
                 sql(project.compose, "control", "SELECT count(*) FROM kestrel.turns") == b"4",
@@ -46,10 +50,16 @@ def main():
     if (args.media is None) != (args.trusted_sha256 is None):
         parser.error("--media and --trusted-sha256 are required together")
     if args.media is not None:
-        from scripts.validation.compose_received import deployment, observed
+        from scripts.validation.compose_received import deployment, network_snapshot, observed
 
         with deployment(args.media.absolute(), args.trusted_sha256, "boards") as (trial, roles):
-            asyncio.run(workspace(trial, interactive=args.open))
+            asyncio.run(
+                workspace(
+                    trial,
+                    interactive=args.open,
+                    inspect_network=network_snapshot if args.check else None,
+                )
+            )
             observed(trial.compose, roles, {"api", "worker", "web", "superset", "bi-adapter"})
         return
     with disposable(*OVERLAYS, KESTREL_WEB_PORT=loopback()) as trial:

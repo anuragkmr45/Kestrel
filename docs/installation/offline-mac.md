@@ -68,6 +68,10 @@ With the same trusted media and checkout, run this headless workspace check. It 
 
 For attended development the same launcher accepts `--open` in place of `--check`. Use it locally and sign out when finished. The unattended run verified only the headless option.
 
+The packaged `--check` reads Docker health and network settings before Chrome opens and after it signs out. The boards trial also checks the final configuration after worker recovery. Expect eight healthy services. Only the web gateway may join the project bridge, with one loopback binding, IP masquerading and inter-container communication disabled. The other seven services have no IP network. The check reads the gateway's TCP and UDP tables locally and reports counts only. It makes no external request.
+
+Stop if the gateway changes during the browser check, a service is missing or unhealthy, or a socket or network attachment is unexpected. Preserve the reviewed inputs and diagnose the project in isolation. These point-in-time observations can miss short-lived connections and activity elsewhere on the host. K35 still needs independent egress observation through installation, restore and rollback on a clean host.
+
 ### Additional receiver checks
 
 Run the receiver from a separately reviewed checkout. Before starting any project it checks the sizes and SHA-256 digests in `scripts/portable/inputs.py` for six files. These are the recovery overlay, native access probe, retained cohort SQL, two browser probes and frozen critical fixture. The critical fixture is also pinned in the build list. The overlay is taken from validated bytes in a private directory for the lifetime of the restore. The native and retained probes check again where they consume their input. Keep the checkout immutable while running the browser checks. The receiver verifies the archive layers and compares their order with the installed filesystems on every trial, including when all seven manifests are already present.

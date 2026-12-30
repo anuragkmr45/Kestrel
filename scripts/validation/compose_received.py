@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import re
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
@@ -29,6 +30,7 @@ TRIALS = {
     "boards": ("boards", compose_boards.OVERLAYS),
     "restore": ("boards", compose_boards.OVERLAYS),
 }
+BOARDS = {"api", "worker", "web", "bi-adapter", "superset", "bi-db", "control", "warehouse"}
 
 
 def validate(trial, roles):
@@ -64,6 +66,94 @@ def observed(run, roles, expected):
         and all(roles.get(name) == ref for name, ref in pairs.items()),
         "running image identities",
     )
+
+
+def bridge(record, project, web):
+    options = record["Options"]
+    prefix = "com.docker.network.bridge."
+    check(
+        record["Driver"] == "bridge"
+        and record["EnableIPv6"] is False
+        and record["Labels"]["com.docker.compose.project"] == project
+        and record["Labels"]["com.docker.compose.network"] == "ingress"
+        and set(record["Containers"]) == {web}
+        and options.get(prefix + "enable_ip_masquerade") == "false"
+        and options.get(prefix + "enable_icc") == "false"
+        and options.get(prefix + "host_binding_ipv4") == "127.0.0.1",
+        "private gateway bridge",
+    )
+
+
+def sockets(rows):
+    # Linux /proc/net lists IPv4 in native byte order on the ARM64 receiver.
+    # Permit the gateway listener, its accepted sockets and local health/DNS.
+    check(0 < len(rows) <= 512, "gateway socket count")
+    listeners = 0
+    for protocol, local, peer, state in rows:
+        check(protocol in ("tcp", "udp"), "unexpected IPv6 socket")
+        for endpoint in (local, peer):
+            check(re.fullmatch("[A-F0-9]{8}:[A-F0-9]{4}", endpoint), "gateway endpoint")
+        if protocol == "tcp" and local == "00000000:0C08" and state == "0A":
+            check(peer == "00000000:0000", "gateway listener")
+            listeners += 1
+        elif local[:8].endswith("7F"):
+            check(peer[:8].endswith("7F") or peer == "00000000:0000", "loopback peer")
+        else:
+            check(
+                protocol == "tcp"
+                and local.endswith(":0C08")
+                and state in {"01", "03", "04", "05", "06", "07", "08", "09", "0B", "0C"},
+                "unexpected nonlocal socket",
+            )
+    check(listeners == 1, "unique gateway listener")
+
+
+def network_snapshot(trial):
+    """Point-in-time evidence only. Never make a probe to an external destination."""
+    run = trial.compose
+    refs = run("ps", "--status", "running", "-q").stdout.decode().splitlines()
+    check(len(set(refs)) == len(refs) == len(BOARDS), "running services")
+    # Project only network metadata. Do not read environment, mounts or logs.
+    fmt = (
+        '[{{json .Id}},{{json (index .Config.Labels "com.docker.compose.service")}},'
+        "{{json .State.Health.Status}},{{json .HostConfig.NetworkMode}},{{json .NetworkSettings.Ports}},"
+        "{{json .NetworkSettings.Networks}}]"
+    )
+    web = None
+    needed = BOARDS.copy()
+    name = trial.name + "_ingress"
+    lines = docker("inspect", "--format", fmt, *refs).stdout.splitlines()
+    check(len(lines) == len(refs), "gateway inventory")
+    for line in lines:
+        ref, service, health, mode, ports, networks = json.loads(line)
+        check(service in needed and health == "healthy", "missing or unhealthy service")
+        needed.remove(service)
+        if service != "web":
+            check(mode == "none" and not ports and set(networks) <= {"none"}, "unexpected IP access")
+            continue
+        check(web is None and mode == name and set(networks) == {name}, "single attached gateway")
+        binding = {"HostIp": "127.0.0.1", "HostPort": trial.env["KESTREL_WEB_PORT"]}
+        check(ports == {"3080/tcp": [binding]}, "gateway binding")
+        web = ref
+    check(web is not None, "missing gateway")
+    (record,) = json.loads(docker("network", "inspect", name).stdout)
+    bridge(record, trial.name, web)
+    sample = r"""
+const fs = require("node:fs")
+const out = []
+for (const protocol of ["tcp","tcp6","udp","udp6"]) {
+  const table = fs.readFileSync("/proc/net/"+protocol,"ascii").trim().split("\n")
+  for (const line of table.slice(1)) {
+    if (out.length >= 512) process.exit(1)
+    out.push([protocol,...line.trim().split(/\s+/).slice(1,4)])
+  }
+}
+process.stdout.write(JSON.stringify(out))
+"""
+    rows = json.loads(run("exec", "-T", "web", "node", "-e", sample, timeout=10).stdout)
+    sockets(rows)
+    print("PASS K35 network snapshot, one private gateway,", len(lines) - 1, "offline services")
+    return web
 
 
 @contextmanager
@@ -102,18 +192,10 @@ def exercise(folder, pin, kind):
         elif kind in ("boards", "restore"):
             if kind == "boards":
                 asyncio.run(compose_boards.verify(trial))
+                network_snapshot(trial)
             else:
                 asyncio.run(compose_restore.drill(trial, interrupted=True, received=True))
-            expected = {
-                "api",
-                "worker",
-                "web",
-                "bi-adapter",
-                "superset",
-                "bi-db",
-                "control",
-                "warehouse",
-            }
+            expected = BOARDS
         else:
             run("up", "-d", "--no-build", "--pull", "never", "tests", timeout=180)
             service = run("ps", "--all", "-q", "tests").stdout.decode().strip()

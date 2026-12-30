@@ -177,7 +177,7 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "MAC-K35-009. 77 inputs and 82 distinct files, seven archives. Same-host restore 80042 ms, rollback 32292 ms. K32 K33 clean host, egress and combined Windows recovery pending."
+    "note": "MAC-K35-009/010. 77 inputs and 82 paths reviewed by GPU 6d09884. Restore 80042 ms, rollback 32292 ms. Three network snapshots passed. Need K32 K33 clean host, egress and joint recovery."
   },
   "K36": {
     "state": "blocked",
