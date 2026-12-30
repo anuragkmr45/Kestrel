@@ -122,9 +122,12 @@ class DeviceQualification(unittest.TestCase):
             state["boot_utc"] = "2026-01-01T00:15:00Z"
             self.assertEqual(cuda.restart_status(store)["next"], "manual_restart_required")
             state["boot_utc"] = "2026-01-01T01:00:00Z"
-            self.assertEqual(cuda.restart_status(store)["next"], "resume_existing_pair")
-            self.assertEqual(run.call_count, 1)
-            self.assertTrue(cuda.resume(store)["restart_observed"])
+            clean = dict(orderly_sequence=True, requested_after_observation=True, unexpected_events=0)
+            with patch.object(cuda, "boot_events", return_value=clean) as history:
+                self.assertEqual(cuda.restart_status(store)["next"], "resume_existing_pair")
+                self.assertEqual(run.call_count, 1)
+                self.assertTrue(cuda.resume(store)["restart_observed"])
+                self.assertEqual(history.call_count, 2)
             self.assertEqual(cuda.open_pairs(store), [])
             with self.assertRaisesRegex(ValueError, "need_one_open_pair"):
                 cuda.restart_status(store)

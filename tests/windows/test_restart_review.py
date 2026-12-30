@@ -109,6 +109,29 @@ class RestartReview(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ambiguous_records"):
             cuda.restart_review(self.store)
 
+    def test_later_dirty_boot_cannot_consume_the_single_repeat(self):
+        original = self.first.read_bytes()
+        with (patch.object(cuda.pilot_gates, "check"), patch.object(cuda.driver_media, "check") as media,
+              patch.object(cuda, "run_device", return_value=device()) as launch):
+            self.assertEqual(cuda.restart_status(self.store)["next"], "resume_existing_pair")
+            for rows in (orderly()[::2], orderly() + [event(POWER, 41, 6)],
+                         orderly() + [event("EventLog", 6008, 20)]):
+                self.rows = rows
+                status = cuda.restart_status(self.store)
+                self.assertTrue(status["later_than_observation"])
+                self.assertNotEqual(status["next"], "resume_existing_pair")
+                for operation in (lambda: cuda.resume(self.store), lambda: cuda.qualify(self.store, "a" * 32)):
+                    with self.assertRaisesRegex(ValueError, "clean_restart_required"):
+                        operation()
+                self.assertFalse(self.last.exists())
+                self.assertEqual(self.first.read_bytes(), original)
+            media.assert_not_called()
+            launch.assert_not_called()
+            self.rows = orderly() + [event(POWER, 41, -600), event("EventLog", 6008, -590)]
+            self.assertTrue(cuda.resume(self.store)["restart_observed"])
+            self.assertTrue(cuda.restart_review(self.store)["clean_repeat"])
+            launch.assert_called_once_with()
+
     def test_different_compatible_api_kept_for_reconciliation_not_repeated(self):
         with (patch.object(cuda.pilot_gates, "check"), patch.object(cuda.driver_media, "check"),
               patch.object(cuda, "run_device", return_value=dict(device(), cuda_api=13040)) as launch):

@@ -70,6 +70,7 @@ def check_pair(prior, boot, host):
     earlier, seen = recorded(prior, "before", host)
     current = datetime.fromisoformat(boot)
     require(current.tzinfo == timezone.utc and earlier < current and seen < current, "manual_restart_required")
+    return current, seen
 
 
 def matching_repeat(prior, repeat, host):
@@ -106,6 +107,21 @@ def resume(store):
     return qualify(store, pairs[0])
 
 
+def boot_events(store, pairs, current, seen):
+    """Read only the current boot and reject changes while collecting its evidence."""
+    from . import windows_probe
+
+    facts = windows_probe.restart_history(current, seen)
+    require(windows_probe.boot(windows_probe.query("os")) == current and open_pairs(store) == pairs,
+            "review_changed")
+    return facts
+
+
+def orderly_restart(facts):
+    return (facts["orderly_sequence"] and facts["requested_after_observation"]
+            and facts["unexpected_events"] == 0)
+
+
 def restart_status(store):
     """Read the existing boot comparison without launching a container or changing either record."""
     pairs = open_pairs(store)
@@ -116,10 +132,16 @@ def restart_status(store):
     previous, observed = recorded(first, "before", host)
     current = datetime.fromisoformat(boot)
     require(previous <= current <= datetime.now(timezone.utc), "invalid_boot_time")
+    action = "manual_restart_required"
     if current > observed:
         check_pair(first, boot, host)
+        facts = boot_events(store, pairs, current, observed)
+        if orderly_restart(facts):
+            action = "resume_existing_pair"
+        elif not facts["unexpected_events"]:
+            action = "review_restart_evidence"
     return {"open_pairs": 1, "same_boot": current == previous, "later_than_observation": current > observed,
-            "next": "resume_existing_pair" if current > observed else "manual_restart_required"}
+            "next": action}
 
 
 def completed_records(evidence):
@@ -133,8 +155,6 @@ def completed_records(evidence):
 
 def restart_review(store):
     """Corroborate a clean reboot with Windows events. No launch, new pair or status change."""
-    from . import windows_probe
-
     pairs = open_pairs(store)
     require(len(pairs) <= 1, "ambiguous_records")
     evidence = store_root(store / "evidence")
@@ -149,12 +169,10 @@ def restart_review(store):
     previous, seen = recorded(prior, "before", host)
     require(previous <= current <= datetime.now(timezone.utc), "invalid_boot_time")
     matched = repeat is not None and matching_repeat(prior, repeat, host) == current
-    facts = windows_probe.restart_history(current, seen)
-    require(windows_probe.boot(windows_probe.query("os")) == current and open_pairs(store) == pairs,
-            "review_changed")
+    facts = boot_events(store, pairs, current, seen)
     return dict(facts, later_than_observation=current > seen, after_present=repeat is not None,
                 matched_current_boot=matched, clean_repeat=matched and current > seen
-                and facts["requested_after_observation"] and not facts["unexpected_events"])
+                and orderly_restart(facts))
 
 
 def run_device():
@@ -192,7 +210,8 @@ def qualify(store, pair=None):
     if phase == "after":
         reference = evidence / f"cuda-{pair}-before.json"
         prior = read_record(reference)
-        check_pair(prior, boot, driver_media.probe("host"))
+        current, seen = check_pair(prior, boot, driver_media.probe("host"))
+        require(orderly_restart(boot_events(store, [pair], current, seen)), "clean_restart_required")
     else:
         require(not open_pairs(store), "initial_run_already_recorded")
     driver_media.check("after", store)
@@ -221,7 +240,7 @@ if __name__ == "__main__":
     actions.add_argument("--after", metavar="PAIR", help="Reference a private pre-restart run after a manual restart")
     actions.add_argument("--resume", action="store_true", help="Repeat the single pending test after manual restart")
     actions.add_argument("--pending", action="store_true", help="Only count unfinished pairs. No container launch.")
-    actions.add_argument("--restart-status", action="store_true", help="Compare the open record with this boot only")
+    actions.add_argument("--restart-status", action="store_true", help="Check the open record and restart events")
     actions.add_argument("--restart-review", action="store_true", help="Read boot events and compare existing records only")
     opts = cli.parse_args()
     try:
