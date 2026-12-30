@@ -12,6 +12,8 @@ class PreflightChecks(TestCase):
         for index in (0, True, 11, 1.0, "P01", 1, 10):
             with self.subTest(index=index), self.assertRaisesRegex(ValueError, "positive_meter_drift"):
                 Preflight().meter(index)
+            with self.subTest(index=index), self.assertRaisesRegex(ValueError, "positive_meter_drift"):
+                Preflight().request_digest(index)
 
     def test_changed_local_measurement_stops_even_with_unchanged_request(self):
         capture = Preflight()

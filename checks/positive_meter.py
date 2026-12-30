@@ -48,6 +48,7 @@ class Preflight:
         self._requests = Requests()
         self._digest = sha256()
         self._inputs = []
+        self._packets = []
         self._pending = []
         self._held = False
         self._capture = Meter(self._add, lambda data: self._add(data, full=True))
@@ -81,16 +82,24 @@ class Preflight:
         packet = project(prompt, self._capture)
         self._check(len(self._pending) == len(_FULL))
         self._requests.add(packet.wire)
+        self._packets.append(sha256(packet.wire + b"\n").digest())
         self._inputs.append(tuple(self._pending))
         self._pending.clear()
         return packet
 
     def verify(self):
         self._check(
-            not self._pending and len(self._inputs) == 10 and self._digest.hexdigest() == SECTIONS
+            not self._pending
+            and len(self._inputs) == len(self._packets) == 10
+            and self._digest.hexdigest() == SECTIONS
         )
         self._requests.verify()
         return tuple(self._inputs)
+
+    def request_digest(self, position: int) -> bytes:
+        self._check(type(position) is int and 1 <= position <= len(_TOKENS))
+        self.verify()
+        return self._packets[position - 1]
 
     def meter(self, position: int) -> Meter:
         """Return only exact measurements for one fully verified P01–P10 position."""

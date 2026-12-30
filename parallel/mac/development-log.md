@@ -926,3 +926,7 @@ Mac AI at 0425db5 reviewed Windows 79d9f23 as data, including the engine, period
 ## K24 · Protected operator sequence and single-turn transport
 
 Mac BE and OPS, base 97fbe1a. Reviewed GPU-K24-009. See MAC-K24-010. Extracted the bounded, grant-checked health and pinned POST client from checks/interruption.py to checks/one_turn.py. The default refuses answers. Kept the original interruption and probe-only behavior. ARM64 Python 3.12, PG17, local mutual TLS. `python -B checks/isolated_pg.py --loopback --pattern test_interruption.py` passed three including a complete answer held without effect, lost reply with one simulated retirement and a withdrawn probe with no repeat. checks/verify.py passed. Roll back the two client modules together. Preserve claims. Await peer review, prerequisites and live evidence.
+
+## K25 · Match per-position requests before transport
+
+Mac QA at 6c6c91d. Modified checks/positive_meter.py, tests/contract/test_positive_meter.py and tests/db/test_positive_period.py. On ARM64 Python 3.12 and private PG17, unittest tests.contract.test_positive_meter and the eligible family case passed four tests. Ten independently recomputed request hashes matched their own projections. All ten refused the neighboring position. Incomplete captures returned no digest. Ruff and checks/verify.py passed. Roll back the digest accessor with its tests and leave all live work held. MAC-K25-006 requests peer review. No new service or credential.

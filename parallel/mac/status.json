@@ -169,7 +169,7 @@
   },
   "K25": {
     "state": "blocked",
-    "note": "MAC-K25-005 matches GPU-K25-008. All 70 token counts pinned to PG17, 40 legal and 40 opposite-year checks. Keep the interrupted run. K24 and paired evaluation pending."
+    "note": "MAC-K25-006 proposed separate Windows comparison. PG17 preflight matched ten digests and 70 counts. K24, handler review and supervised live evaluation pending. Preserve prior interruption."
   },
   "K34": {
     "state": "blocked",

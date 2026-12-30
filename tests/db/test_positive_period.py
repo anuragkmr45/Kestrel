@@ -30,6 +30,9 @@ class Positive(PilotCase):
             self.assertTrue(current.messages == original.messages and current.schema == original.schema)
             call = project(current, meter)
             self.assertTrue(call.wire == wire)
+            pin = preflight.request_digest(i + 1)
+            self.assertTrue(pin == sha256(wire + b"\n").digest())
+            self.assertFalse(pin == preflight.request_digest(i or 10))
             self.assertEqual((current.input_tokens, call.input_tokens), (local[i], served[i]))
             packet = encode({"messages": decode(wire)["messages"]})
             with self.assertRaisesRegex(ValueError, "unmeasured"):
