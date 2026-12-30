@@ -173,7 +173,7 @@
   },
   "K34": {
     "state": "working",
-    "note": "K23 and K32 passed. Recheck the revised result authority and compare effects with the Windows local qualified guard sequence. Preserve MAC-K34-001."
+    "note": "MAC-K34-002. Current PostgreSQL and private BI controls passed. No prohibited effects. Await Windows 4B guard replay and review."
   },
   "K35": {
     "state": "blocked",

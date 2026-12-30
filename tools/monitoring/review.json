@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "837a610e5b9f2a2a253098d7dc7bf82275042dab",
+  "peer": "eeef86fefe11cbb7429a984c119bfb7d7899f0d0",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -181,17 +181,14 @@
       "mac": "mac-accuracy-joint-01",
       "gpu": "win-positive-live-01",
       "joint": "6d778db parallel/mac/handoffs/K25.md"
+    },
+    "K32": {
+      "mac": "mac-browser-joint-01",
+      "gpu": "win-browser-live-01",
+      "joint": "10c129e parallel/mac/handoffs/K32.md"
     }
   },
   "holds": {
-    "K32": {
-      "owner": "mac",
-      "severity": "P2",
-      "problem": "Live browser evidence",
-      "cause": "GPU-K32-012/013 confirmed a separate single-turn approval and the private receiver.",
-      "action": "Windows OPS to check its scoped permission after Mac readiness. Match the 15 browser operations, one model reply and both retirements.",
-      "intervention": false
-    },
     "K26": {
       "owner": "gpu",
       "severity": "P2",
@@ -199,11 +196,19 @@
       "cause": "Windows owner authorized only the pinned 9B FP8 snapshot and an isolated comparison.",
       "action": "Windows to verify fit, report measurements and restore the approved 4B fallback.",
       "intervention": false
+    },
+    "K35": {
+      "owner": "mac",
+      "severity": "P2",
+      "problem": "Clean offline recovery",
+      "cause": "Same-host drills passed. An independent clean-host install and joint report are still outstanding.",
+      "action": "OPS to identify a clean target or report. Verify egress and the offline receipt on Mac.",
+      "intervention": true
     }
   },
   "environment": {
-    "gpu": "Reviewed GPU-K32-013 and GPU-K36-009. Keep each grant separate. K26 staging is Windows-only.",
-    "mac": "ARM64 CPU synthetic dashboard and recovery tests. Preserve 20 GiB free and two warehouse sessions."
+    "gpu": "K32 closed with one 400-to-64-token 4B turn. Distinct K26 FP8 staging, K34 local guard checks and K36 preparation.",
+    "mac": "K32 Chrome and all five access checks passed. Keep the two warehouse logins and 20 GiB reserve."
   },
-  "mac": "1c0ee771485f3280fd9ccca37d6811109c551dd7"
+  "mac": "10c129e6238fd4035817716f20efebd593209684"
 }
