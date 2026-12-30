@@ -137,6 +137,9 @@ def query_shapes(scope):
             date, first, end, relation = cue.period
             available.update(date=options([date]), start=options([first]), end_exclusive=options([end]),
                              comparison=options([relation]), grain=options(["none"]))
+        elif cue.untimed:
+            available.update(date=options([""]), start=options([""]), end_exclusive=options([""]),
+                             comparison=options(["none"]), grain=options(["none"]))
         if cue.neutral_order:
             available["order"] = options(["auto"])
         if cue.count:
@@ -178,6 +181,8 @@ def query_shapes(scope):
             edits = [] if cue.required else [(unchanged, {"const": []})]
             if filters:
                 actions = ["add", "replace"] if follow else ["add"]
+                if cue.replacing:
+                    actions = ["replace"]
                 # Exact value/column/operator bindings are checked again after generation.
                 # Keep additional conditions expressible when only some were recognized.
                 required = [{"column": c, "op": op, "value": v} for c, op, v in cue.required]

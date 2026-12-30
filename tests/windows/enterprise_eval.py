@@ -14,6 +14,7 @@ from deploy.windows.gpu_kit import require
 from tests.windows import enterprise_cases as examples
 
 PANEL = "f31ac70d62fb0844485b329a62bae79654f42baafb576dab2505b9ac430e0373"
+TRANSFER = "dd10ae798c88cd51edc686a63efdf20ad3a039801725230f49b48b07aebe1924"
 COLUMNS = ("intent", "table", "measures", "groups", "links", "filters", "period", "ranking",
            "analysis", "context", "correct", "literal")
 
@@ -199,10 +200,16 @@ async def evaluate(cases, digest):
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--development", action="store_true", required=True)
-    parser.parse_args()
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--development", action="store_true")
+    mode.add_argument("--transfer", action="store_true")
+    args = parser.parse_args()
     try:
-        result = asyncio.run(evaluate(examples.panel(), PANEL))
+        if args.transfer:
+            from tests.windows import transfer_cases
+            result = asyncio.run(evaluate(transfer_cases.panel(), TRANSFER))
+        else:
+            result = asyncio.run(evaluate(examples.panel(), PANEL))
     except Exception as exc:  # Private paths, inputs and service output must never reach the console.
         raise SystemExit("Evaluation held. Inspect protected counters. " + type(exc).__name__) from None
     print("summary", json.dumps(result, separators=(",", ":")), flush=True)

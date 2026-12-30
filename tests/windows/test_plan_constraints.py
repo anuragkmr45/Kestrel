@@ -164,6 +164,49 @@ class ScopedLanguage(TestCase):
         multiple["columns"].append(dict(multiple["columns"][0], id="c5", name="revised"))
         self.assertIsNone(self.guard(multiple).period)
 
+    def test_no_invented_calendar_for_untimed_grouped_metrics(self):
+        for ask in ("Show mean depth by fleet", "Har fleet ka mean depth do", "हर fleet का mean depth दिखाएँ"):
+            ctx = bound(ask)
+            row = candidate(measures=[dict(ref="m1", aggregate="metric")], dimensions=["c3"])
+            self.decision(ctx, row)
+            self.assertTrue(self.guard(ctx).untimed)
+            for shape in plan.query_shapes(plan.Scope(ctx)):
+                self.assertEqual(shape["date"], {"enum": [""]})
+                self.assertEqual(shape["grain"], {"enum": ["none"]})
+            for edit in (dict(date="c1", grain="day"), dict(date="c1", start="2041-01-01",
+                                                           end_exclusive="2042-01-01")):
+                with self.assertRaisesRegex(fixture.Rejected, "invalid_plan_date"):
+                    self.decision(ctx, row | edit)
+        for ask in ("Minimum depth per quarter", "Total by captured", "Average depth in August",
+                    "Daily mean depth", "Yearly mean depth", "Har mahine mean depth", "हर हफ्ते औसत depth"):
+            self.assertFalse(self.guard(bound(ask)).untimed)
+        self.assertFalse(self.guard(bound("Show mean depth by fleet", prior=True)).untimed)
+
+    def test_substituting_the_accepted_value_cannot_silently_accumulate_or_reverse_it(self):
+        for ask in ("Use Fern instead of Cedar", "Cedar ki jagah Fern rakho", "Cedar की जगह Fern लें"):
+            ctx = bound(ask, prior=True)
+            ctx["state"]["filters"] = [dict(column="c3", value="v1", op="eq")]
+            change = candidate(follow_up=True, measures=[], edit="replace",
+                               filters=[dict(column="c3", value="v3", op="eq")])
+            self.decision(ctx, change)
+            branches = list(plan.query_shapes(plan.Scope(ctx)))
+            self.assertTrue(branches)
+            self.assertTrue(all(s["edit"] == {"enum": ["replace"]} for s in branches))
+            for edit in (dict(edit="add"), dict(filters=ctx["state"]["filters"]), dict(follow_up=False)):
+                with self.assertRaises(fixture.Rejected):
+                    self.decision(ctx, change | edit)
+
+    def test_count_negation_literal_placeholder_and_unrequested_predicate(self):
+        absent = self.guard(bound("कितने नमूनों में fleet दर्ज नहीं है?"))
+        self.assertEqual((absent.count, absent.required), (("", "count"), (("c3", "is_null", ""),)))
+        self.assertEqual(self.guard(bound("Count non-null fleet values")).count, ("c3", "count"))
+        ctx = bound("Count records where fleet is Unknown")
+        ctx["values"][0]["label"] = "Unknown"
+        self.assertEqual(self.guard(ctx).required, (("c3", "eq", "v1"),))
+        with self.assertRaisesRegex(fixture.Rejected, "invalid_plan_edit"):
+            self.decision(bound("Minimum depth in SKR"), candidate(
+                edit="add", filters=[eq(), dict(column="c3", value="v1", op="ne")]))
+
     def test_rank_direction_and_limit_cannot_be_inverted_or_clipped(self):
         ctx = bound("Bottom 7 fleet groups by depth")
         row = candidate(rank="bottom", limit=7, order="asc", dimensions=["c3"])

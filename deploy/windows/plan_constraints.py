@@ -95,9 +95,9 @@ def predicates(text, scope):
     # No interpolation of names in the system prompt. Only request-scoped aliases leave this pass.
     found = list(mentions(text, scope.values, "label"))
     if not found:
-        return (), False
+        return (), False, False
     if len(found) > 12:
-        return (), True
+        return (), True, False
     clauses = []
     # An old value named solely as the operand of a replacement is not an
     # additional equality. Bind the direction only against the accepted state.
@@ -133,7 +133,7 @@ def predicates(text, scope):
         if len(aliases) != 1:
             # Leave ambiguous names to entity resolution. Do not choose by list order.
             if comparison(gap, tail):
-                return (), True
+                return (), True, False
             continue
         alias, = aliases
         row = scope.values[alias]
@@ -155,7 +155,7 @@ def predicates(text, scope):
                 clauses.append((scope.values[key]["column"], "ne", key))
         if op:
             clauses.append((col, op, alias))
-    return tuple(dict.fromkeys(clauses)), len(found) > 1 and has(DISJUNCTION, text)
+    return tuple(dict.fromkeys(clauses)), len(found) > 1 and has(DISJUNCTION, text), bool(replacements)
 
 
 LAST = r"(?:last|previous|prior) (?:calendar )?year|pichh?le saal|पिछले (?:साल|वर्ष)|गत वर्ष"
@@ -172,6 +172,22 @@ def rank_request(text):
         if match and not re.match(r"\s*(?:%|percent|प्रतिशत)", text[match.end():]):
             return side, int(match[1])
     return None
+
+
+def time_signal(scope, text):
+    """Default untimed totals only when neither a period nor a date field is referenced."""
+    if re.search(r"\d{4}", text) or has(COMPARE, text):
+        return True
+    temporal = (r"dates?|times?|trends?|periods?|range|since|until|before|after|between|recent|latest|"
+                r"prior|previous|current|last|this (?:morning|afternoon)|ago|today|yesterday|tomorrow|"
+                r"financial|fiscal|fy\d*|ytd|qtd|mtd|yoy|mom|q[1-4]|year(?:s|ly)?|quarter(?:s|ly)?|"
+                r"month(?:s|ly)?|week(?:s|ly)?|day(?:s|wise)?|daily|hour(?:s|ly)?|annual(?:ly)?|"
+                r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|"
+                r"sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|running|growth|decline|change|"
+                r"वर्ष|साल|तिमाही|महीन[ाेों]+|माह|दिन|सप्ताह|हफ्त[ेा]|तारीख|आज|कल|पिछल[ाीे]|अवधि|"
+                r"saal|varsh|din|mahina|mahine|hafta|hafte|tarikh|kal|aaj|pichh?l[aei]")
+    return has(temporal, text) or any(
+        key in scope.role("date") for _, _, ids in mentions(text, scope.columns) for key in ids)
 
 
 def annual(scope, text):
@@ -232,6 +248,8 @@ class Evidence:
     ranking: tuple | None
     neutral_order: bool
     period_edit: bool
+    untimed: bool
+    replacing: bool
 
     def describe(self):
         result = {}
@@ -257,6 +275,11 @@ class Evidence:
         if self.period:
             require(tuple(plan[k] for k in ("date", "start", "end_exclusive", "comparison")) == self.period,
                     "invalid_plan_date")
+        if self.untimed:
+            require(not any(plan[k] for k in ("date", "start", "end_exclusive"))
+                    and plan["grain"] == plan["comparison"] == "none", "invalid_plan_date")
+        if self.replacing:
+            require(plan["follow_up"] and plan["edit"] == "replace", "invalid_plan_edit")
         if self.ranking:
             side, limit = self.ranking
             require((plan["rank"], plan["limit"]) == self.ranking and
@@ -265,6 +288,8 @@ class Evidence:
             require(plan["edit"] == "inherit" and not plan["filters"], "invalid_plan_edit")
         seen = {(x["column"], x["op"], x["value"]) for x in plan["filters"]}
         require(set(self.required) <= seen and set(self.grouped) <= set(plan["dimensions"]), "invalid_plan_edit")
+        if self.exact_filters:
+            require(set(self.required) == seen, "invalid_plan_edit")
         if self.count:
             col, op = self.count
             require(plan["measures"] == [{"ref": col or base, "aggregate": op}], "invalid_plan_metric")
@@ -282,7 +307,7 @@ class Evidence:
 def inspect(scope):
     text = folded(scope.context["question"])
     state = scope.context["state"]
-    values, ambiguous = predicates(text, scope)
+    values, ambiguous, replacing = predicates(text, scope)
     follow = None
     calculate = has(COUNT, text) or has(r"total|mean|average|maximum|minimum|sum|min|max|avg|median|"
                                        r"औसत|न्यूनतम|अधिकतम|योग|ausat|sabse kam|sabse zyada", text)
@@ -298,7 +323,7 @@ def inspect(scope):
         elif not foreign:
             modification = after(ACTION, text) or has(r"narrow|restrict|filter|instead|बदलो|हटाकर", text)
             delta = values and not calculate and not metrics and has(ACTION + r"|just|except|without|excluding", text)
-            if has(REFERENCE, text) or modification or delta:
+            if replacing or has(REFERENCE, text) or modification or delta:
                 follow = True
 
     grouped = []
@@ -325,13 +350,17 @@ def inspect(scope):
               and "nulls" in scope.grants and "filter" in scope.grants):
             values += ((field, "not_null", ""),)
             count = ("", "count")
-        elif has(PRESENT, text) and "count" in col["aggregates"]:
+        elif has(r"non[ -]?null|not null", text) and "count" in col["aggregates"]:
             count = (field, "count")
         elif (has(MISSING, text) and "filter" in col["roles"] and "nulls" in scope.grants
-              and "filter" in scope.grants):
+              and "filter" in scope.grants and not any(col == field for col, _, _ in values)):
+            # A multiword negation such as दर्ज नहीं takes precedence over दर्ज.
+            # An approved literal placeholder is a value, never a synonym for SQL NULL.
             values += ((field, "is_null", ""),)
             count = ("", "count")
-    blocked = bool(ambiguous or len(values) > 6 or len(set(grouped)) > 4
+        elif has(PRESENT, text) and "count" in col["aggregates"]:
+            count = (field, "count")
+    blocked = bool(ambiguous or len(values) > 6 or len(set(grouped)) > 4 or (replacing and not follow)
                    or (ranking and ("rank" not in scope.grants or ranking[1] > scope.budget["rows"]))
                    or (period and ("date" not in scope.grants or
                                    (period[3] != "none" and "compare" not in scope.grants))))
@@ -351,5 +380,6 @@ def inspect(scope):
     period_edit = bool(keep and period and not values and not ranked and not has(
         r"remove|clear|exclude|reset|without|except|missing|only|drop|unfiltered|हटाएँ|हटाओ|बिना|hatao", text))
     simple = calculate and not ranked and state is None
+    untimed = bool(state is None and period is None and (simple or metrics) and not time_signal(scope, text))
     return Evidence(follow, values, tuple(dict.fromkeys(grouped)), count, blocked, exact,
-                    simple, keep, period, ranking, simple and not has(SORT, text), period_edit)
+                    simple, keep, period, ranking, simple and not has(SORT, text), period_edit, untimed, replacing)
