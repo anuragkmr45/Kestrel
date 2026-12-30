@@ -5,113 +5,31 @@ An original must be bound by the independent operator before its one POST.
 A replacement can only probe. Neither can return a model answer to the graph.
 """
 
-import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from hashlib import sha256
 from threading import Lock
 from time import monotonic
 from uuid import UUID, uuid4
 
-import httpx
-
 from checks.model_meter import FROZEN
+from checks.one_turn import SingleTurn
 from checks.ordered import TrialGrant, require
 from checks.paired_command import Bound
 from src.kestrel.adapters.inference.analysis import AnalysisClient, Runtime
-from src.kestrel.adapters.inference.private import Client, Credential, TurnBudget, Unavailable
+from src.kestrel.adapters.inference.private import Credential, TurnBudget, Unavailable
 from src.kestrel.control.termination import Observation
-from src.kestrel.http.contract import decode
-from src.kestrel.telemetry import Tracer
 from src.kestrel.worker.model import ModelRoute, Reservation
 
 # MAC-K21-002 includes a single trailing LF in the fixture, never on the wire.
 _PIN = "ca0863f4f41dc646362f1f368ae89f2678b41c853eae5ead818578bf1bf663cc"
 
 
-class _Trial(Client):
-    def __init__(self, grant, identity, correlation, *, probe_only):
-        require(type(grant) is TrialGrant and type(correlation) is UUID and correlation.version == 4)
-        self.runtime = grant.check()
-        require(self.runtime.run_id != correlation)
-
-        def current():
-            require(grant.check() == self.runtime)
-            value = identity()
-            require(
-                type(value) is Credential
-                and 1 <= (value.expires_at - datetime.now(UTC)).total_seconds() <= 900
-                and grant.check() == self.runtime
-            )
-            return value
-
-        self._spans = []
-        super().__init__(grant.endpoint, current, tracer=Tracer(self._spans.append))
-        self.original = current()
-        self.correlation = correlation
-        self.probe_only = probe_only
-        self.phase = "new"
-        self.returned = False
-
-    def observed(self, *expected):
-        return len(self._spans) == len(expected) and all(
-            (event["correlation_id"], event["stage"], event["outcome"])
-            == (str(self.correlation), stage, outcome)
-            for event, (stage, outcome) in zip(
-                (decode(line.encode(), 256) for line in self._spans), expected, strict=True
-            )
-        )
-
-    async def _call(self, budget, body, cutoff, parse):
-        generation = body is not None
-        prior, self.phase = self.phase, "held"
-        require(
-            prior == ("healthy" if generation else "new")
-            and budget.correlation == self.correlation
-            and not budget.uncertain
-            and budget.attempts == int(generation)
-            and (budget.journal is None) == self.probe_only
-        )
-        if generation:
-            require(
-                not self.probe_only
-                and type(body) is bytes
-                and len(body) == 474
-                and sha256(body + b"\n").hexdigest() == _PIN
-            )
-        self._still_authorized(self.original)
-        self.phase = "pending"
-        try:
-            value = await super()._call(budget, body, cutoff, parse)
-            require(not generation and self.phase == "sent")
-        except BaseException:
-            self.phase = "held"
-            raise
-        self.phase = "complete" if self.probe_only else "healthy"
-        return value
-
-    async def _exchange(self, headers, body, cutoff):
-        require(
-            self.phase == "pending"
-            and headers["X-Correlation-ID"] == str(self.correlation)
-            and secrets.compare_digest(headers["Authorization"], self.original.authorization())
-        )
-        self.phase = "sent"
-        try:
-            raw = await super()._exchange(headers, body, cutoff)
-        except httpx.ConnectTimeout:
-            raise httpx.ConnectError("interruption_held") from None
-        except Unavailable as exc:
-            if body is None and str(exc) == "unavailable":
-                raise Unavailable("interruption_held") from None
-            raise
-        if body is not None:
-            # A late or unexpectedly complete reply is a failed drill. Stop
-            # inside admission without inspecting it, retrying or reaching SQL.
-            self.returned = True
-            raise Unavailable("interruption_missed")
-        return raw
+class _Trial(SingleTurn):
+    def _received(self, raw):
+        # A late or unexpectedly complete reply fails this drill. Stop inside
+        # admission without inspecting it, retrying or reaching SQL.
+        raise Unavailable("interruption_missed")
 
 
 class Original:
@@ -125,7 +43,9 @@ class Original:
         *,
         confirm: Callable[[], bool],
     ):
-        self._channel = channel = _Trial(grant, identity, correlation, probe_only=False)
+        self._channel = channel = _Trial(
+            grant, identity, correlation, request_digest=bytes.fromhex(_PIN)
+        )
         self._turn = correlation
         self._claimed = Lock()
         self._reserved = None
@@ -189,7 +109,7 @@ class Replacement:
         known = {r.run_id, r.challenge, r.correlation, bound.command}
         correlation = uuid4()
         require(len(known) == 4 and correlation not in known and grant.check().run_id not in known)
-        self._channel = _Trial(grant, identity, correlation, probe_only=True)
+        self._channel = _Trial(grant, identity, correlation, request_digest=None)
         self._grant = grant
         self._bound = bound
         self._used = Lock()

@@ -922,3 +922,7 @@ Mac OPS at 62978f6. The new assertion first failed on PG17 after process death. 
 ## K23 · Annual interval correction reviewed
 
 Mac AI at 0425db5 reviewed Windows 79d9f23 as data, including the engine, period grid and runtime worker. checks/period.py and tests/contract/test_period.py implement an independent digest and calendar check. ARM64 Python 3.12 `python -B -m unittest tests.contract.test_period` passed four, including MAC-K23-010. Ruff, checks/verify.py and comparison of the sampler, assignment, template count and checkpoint pins passed. The original invalid end and diagnostic remain separate. Hold rendering and retain R11 on any drift. Await the distinct Windows live replay.
+
+## K24 · Protected operator sequence and single-turn transport
+
+Mac BE and OPS, base 97fbe1a. Reviewed GPU-K24-009. See MAC-K24-010. Extracted the bounded, grant-checked health and pinned POST client from checks/interruption.py to checks/one_turn.py. The default refuses answers. Kept the original interruption and probe-only behavior. ARM64 Python 3.12, PG17, local mutual TLS. `python -B checks/isolated_pg.py --loopback --pattern test_interruption.py` passed three including a complete answer held without effect, lost reply with one simulated retirement and a withdrawn probe with no repeat. checks/verify.py passed. Roll back the two client modules together. Preserve claims. Await peer review, prerequisites and live evidence.
