@@ -80,20 +80,31 @@ def check_route(address, addresses, profiles):
     require(len(active) == 1 and type(active[0]) is int and active[0] in (1, 2), "private_profile")
 
 
-def directory(*, model=False):
+TRIALS = {"K24": "interruption-service", "K25": "comparison-service"}
+
+
+def scope(model, trial):
+    require(type(model) is bool, "invalid_identity_scope")
+    if trial is None:
+        return "model-service" if model else "service"
+    require(model and type(trial) is str and trial in TRIALS, "invalid_identity_scope")
+    return TRIALS[trial]
+
+
+def directory(*, model=False, trial=None):
     require(os.name == "nt" and type(model) is bool, "windows_only")
     base = Path(os.environ["LOCALAPPDATA"]) / "Kestrel"
     for parent in (base, base / "development"):
         require(not parent.lstat().st_file_attributes & FILE_ATTRIBUTE_REPARSE_POINT, "redirected_store")
     # Separate stop markers, credentials and protected execution records. No fallback.
-    folder = store_root(base / "development" / ("model-service" if model else "service"))
+    folder = store_root(base / "development" / scope(model, trial))
     owner = account()
     check_path(folder, owner, directory=True)
     return folder, owner
 
 
-def verify(*, model=False):
-    folder, owner = directory(model=model)
+def verify(*, model=False, trial=None):
+    folder, owner = directory(model=model, trial=trial)
     for item in MODEL_FILES if model else FILES:
         check_path(folder / item, owner, directory=False)
     return folder

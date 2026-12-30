@@ -69,7 +69,23 @@ def retired_keys(folder, owner):
     return key, model_key
 
 
-def prepare(folder, owner, address, openssl, *, create, expected_request=None, model=False, previous=None):
+def retired_model(folder, owner):
+    """Require an independently retired prior deployment. Never move, reset or edit its records."""
+    require(folder.resolve(strict=True) == folder and not folder.is_relative_to(fixture.ROOT), "service_directory")
+    store.check_path(folder, owner, directory=True)
+    config_name, secret, _, _, key = store.MODEL_FILES
+    require(not any(os.path.lexists(folder / name) for name in (secret, secret + ".pending")),
+            "prior_identity_present")
+    store.check_path(folder / config_name, owner, directory=False)
+    store.check_path(folder / key, owner, directory=False)
+    config = fixture.decode(private_endpoint._read(folder / config_name)[1], 2048)
+    require(set(config) == private_endpoint.CONFIG and config["enabled"] is False
+            and config["protocol"] == "MAC-K21-002", "unretired_pair")
+    return folder / key
+
+
+def prepare(folder, owner, address, openssl, *, create, expected_request=None, model=False, previous=None,
+            retired=()):
     """Caller supplies the protected store and a unique preferred private host address."""
     settings = config(address, model=model)
     key, request_name = (MODEL_KEY, MODEL_REQUEST) if model else (KEY, REQUEST)
@@ -82,7 +98,17 @@ def prepare(folder, owner, address, openssl, *, create, expected_request=None, m
     if model:
         require(previous is not None and folder != previous and folder.parent == previous.parent,
                 "separate_model_store")
-        prior = retired_keys(previous, owner)
+        require(len(set((folder, previous, *retired))) == 2 + len(retired)
+                and all(item.parent == folder.parent for item in retired), "separate_model_store")
+
+        def prior_keys():
+            keys = [previous / name for name in retired_keys(previous, owner)]
+            keys.extend(retired_model(item, owner) for item in retired)
+            for item in keys:
+                store.check_path(item, owner, directory=False)
+            return {item: private_endpoint._read(item)[0] for item in keys}
+
+        prior = prior_keys()
         require(names in (set(), {key, request_name}), "review_existing_store")
     else:
         require(names in (set(), {KEY, REQUEST}, {KEY, RETIRED, REQUEST}), "review_existing_store")
@@ -112,8 +138,7 @@ def prepare(folder, owner, address, openssl, *, create, expected_request=None, m
     public = run("pkey", "-in", key, "-pubout")
     if model:
         for old in prior:
-            store.check_path(previous / old, owner, directory=False)
-            require(public != run("pkey", "-in", old, "-pubout", cwd=previous), "separate_model_key")
+            require(public != run("pkey", "-in", old.name, "-pubout", cwd=old.parent), "separate_model_key")
     if request_name not in names:
         emit(request_name, "req", "-new", "-key", key, "-sha256", "-config", "-", source=settings)
     # The parser can accept the first PEM object and ignore extra bytes. Check the
@@ -134,16 +159,23 @@ def prepare(folder, owner, address, openssl, *, create, expected_request=None, m
     require(private_endpoint._read(source)[0] == stamp, "request_changed")
     require({p.name for p in folder.iterdir()} == names | {key, request_name}, "review_existing_store")
     if model:
-        require(retired_keys(previous, owner) == prior, "review_retired_store")
+        require(prior_keys() == prior, "review_retired_store")
     return dict(created=request_name not in names, key_created=not names, request_verified=True,
                 requested_extensions=4, credential_issued=False, listener_started=False, certificate_installed=False)
 
 
-def request(*, create=False, expected_request=None, model=False):
-    # Offline only. A model enrollment also requires joint R08 and R05 evidence.
-    pilot_gates.check("K21" if model else "K19")
-    folder, owner = store.directory(model=model)
+def request(*, create=False, expected_request=None, model=False, trial=None):
+    # Offline only. No trial may enroll using an earlier gate or store.
+    store.scope(model, trial)
+    pilot_gates.check(trial or ("K21" if model else "K19"))
+    folder, owner = store.directory(model=model, trial=trial)
     previous = None
+    retired = []
+    if trial is not None:
+        for earlier in ((None,) if trial == "K24" else (None, "K24")):
+            item, prior_owner = store.directory(model=True, trial=earlier)
+            require(owner == prior_owner, "owner_changed")
+            retired.append(item)
     if model:
         previous, previous_owner = store.directory()
         require(owner == previous_owner, "owner_changed")
@@ -154,7 +186,7 @@ def request(*, create=False, expected_request=None, model=False):
             and not any(os.environ.get(k) for k in ("OPENSSL_CONF", "OPENSSL_MODULES", "OPENSSL_ENGINES")),
             "openssl_required")
     result = prepare(folder, owner, choices[0], openssl, create=create, expected_request=expected_request,
-                     model=model, previous=previous)
+                     model=model, previous=previous, retired=tuple(retired))
     store.network(choices[0])
     return result
 
@@ -164,9 +196,10 @@ if __name__ == "__main__":
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--prepare", action="store_true", help="Prepare the MAC-R08-004 request without replacing files")
     action.add_argument("--check", action="store_true", help="Read and verify the pending key and CSR")
-    parser.add_argument("--model", action="store_true", help="Use only the separate, gated MAC-K21-007 identity")
+    parser.add_argument("--model", action="store_true", help="Use only a separate, gated model identity")
+    parser.add_argument("--trial", choices=tuple(store.TRIALS), help="Require the selected trial's store and gates")
     try:
         args = parser.parse_args()
-        print(json.dumps(request(create=args.prepare, model=args.model), sort_keys=True))
+        print(json.dumps(request(create=args.prepare, model=args.model, trial=args.trial), sort_keys=True))
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
         sys.exit("Enrollment held. Preserve the private files and check store, address and request.")

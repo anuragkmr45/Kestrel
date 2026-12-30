@@ -216,8 +216,8 @@ def context(folder, address, openssl, *, model=False):
     return server_material(folder, address, openssl, model=model)[0]
 
 
-def configured(*, model=False):
-    folder = identity_store.verify(model=model)
+def configured(*, model=False, trial=None):
+    folder = identity_store.verify(model=model, trial=trial)
     before = stamp(folder, model=model)
     names = identity_store.MODEL_FILES if model else FILES
     config = _configuration_item(folder / names[0], before[0])

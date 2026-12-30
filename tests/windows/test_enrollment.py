@@ -40,6 +40,54 @@ class Enrollment(unittest.TestCase):
     def model(self, **kwargs):
         return en.prepare(self.dedicated, OWNER, ADDRESS, self.openssl, model=True, previous=self.root, **kwargs)
 
+    def test_two_new_stores_require_distinct_keys_and_closed_prior_service(self):
+        self.retired()
+        self.model(create=True)
+        past = self.dedicated
+        config = past / store.MODEL_FILES[0]
+        closed = dict(protocol="MAC-K21-002", enabled=False, address=None, source=None,
+                      port=None, worker="worker.kestrel.test")
+        current = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+
+        def start():
+            return en.prepare(current, OWNER, ADDRESS, self.openssl, model=True, create=True, previous=self.root,
+                              retired=(past,))
+
+        config.write_bytes(fixture.encode(closed | {"enabled": True}))
+        with self.assertRaisesRegex(ValueError, "unretired_pair"):
+            start()
+        self.assertFalse(list(current.iterdir()))
+        config.write_bytes(fixture.encode(closed))
+        for suffix in ("", ".pending"):
+            marker = past / (store.MODEL_FILES[1] + suffix)
+            marker.write_bytes(b"disposable")
+            with self.assertRaisesRegex(ValueError, "prior_identity_present"):
+                start()
+            self.assertFalse(list(current.iterdir()))
+            marker.unlink()
+        before = {entry.name: entry.read_bytes() for entry in past.iterdir()}
+        self.assertTrue(start()["request_verified"])
+        self.assertFalse(start()["created"])
+        self.assertEqual(before, {entry.name: entry.read_bytes() for entry in past.iterdir()})
+        (current / en.MODEL_KEY).write_bytes(before[en.MODEL_KEY])
+        with self.assertRaisesRegex(ValueError, "separate_model_key"):
+            start()
+
+    def test_trial_scope_has_no_fallback_or_early_enrollment(self):
+        names = [store.scope(False, None), store.scope(True, None), store.scope(True, "K24"), store.scope(True, "K25")]
+        self.assertEqual(len(set(names)), 4)
+        for trial in ("K21", "k24", "K24/..", "K26", "", True, []):
+            with self.assertRaisesRegex(ValueError, "invalid_identity_scope"):
+                store.scope(True, trial)
+        for trial in ("K24", "K25"):
+            with self.assertRaisesRegex(ValueError, "invalid_identity_scope"):
+                en.request(trial=trial)
+            with (patch.object(en.pilot_gates, "check", side_effect=ValueError("held")) as check,
+                  patch.object(store, "directory") as directory, self.assertRaisesRegex(ValueError, "held")):
+                en.request(model=True, trial=trial, create=True)
+            check.assert_called_once_with(trial)
+            directory.assert_not_called()
+
     def test_model_enrollment_preserves_retirement_and_rejects_key_or_request_reuse(self):
         old = self.retired()
         with self.assertRaisesRegex(ValueError, "no_request"):

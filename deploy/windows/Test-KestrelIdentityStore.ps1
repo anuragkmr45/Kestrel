@@ -2,7 +2,8 @@
 <# Check an operator-owned store. -Create may only create a new private directory.
    Never edit existing ACLs or bind an interface. #>
 [CmdletBinding()]
-param([switch]$Create, [switch]$Endpoint, [switch]$Model)
+param([switch]$Create, [switch]$Endpoint, [switch]$Model,
+      [ValidateSet('K24','K25',IgnoreCase=$false)][string]$Trial)
 
 $ErrorActionPreference = 'Stop'
 $store = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Kestrel\development'
@@ -11,6 +12,11 @@ $prefix = ''
 if ($Model) {
     $folder = Join-Path $store 'model-service'
     $prefix = 'model-'
+}
+if ($Trial) {
+    if (!$Model) { throw 'A model trial needs a separate store.' }
+    $leaf = if ($Trial -ceq 'K24') { 'interruption-service' } else { 'comparison-service' }
+    $folder = Join-Path $store $leaf
 }
 $owner = [Security.Principal.WindowsIdentity]::GetCurrent().User
 $trusted = @($owner.Value, 'S-1-5-18', 'S-1-5-32-544')

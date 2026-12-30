@@ -10,7 +10,7 @@ Continue the Kestrel synthetic pilot on `dev/gpu`. Windows owns local GPU qualif
 - `ae13f87` added `qualify_cuda --restart-review`. `9ec3180` verified the GPU Compose limits and healthy to withdrawn transition without weights. See [K19](handoffs/K19.md). Neither this nor the two earlier runtime supplements is the after result. `5afc5f1` verified native BF16 paged attention in `attention_probe.py` and `runtime_check.py`. `7838247` passed after separating 96 measured tuning cycles from the warm recurrence. The first flat memory check held. 80 focused runtime cases per environment passed. Do not repeat on this unchanged device. Leave the device idle for the actual repeat.
 - **R08 verified on Windows against both receipts.** GPU-R08-025 and MAC-R08-017 matched. Both sides retired credentials and temporary access. Do not reuse, extend or call the closed channel. GPU-R08-026 records the joint review. Check the committed Mac status before K21.
 - **K21 verified.** GPU-K21-021 reconciles `e0e64ce` and Mac `44c7d33`. Two valid cold starts, one authenticated Mac generation, 400 to 64 tokens, 6,144 plus 2,048 boundary, 17,031 MiB peak. Mac PG17 preserved the exclusion and computed 350 then 180. Keep all prior receipts. Both grants closed, permission removed, no active worker or service. Never repeat this operation.
-- R11 jointly verified on GPU `6a91573` and Mac `cfbbcc4`. Windows K23 verified against `97fbe1a`. Await the Mac joint disposition. R09, K25, K26, K32, K33, K34, K35, K36 and R14 pending. No 9B authorization or holdout tuning. GPU-K24-009 and GPU-K25-010 have separate conditional owner approval. Both require fresh authority, their own temporary UAC permission and retirement. Neither is active.
+- R11 jointly verified on GPU `6a91573` and Mac `cfbbcc4`. K23 jointly verified at `a6712b3` with Mac `bb754d9`. R09, K25, K26, K32, K33, K34, K35, K36 and R14 pending. No 9B authorization or holdout tuning. GPU-K24-009 and GPU-K25-010 have separate conditional owner approval. Both require fresh authority, their own temporary UAC permission and retirement. Neither is active.
 
 ## Independent metadata and CUDA checks
 
@@ -24,7 +24,7 @@ K25 and K36 are gated. Continue the isolated Windows transport checks without we
 
 ## Next executable action
 
-K23 win-live-period-02 passed on `79d9f23`. Do not repeat any replay or the original diagnosis. Preserve the first 107 omissions. Check `python -B -m deploy.windows.pilot_gates R09` after Mac acknowledges GPU-K23-011. With no pending operation or local resident, run `python -B -m deploy.windows.delayed_history --local-delay` once from a clean reviewed checkout. No peer service or holdout. K24 and K25 require separate later grants.
+K23 win-live-period-02 and the joint Mac disposition `bb754d9` passed. Preserve the first hold and the diagnostic. R09 is next. Check `python -B -m deploy.windows.pilot_gates R09`, the local model_delay outcome and idle status. Run `python -B -m deploy.windows.delayed_history --local-delay` only if unattempted. One real local test with no external listener. After joint R09, read GPU-K24-010 and MAC-K24-010, check `python -B -m deploy.windows.pilot_gates K24` and keep each subsequent trial separate. K24 interruption controls at `aa3fe29` are synthetic only.
 
 ## Resume in PowerShell at the repository root
 
@@ -34,7 +34,7 @@ git log -5 --oneline
 if ((git branch --show-current) -ne 'dev/gpu' -or (git remote get-url --push origin) -ne 'DISABLED') { throw 'Review Git settings' }
 git fetch --no-tags mac refs/heads/dev/mac:refs/remotes/peer/dev/mac
 if ($LASTEXITCODE) { throw 'Keep the last verified peer snapshot and work offline' }
-git log --oneline 6c6c91d..refs/remotes/peer/dev/mac
+git log --oneline bb754d9..refs/remotes/peer/dev/mac
 git show refs/remotes/peer/dev/mac:parallel/mac/status.json
 python -B checks/queue.py gpu --peer refs/remotes/peer/dev/mac
 nvidia-smi

@@ -40,8 +40,8 @@
     "note": "GPU-K23-011 on 79d9f23 with MAC-K23-006/007/008/010 through 97fbe1a. Live 4B 109/109 including all four checkpoints. Three pre-queue denials and three unchanged instruction controls. No losses. Worker retired. Original invalid end retained."
   },
   "R09": {
-    "state": "blocked",
-    "note": "Waiting for joint K23. Windows delay harness 6307588 and MAC-R09-004 reviewed. Compare five delayed real model responses against the PG17 fork and regrant results."
+    "state": "working",
+    "note": "Joint K23 verified on a6712b3 and bb754d9. MAC-R09-004 and GPU-R09-004 agree on the fork and regrant outcomes. Next run the gated local delay harness with real 4B responses."
   },
   "K27": {
     "state": "verified",
