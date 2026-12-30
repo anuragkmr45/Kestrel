@@ -168,8 +168,8 @@
     "note": "MAC-K33-007 matched GPU-K33-006 at ebde763. Successful trace, denial, pressure, BI, redaction and interrupted service with warnings through independent settlement verified."
   },
   "K25": {
-    "state": "blocked",
-    "note": "K18 and K24 verified. MAC-K25-008 prepared. Await separately scoped effective Windows permission, activation request and actual ten-position comparison."
+    "state": "working",
+    "note": "MAC-K25-009 active once for GPU-K25-013 at c00a79a. Latest cutoff 08:11:30 UTC on 2026-12-30. No extension or replay."
   },
   "K34": {
     "state": "blocked",
