@@ -6,7 +6,7 @@ Synthetic pilot only. Anurag Kumar has approved D01–D11 development defaults. 
 |---|---|---|---|
 | K19, Windows OPS | Complete. | GPU-K19-REPEAT-008 at 4c3ef85 confirmed the original CUDA pair and clean restart. | Retain the closed pair and rollback media. No repeat or operator action. |
 | R08, Windows OPS and Mac integration | Complete. Authorization consumed. | MAC-R08-018 matches GPU-R08-025. Both final receipts, retirement and access removal verified. | Preserve closed evidence and separate live-model trust. No renewal or replay. |
-| K21, Windows OPS and Mac integration | Single supervised replacement activated for GPU-K21-019. | MAC-K21-016. First grant retired before any turn. Windows verified corrected startup and fresh permission. | One fixed turn only. Require matched final comparison and independent retirement. Never repeat a claim. |
+| K21, Windows OPS and Mac integration | Closed after one real application turn. | MAC-K21-017 confirms matched execution, original authority restored and no remaining service material on Mac. | Reconcile Windows retirement and measurements. No replay, extension or new grant. |
 | K26, optional | Separate authorization only if acquiring the additional model becomes desirable after baseline measurements. | No acquisition requested or started. The primary model is staged. | Retain the approved baseline. No current action. |
 | K37 and later | Separate pilot disposition, any production access, deployment, expansion or purchase, and any proposed merge require the owner. | No request to initiate any of these operations. | Preserve synthetic-only use and the separate branches. |
 

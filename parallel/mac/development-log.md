@@ -866,3 +866,7 @@ Mac BE and AI at eab13b6. Reviewed GPU-R09-003 and GPU-K21-017. Added the two de
 ## K21 · Replacement activation · 2026-12-30 UTC
 
 Mac OPS aea2690 reviewed win-launch-pipe-01 at 79547b5 and win-replacement-gate-01 at 87a28b1. Confirmed distinct enrollment, post-bind readiness and startup withdrawal checks in the Windows handoff. Both prior retirements, the 116 Mac inputs, current permissions, restricted peer, backup and supervisor passed. MAC-K21-016 records the outer limit. No issue or turn at activation. Withdraw and preserve evidence on uncertainty. No reuse or retry.
+
+## K21 · mac-model-turn-01 · 2026-12-30 UTC
+
+Mac integration on bc1b88f and Windows 87a28b1. Exercised checks.ordered, checks.model_turn, checks.model_meter and checks.paired_model with the single approved replacement under the MAC-K21-007 operator sequence, Python 3.12 ARM64, PG17, real private mutual TLS and the Windows 4B worker. Expected one denial, health, fixed period edit, sealed response, matching private execution and retirement. MAC-K21-017 records all observations. A read-only check of the one-use markers, exact pins, lifetime, reserved attempt, results, final comparison and restored permissions passed after the foreground guard exited zero. pg_controldata confirmed shutdown. No service material remains. Retain the closed database and the separate pre-turn hold. Keep deterministic routing until further approval. Windows measurement, cleanup review and owner verification pending.
