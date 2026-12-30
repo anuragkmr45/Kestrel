@@ -1,6 +1,6 @@
 {
   "base": "83981155c028a9f3fcc76fe28e5fb700542ba915",
-  "peer": "880b1373592312c8ddbe027a455cf6a54760e7e6",
+  "peer": "ebde7636ca7ff2341c072556f35f2629ac2bcfc6",
   "plan": "4b003d8403ff3a7a1e869b16cc3fd6f4efd3db18",
   "authorization": "2175fd126f418f9e6a93503d5f3761ee783fd99f",
   "reviews": {
@@ -171,6 +171,11 @@
     },
     "K24": {
       "mac": "mac-recovery-joint-01"
+    },
+    "K33": {
+      "mac": "mac-incident-joint-01",
+      "gpu": "win-incident-live-01",
+      "joint": "ac7a531 parallel/mac/handoffs/K33.md"
     }
   },
   "holds": {
@@ -181,19 +186,11 @@
       "cause": "K18 and K24 passed. The independent K25 permission and paired results are outstanding.",
       "action": "Windows OPS to verify its scoped permission. Match the frozen ten positions on both hosts and confirm cleanup.",
       "intervention": false
-    },
-    "K33": {
-      "owner": "mac",
-      "severity": "P2",
-      "problem": "Joint incident review",
-      "cause": "K24 passed. The Mac warning and Windows outage resources agree.",
-      "action": "Match the final Windows observations, local outage controls and joint disposition.",
-      "intervention": false
     }
   },
   "environment": {
-    "gpu": "K19, R08, K21, R11, K23, R09 and K24 verified. Qwen3.5-4B BF16. Earlier permissions retired. Separate K25 readiness pending.",
+    "gpu": "The 4B service and matched incident are verified. Earlier trial permissions retired. Separate K25 permission and evaluation pending.",
     "mac": "ARM64 CPU synthetic dashboard and recovery tests. Preserve 20 GiB free and two warehouse sessions."
   },
-  "mac": "2f6da5e9ad7202fc249232586ca021e58484237f"
+  "mac": "ac7a531b8607b592d008d9c376b90789a5b67bab"
 }
