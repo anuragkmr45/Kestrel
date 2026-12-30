@@ -93,3 +93,7 @@ Driver 621.47, RTX 4000 Ada, 20,475 MiB total and 20,169 MiB free, zero percent 
 ## Media readback · 2026-12-30 05:17 UTC
 
 [Windows sender](portable.md) verification matched all 55 original media entries and 232 source files. Verified media total 19,184,799,745 bytes. No restaging or tag changes. The CPU controls retired successfully. The original K19 observation is preserved pending a clean restart. No live model, pairing or new certificate.
+
+## K19 · win-cuda-after-01 · 2026-12-30 UTC
+
+The [original pair](K19.md) closed after the orderly owner restart. Driver 621.47, six valid signature checks, unchanged Linux AMD64 image and model files retained. WSL2 device visible. Exact BF16 multiply in 345.319447 ms. The separate native kernel and collective control took 1,076.433553 ms. Windows idle at zero percent, 20,169 MiB free of 20,475 MiB and no worker. Free disk 241.18 GiB and RAM 17.89 GiB during the checks. No model qualification claim.

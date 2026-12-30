@@ -159,3 +159,7 @@ Use the pinned SDK filter and actual CUDA grammar on a fixed token sequence befo
 ## K19 and R08 · 2026-12-30 recovery
 
 Check event history before spending the one CUDA repeat. Use the recovered restricted Git link to reconcile the new Mac evidence while waiting for the operator. Keep the expired window sealed. After K19 and private prerequisites, use the owner's single fresh six-hour permission with a distinct session, the existing validated request and the agreed short service lifetime. Stop on uncertain issuance, withdrawal or a counter mismatch.
+
+## K19 to R08 · 2026-12-30 UTC
+
+Retain the completed original CUDA pair. Continue with temporary private permission verification and the restricted Git readiness handoff. Wait for an explicit fresh activation. One exchange and mutual retirement must precede K21. No model authorization is conveyed by the synthetic identity.

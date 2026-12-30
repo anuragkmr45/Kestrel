@@ -1,14 +1,16 @@
 # Windows development compatibility
 
-## K19 update · 2026-12-29
+## K19 verified · 2026-12-30
+
+[The completed pair](../../parallel/gpu/handoffs/K19.md) closed with zero outstanding observations. The owner restart passed event review. Windows reported 20,169 MiB free and zero utilization after cleanup. In the Linux guest both BF16 controls matched every element. The post-restart single-rank collective and native RMS normalization control passed. Keep the two package exceptions below in scope for the model gate.
 
 The [initial GPU device run](../../parallel/gpu/handoffs/gpu-staging-status.md#k19--win-cuda-before-01) supersedes the pre-installation compatibility observations below. Keep the first measurements for rollback.
 
 | Component | Installed | Required | Result and evidence | Next action | Rollback |
 |---|---|---|---|---|---|
-| Driver | Windows 621.47 WHQL, CUDA UMD 13.5 | Branch 580 or newer and working CUDA 13.0 | Six signatures, adapter, display and driver API passed | Repeat after a clean restart | [Retained 536.96 and OEM package](driver.md) with the CPU-only route |
-| WSL2 and Docker | WSL 2.7.10, kernel 6.18.33.2, Docker 29.6.2 | Linux amd64 device access | Pinned non-root guest saw the WSL device, 19,243 MiB free and compute 8.9 | Repeat with the unchanged probe | Stop only the owned test container |
-| Runtime | vLLM 0.33.0, PyTorch 2.14.0+cu130, CUDA 13.0.2 image | Native BF16 on the single adapter | CUDA runtime API 13000 and exact 512 by 512 result | Complete K19 and R08 before K21 | Keep the archives and deterministic path |
+| Driver | Windows 621.47 WHQL, CUDA UMD 13.5 | Branch 580 or newer and working CUDA 13.0 | Six signatures, adapter, display and driver API passed | Keep the signed driver and rollback media | [Retained 536.96 and OEM package](driver.md) with the CPU-only route |
+| WSL2 and Docker | WSL 2.7.10, kernel 6.18.33.2, Docker 29.6.2 | Linux amd64 device access | Pinned non-root guest saw the WSL device, 19,243 MiB free and compute 8.9 | Both boots matched with the unchanged probe | Stop only the owned test container |
+| Runtime | vLLM 0.33.0, PyTorch 2.14.0+cu130, CUDA 13.0.2 image | Native BF16 on the single adapter | CUDA runtime API 13000 and exact 512 by 512 result | Complete R08 before K21 | Keep the archives and deterministic path |
 | Model | Verified 4B files outside Git, no 9B | 4B BF16 at 8192, 6144 input and 2048 output | CPU tokenizer and template verified. Model fit untested | K21 measurement after gates | Keep the route disabled |
 | Host checks | Python 3.14.6, Restricted PowerShell | Read-only diagnostics and locked Python 3.12 checks | Native inventory and approved offline container verified | Keep policy in place | Keep the earlier inventory for comparison |
 

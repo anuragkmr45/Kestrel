@@ -15,10 +15,10 @@
   },
   "K19.md": {
     "blob": "a32fed6d2cc31ae5d476b4d73aaaecf44303499a",
-    "reviewed_commit": "9b0c8951dec88732fcbb726685c60a4362a0c3db",
+    "reviewed_commit": "c376ed8d6c191bb4e1f9b896b8d0bf7ec3532cdf",
     "task": "K19",
     "response": "K19.md",
-    "status": "BLOCKED"
+    "status": "COMPLETED"
   },
   "K21.md": {
     "blob": "8ba96a27aa76bfcf41a4240dcc2cd5b92cdd8c96",

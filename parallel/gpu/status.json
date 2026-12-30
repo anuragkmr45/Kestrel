@@ -16,8 +16,8 @@
     "note": "Joint starter at Mac b1e276c. Windows CPU, 4B, vLLM and Mac BI receipts retained. Three installed chains matched. win-portable-07 verified 220 sources at 0b61642 with the same 55 media files. Five Compose profiles validated. K35, live R05 refresh and distribution remain open."
   },
   "K19": {
-    "state": "blocked",
-    "note": "GPU-K19-REPEAT-007. One original observation. A later boot had two unexpected shutdown events and no orderly request. d3cc95a held both repeat paths. Owner clean restart required. No reinstall."
+    "state": "verified",
+    "note": "GPU-K19-REPEAT-008. win-cuda-after-01 matched the original BF16 result after orderly owner restart. 621.47, WSL2, CUDA 13000, vLLM 0.33.0, native kernel and NCCL passed. Zero open pairs."
   },
   "K21": {
     "state": "blocked",
@@ -25,7 +25,7 @@
   },
   "R08": {
     "state": "blocked",
-    "note": "MAC-R08-014 and GPU-R08-023. Inactive. Listener enforces 15-minute synthetic expiry. Need clean K19 repeat, temporary permission, fresh activation, one exchange, both final receipts and retirement."
+    "note": "K19 verified. MAC-R08-014 reviewed. Enrollment and permission dry run passed. Need effective temporary permission, fresh activation, one bounded exchange, both final receipts and retirement."
   },
   "K22": {
     "state": "verified",
