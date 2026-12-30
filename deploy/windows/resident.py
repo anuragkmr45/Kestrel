@@ -250,6 +250,7 @@ async def resident(watch, *, challenger=False, dynamic=False):
         await asyncio.to_thread(pilot_gates.human)
         backend_type = worker_pipe.Interactive
         inputs += ("deploy/windows/dynamic_plan.py", "deploy/windows/catalogue_scope.py",
+                   "deploy/windows/plan_labels.py", "deploy/windows/plan_periods.py",
                    "deploy/windows/plan_constraints.py")
     if challenger:
         from . import challenger_backend, challenger_profile

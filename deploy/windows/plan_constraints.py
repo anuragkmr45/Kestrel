@@ -5,11 +5,13 @@ resolve new entities, grant an operation, execute SQL or write accepted state.
 """
 from dataclasses import dataclass
 import re
-from unicodedata import normalize
 
+from .plan_labels import (INTERVAL, LIST, OPERATOR, SUFFIX_INCLUDE, SUFFIX_NEGATIVE, after, before, cohort,
+                          comparison, fields, folded, group_fields, has, mentions, phrase,
+                          ranked_change, ranking as requested_ranking, selection)
+from .plan_periods import POINT, calendar_window, calendar_years, time_signal
 from .proposal import require
 
-BOUNDARY = r"[\w\u0900-\u097f]"
 RESET = (r"new (?:analysis|question|dataset|topic|report)|start (?:over|fresh)|reset (?:context|everything)|"
          r"independent(?:ly)?|switch (?:to|domains?)|naya (?:sawal|analysis)|नया (?:सवाल|विश्लेषण)")
 REFERENCE = (r"same|those|them|that|these|it|previous (?:analysis|result|filters?)|remaining|as before|"
@@ -17,86 +19,86 @@ REFERENCE = (r"same|those|them|that|these|it|previous (?:analysis|result|filters
              r"baaki|unhi|वही|उसी|उसमें|उनमें|बाकी|इसे|इन्हें|पिछले परिणाम|की जगह|की बजाय")
 ACTION = (r"add|remove|omit|exclude|restrict|filter|narrow|change|swap|replace|only|limit|"
           r"sirf|keval|hatao|hata|badlo|rakho|सिर्फ|केवल|हटाएँ|हटाओ|रखें|बदलें|छोड़कर")
-NEGATIVE = (r"except(?: for)?|excluding|exclude|without|omit(?:ting)?|other than|leave out|"
-            r"does not equal|is not|not equal to|not including|not|bina|बिना")
-SUFFIX_NEGATIVE = (r"(?:(?:ko|को|भी|bhi|दोनों|dono)\s+)*(?:chhod(?:kar| kar| ke)|chod kar|"
-                   r"hata(?:o| kar| do)|nikal do|छोड़कर|छोड़ के|हटा(?:एँ|ओ| कर| दें)|के अलावा)")
-INCLUDE = (r"for|only|within|in|include|including|with|equals?|equal to|is|of|using|restricted to|"
-           r"limited to|sirf|keval|सिर्फ|केवल")
-SUFFIX_INCLUDE = r"ke liye|ka|ki|mein|me|wale|wali|में|के लिए|का|की|वाले|वाली"
-GROUP = r"by|per|each|every|across|according to|group(?:ed)? on|har|हर|प्रति|प्रत्येक"
-GROUP_AFTER = r"ke (?:hisab|hisaab|mutabik) se|के (?:हिसाब से|अनुसार)"
 MISSING = r"missing|lacks?|absent|unknown|null|unrecorded|bina|gayab|darj nahi|गायब|अनुपलब्ध|मान नहीं|दर्ज नहीं"
 COUNT = r"count|number of|how many|kitni|kitne|gino|sankhya|गिनती|कितने|कितनी|संख्या|गिनें"
 DISTINCT = r"distinct|unique|different|alag(?:[ -]alag)?|भिन्न|अलग(?:-अलग)?"
 PRESENT = r"populated|present|recorded|non[ -]?null|not null|maujood|दर्ज|भरे हुए|उपलब्ध"
 DISJUNCTION = r"or|either|ya|या|अथवा"
-LIST = r"\s*(?:(?:,|and|&|aur|और)\s*)+"
-OPERATOR = (("ge", r"at least|not less than|no less than|कम से कम|kam se kam", (">=", "≥")),
-            ("le", r"at most|no more than|not (?:greater|more) than|ज्यादा से ज्यादा", ("<=", "≤")),
-            ("gt", r"greater than|more than|over|above", (">",)),
-            ("lt", r"less than|below|under", ("<",)),
-            ("ne", NEGATIVE, ("!=", "<>", "≠")), ("eq", INCLUDE, ("=",)))
+SORT = r"sort|sorted|order|ordered|ascending|descending|क्रम|chhote se|bade se"
 
 
-def folded(text):
-    return " ".join(normalize("NFKC", text).casefold().replace("_", " ").split()).translate(
-        str.maketrans("०१२३४५६७८९", "0123456789"))
+def inconsistent(conditions):
+    """Compare aliases for identity only. Label ordering is not database ordering."""
+    relation = {"lt": 1, "eq": 2, "gt": 4, "le": 3, "ge": 6, "ne": 5}
+    equal, choices = {}, {}
+    terms = set(conditions)
+    for field, op, value in terms:
+        if op == "is_null" and any(col == field and test != op for col, test, _ in terms):
+            return True
+        if op == "eq" and equal.setdefault(field, value) != value:
+            return True
+        if op in relation:
+            key = (field, value)
+            choices[key] = choices.get(key, 7) & relation[op]
+            if not choices[key]:
+                return True
+    return False
 
 
-def phrase(pattern):
-    return rf"(?<!{BOUNDARY})(?:{pattern})(?!{BOUNDARY})"
+# "Minimum A for X" does not bind X to A. Only an explicit comparator
+# adjacent to an attribute provides independent evidence for that link.
+ATTRIBUTE_COMPARISON = (r"(?:(?:is|was|are|were) )?(?:is|equals?|equal to|"
+                        r"is not|not equal to|does not equal|"
+                        + "|".join(words for op, words, _ in OPERATOR if op in {"ge", "le", "gt", "lt"})
+                        + r"|==?|!=|<>|≠|[<>]=?|[≥≤])")
 
 
-def has(pattern, text):
-    return re.search(phrase(pattern), text) is not None
+def value_occurrences(text, scope, years, hits):
+    date_spans = [m.span() for m in (*years, *POINT.finditer(text))]
+    for a, b, ids in mentions(text, scope.values, "label"):
+        if any(left <= a and b <= right for left, right in date_spans):
+            continue
+        for _, end, columns, short in reversed(hits):
+            if end > a:
+                continue
+            if not short and re.fullmatch(ATTRIBUTE_COMPARISON, text[end:a].strip()):
+                ids = [key for key in ids if scope.values[key]["column"] in columns]
+            break
+        yield a, b, ids
 
 
-def before(pattern, text):
-    return re.search(phrase(pattern) + r"\s*$", text) is not None
+def interval_operators(text, hits, scope, years):
+    """Bind an explicit two-sided numeric range to one field, never to arbitrary labels."""
+    result = {}
+    for match in INTERVAL.finditer(text):
+        if any(match.start() <= y.start() < match.end() for y in years):
+            continue
+        fields = [keys for _, end, keys, short in hits if not short and end <= match.start()
+                  and text[end:match.start()].strip() in ("", "is", "is not", "not", "outside")]
+        if not fields:
+            continue
+        if (len(fields[0]) != 1 or before("is not|not|outside", text[:match.start()])
+                or (match[1] == "between") != (match[3] == "and")):
+            return None
+        column, = fields[0]
+        if scope.columns[column]["type"] not in {"number", "integer"}:
+            return None
+        for group, op in ((2, "ge"), (4, "le")):
+            keys = [v for v, row in scope.values.items()
+                    if row["column"] == column and folded(row["label"]) == match[group]]
+            if len(keys) != 1:
+                return None
+            result[match.span(group)] = (column, op, keys[0])
+    return result
 
 
-def after(pattern, text):
-    return re.match(r"^\s*" + phrase(pattern), text) is not None
-
-
-def mentions(text, metadata, field="name"):
-    """A single match per span, longest name first. Duplicated aliases remain ambiguous."""
-    names = {}
-    for key, row in metadata.items():
-        name = folded(row[field])
-        if name:
-            names.setdefault(name, []).append(key)
-    if names:
-        literal = "|".join(map(re.escape, sorted(names, key=len, reverse=True)))
-        for hit in re.finditer(phrase(literal), text):
-            yield hit.start(), hit.end(), names[hit.group()]
-
-
-def comparison(prefix, suffix):
-    left, right = prefix.rstrip(), suffix.lstrip()
-    if after(SUFFIX_NEGATIVE, right):
-        return "ne"
-    if after(r"se zyada|se adhik|से अधिक|से ज्यादा", right):
-        return "gt"
-    if after(r"se kam|से कम", right):
-        return "lt"
-    if left.endswith(("!=", "<>", "≠")):
-        return "ne"
-    for op, clause, signs in OPERATOR:
-        if before(clause, left) or left.endswith(signs):
-            return op
-    if after(SUFFIX_INCLUDE, right):
-        return "eq"
-    return None
-
-
-def predicates(text, scope):
+def predicates(text, scope, found, intervals):
     # No interpolation of names in the system prompt. Only request-scoped aliases leave this pass.
-    found = list(mentions(text, scope.values, "label"))
+    if intervals is None or set(intervals) - {(a, b) for a, b, _ in found}:
+        return (), True, False
     if not found:
         return (), False, False
-    if len(found) > 12:
+    if len(found) > 12 or any(not ids for _, _, ids in found):
         return (), True, False
     clauses = []
     # An old value named solely as the operand of a replacement is not an
@@ -124,6 +126,9 @@ def predicates(text, scope):
                 replacements[old] = None
                 replacements[fresh] = (col, "eq", b)
     for i, (a, b, aliases) in enumerate(found):
+        if (a, b) in intervals:
+            clauses.append(intervals[a, b])
+            continue
         if i in replacements:
             if replacements[i]:
                 clauses.append(replacements[i])
@@ -143,95 +148,28 @@ def predicates(text, scope):
                 and not has(re.escape(folded(scope.columns[col]["name"])), gap + " " + tail)
                 and not gap.rstrip().endswith("=")):
             op = None
-        if not op and clauses and re.fullmatch(LIST, gap) and clauses[-1][1] == "ne":
-            op = "ne"
-        if op == "ne" and i and re.fullmatch(LIST, gap) and after(SUFFIX_NEGATIVE, tail):
-            # A final postposition can apply to all members of a coordinated phrase.
+        joined = i and re.fullmatch(LIST, gap)
+        if (not op and joined and clauses and clauses[-1][2] in found[i-1][2]
+                and clauses[-1][1] in {"eq", "ne"}
+                and (clauses[-1][1] == "ne" or scope.columns[col]["type"] == "text")):
+            op = clauses[-1][1]
+        if joined and ((op == "ne" and after(SUFFIX_NEGATIVE, tail))
+                       or (op == "eq" and after(SUFFIX_INCLUDE, tail))):
+            # Bind unmarked items to the final postposition, preserving mention order.
+            previous_items = []
             for n in reversed(range(i)):
                 _, end, ids = found[n]
                 if len(ids) != 1 or not re.fullmatch(LIST, text[end:found[n+1][0]]):
                     break
                 key = ids[0]
-                clauses.append((scope.values[key]["column"], "ne", key))
+                field = scope.values[key]["column"]
+                if any(k == key for _, _, k in clauses) or (op == "eq" and scope.columns[field]["type"] != "text"):
+                    break
+                previous_items.append((field, op, key))
+            clauses.extend(reversed(previous_items))
         if op:
             clauses.append((col, op, alias))
-    return tuple(dict.fromkeys(clauses)), len(found) > 1 and has(DISJUNCTION, text), bool(replacements)
-
-
-LAST = r"(?:last|previous|prior) (?:calendar )?year|pichh?le saal|पिछले (?:साल|वर्ष)|गत वर्ष"
-THIS = r"(?:this|current) (?:calendar )?year|is saal|इस (?:साल|वर्ष)"
-COMPARE = r"compar(?:e|ing|ison)|versus|vs|तुलना|mukabla"
-SORT = r"sort|sorted|order|ordered|ascending|descending|क्रम|chhote se|bade se"
-RANK_COUNT = (("top", r"top|highest|leading|largest|sheersh|शीर्ष|सबसे अधिक वाले"),
-              ("bottom", r"bottom|lowest|smallest|neeche ke|निचले|सबसे कम वाले"))
-
-
-def rank_request(text):
-    for side, prefix in RANK_COUNT:
-        match = re.search(phrase(prefix) + r"\s+([1-9][0-9]{0,5})(?![\w%]|\.[0-9])", text)
-        if match and not re.match(r"\s*(?:%|percent|प्रतिशत)", text[match.end():]):
-            return side, int(match[1])
-    return None
-
-
-def time_signal(scope, text):
-    """Default untimed totals only when neither a period nor a date field is referenced."""
-    if re.search(r"\d{4}", text) or has(COMPARE, text):
-        return True
-    temporal = (r"dates?|times?|trends?|periods?|range|since|until|before|after|between|recent|latest|"
-                r"prior|previous|current|last|this (?:morning|afternoon)|ago|today|yesterday|tomorrow|"
-                r"financial|fiscal|fy\d*|ytd|qtd|mtd|yoy|mom|q[1-4]|year(?:s|ly)?|quarter(?:s|ly)?|"
-                r"month(?:s|ly)?|week(?:s|ly)?|day(?:s|wise)?|daily|hour(?:s|ly)?|annual(?:ly)?|"
-                r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|"
-                r"sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|running|growth|decline|change|"
-                r"वर्ष|साल|तिमाही|महीन[ाेों]+|माह|दिन|सप्ताह|हफ्त[ेा]|तारीख|आज|कल|पिछल[ाीे]|अवधि|"
-                r"saal|varsh|din|mahina|mahine|hafta|hafte|tarikh|kal|aaj|pichh?l[aei]")
-    return has(temporal, text) or any(
-        key in scope.role("date") for _, _, ids in mentions(text, scope.columns) for key in ids)
-
-
-def annual(scope, text):
-    """Bind only unambiguous whole calendar periods. Never treat a projected code as a date."""
-    if has(r"fiscal|financial|fy|ytd|since|until|through|between|before|after|quarter|month|"
-           r"week|day|तिमाही|माह|महीने|वित्तीय|से पहले|के बाद|mahina|hafte", text):
-        return None
-    years = list(re.finditer(phrase(r"[0-9]{4}"), text))
-    compare = has(COMPARE, text)
-    last, current = has(LAST, text), has(THIS, text)
-    if len(years) > 1 or (last and current) or (compare and not years):
-        return None
-    if years:
-        year, = years
-        prefix, tail = text[:year.start()], text[year.end():]
-        if (prefix.endswith(("-", "/")) or tail.startswith(("-", "/")) or
-                not (before(r"in|for|to|during|year|over|वर्ष|साल", prefix)
-                     or after(r"में|का|की|के|के लिए|ka|ki|ke|mein|me", tail))):
-            return None
-        if any(folded(row["label"]) == year.group() for row in scope.values.values()):
-            return None
-        if current or (last and not compare):
-            return None
-        start = int(year.group())
-    elif last or current:
-        start = int(scope.context["today"][:4]) - int(last)
-    else:
-        return None
-    if not 1 <= start < 9999:
-        return None
-    if compare and (not last or "%" in text or has(r"percent|percentage|growth|change|प्रतिशत", text)):
-        return None
-    dates = scope.role("date")
-    prior = scope.context["state"]
-    targets = {c for _, _, ids in mentions(text, scope.columns) for c in ids if c in dates}
-    if not targets and prior and has(REFERENCE, text) and prior["date"]:
-        targets = {prior["date"]}
-    if not targets:
-        targets = {scope.metrics[k]["date"] for _, _, ids in mentions(text, scope.metrics)
-                   for k in ids if scope.metrics[k]["date"]} or set(dates)
-    if len(targets) != 1:
-        return None
-    field, = targets
-    return field, f"{start:04}-01-01", f"{start+1:04}-01-01", "prior_year" if compare else "none"
+    return tuple(dict.fromkeys(clauses)), len(found) > 1 and has(DISJUNCTION, text), len(replacements) // 2
 
 
 @dataclass(frozen=True)
@@ -249,7 +187,17 @@ class Evidence:
     neutral_order: bool
     period_edit: bool
     untimed: bool
-    replacing: bool
+    filter_edit: str | None
+    measures: tuple
+    exact_groups: bool
+    grain: str | None
+    group_edit: bool
+    drill: bool
+    retain: bool
+    rank_edit: bool
+    plain: bool
+    change: str | None
+    exclude_first: bool
 
     def describe(self):
         result = {}
@@ -261,59 +209,208 @@ class Evidence:
             result["required_groups"] = self.grouped
         if self.count:
             result["count_target"] = self.count
-        if self.keep_measure:
+        if self.measures:
+            result["measure_pairs"] = self.measures
+        elif self.keep_measure:
             result["keep_prior_measure"] = True
         if self.period:
             result["calendar_bounds"] = self.period
         if self.ranking:
             result["rank_limit"] = self.ranking
+        if self.filter_edit:
+            result["edit"] = self.filter_edit
+        if self.grain:
+            result["grain"] = self.grain
+        if self.retain:
+            result["rank"] = "same"
+        if self.change:
+            result["calculation"] = self.change
+        if self.exclude_first:
+            result["edit"] = "exclude_first"
         return result
 
-    def check(self, plan, base):
+    def check(self, plan, base, prior=None):
         """Constrain only executable proposals. Clarification and refusal remain possible."""
         require(not self.blocked and (self.follow is None or plan["follow_up"] == self.follow), "invalid_plan_edit")
         if self.period:
             require(tuple(plan[k] for k in ("date", "start", "end_exclusive", "comparison")) == self.period,
                     "invalid_plan_date")
+        if self.period or self.grain:
+            require(plan["grain"] == (self.grain or "none"), "invalid_plan_date")
         if self.untimed:
             require(not any(plan[k] for k in ("date", "start", "end_exclusive"))
                     and plan["grain"] == plan["comparison"] == "none", "invalid_plan_date")
-        if self.replacing:
-            require(plan["follow_up"] and plan["edit"] == "replace", "invalid_plan_edit")
+        if self.filter_edit:
+            require(plan["follow_up"] and plan["edit"] == self.filter_edit, "invalid_plan_edit")
         if self.ranking:
             side, limit = self.ranking
             require((plan["rank"], plan["limit"]) == self.ranking and
                     plan["order"] in {"auto", "asc" if side == "bottom" else "desc"}, "invalid_plan_edit")
+        if self.keep_measure:
+            require(prior and (not plan["measures"] or plan["measures"] == prior["measures"]), "invalid_plan_metric")
+        if self.retain:
+            require(plan["follow_up"] and plan["rank"] == "same", "invalid_plan_edit")
+        if self.plain:
+            require(plan["calculation"] == "none", "invalid_plan_edit")
+        if self.change:
+            require(plan["calculation"] == self.change and plan["comparison"] != "none", "invalid_plan_metric")
+        if self.exclude_first:
+            require(plan["edit"] == "exclude_first" and plan["rank"] == "none" and plan["order"] == "auto",
+                    "invalid_plan_edit")
+        if self.rank_edit or self.exclude_first:
+            require(prior and (self.exclude_first or plan["edit"] == "inherit")
+                    and not plan["filters"] and not plan["dimensions"]
+                    and not any(plan[k] for k in ("date", "start", "end_exclusive"))
+                    and plan["grain"] == plan["comparison"] == "none", "invalid_plan_edit")
+        if self.period_edit or self.group_edit:
+            require(prior and plan["edit"] == "inherit" and not plan["filters"]
+                    and plan["order"] == "auto" and plan["rank"] == ("same" if self.retain else "none")
+                    and plan["calculation"] == ("drill" if self.drill else "none"), "invalid_plan_edit")
         if self.period_edit:
-            require(plan["edit"] == "inherit" and not plan["filters"], "invalid_plan_edit")
+            require(not plan["dimensions"] or plan["dimensions"] == prior["dimensions"], "invalid_plan_edit")
+        if self.group_edit:
+            require(not any(plan[k] for k in ("date", "start", "end_exclusive")) and plan["grain"] == "none"
+                    and plan["comparison"] == "none", "invalid_plan_date")
         seen = {(x["column"], x["op"], x["value"]) for x in plan["filters"]}
         require(set(self.required) <= seen and set(self.grouped) <= set(plan["dimensions"]), "invalid_plan_edit")
         if self.exact_filters:
             require(set(self.required) == seen, "invalid_plan_edit")
+        if self.exact_groups:
+            require(set(self.grouped) == set(plan["dimensions"]), "invalid_plan_edit")
+        if self.measures:
+            require(tuple((m["ref"], m["aggregate"]) for m in plan["measures"]) == self.measures,
+                    "invalid_plan_metric")
         if self.count:
             col, op = self.count
-            require(plan["measures"] == [{"ref": col or base, "aggregate": op}], "invalid_plan_metric")
-        # No condition can be both required and forbidden. Reject two incompatible
-        # equalities on one column even when the model selected both identifiers.
-        for field, op, value in seen:
-            same = [(k, v) for c, k, v in seen if c == field]
-            if op == "eq":
-                require(all((k != "eq" or v == value) and (k != "ne" or v != value) for k, v in same),
-                        "invalid_plan_edit")
-            if op == "is_null":
-                require(len(same) == 1, "invalid_plan_edit")
+            require(plan["measures"] == [{"ref": col or base, "aggregate": op}] and plan["calculation"] != "nulls",
+                    "invalid_plan_metric")
+        if prior and plan["edit"] in {"add", "replace"}:
+            seen = effective_filters(prior, seen, plan["edit"])
+        require(len(seen) <= 6 and not inconsistent(seen), "invalid_plan_edit")
+
+
+def effective_filters(state, proposed, action):
+    """A replacement removes conditions on its own fields only. Never mutate accepted state."""
+    removed = {field for field, _, _ in proposed} if action == "replace" else set()
+    return set(proposed) | {(f["column"], f["op"], f["value"]) for f in state["filters"]
+                            if f["column"] not in removed}
+
+
+def filter_edit(state, text, values, replacing):
+    if replacing:
+        return "replace"
+    if not values:
+        return None
+    old = {item["column"] for item in state["filters"]}
+    if (not old.intersection(field for field, _, _ in values)
+            or has(r"also|keep|and exclude|add|retain|as well|too|bhi|भी|और जोड़ें", text)
+            or all(op == "ne" for _, op, _ in values)):
+        return "add"
+    return None
+
+
+EMPTY = r"empty|blank|खाली|khali"
+ROW_NAME = r"rows?|records?|पंक्तियों|पंक्तियाँ"
+# A multiword negation takes precedence over its parts.
+MISSING_CUE = rf"not present|not populated|not recorded|not available|{MISSING}|nulls"
+PRESENT_CUE = rf"not missing|not absent|{PRESENT}"
+
+
+def null_bindings(text, scope, hits, names, values, *, rows):
+    """A nullness cue belongs to a local field. Never infer an empty string from a null."""
+    conditions, populated = [], []
+    covered = [(a, b) for a, b, ids in names if any(value in ids for _, _, value in values)]
+    matches = list(re.finditer(phrase(rf"{MISSING_CUE}|{PRESENT_CUE}|{EMPTY}"), text))
+    for signal in matches:
+        start, end = signal.span()
+        if (has(DISTINCT, text) and has(COUNT, text) and re.fullmatch(PRESENT_CUE, signal.group())
+                and not has(r"where|whose|with|when", text[:start])):
+            # Descriptive distinct counts already exclude nulls.
+            continue
+        if signal.group() == "recorded" and not (has(COUNT, text) or before("is|was|are|were", text[:start])):
+            continue  # As a past-tense verb this is not a missing-value test.
+        if any(left <= start and end <= right for left, right in covered):
+            continue  # approved placeholder, including a named empty-string value
+        if any(a <= start and end <= b for a, b, _, _ in hits):
+            continue  # part of an identifier
+        nearby = []
+        for a, b, keys, short in hits:
+            if short:
+                continue
+            if b <= start and re.fullmatch(
+                    r"(?:(?:is|was|are|were|values?|का|की|के|ka|ki|ke|में|mein)\s*)*", text[b:start].strip()):
+                nearby.append((start-b, keys, True))
+            if a >= end and re.fullmatch(
+                    r"(?:(?:values?|entries) )?(?:(?:of|in|for) )?(?:(?:a|an|the) )?", text[end:a].lstrip()):
+                nearby.append((a-end, keys, False))
+        if not nearby:
+            if signal.group() in ("bina", "बिना") and values:
+                continue
+            if has(COUNT, text) or before(r"is|was|were|are|where|with|without", text[:start]):
+                return (), (), True
+            continue  # An isolated adjective is not a command to filter a column.
+        gap = min(d for d, _, _ in nearby)
+        local = [(keys, suffix) for d, keys, suffix in nearby if d == gap]
+        if len(local) != 1 or len(local[0][0]) != 1 or re.fullmatch(EMPTY, signal.group()):
+            return (), (), True
+        (field,), suffix = local[0]
+        present = bool(re.fullmatch(PRESENT_CUE, signal.group()))
+        col = scope.columns[field]
+        if (present and not rows and has(COUNT, text) and not conditions and len(matches) == 1
+                and not (suffix and before(r"is|are|was|were", text[:start]))
+                and "count" in col["aggregates"]):
+            populated.append(field)
+        elif "filter" not in col["roles"] or "filter" not in scope.grants:
+            return (), (), True
+        else:
+            conditions.append((field, "not_null" if present else "is_null", ""))
+    return tuple(dict.fromkeys(conditions)), tuple(populated), bool(conditions and has(DISJUNCTION, text))
+
+
+def counting(scope, text, hits, targets, names, metrics, values):
+    count = has(COUNT, text) and not metrics
+    rows = has(ROW_NAME, text) or re.search(r"\bcount\s*\(\s*\*\s*\)", text)
+    nulls, populated, uncertain = null_bindings(text, scope, hits, names, values, rows=rows)
+    if not count or uncertain:
+        return None, nulls, uncertain
+    direct = set()
+    for a, _, keys, short in hits:
+        if not short and re.search(phrase(COUNT) + rf"\s*(?:\(\s*)?(?:of )?(?:the )?(?:(?:{DISTINCT}) )?$", text[:a]):
+            direct.update(keys)
+    if len(direct) > 1:
+        return None, nulls, True
+    if not direct and (rows or nulls):
+        return ("", "count"), nulls, False
+    if not direct and not populated and not has(DISTINCT, text):
+        return None, nulls, False
+    candidates = direct or set(populated) or set(targets)
+    if len(candidates) != 1:
+        return None, nulls, True
+    field, = candidates
+    op = "count_distinct" if has(DISTINCT, text) else "count"
+    return (field, op), nulls, op not in scope.columns[field]["aggregates"]
 
 
 def inspect(scope):
     text = folded(scope.context["question"])
     state = scope.context["state"]
-    values, ambiguous, replacing = predicates(text, scope)
+    years = calendar_years(scope, text)
+    hits = fields(text, scope)
+    names = list(value_occurrences(text, scope, years, hits))
+    intervals = interval_operators(text, hits, scope, years)
+    values, ambiguous, changes = predicates(text, scope, names, intervals)
+    replacing = bool(changes)
     follow = None
+    foreign = False
     calculate = has(COUNT, text) or has(r"total|mean|average|maximum|minimum|sum|min|max|avg|median|"
                                        r"औसत|न्यूनतम|अधिकतम|योग|ausat|sabse kam|sabse zyada", text)
-    period = annual(scope, text)
-    ranking = rank_request(text)
+    retain, invalid_cohort = cohort(text, state)
+    ranking, exclude_first, invalid_rank = requested_ranking(text, state, retain)
+    change, conflicted = ranked_change(text) if ranking else (None, False)
     metrics = list(mentions(text, scope.metrics))
+    delta = bool(state and not metrics and not calculate and not has(RESET, text))
+    period, grain, invalid_time = calendar_window(scope, text, years, delta=delta,
+                                                  grounded=bool(state or metrics or calculate or ranking))
     ranked = ranking or has(r"rank|ranking|ranked|leading|top|bottom|highest|lowest|greatest|fewest|first|last place|"
                  r"sheersh|शीर्ष|निचले|neeche|सबसे कम वाले", text)
     if state:
@@ -322,64 +419,67 @@ def inspect(scope):
             follow = False
         elif not foreign:
             modification = after(ACTION, text) or has(r"narrow|restrict|filter|instead|बदलो|हटाकर", text)
-            delta = values and not calculate and not metrics and has(ACTION + r"|just|except|without|excluding", text)
-            if replacing or has(REFERENCE, text) or modification or delta:
+            edit = delta and (period or grain or (values and has(ACTION + r"|just|except|without|excluding", text)))
+            if replacing or has(REFERENCE, text) or modification or edit:
                 follow = True
 
-    grouped = []
-    targets = []
-    for a, b, ids in mentions(text, scope.columns):
-        if len(ids) != 1:
-            continue
-        key, = ids
-        order_only = before(r"(?:order(?:ed)?|sort(?:ed)?|rank(?:ed)?) by", text[:a])
-        if (key in scope.role("group") and not order_only
-                and (before(GROUP, text[:a]) or after(GROUP_AFTER, text[b:]))):
-            grouped.append(key)
-        else:
-            targets.append(key)
-    count = None
-    if has(COUNT, text) and not metrics and not targets and has(r"rows?|records?|पंक्तियों|पंक्तियाँ", text):
-        count = ("", "count")
-    if has(COUNT, text) and len(set(targets)) == 1 and not metrics:
-        field = targets[0]
-        col = scope.columns[field]
-        if has(DISTINCT, text) and "count_distinct" in col["aggregates"]:
-            count = (field, "count_distinct")
-        elif (has(r"is not null|not missing|is populated", text) and "filter" in col["roles"]
-              and "nulls" in scope.grants and "filter" in scope.grants):
-            values += ((field, "not_null", ""),)
-            count = ("", "count")
-        elif has(r"non[ -]?null|not null", text) and "count" in col["aggregates"]:
-            count = (field, "count")
-        elif (has(MISSING, text) and "filter" in col["roles"] and "nulls" in scope.grants
-              and "filter" in scope.grants and not any(col == field for col, _, _ in values)):
-            # A multiword negation such as दर्ज नहीं takes precedence over दर्ज.
-            # An approved literal placeholder is a value, never a synonym for SQL NULL.
-            values += ((field, "is_null", ""),)
-            count = ("", "count")
-        elif has(PRESENT, text) and "count" in col["aggregates"]:
-            count = (field, "count")
-    blocked = bool(ambiguous or len(values) > 6 or len(set(grouped)) > 4 or (replacing and not follow)
+    grouped, targets, uncertain_group = group_fields(text, scope, hits)
+    group_edit = bool(delta and not foreign and grouped and not (values or ranking or period or grain)
+                      and (follow or after(r"now|group|split|by|per|break|drill|grouping|ab|अब", text)))
+    drill = group_edit and has(r"drill|further break|subdivide", text)
+    rank_edit = bool(delta and ranking and not (foreign or hits or values or grain or period or retain or change)
+                     and state["dimensions"] and not has(r"remove|replace|exclude|clear|reset", text))
+    if group_edit or retain or rank_edit or exclude_first:
+        follow = True
+    measures, unclear = selection(scope, text, hits, metrics, grouped)
+    count, nulls, unknown_count = counting(scope, text, hits, targets, names, metrics or measures, values)
+    values += nulls
+    blocked = bool(ambiguous or invalid_rank or len(values) > 6 or len(set(grouped)) > 4 or (replacing and not follow)
                    or (ranking and ("rank" not in scope.grants or ranking[1] > scope.budget["rows"]))
                    or (period and ("date" not in scope.grants or
                                    (period[3] != "none" and "compare" not in scope.grants))))
-    for column, op, alias in values:
-        if op == "eq":
-            blocked |= any(c == column and ((k == op and v != alias) or (k == "ne" and v == alias))
-                           for c, k, v in values)
+    required_edit = filter_edit(state, text, values, replacing) if follow else None
+    effective = effective_filters(state, values, required_edit) if required_edit else values
+    blocked |= bool(uncertain_group or len(effective) > 6 or inconsistent(effective)
+                    or (grouped and "group" not in scope.grants) or (values and "filter" not in scope.grants))
     # A partial match cannot erase another condition. Only specialize the
     # decoder when the full projected value set mentioned here was resolved.
-    names = list(mentions(text, scope.values, "label"))
-    exact = bool(values and (not names or len(values) == len(names))
-                 and not has(r"between|unless|except when|instead of|ki jagah|की जगह", text)
-                 and not (names and has(MISSING, text)) and not has(DISJUNCTION, text))
+    exact = bool(values and len(values) - len(nulls) + changes == len(names)
+                 and (intervals or not has("between", text))
+                 and not has(r"unless|except when", text) and not has(DISJUNCTION, text))
     keep = bool(follow and not metrics and not calculate and not grouped
                 and (values or period or has(r"period|year|week|month|quarter|वर्ष|साल|mahina|saal", text))
                 and not has(r"metric|measure|another|different|compare|comparison|ratio|change to", text))
+    if group_edit or rank_edit or exclude_first or (follow and delta and period and not grouped):
+        keep = True
     period_edit = bool(keep and period and not values and not ranked and not has(
         r"remove|clear|exclude|reset|without|except|missing|only|drop|unfiltered|हटाएँ|हटाओ|बिना|hatao", text))
     simple = calculate and not ranked and state is None
-    untimed = bool(state is None and period is None and (simple or metrics) and not time_signal(scope, text))
-    return Evidence(follow, values, tuple(dict.fromkeys(grouped)), count, blocked, exact,
-                    simple, keep, period, ranking, simple and not has(SORT, text), period_edit, untimed, replacing)
+    untimed = bool(state is None and period is None and (calculate or metrics or ranking)
+                   and not time_signal(scope, text))
+    blocked |= bool(unclear or unknown_count or invalid_time or invalid_cohort or (grain and "date" not in scope.grants)
+                    or (retain and ("rank" not in scope.grants or foreign or has(RESET, text)))
+                    or (drill and "drill" not in scope.grants))
+    if count:
+        measures = ()
+    if measures:
+        keep = False
+    if exclude_first:
+        blocked |= bool(foreign or not delta or values or period or grain or grouped or "filter" not in scope.grants)
+    if change:
+        blocked |= bool(conflicted or change not in scope.grants or "compare" not in scope.grants
+                        or period and period[3] == "none")
+    group_words = (r"group|groups|grouped|per|by|each|every|har|हर|प्रति|प्रत्येक|"
+                   r"breakdown|split|across|according|wise|वार|अनुसार|hisab|hisaab|anusar|mutabik")
+    exact_groups = bool(group_edit or (simple and (values or count or measures) and not has(group_words, text))
+                        or (grouped and not has(r"and|then|aur|और", text) and "," not in text)
+                        or len(grouped) > 1)
+    calculations = (r"running|rolling|cumulative|moving|growth|decline|drop|increase|decrease|percentage|percent|"
+                    r"ratio|proportion|share|duplicate|duplicates|repeated|repeat|drill|गिरावट|वृद्धि|प्रतिशत|"
+                    r"lagatar|pratishat|vriddhi|giravat|sanchayi|संचयी")
+    plain = bool(not change and (rank_edit or exclude_first or
+                 (state is None and (count or measures) and not has(calculations, text)
+                  and "%" not in text)))
+    return Evidence(follow, values, grouped, count, blocked, exact,
+                    simple, keep, period, ranking, simple and not has(SORT, text), period_edit, untimed, required_edit,
+                    measures, exact_groups, grain, group_edit, drill, retain, rank_edit, plain, change, exclude_first)

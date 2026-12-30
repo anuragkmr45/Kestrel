@@ -10,6 +10,7 @@ PROGRAMS = {
     "turn_two": ("deploy/windows/turn_two.py",),
     "dynamic_budget": ("contracts/agent.schema.json", "deploy/windows/proposal.py",
                        "deploy/windows/catalogue_scope.py", "deploy/windows/dynamic_plan.py",
+                       "deploy/windows/plan_labels.py", "deploy/windows/plan_periods.py",
                        "deploy/windows/plan_constraints.py", "deploy/windows/dynamic_budget.py"),
     "positive_meter": ("deploy/windows/positive_meter.py",),
     "human_meter": ("contracts/agent.schema.json", "deploy/windows/positive_meter.py",

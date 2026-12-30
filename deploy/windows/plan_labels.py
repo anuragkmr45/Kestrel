@@ -1,0 +1,330 @@
+"""Projected names, units of meaning and typed operations, with no database or state access."""
+import re
+from unicodedata import normalize
+
+BOUNDARY = r"[\w\u0900-\u097f]"
+NEGATIVE = (r"except(?: for)?|excluding|exclude|without|omit(?:ting)?|other than|leave out|"
+            r"does not equal|is not|not equal to|not including|not|bina|बिना")
+SUFFIX_NEGATIVE = (r"(?:(?:ko|को|भी|bhi|दोनों|dono)\s+)*(?:chhod(?:kar| kar| ke)|chod kar|"
+                   r"hata(?:o| kar| do)|nikal do|छोड़कर|छोड़ के|हटा(?:एँ|ओ| कर| दें)|के अलावा)")
+INCLUDE = (r"for|only|within|in|include|including|with|equals?|equal to|is|of|using|restricted to|"
+           r"limited to|sirf|keval|सिर्फ|केवल")
+SUFFIX_INCLUDE = r"ke liye|ka|ki|mein|me|wale|wali|में|के लिए|का|की|वाले|वाली"
+GROUP = r"by|per|each|every|across|according to|group(?:ed)? on|har|हर|प्रति|प्रत्येक"
+GROUP_AFTER = (r"(?:(?:donon?|sabhi) )?ke (?:(?:hisab|hisaab|mutabik) se|anusar)|"
+               r"(?:(?:दोनों|सभी) )?के (?:हिसाब से|अनुसार)")
+LIST = r"\s*(?:(?:,|and|&|aur|और)\s*)+"
+OPERATOR = (("ge", r"at least|not less than|no less than|कम से कम|kam se kam", (">=", "≥")),
+            ("le", r"at most|no more than|not (?:greater|more) than|ज्यादा से ज्यादा", ("<=", "≤")),
+            ("gt", r"greater than|more than|over|above", (">",)),
+            ("lt", r"less than|below|under", ("<",)),
+            ("ne", NEGATIVE, ("!=", "<>", "≠")), ("eq", INCLUDE, ("=",)))
+
+
+def folded(text):
+    return " ".join(normalize("NFKC", text).casefold().replace("_", " ").split()).translate(
+        str.maketrans("०१२३४५६७८९", "0123456789"))
+
+
+def phrase(pattern):
+    return rf"(?<!{BOUNDARY})(?:{pattern})(?!{BOUNDARY})"
+
+
+def has(pattern, text):
+    return re.search(phrase(pattern), text) is not None
+
+
+def before(pattern, text):
+    return re.search(phrase(pattern) + r"\s*$", text) is not None
+
+
+def after(pattern, text):
+    return re.match(r"^\s*" + phrase(pattern), text) is not None
+
+
+def mentions(text, metadata, field="name"):
+    """A single match per span, longest name first. Duplicated aliases remain ambiguous."""
+    names = {}
+    for key, row in metadata.items():
+        name = folded(row[field])
+        if name:
+            names.setdefault(name, []).append(key)
+    yield from named_hits(text, names)
+
+
+def named_hits(text, names):
+    if names:
+        literal = "|".join(map(re.escape, sorted(names, key=len, reverse=True)))
+        for hit in re.finditer(phrase(literal), text):
+            yield hit.start(), hit.end(), names[hit.group()]
+
+
+def label_forms(label):
+    """Conservative name variations. Literal metadata takes precedence. Never inflect parameter values."""
+    head, sep, word = label.rpartition(" ")
+    if not re.fullmatch(r"[a-z]{2,58}", word):
+        return
+    if len(word) > 3 and word.endswith("ies"):
+        yield head + sep + word[:-3] + "y"
+    elif re.search(r"[^aeiou]y$", word):
+        yield label[:-1] + "ies"
+    elif word.endswith(("ss", "x", "sh", "ch", "us")):
+        yield label + "es"
+    elif word.endswith(("sses", "xes", "shes", "ches", "uses")):
+        yield label[:-2]
+        yield label[:-1]
+    elif word.endswith("s"):
+        if len(word) > 3 and not word.endswith("is"):
+            yield label[:-1]
+    else:
+        yield label + "s"
+
+
+def table_terms(table):
+    label = folded(table["name"].rsplit(".", 1)[-1])
+    yield label
+    yield from label_forms(label)
+
+
+def fields(text, scope):
+    names, variants, short = {}, {}, {}
+    for key, col in scope.columns.items():
+        label = folded(col["name"])
+        if not label:
+            continue
+        names.setdefault(label, []).append(key)
+        for word in label_forms(label):
+            variants.setdefault(word, []).append(key)
+        for prefix in table_terms(scope.tables[col["table"]]):
+            for separator in (" ", "."):
+                names.setdefault(prefix + separator + label, []).append(key)
+    for term, keys in variants.items():
+        names.setdefault(term, keys)
+    # A named relation can identify its single groupable attribute.
+    for base, table in scope.tables.items():
+        choices = [c for c in scope.role("group") if scope.columns[c]["table"] == base]
+        if len(choices) == 1:
+            for term in table_terms(table):
+                if term and term not in names:
+                    short.setdefault(term, []).extend(choices)
+    return [(a, b, list(dict.fromkeys(keys)), text[a:b] in short)
+            for a, b, keys in named_hits(text, names | short)]
+
+
+def group_fields(text, scope, hits):
+    active = set()
+    ranked = [end for _, _, end in rank_matches(text)]
+    for i, (a, b, _, _) in enumerate(hits):
+        prefix, suffix = text[:a], text[b:]
+        if before(r"(?:order(?:ed)?|sort(?:ed)?|rank(?:ed)?) by", prefix):
+            continue
+        if any(end <= a and not text[end:a].strip() for end in ranked):
+            active.add(i)
+        if (before(rf"(?:{GROUP})(?: the)?|(?:{WHICH})(?: (?:{RANK_SIZE}))?", prefix)
+                or re.match(r"^[- ]wise\b", suffix)):
+            active.add(i)
+        if i and i - 1 in active and re.fullmatch(LIST, text[hits[i-1][1]:a]):
+            active.add(i)
+        if after(GROUP_AFTER, suffix):
+            active.add(i)
+            while i and re.fullmatch(LIST, text[hits[i-1][1]:hits[i][0]]):
+                i -= 1
+                active.add(i)
+    grouped, targets, ambiguous = [], [], False
+    for i, (_, _, ids, shorthand) in enumerate(hits):
+        valid = [key for key in ids if key in scope.role("group")]
+        if i in active and valid:
+            if len(valid) > 1:
+                ambiguous = True
+            else:
+                grouped.append(valid[0])
+        elif not shorthand and len(ids) == 1:
+            targets.append(ids[0])
+    return tuple(dict.fromkeys(grouped)), targets, ambiguous
+
+
+AGGREGATION = {
+    "min": r"minimum|min|lowest value|nyuntam|न्यूनतम",
+    "max": r"maximum|max|highest value|adhiktam|अधिकतम",
+    "avg": r"avg|average|mean|ausat|औसत",
+    "sum": r"sum|summed|total|योग|कुल|kul",
+    "median": r"median|माध्यिका",
+    "stddev": r"standard deviation|stddev",
+}
+
+
+def operations(prefix, suffix):
+    """Bind adjacent, explicit operations. Do not expand a metric definition into arithmetic."""
+    found = sorted((m.start(), m.end(), op) for op, pattern in AGGREGATION.items()
+                   for m in re.finditer(phrase(pattern), prefix))
+    if found:
+        start, end, op = found[-1]
+        if op == "sum" and before(r"(?:share|percent|percentage) of(?: the)?", prefix[:start]):
+            return ()
+        if re.fullmatch(r"(?:of )?(?:the )?(?:number of )?", prefix[end:].lstrip()):
+            selected = [op]
+            for left, right, more in reversed(found[:-1]):
+                if not re.fullmatch(LIST, prefix[right:start]):
+                    break
+                selected.append(more)
+                start = left
+            return tuple(reversed(selected))
+    for op, pattern in AGGREGATION.items():
+        if re.match(rf"^\s+(?:(?:ka|ki|ke|का|की|के) )?(?:{pattern})"
+                    r"(?=\s*(?:$|[,?!.]|(?:by|per|each|from|in|for|and|chahiye|dikhao)\b|दिखाओ))", suffix):
+            return (op,)
+    return ()
+
+
+def selection(scope, text, hits, metrics, grouped):
+    """Explicit measure pairs only. Leave unresolved wording to the model and independent verifier."""
+    selected, previous_ops, previous_end = [], (), 0
+    for a, b, keys, shorthand in hits:
+        if shorthand:
+            continue
+        ops = operations(text[:a], text[b:])
+        if (not ops and previous_ops and re.fullmatch(LIST, text[previous_end:a])
+                and not re.match(r"\s*(?:[<>!=]|(?:is|equals?|below|under|above|over|between|from|in|with)\b)",
+                                 text[b:])):
+            ops = previous_ops
+        previous_end, previous_ops = b, ()
+        if not ops or any(start <= a and b <= end and (start, end) != (a, b) for start, end, _ in metrics):
+            continue
+        if len(keys) != 1:
+            return (), True
+        ref, = keys
+        if ref in grouped:
+            continue
+        if (ops == ("sum",) and before("total number of", text[:a])
+                and "sum" not in scope.columns[ref]["aggregates"]):
+            continue
+        if any(op not in scope.columns[ref]["aggregates"] for op in ops):
+            # A description cannot turn an unauthorized column into an additive measure.
+            if not any((a, b) == (start, end) for start, end, _ in metrics):
+                return (), True
+            continue
+        selected.extend((a, ref, op) for op in ops)
+        previous_ops = ops
+    for a, _, keys in metrics:
+        if len(keys) != 1:
+            return (), True
+        if not any(at == a for at, _, _ in selected):
+            selected.append((a, keys[0], "metric"))
+    selected.sort(key=lambda entry: entry[0])
+    pairs = tuple(dict.fromkeys((key, op) for _, key, op in selected))
+    tables = {(scope.metrics.get(k) or scope.columns[k])["table"] for k, _ in pairs}
+    return pairs, len(pairs) > 3 or len(tables) > 1
+
+
+def comparison(prefix, suffix):
+    left, right = prefix.rstrip(), suffix.lstrip()
+    if after(SUFFIX_NEGATIVE, right):
+        return "ne"
+    if after(r"se zyada|se adhik|से अधिक|से ज्यादा", right):
+        return "gt"
+    if after(r"se kam|से कम", right):
+        return "lt"
+    if left.endswith(("!=", "<>", "≠")):
+        return "ne"
+    for op, clause, signs in OPERATOR:
+        if before(clause, left) or left.endswith(signs):
+            return op
+    if after(SUFFIX_INCLUDE, right):
+        return "eq"
+    return None
+
+
+DECIMAL = r"[+-]?[0-9]{1,20}(?:\.[0-9]{1,15})?"
+INTERVAL = re.compile(phrase(rf"(between|from) ({DECIMAL}) (and|to|through) ({DECIMAL})"))
+
+
+RANK_COUNT = (
+    ("top", r"top|highest|greatest|largest|biggest|longest|best|most|leading|sheersh|शीर्ष|सबसे अधिक(?: वाले)?"),
+    ("bottom", r"bottom|lowest|smallest|least|fewest|shortest|worst|trailing|neeche ke|निचले|सबसे कम(?: वाले)?"),
+)
+NUMERALS = {word: i for terms in (
+    "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+    "seventeen eighteen nineteen twenty",
+    "एक दो तीन चार पांच छह सात आठ नौ दस",
+    "ek do teen chaar paanch chhe saat aath nau das",
+) for i, word in enumerate(terms.split(), 1)}
+NUMERALS.update({"पाँच": 5, "छः": 6, "char": 4, "panch": 5, "chhah": 6})
+RANK_SIZE = r"[1-9][0-9]{0,5}|" + "|".join(NUMERALS)
+WHICH = r"which|who|कौन|किस|kaun|kis|konsa"
+GROWTH = r"growth|grew|gain(?:s|ed)?|rose|increas(?:e|ed|es)|वृद्धि|बढ़ोतरी|vriddhi"
+DECLINE = r"declin(?:e|ed|es)|decreas(?:e|ed|es)|fell|drop(?:ped)?|shrank|गिरावट|कमी|giravat"
+
+
+def quantity(raw):
+    return int(raw) if raw.isdigit() else NUMERALS[raw]
+
+
+def rank_text(text):
+    # Preserve offsets. Thresholds have no ranking direction or requested size.
+    pattern = phrase(rf"at (?:least|most)(?: (?:{DECIMAL}|{RANK_SIZE}))?")
+    return re.sub(pattern, lambda hit: "|" + " " * (len(hit.group())-1), text)
+
+
+def rank_matches(text):
+    text = rank_text(text)
+    for side, prefix in RANK_COUNT:
+        for pattern in (rf"(?:{prefix})\s+({RANK_SIZE})", rf"({RANK_SIZE})\s+(?:{prefix})"):
+            for match in re.finditer(phrase(pattern), text):
+                if not re.match(r"\s*(?:%|percent|प्रतिशत|\.[0-9])", text[match.end():]):
+                    yield side, quantity(match.group(1)), match.end()
+
+
+ORDINAL = (r"(?:[1-9][0-9]{0,4}(?:st|nd|rd|th)|second|third|fourth|fifth|sixth|seventh|eighth|ninth|"
+           r"tenth|eleventh|twelfth|(?:thir|four|fif|six|seven|eigh|nine)teenth|twentieth|"
+           r"दूसर[ाेी]|तीसर[ाेी]|चौथ[ाेी]|पाँचव[ाेी]|doosr[aei]|dusr[aei]|teesr[aei])")
+
+
+def ranking(text, state, retain):
+    ranks = {(side, size) for side, size, _ in rank_matches(text)}
+    invalid = len(ranks) > 1 or has(r"(?:top|bottom) (?:0[0-9]*|[0-9]+\.[0-9]+)", text)
+    cleaned = rank_text(text)
+    order_words = "|".join(expr for _, expr in RANK_COUNT)
+    # A rank and limit cannot encode offsets or the tie policy for an ordinal.
+    if has(rf"{ORDINAL}[- ](?:{order_words}|place|rank)|rank(?:ed)? (?:at )?{ORDINAL}", cleaned):
+        return None, False, True
+    directions = [side for side, terms in RANK_COUNT if has(terms, cleaned)]
+    exclude = has(r"(?:(?:exclude|omit|remove|without|drop) (?:the )?)(?:highest|lowest|leading|top|bottom|first)",
+                  text)
+    if directions:
+        for match in re.finditer(phrase(rf"(?:{WHICH}) ({RANK_SIZE})"), cleaned):
+            ranks.add((directions[0], quantity(match.group(1))))
+        invalid |= len(ranks) > 1
+    if exclude:
+        valid = (state and state["rank"] in ("top", "bottom") and not retain
+                 and (not directions or directions == [state["rank"]])
+                 and all(n == 1 for _, n in ranks))
+        return None, True, invalid or not valid
+    if retain:
+        return None, False, invalid or bool(directions and state and directions != [state["rank"]])
+    if (not invalid and not ranks and directions and has(WHICH + "|top|bottom", text)
+            and not has(r"percentile|percentiles", text)):
+        if re.search(r"\d\s*(?:%|percent|प्रतिशत)", text):
+            return None, False, True
+        ranks.add((directions[0], 1))
+    if ranks and len(directions) > 1:
+        invalid = True
+    return next(iter(sorted(ranks)), None), False, invalid
+
+
+def ranked_change(text):
+    upward, downward = has(GROWTH, text), has(DECLINE, text)
+    return ("growth" if upward else "decline" if downward else None), upward and downward
+
+
+def cohort(text, state):
+    """A reference to retained membership never implies a new ranking."""
+    match = re.search(phrase(rf"(?:same|those|these) (?:(?:top|bottom) )?({RANK_SIZE})"), text)
+    named = has(r"same (?:cohort|members|groups|entities)|retain (?:their|the) membership", text)
+    if match and after(r"years?|months?|quarters?|weeks?|days?|filters?|metrics?|measures?", text[match.end():]):
+        match = None
+    if not match and not named:
+        return False, False
+    valid = state and state["rank"] in ("top", "bottom") and len(state["dimensions"]) == 1
+    if valid and match:
+        valid = state["limit"] == quantity(match.group(1))
+    return True, not valid or state["grain"] != "none"
