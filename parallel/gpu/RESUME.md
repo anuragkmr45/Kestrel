@@ -24,7 +24,7 @@ K25 and K36 are gated. Continue the isolated Windows transport checks without we
 
 ## Next executable action
 
-GPU-K24-017 at `880b137` accepted by Mac `2f6da5e`. Both K24 windows retired. Never repeat. GPU-K33-006 matched both observers. The ten-position receiver at `2e1ba4f` passed Windows and Docker checks. K25 is next. Distinct store and operator verified, no activation yet. Inspect existing claims before any operation.
+GPU-K25-013 requested one activation following effective separate UAC. Inspect both claims and the latest Mac handoff first. Arm only the matching active receipt. Run the private comparison operator once. Never retry a claim or uncertain operation. Require both retirements, the ten aligned positions and independent scoring. K24 closed at 880b137 with Mac 2f6da5e. Windows K33 verified at ebde763.
 
 ## Resume in PowerShell at the repository root
 
