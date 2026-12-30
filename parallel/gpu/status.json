@@ -25,7 +25,7 @@
   },
   "R08": {
     "state": "working",
-    "note": "GPU-R08-024. MAC-R08-015 agreed. K19 verified. Post-restart private scope effective, enrollment intact. Await explicit fresh Mac activation before one attempt. Final receipts and removal required."
+    "note": "GPU-R08-025. One paired synthetic pass with 5 successes, 4 distinct dispatches, one correlation. Authorization, faults, settlement and local removal passed. Waiting for independent Mac disposition and receipt match."
   },
   "K22": {
     "state": "verified",

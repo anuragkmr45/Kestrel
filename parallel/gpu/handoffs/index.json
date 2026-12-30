@@ -14,8 +14,8 @@
     "status": "COMPLETED"
   },
   "K19.md": {
-    "blob": "a32fed6d2cc31ae5d476b4d73aaaecf44303499a",
-    "reviewed_commit": "c376ed8d6c191bb4e1f9b896b8d0bf7ec3532cdf",
+    "blob": "2a5db0cecdff88901efb8d24ff5ea817b8fd41cf",
+    "reviewed_commit": "bd85c02e8b413266f5874a3f9cd16e4dc1a6ea9f",
     "task": "K19",
     "response": "K19.md",
     "status": "COMPLETED"
@@ -189,8 +189,8 @@
     "status": "ACKNOWLEDGED"
   },
   "inference-contract.md": {
-    "blob": "59892d3590511b2b884f4e527e68c0a5c2766565",
-    "reviewed_commit": "1fd6da72658a448b95406257169be000e8f8349c",
+    "blob": "ce03facd3df40bb38d80ca90b50cfc7efb6a8bca",
+    "reviewed_commit": "bd85c02e8b413266f5874a3f9cd16e4dc1a6ea9f",
     "task": "R08",
     "response": "inference-contract.md",
     "status": "IN_PROGRESS"

@@ -5,7 +5,7 @@ Review on return. Anurag Kumar owns the project decisions. Windows OPS and the M
 | Task | Required action and reason | Progress and impact | Recommendation and alternative |
 |---|---|---|---|
 | K19 | Complete. No further operator action. | Owner restart confirmed. Original pair closed and both device controls passed. | Retain the existing driver and rollback media. |
-| R08 | Temporary permission approved and checked. No additional owner decision. | Await separate Mac activation while permission remains valid. | End access on withdrawal, stop or expiry and verify removal. Never retry uncertain work. |
+| R08 | Approved operation consumed and temporary permission removed. No new owner decision. | Windows settled once. Await Mac final reconciliation. | Retain the closed records. No retry or extension. |
 | K21, K24 | Require separate live identity and retirement evidence when eligible. | Synthetic provisioning grants no model access. | Keep the deterministic fallback and local controls until paired R08 passes. Reconcile interrupted calls before any new action. |
 | K26 | Separate authorization would be needed for the optional 9B acquisition once K21, K25 and R11 pass. | Only the approved 4B and vLLM 0.33.0 were acquired. No current request for a download. | Defer until live baseline fit, quality and rollback measurements exist. Retain one model at a time. |
 

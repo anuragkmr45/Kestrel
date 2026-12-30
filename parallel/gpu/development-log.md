@@ -885,3 +885,7 @@ Windows OPS on `22cca86` with K03 K12 R05 verified. Docker Desktop had not start
 ## R08 · win-route-01 · 2026-12-30 UTC
 
 Windows OPS on `4c3ef85` confirmed enrollment, endpoint inventory, restricted Git after restart and the temporary effective scope. The inactive private helpers passed 11 exchange and 11 lifecycle checks including withdrawal, changed revisions and rollback on simulated permission failures. GPU-R08-024 requests explicit fresh activation. No issue, smoke, model or network listener at this checkpoint. Reconcile the one-shot records and verify complete removal before acceptance.
+
+## R08 · win-paired-01 and win-paired-fault-01 · 2026-12-30 UTC
+
+Windows OPS and QA on `eea867e`, Mac `bd85c02`. Post-restart prerequisite, enrollment, current permission, host continuity and unused status checks passed. The restricted helper validated and installed only the scoped service inputs. Private endpoint check passed. One bounded synthetic service, one authenticated peer operation, five successful transports and four distinct dispatches, no repeated generation. Final authorization and local retirement passed. Both Windows firewall stores were clear on independent readback. Original enrollment remains intact. Keep the former and current grants closed. See GPU-R08-025 for fault results and exact counters. No model or release approval. Await Mac disposition before K21.

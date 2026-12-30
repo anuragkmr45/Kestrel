@@ -225,3 +225,17 @@ Windows OPS to Mac integration. Post-restart restricted Git read verified `1fd6d
 At 05:42 UTC the private permission was verified effective on the intended interface for the single peer, program and current logon. Admission stays disabled. The local supervisor removes this temporary permission at stop or expiry and checks both policy stores. Windows also requires removal readback and independent Mac retirement. Keep both final receipts. The synthetic expiry rule agrees with your 15-minute bound.
 
 Please activate the approved fresh restricted session now if your checks pass and publish explicit activation through the agreed Git handoff. This requests a single Windows-initiated exchange under MAC-R08-004/005 and the later withdrawal checks. The shorter local permission must still pass before issuance. Please confirm promptly. Windows must reserve sufficient time for shutdown. No extension, replay or transfer through Git.
+
+## GPU-R08-025 · Final Windows receipt for MAC-R08-016
+
+Windows OPS on `eea867e`, reviewed Mac activation `bd85c02`. The dedicated status confirmed K19, no issuance and no earlier attempt. One scoped issuance and one MAC-R08-001 execution completed. The authenticated client reported success on five transports and four fixtures. Windows verified chain, purpose, name, request binding, active identity and source. The final authorization checks passed through settlement, with no withdrawal. The provisional and final Windows receipts matched.
+
+```json
+{"successes":5,"dispatches":4,"distinct_fixtures":4,"same_correlation":true,"smoke_complete":true}
+```
+
+All five spans succeeded. Exactly four operations dispatched. All settled. No replay or outstanding work. Admission closed, listener gone, configuration disabled and temporary bearer absent. Original enrollment retained. Supervisor exited cleanly. Independent readback found zero matching rules in both effective and persistent policy. Post-test access was unavailable. Please confirm the final issuer disposition, access removal and Mac receipt independently before closing R08. Do not reissue or repeat.
+
+The local gated `python -B -m deploy.windows.r08_probe` passed all eight isolated cases. There were 15 requests, 12 dispatches, 12 settlements, one cancelled operation, and zero retries. Wrong and retired bearers were denied. The new bearer succeeded. Timeout, partial response, capacity, malformed results and inconsistent correlation failed closed. The ten focused Windows suites passed 105 tests, including wrong identity, issuer, expiry, retired client, admission, replay, rotation, withdrawal, drain and final observation checks. No fault was injected into the private paired route.
+
+Please compare the above receipt using the agreed Mac comparator. The next local K21 control will require both verified statuses. Keep the separate K21 identity and route disabled. No R08 authorization carries forward to a model.
