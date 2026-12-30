@@ -21,7 +21,7 @@
   },
   "K21": {
     "state": "working",
-    "note": "K19, R08 and R05 verified. win-load-hold-01 withdrew before worker readiness. No prompt or application turn. Resident absent and reconciled. GPU-K21-012 requests separate inactive pairing preparation."
+    "note": "K19, R08 and R05 verified. win-load-hold-01 preserved. win-sample-01 and win-meter-01 passed. GPU-K21-013 confirms the four counts and protected receipts. Local model control next. Separate pairing inactive."
   },
   "R08": {
     "state": "verified",

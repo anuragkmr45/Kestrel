@@ -3,15 +3,30 @@ import asyncio
 from contextlib import asynccontextmanager
 from math import ceil, isfinite
 import os
-from time import monotonic_ns
+import subprocess
+from time import monotonic_ns, sleep
 
-from . import bi_sample, runtime_worker
+from . import bi_sample, runtime_log, runtime_worker
 from .gpu_kit import require
 
 MIB = 2**20
 SAMPLE_DEADLINE = 5
 TICKS_PER_MS = 10_000  # GetSystemTimes reports 100 ns across all active CPUs.
 COUNTER_SLACK_MS = 50
+VRAM_FLOOR_MIB = 2048
+RAM_FLOOR = 3 * 1024 * MIB
+
+
+def counter_delta(before, after):
+    """Compare kernel counter time to elapsed host time over exactly the same interval."""
+    ms, cpus, ticks, idle, total, free = after
+    dt, di = ticks - before[2], idle - before[3]
+    elapsed = ms - before[0]
+    require(all(type(x) is int and x >= 0 for x in after)
+            and cpus == before[1] and total == before[4] and free <= total
+            and elapsed > 0 and dt > 0 and 0 <= di <= dt, "invalid_sample_delta")
+    scale = cpus * TICKS_PER_MS
+    return dt, di, elapsed, abs(dt - elapsed * scale) <= COUNTER_SLACK_MS * scale
 
 
 def quantiles(data):
@@ -71,6 +86,7 @@ class ResourcePeaks:
         self.samples = 0
         self.fault = False
         self.pressure = False
+        self.hold_reason = None
         self.total_vram = None
         self.last_device = None
         self.window = None
@@ -93,14 +109,8 @@ class ResourcePeaks:
         require(0 < cpus <= 64 and ticks >= idle and total >= free and vram >= spare
                 and total > 0 and vram > 0 and busy <= 100, "invalid_resource")
         if self.previous:
-            dt, di = ticks - self.previous[2], idle - self.previous[3]
-            # The host read happens before the GPU subprocess. Use the host
-            # timestamp for CPU plausibility, not the later subprocess exit.
-            ms = host[0] - self.previous[0]
-            scale = cpus * TICKS_PER_MS
-            require(cpus == self.previous[1] and total == self.previous[4] and vram == self.total_vram
-                    and now > self.last_ns and ms > 0 and dt > 0 and 0 <= di <= dt
-                    and abs(dt - ms * scale) <= COUNTER_SLACK_MS * scale, "invalid_sample_delta")
+            dt, di, ms, aligned = counter_delta(self.previous, host)
+            require(vram == self.total_vram and now > self.last_ns and aligned, "invalid_sample_delta")
             cpu = 100 * (dt - di) / dt
             self.max_cpu_pct = max(self.max_cpu_pct, cpu)
             # A CPU rate needs two counter samples. The first delta after a
@@ -120,7 +130,7 @@ class ResourcePeaks:
         self.peak_vram = max(self.peak_vram, vram - spare)
         self.peak_gpu = max(self.peak_gpu, busy)
         self.peak_ram = max(self.peak_ram, total - free)
-        self.pressure |= spare < 2048 or free < 3 * 1024 * MIB
+        self.pressure |= spare < VRAM_FLOOR_MIB or free < RAM_FLOOR
         self.samples += 1
         if self.window is not None:
             if began is not None and began < self.window.window_start:
@@ -173,8 +183,25 @@ class ResourcePeaks:
                                             if self.interior_cpu_pct is not None else None))
 
 
-def snapshot():
-    return bi_sample.host(), bi_sample.device(), monotonic_ns()
+def snapshot(previous=None):
+    """Preserve GPU and minimum RAM readings when Windows CPU ticks update in bursts."""
+    host = bi_sample.host()
+    device = bi_sample.device()
+    if previous is not None and device[1] >= VRAM_FLOOR_MIB and host[-1] >= RAM_FLOOR:
+        # Only skew can trigger another local CPU read. Never move the accepted
+        # baseline, repeat the GPU query, or relax the five-second poll deadline.
+        for attempt in range(3):
+            if counter_delta(previous, host)[3]:
+                break
+            if attempt:
+                sleep(COUNTER_SLACK_MS / 1000)
+            later = bi_sample.host()
+            counter_delta(host, later)  # Reject regressions even inside a poll.
+            host = (*later[:-1], min(host[-1], later[-1]))
+            if host[-1] < RAM_FLOOR:
+                break
+    # ResourcePeaks.add always validates the final sample against the baseline.
+    return host, device, monotonic_ns()
 
 
 @asynccontextmanager
@@ -191,11 +218,24 @@ async def monitor(*, required, active=None):
         began = monotonic_ns()
         try:
             async with asyncio.timeout(SAMPLE_DEADLINE):
-                measured.add(*await asyncio.to_thread(snapshot), began=began)
-        except Exception:
+                measured.add(*await asyncio.to_thread(snapshot, measured.previous), began=began)
+        except Exception as exc:
             measured.fault = True
+            if isinstance(exc, (TimeoutError, subprocess.TimeoutExpired)):
+                reason = "sample_timeout"
+            elif isinstance(exc, ValueError) and str(exc) in runtime_log.RESOURCE_ERRORS:
+                reason = str(exc)
+            else:
+                reason = "sample_failed"
+            measured.hold_reason = measured.hold_reason or reason
             if measured.window is not None:
                 measured.window.fault = True
+        if measured.hold_reason is None:
+            if measured.fault:
+                measured.hold_reason = "sample_gap"
+            elif measured.pressure:
+                measured.hold_reason = ("device_memory_pressure" if measured.last_device[1] < VRAM_FLOOR_MIB
+                                        else "host_memory_pressure")
         if (measured.fault or measured.pressure) and active:
             active()
 
@@ -209,10 +249,16 @@ async def monitor(*, required, active=None):
                 break
 
     await read()
-    require(not (required and (measured.fault or measured.pressure)), "initial_pressure")
+    require(not (required and (measured.fault or measured.pressure)), measured.hold_reason or "initial_pressure")
     sampler = asyncio.create_task(sample())
     try:
         yield measured
+    except Exception as exc:
+        # Cleanup may report a nonzero worker exit after the monitor cancelled
+        # startup. Keep the first reason and preserve the full failure chain.
+        if measured.hold_reason is not None:
+            raise ValueError(measured.hold_reason) from exc
+        raise
     finally:
         done.set()
         await sampler

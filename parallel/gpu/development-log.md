@@ -897,3 +897,9 @@ Windows OPS on `caeb833`. Inspected `c468629` through authenticated Git. Compare
 ## K21 · win-load-hold-01 · 2026-12-30 UTC
 
 Windows AI on `ca8f257` with both R08 statuses, K19 and R05 verified. The supervised model_service smoke command matched all 14 files and began loading the isolated GPU worker. The monitor withdrew startup while awaiting readiness. No first prompt, application turn or response. The worker exited with the private receipt open. Confirmed container absence, zero device utilization and 20,169 MiB free. `python -B -m deploy.windows.resident reconcile` confirmed retirement. No Mac action to retry. Preserve the failure and investigate the monitoring trigger. See GPU-K21-012 and the new separate owner authorization. No second channel active.
+
+## K21 · win-sample-01 and win-meter-01 · 2026-12-30 UTC
+
+Windows AI on `afe985c`, Mac `66fc133`. K19, R08 and R05 passed. Reproduced 2 skewed intervals in 187 idle samples. One independent interval advanced 347.656 ms in 295 ms of host time. The same baseline passed at 331 ms. This does not establish the exact cause of win-load-hold-01. Updated metrics, runtime_log and test_startup_watch. A 90-second required monitor collected 311 samples with one extra host read. Peak CPU 26.98%, RAM 10,858 MiB, GPU 0%, VRAM 306 MiB. Worst gap 308.694 ms. Native unittest passed 81. Isolated Python 3.12 verifier passed and 76 focused tests passed with 5 skipped. Keep monitoring required. On regression withdraw and restore the original strict sampling code.
+
+The first disposable CPU meter wrapper had incorrect multiline indentation. Precompiled the corrected script and ran the existing isolated CPU profile with only checked tokenizer files and MAC-K21-006 byte-pinned controls. Four exact round trips. See GPU-K21-013 for counts and protected receipt agreement. No worker, permission or private pairing used. Next run the supervised local smoke.

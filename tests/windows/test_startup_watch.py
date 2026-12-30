@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
-from deploy.windows import benchmark, metrics, model_service, resident, worker_pipe
+from deploy.windows import benchmark, metrics, model_service, resident, runtime_log, worker_pipe
 
 
 def sample(second, *, free=19000):
@@ -45,6 +45,68 @@ class LoadWatch(unittest.IsolatedAsyncioTestCase):
             with self.subTest(ms=stamp, ticks=ticks), self.assertRaisesRegex(ValueError, "invalid_sample_delta"):
                 peaks.add((stamp, 4, ticks, 0, *host[4:]), device, 350_000_000)
             self.assertEqual(peaks.samples, 1)
+
+    def test_only_transient_cpu_clock_skew_can_refresh_a_reading(self):
+        # Real Windows observation. The second counter was read immediately
+        # after the GPU subprocess, still within the same polling interval.
+        base = (0, 16, 160_000_000, 60_000_000, 32 * 1024**3, 20 * 1024**3)
+        first = (295, 16, 215_625_000, 90_000_000, base[4], 18 * 1024**3)
+        second = (331, 16, 219_687_500, 92_000_000, base[4], 21 * 1024**3)
+        device = (20475, 19000, 2)
+        peaks = metrics.ResourcePeaks()
+        peaks.add(base, device, 1)
+        with self.assertRaisesRegex(ValueError, "invalid_sample_delta"):
+            peaks.add(first, device, 295_000_000)
+        with (patch.object(metrics, "monotonic_ns", return_value=331_000_000),
+              patch.object(metrics.bi_sample, "host", side_effect=[first, second]),
+              patch.object(metrics.bi_sample, "device", return_value=device) as gpu):
+            current, sampled, stamp = metrics.snapshot(base)
+        gpu.assert_called_once()
+        self.assertEqual(current, (*second[:-1], first[-1]))
+        self.assertEqual(sampled, device)
+        peaks.add(current, sampled, stamp)
+        self.assertEqual(peaks.samples, 2)
+        self.assertFalse(peaks.fault or peaks.pressure)
+        self.assertAlmostEqual(peaks.max_cpu_pct, 100 * (1 - 32_000_000 / 59_687_500))
+
+    def test_skew_is_bounded_and_a_later_memory_drop_is_never_hidden(self):
+        base = (100, 4, 4_000_000, 1_000_000, 8 * 1024**3, 5 * 1024**3)
+        device = (20475, 19000, 10)
+        samples = [(350 + i * 50, 4, 16_200_000 + i * 2_000_000, 5_000_000, *base[4:]) for i in range(4)]
+        peaks = metrics.ResourcePeaks()
+        peaks.add(base, device, 100_000_000)
+        with (patch.object(metrics.bi_sample, "host", side_effect=samples) as host,
+              patch.object(metrics.bi_sample, "device", return_value=device) as gpu,
+              patch.object(metrics, "sleep") as pause):
+            with self.assertRaisesRegex(ValueError, "invalid_sample_delta"):
+                peaks.add(*metrics.snapshot(base))
+            self.assertEqual((host.call_count, gpu.call_count, pause.call_count), (4, 1, 2))
+        self.assertEqual(peaks.previous, base)
+        low = (400, 4, 16_600_000, 5_000_000, base[-2], metrics.RAM_FLOOR - 1)
+        with (patch.object(metrics.bi_sample, "host", side_effect=[samples[0], low]),
+              patch.object(metrics.bi_sample, "device", return_value=device),
+              patch.object(metrics, "monotonic_ns", return_value=400_000_000)):
+            peaks.add(*metrics.snapshot(base))
+        self.assertTrue(peaks.pressure)
+        self.assertEqual(peaks.peak_ram, low[-2] - low[-1])
+
+    def test_counter_refresh_must_not_mask_discontinuity_or_pressure(self):
+        base = (100, 4, 4_000_000, 1_000_000, 8 * 1024**3, 5 * 1024**3)
+        late = (350, 4, 16_200_000, 5_000_000, *base[4:])
+        device = (20475, 19000, 10)
+        for changed in ((349, *late[1:]), (400, 4, 16_100_000, 5_100_000, *base[4:]),
+                        (400, 4, 16_300_000, 6_000_000, *base[4:]),
+                        (400, 4, 16_300_000, 5_000_000, base[4]+1, base[5])):
+            with (self.subTest(changed=changed), patch.object(metrics.bi_sample, "host", side_effect=[late, changed]),
+                  patch.object(metrics.bi_sample, "device", return_value=device),
+                  self.assertRaisesRegex(ValueError, "invalid_sample_delta")):
+                metrics.snapshot(base)
+        for mem, spare in ((2 * 1024**3, 19000), (base[5], 2047)):
+            with (patch.object(metrics.bi_sample, "host", return_value=(*late[:-1], mem)) as host,
+                  patch.object(metrics.bi_sample, "device", return_value=(20475, spare, 0))):
+                current, actual, _ = metrics.snapshot(base)
+                host.assert_called_once()
+                self.assertEqual((current[-1], actual[1]), (mem, spare))
 
     async def test_only_whole_cpu_intervals_discard_activity_before_a_stage(self):
         peaks = metrics.ResourcePeaks()
@@ -133,6 +195,31 @@ class LoadWatch(unittest.IsolatedAsyncioTestCase):
                         while not watch.held:
                             await asyncio.sleep(0.02)
         self.assertTrue(watch.held and peaks.fault and current.fault)
+
+    async def test_first_monitor_hold_survives_an_unsuccessful_worker_exit(self):
+        base = ((100, 4, 4_000_000, 0, 16 * 1024**3, 8 * 1024**3), (20475, 19000, 0), 100_000_000)
+        host = (350, 4, 14_000_000, 5_000_000, *base[0][4:])
+        sample_ns = 350_000_000
+        for reason, observation in (
+            ("sample_timeout", TimeoutError("private")),
+            ("sample_failed", OSError("private")),
+            ("invalid_sample_delta", (base[0], base[1], sample_ns)),
+            ("sample_gap", (host, base[1], 7_000_000_000)),
+            ("host_memory_pressure", ((*host[:-1], 2 * 1024**3), base[1], sample_ns)),
+            ("device_memory_pressure", (host, (20475, 2047, 80), sample_ns)),
+        ):
+            event = asyncio.Event()
+            with (self.subTest(reason=reason), patch.object(metrics, "os", Mock()) as platform,
+                  patch.object(metrics, "snapshot", side_effect=[base, observation, OSError("private")])):
+                platform.name = "nt"
+                with self.assertRaises(ValueError) as failure:
+                    async with metrics.monitor(required=True, active=event.set) as peaks:
+                        await asyncio.wait_for(event.wait(), 2)
+                        raise ValueError("review_worker_exit")
+                self.assertEqual(runtime_log.outcome(failure.exception), reason)
+                self.assertTrue(peaks.pressure or peaks.fault)
+                self.assertNotIn("private", str(failure.exception))
+                self.assertEqual(str(failure.exception.__cause__), "review_worker_exit")
 
     async def test_resource_windows_share_one_stream_with_no_hidden_gap(self):
         peaks = metrics.ResourcePeaks()

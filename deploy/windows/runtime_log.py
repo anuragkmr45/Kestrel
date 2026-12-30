@@ -20,7 +20,10 @@ ACTIONS = {"cuda_before", "cuda_after", "runtime_cpu", "runtime_device", "fp8_cp
            "model_pair", "model_history", "model_guard", "compose_outage"}
 DEVICE_ERRORS = {"nvml_prestart_fault", "oci_prestart_fault", "gpu_unavailable", "driver_requirement",
                  "device_memory", "docker_failed"}
-OUTCOMES = DEVICE_ERRORS | {"passed", "prerequisites", "restart_required", "pressure", "timeout",
+RESOURCE_ERRORS = {"sample_gap", "sample_timeout", "sample_failed", "invalid_resource",
+                   "invalid_sample_delta", "host_memory_pressure", "device_memory_pressure",
+                   "windows_counters_unavailable", "single_gpu_required", "unsupported_processor_group"}
+OUTCOMES = DEVICE_ERRORS | RESOURCE_ERRORS | {"passed", "prerequisites", "restart_required", "pressure", "timeout",
                             "interrupted", "unavailable", "failed"}
 LOG = "windows-operations-v1.jsonl"
 KEEP = 256
@@ -52,7 +55,7 @@ def outcome(exc):
         return "docker_failed" if exc.cmd and exc.cmd[0] == "docker" else "failed"
     if isinstance(exc, (ValueError, RuntimeError)):
         code = str(exc)
-        if code in DEVICE_ERRORS:
+        if code in DEVICE_ERRORS or code in RESOURCE_ERRORS:
             return code
         if code.startswith("waiting_for ") or code == "review_required":
             return "prerequisites"
