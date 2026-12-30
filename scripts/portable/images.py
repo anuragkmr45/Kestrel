@@ -23,7 +23,7 @@ from scripts.validation.project import ROOT, docker
 from scripts.validation.software import inventory, system_inventory
 
 LOCK = "deploy/docker/releases/mac-0.3.0-arm64.json"
-LOCK_PIN = "0c6c3ab6c3856e610f4343b0ca86bbf826664de65fe9377f3713597f5246fa86"
+LOCK_PIN = "2681d1f50d3db91b14ad37e219869cf7493e920d00bc9289a9e96e0eb162e678"
 USERS = {
     "api": "11001:11001",
     "tests": "11001:11001",
@@ -109,6 +109,7 @@ def release(root=ROOT):
         and doc["web_overlay"]
         == [
             "apps/web/app/page.tsx",
+            "apps/web/lib/api/transport.ts",
             "apps/web/lib/turn-window.ts",
             "apps/web/next.config.ts",
             "deploy/docker/web/server.mjs",

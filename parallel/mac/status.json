@@ -177,7 +177,7 @@
   },
   "K35": {
     "state": "blocked",
-    "note": "ARM64 76 inputs, 24 migrations. 3051ccf browser, mac-mtls-06 rebuilt API and tests. Rerun offline transfer and recovery. K32 K33 clean host, egress and combined recovery required."
+    "note": "MAC-K35-009. 77 inputs and 82 distinct files, seven archives. Same-host restore 80042 ms, rollback 32292 ms. K32 K33 clean host, egress and combined Windows recovery pending."
   },
   "K36": {
     "state": "blocked",

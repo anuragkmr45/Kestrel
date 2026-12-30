@@ -24,6 +24,7 @@ class Release(unittest.TestCase):
         doc = kit.release()
         expected = (
             "apps/web/app/page.tsx",
+            "apps/web/lib/api/transport.ts",
             "apps/web/lib/turn-window.ts",
             "apps/web/next.config.ts",
             "deploy/docker/web/server.mjs",
