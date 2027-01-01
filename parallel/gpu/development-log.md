@@ -1,5 +1,11 @@
 # Windows development log
 
+## I06 - GPU-RELIABILITY-051 - 2027-01-01
+
+Read OWNER-MAIN-20270101. Verified ec66fe9 ancestry, exact origin main aef1526 and unchanged Windows runtime content, then fast-forwarded dev/gpu without discarding work or changing main. Reproduced the historical ownership comparison failure on integrated peer history, corrected only the explicit approved shared anchor, and passed all 31 native Git-backed tests. Mac independently passed the same 31 tests and accepted edd188d. Repository verifier and Docker coordination controls passed, with the expected platform skips.
+
+Prepared the fresh fourth local key/CSR and hash-locked supervisor. No service credentials or authority were issued. Initial cold-start preflight returned before its started marker because the latest boot has two unexpected-shutdown events and no orderly sequence. No model container or network permission was created. Preserved this failed local preflight and all earlier commissioning evidence. Corrected the private check which unnecessarily tied every future boot to the original K19 after boot. Completed-pair ancestry, current orderly restart and the independent resident runtime check remain mandatory. A synthetic clean later boot passed and all six adverse controls held. Actual current boot remains rejected. Source lock verifies after the change. Save before requesting the manual orderly restart; preserve the fresh preparation and unconsumed fourth authorization.
+
 ## I06 - GPU-RELIABILITY-049 - 2027-01-01
 
 Matched MAC-043 and refreshed peer task evidence through the normal exact-tip review. The protected fourth source and empty identity directory passed ACL, SSH identity continuity, private interface and closed-route checks. Compared the supervisor AST with the third release; timing, network restriction, logon and cleanup functions are unchanged. The third retired audit independently reconciled its sole completed proof and no commitment or unresolved work. No new service key or grant created.

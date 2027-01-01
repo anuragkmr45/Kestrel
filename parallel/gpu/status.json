@@ -57,7 +57,7 @@
   },
   "K36": {
     "state": "working",
-    "note": "GPU-049 Jan 1. Fourth preparation approved, inactive candidate ba4d19f. Repository and 1005 full offline tests completed, 976 passed and 29 skipped. Third retirement, empty store, identity continuity and closed route verified. MAC-043 awaits original panel artifacts. No UAC, new service identity or live K36. Preserve original controls; K35 deferred."
+    "note": "GPU-051. Approved main adopted and ownership guard independently reviewed. Fourth local request prepared. Cold-start preflight held before launch on current boot unexpected events. Manual orderly restart needed; no model, permission, issuance, countdown or assessment. Original K19 pair and unused fourth authorization preserved. K35 deferred."
   },
   "K30": {
     "state": "verified",
