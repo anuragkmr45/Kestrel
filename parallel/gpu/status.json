@@ -57,7 +57,7 @@
   },
   "K36": {
     "state": "working",
-    "note": "GPU-069 with MAC-062 at cb49dff. Sixth joint commissioning, epoch2 renewal, browser reopen and application attachment passed. Sole Mac side QA released to unchanged original70 once. Windows supervises the same pinned 4B and permission, no competing requests. Fixed lease 2027-01-01 07:55:12 through 13:55:12 UTC. Await actual assessment outcomes and settled receipt reconciliation. Prior attempts immutable; no accuracy, full-duration or K36 acceptance claim."
+    "note": "GPU-070 with MAC-062 at cb49dff. Sole original70 settled at Windows: 72 complete validated generations including two proofs, zero missing/unsettled/rejected work. Assessment 88766 input and 6699 output tokens; model p50/p95 3677.776/4955.638 ms. Mac correctness report pending. Existing sixth resident and supervision remain active until fixed 2027-01-01 13:55:12 UTC cutoff. No duplicate evaluator, accuracy, full-duration or K36 acceptance claim."
   },
   "K30": {
     "state": "verified",
