@@ -71,9 +71,8 @@ def all_periods(ctx):
 
 def direct_aggregate(text):
     """A reference-free aggregate edit has only one legal operand, the previous one."""
+    text = re.sub(r"\bsummed\s+up\b", "summed", text)
     words = set(word_tokens(text))
-    if {"summed", "up"} <= words:
-        words.remove("up")
     requested = {_AGGREGATIONS[word] for word in words if word in _AGGREGATIONS}
     if len(requested) == 1 and words <= _GLUE | set(_AGGREGATIONS):
         return next(iter(requested))

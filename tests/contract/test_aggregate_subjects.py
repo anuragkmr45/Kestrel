@@ -2,6 +2,7 @@
 
 from unittest import TestCase
 
+from apps.interactive.changes import direct_aggregate
 from apps.interactive.planning import validated_plan
 from apps.interactive.query import Clarify, compile_query
 from tests.contract.test_measures_and_values import check_many
@@ -12,6 +13,14 @@ SCORE = ("c9", "sum")
 
 
 class AggregateSubjects(TestCase):
+    def test_summed_up_particle_must_be_adjacent(self):
+        for phrase in ("summed up", "use summed up"):
+            with self.subTest(phrase=phrase):
+                self.assertEqual(direct_aggregate(phrase), "sum")
+        for phrase in ("up summed", "summed and up", "up use summed", "summed up up"):
+            with self.subTest(phrase=phrase):
+                self.assertIsNone(direct_aggregate(phrase))
+
     def test_renamed_measure_accepts_clear_past_participles_without_weakening_subjects(self):
         names = {"c1": "drawn_kwh", "c3": "station_zone"}
         for wording, operation in (
