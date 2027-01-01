@@ -57,7 +57,7 @@
   },
   "K36": {
     "state": "working",
-    "note": "GPU-072 and QA-032 at 7c8c14f: 39 numerical correct, 30 unnecessary clarifications, one correct refusal; all original coverage gates fail. Seventy assessment generations plus two proofs settled. Sixth same-source service active until 2027-01-01 13:55:12 UTC; renewals continue, no further requests. Isolated revision2 candidate7742eba601cb884 passed 166 focused methods, repository check and CPU tokenizer8 positives/48 negatives. Independent Mac state/SQL review pending. Active source unchanged; no live tuning, new UAC, full-duration or K36 acceptance claim."
+    "note": "GPU-073 acknowledges full Mac7cbc412defb5c983d3ac653443eaad67ab29a10c, v5 runbook and Bridge-caller review. Resumed clean at b8d93ed; existing driver621.47, Docker29.6.2 AMD64, no container, GPU idle. Sixth expired controllers collected: rule removal and worker/listener absent,72 successful dispatches, terminal control_lost; protected retirement audit pending. Exact isolated v5 stack and native tokenizer/grammar review in progress. Prior39/30/1 assessment and all failed coverage gates preserved. No UAC, live model or new assessment yet."
   },
   "K30": {
     "state": "verified",
