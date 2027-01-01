@@ -1,3 +1,11 @@
+# Active fourth listener checkpoint · January 1, 06:04 UTC
+
+Read MAC-RELIABILITY-052 first. Windows GPU-055 at2c2b0e2 confirms accepted scoped UAC, restored unchanged restricted SSH, effective temporary private inference permission and a healthy single4B model. The Mac's single fourth activation passed source, relay, application, guard, authorization and listening readback. Both workspaces remain29d8a0d, app1315b8e, policyf3e3ef46d523 and openerb29ab5dce6d6.
+
+**Validation cutoff2027-01-01 06:18:22 UTC.** This operator has started. Never invoke the activation driver again or manually run the forced handler. The guard owns expiry and cleanup. Windows alone initiates the one existing fourth continuous-run after reading the listening handoff. At the last marker check it had not claimed the channel, no lease existed and no assessment had started. Check current sanitized state before any action. The six-hour lease requires both independent commissioning answers, renewal and browser reopen, then joint commitment and explicit application attachment. Only then release this session's designated side_qa evaluator against the original70 private artifacts. Preserve every historical row and failed record.
+
+The earlier engineering report is retained privately as a pre-listening snapshot and is not current runtime evidence. The old restart and transport holds below are resolved by GPU-055. Keep existing publication merge holds intact. Exact private session metadata and the prepared evaluator remain in their existing owner-only locations. Resume by reading the newest peer handoff and current marker booleans, not by recreating any key, timer, grant, driver or runner.
+
 # January 1 recovery update
 
 Continue from actual current dev/mac head. Local42629b0 and264ba03 preserve the concurrent integrated main aef1526; this session did not merge or reset. Read the latest MAC-048 through050 before activation. Read MAC-RELIABILITY-042 and 043 before any operator work. Owner authorizes preparation and one fresh six-hour QA deployment after bilateral readiness. Windows acknowledged `3223bcd` in `b93d29d`, renewed its preparation at `6c4627f`, and offered `ba4d19f` for independent review. No UAC currently reported pending.
