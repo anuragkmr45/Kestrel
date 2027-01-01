@@ -86,6 +86,37 @@ class OperatorNames(TestCase):
             compile_case(ctx, now, [SUM], [EAST, ("c7", "eq", "IN")])
         self.assertEqual(keep, saved)
 
+    def test_operator_named_value_does_not_capture_preposition_in_follow_up(self):
+        base, fragment = labelled("IN", 'Sum duration for agency "IN"')
+        accepted, _ = compile_case(base, fragment, [SUM], [("c7", "eq", "IN")])
+        saved = {"state": fragment.checkpoint(accepted)}
+
+        # The lower-case preposition shares the old approved value's spelling.
+        # Only the explicit division operand is added; the prior agency filter
+        # remains independently bound in the accepted checkpoint.
+        ctx, current = labelled("IN", "Only East in the division", prior=saved)
+        raw = candidate(ctx, filters=[EAST], measure=SUM, follow_up=True)
+        _, _, follow_up = validated_plan(raw, ctx, current)
+        query = compile_query(ctx, current, follow_up).query
+        self.assertEqual(
+            {(item.column, item.op, ctx.refs()[item.value].label) for item in follow_up.filters},
+            {("c7", "eq", "IN"), ("c3", "eq", "East")},
+        )
+        self.assertIn('t1."agency"', query.sql)
+        self.assertIn('t1."division"', query.sql)
+
+    def test_revoked_member_is_not_restored_from_an_accepted_checkpoint(self):
+        base, fragment = labelled("IN", 'Count claims for agency "IN"')
+        accepted, _ = compile_case(base, fragment, [ROWS], [("c7", "eq", "IN")])
+        saved = {"state": fragment.checkpoint(accepted)}
+
+        with self.assertRaisesRegex(PermissionError, "stale_or_unavailable"):
+            prepare(
+                "Only East",
+                member=[{"name": "New member", "value": "N1", "aliases": []}],
+                prior=saved,
+            )
+
     def test_explicit_or_does_not_disable_other_boolean_guards(self):
         for text in (
             'Sum duration for agency "OR" or East',
