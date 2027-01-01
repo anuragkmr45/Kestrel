@@ -30,6 +30,8 @@ I03/I05/I06 - GPU-072 matches QA-032 at 7c8c14f. Sixth remains active under exis
 
 ## Resume in PowerShell at the repository root
 
+Latest verified candidate implementation: `2921560`, isolated revision2 only. Final restricted fetch remains Mac `7c8c14f`; independent candidate/state/SQL review is pending. Actual native worker and elevated supervisor are still running, effective permission and heartbeat verified, renewal observed through epoch5 with all72 dispatches settled and no additional request. The resident pending marker belongs to this active worker, not an unknown request; never recover or relaunch it while its supervisors remain healthy. Preserve the fixed 13:55:12 UTC expiration and collect final protected retirement evidence afterward. Queue readback: K35 blocked by owner deferral, K36 dependency-ready but operationally held during this service, R14 waits K36. Do not start those competing workloads or duplicate the completed original70. No current UAC is pending. Next review Mac's isolated candidate/state/SQL findings, keeping the deployed sampler unchanged.
+
 ```powershell
 git status --short --branch
 git log -5 --oneline
