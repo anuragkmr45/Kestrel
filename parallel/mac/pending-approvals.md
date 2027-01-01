@@ -17,3 +17,7 @@ Synthetic pilot only. Anurag Kumar has approved D01–D11 development defaults. 
 | K37 and later | Separate pilot disposition, any production access, deployment, expansion or purchase, and any proposed merge require the owner. | No request to initiate any of these operations. | Preserve synthetic-only use and the separate branches. |
 
 The existing publisher resolved both narrowly scoped template and checksum holds. No action needed. No known Mac administrator, new dependency, paid service, firewall, public listener or licensing action is pending. Existing GitHub synchronization remains subject to exact local security checks. A genuine secret or required security policy change would remain held for owner review.
+
+## January 1 fourth QA manual action
+
+I06, Windows OPS and owner. GPU-RELIABILITY-051 at 9953181 reports a failed current-boot preflight with two unexpected events. One manual orderly **Restart** from the Windows Start menu is required before the current resident check and cold start. The original K19 pair remains verified. Preserve the fresh fourth key/CSR and all closed grants; no driver installation, new pair, marker reset or request replay. Mac has no credential, authorization or timer armed. Owner notified once and restart confirmation requested. After a fresh committed Windows acknowledgement, complete the same bounded preflight and report the later concrete UAC before consent. No UAC currently reported pending. All original70 artifacts,69 reference checks and prior results are preserved. This action blocks live commissioning only.
