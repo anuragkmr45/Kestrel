@@ -1,0 +1,29 @@
+--- a/deploy/windows/dynamic_plan.py
++++ b/deploy/windows/dynamic_plan.py
+@@ -23,0 +24 @@
++ALIAS_MAX_BODY = 32768
+@@ -415 +416 @@
+-    require(encode(job.schema) == encode(grammar(job.context, field_aliases=job.field_aliases)))
++    require(encode(job.schema) == encode(grammar(job.context, field_aliases=job.field_aliases, metric_aliases=job.metric_aliases)))
+@@ -519,0 +521,6 @@
++    require(type(payload) is dict)
++    try:
++        request_bytes = len(encode(payload))
++    except (TypeError, ValueError, UnicodeError):
++        raise Rejected("invalid_fields") from None
++    require(request_bytes <= fixture.MAX_BODY, "input_budget")
+@@ -531,0 +539 @@
++                require(request_bytes <= ALIAS_MAX_BODY, "input_budget")
+@@ -540,0 +549 @@
++                require(request_bytes <= ALIAS_MAX_BODY, "input_budget")
+--- a/deploy/windows/resident.py
++++ b/deploy/windows/resident.py
+@@ -254 +254,2 @@
+-                   "deploy/windows/plan_constraints.py")
++                   "deploy/windows/plan_constraints.py", "deploy/windows/alias_context_v4.py",
++                   "deploy/windows/alias_context_v5.py")
+--- a/deploy/windows/schema_probe.py
++++ b/deploy/windows/schema_probe.py
+@@ -131 +131 @@
+-                        "plan_constraints", "plan_periods")
++                        "plan_constraints", "plan_periods", "alias_context_v4", "alias_context_v5")

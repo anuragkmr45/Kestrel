@@ -1,0 +1,28 @@
+{
+  "files": {
+    "deploy/windows/dynamic_plan.py": {
+      "before_sha256": "444580a1ba30af5fd58c88628ef6dc6628a3e095413ee71f028350d797317e9e",
+      "after_sha256": "62b827d9cf5b62463f345f413c7849a9a206a96b46410a7e4c59a6a032bdb0f3"
+    },
+    "deploy/windows/resident.py": {
+      "before_sha256": "6746c817a30a565857947ea89ac8d96d2929f32c5cd38da2fc35cd08199d0d17",
+      "after_sha256": "295d9820d7731a07f722382e1cd50e0bbdf6b5a85c05b291a064153e2824606d"
+    },
+    "deploy/windows/schema_probe.py": {
+      "before_sha256": "297fb4cb87d31d9e13807d06537729933518a0bdf5b2ce5a369f0efee9c5a1e4",
+      "after_sha256": "717a6925d7b36bd9974fc9292b886bbdbe73541c59c6555942cf8263bd4f1d1c"
+    }
+  },
+  "policy_files": {
+    "deploy/windows/catalogue_scope.py": "17dda6352090d8b855f1f267247fd439a4180ac4ed06f0130d0901b6b0f176bc",
+    "deploy/windows/alias_context_v4.py": "b47cb3a574842ef4dfdd8d1c278ae13aac0623b7335c60516e7d21b67477578f",
+    "deploy/windows/alias_context_v5.py": "0e23bf6d0a938d54186132ff8c2b4f4d6e107102a48d47546c8e2a807719f87d",
+    "deploy/windows/proposal.py": "63c8de5ba3e033e239cf02a52172277d489174f75fc63a3909166d67355ed742",
+    "deploy/windows/plan_labels.py": "1d5da0cd7b09d2293dee704dd906c8e498c6412920e97b5415aee07fffc2d979",
+    "deploy/windows/plan_periods.py": "96b35c0f33c493fa21aad988f39db72c051331bb82b68b785e314f4c7516dd72",
+    "deploy/windows/plan_constraints.py": "4c95a49b2b1447c4e6950f168451df50192c480b9ae8b0c766c579bd3bb4d174",
+    "deploy/windows/dynamic_plan.py": "62b827d9cf5b62463f345f413c7849a9a206a96b46410a7e4c59a6a032bdb0f3"
+  },
+  "policy_sha256": "2094dd5ccfc46af8c79fedda052d89e6466676b0e31812e99cd7764a9b983083",
+  "patch_sha256": "50c2d9c96a77e2d510b5a4a3a2160aaa0ac9e8a00df6f2d9feea126a39a1068e"
+}

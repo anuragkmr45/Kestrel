@@ -57,7 +57,7 @@
   },
   "K36": {
     "state": "working",
-    "note": "GPU-073 acknowledges full Mac7cbc412defb5c983d3ac653443eaad67ab29a10c, v5 runbook and Bridge-caller review. Resumed clean at b8d93ed; existing driver621.47, Docker29.6.2 AMD64, no container, GPU idle. Sixth expired controllers collected: rule removal and worker/listener absent,72 successful dispatches, terminal control_lost; protected retirement audit pending. Exact isolated v5 stack and native tokenizer/grammar review in progress. Prior39/30/1 assessment and all failed coverage gates preserved. No UAC, live model or new assessment yet."
+    "note": "GPU-075: exact Mac7cbc412 v5/caller stack plus isolated native corrections2094dd5ccfc46 passed repository verification,72 targeted source tests and actual CPU tokenizer/SDK controls17 positives/17 negatives. Byte and component budgets preserved; two dense maximum profiles safely held. Independent Mac coupled-source/SQL review pending. Sixth protected retirement closed/reconciled72 dispatches34 epochs, no missing work, terminal control_lost. Prior39/30/1 assessment immutable. No live model, fresh credential, UAC or new assessment yet."
   },
   "K30": {
     "state": "verified",
