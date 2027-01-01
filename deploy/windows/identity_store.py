@@ -87,7 +87,8 @@ TRIALS = {"K24": "interruption-service", "K25": "comparison-service", "K32": "br
           "CONTINUOUS": "resident-4b", "RENEWED": "renewed-4b", "GUARDED": "guarded-4b",
           "RELIABILITY": "reliability-4b", "RELIABILITY-ATTENDED": "reliability-attended-4b",
           "RELIABILITY-SECOND": "reliability-second-4b", "RELIABILITY-THIRD": "reliability-third-4b",
-          "RELIABILITY-FOURTH": "reliability-fourth-4b", "RELIABILITY-FIFTH": "reliability-fifth-4b"}
+          "RELIABILITY-FOURTH": "reliability-fourth-4b", "RELIABILITY-FIFTH": "reliability-fifth-4b",
+          "RELIABILITY-SIXTH": "reliability-sixth-4b"}
 PREVIOUS = {"K24": (None,), "K25": (None, "K24"), "K32": (None, "K24", "K25"),
             "K36": (None, "K24", "K25", "K32"), "K36-fault": (None, "K24", "K25", "K32", "K36"),
             "HUMAN": (None, "K24", "K25", "K32"), "DYNAMIC": (None, "K24", "K25", "K32"),
@@ -109,12 +110,15 @@ PREVIOUS["RELIABILITY-THIRD"] = PREVIOUS["RELIABILITY-SECOND"] + ("RELIABILITY-S
 PREVIOUS["RELIABILITY-FOURTH"] = PREVIOUS["RELIABILITY-THIRD"] + ("RELIABILITY-THIRD",)
 # Corrected replacement has independent authority after fourth pre-issuance retirement.
 PREVIOUS["RELIABILITY-FIFTH"] = PREVIOUS["RELIABILITY-FOURTH"] + ("RELIABILITY-FOURTH",)
+# Fresh preparation after jointly proven empty fifth retirement; no marker reuse.
+PREVIOUS["RELIABILITY-SIXTH"] = PREVIOUS["RELIABILITY-FIFTH"] + ("RELIABILITY-FIFTH",)
 # Independent supervised enrollments. A terminated proof is never reopened as a personal session.
 CATALOGUE = ("DYNAMIC", "REVIEW", "PERSONAL")
 INTERACTIVE = ("HUMAN", *CATALOGUE)
 # The renewable service must never be selected by a single-window launcher.
 RESIDENT_STORES = ("CONTINUOUS", "RENEWED", "GUARDED", "RELIABILITY", "RELIABILITY-ATTENDED",
-                   "RELIABILITY-SECOND", "RELIABILITY-THIRD", "RELIABILITY-FOURTH", "RELIABILITY-FIFTH")
+                   "RELIABILITY-SECOND", "RELIABILITY-THIRD", "RELIABILITY-FOURTH", "RELIABILITY-FIFTH",
+                   "RELIABILITY-SIXTH")
 HUMAN_STORES = (*INTERACTIVE, *RESIDENT_STORES)
 
 
