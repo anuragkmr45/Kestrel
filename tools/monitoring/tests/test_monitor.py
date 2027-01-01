@@ -1,5 +1,6 @@
 import fcntl
 import json
+import subprocess
 import sys
 import unittest
 from copy import deepcopy
@@ -10,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from unittest.mock import patch
 
 import monitor
+import peer_status
 from dependency_tracker import (
     case_pins,
     cases,
@@ -214,6 +216,45 @@ class Accounting(unittest.TestCase):
         self.assertEqual(freshness(3600, True, True, False), "investigate handoffs")
         self.assertIn("verify activity", freshness(5400, True, True, True))
 
+    def test_reviewed_interactive_evidence_does_not_enter_pilot_accounting(self):
+        raw = (Path(__file__).resolve().parents[3] / "parallel/mac/cases.csv").read_text()
+        header, *records = raw.splitlines()
+        record = next(row for row in records if row.startswith("I03,"))
+        isolated = header + "\n" + record + "\n"
+        self.assertEqual(owned_runs("mac", {}, isolated), {})
+        for altered in (
+            isolated.replace("I03,", "I04,"),
+            isolated.replace("jan1-fourth-review", "jan1-unreviewed"),
+            isolated.replace("Fresh live commissioning pending.", "Live verified."),
+        ):
+            with self.subTest(altered=altered[-90:]), self.assertRaises(ValueError):
+                owned_runs("mac", {}, altered)
+        with self.assertRaises(ValueError):
+            owned_runs("gpu", {}, isolated)
+
+    def test_interactive_incident_remains_visible_without_pilot_credit(self):
+        raw = "case_id,run_id,verdict,unexpected_effects,expected_result_ref,observed_result_ref\nI03,isolated,PASS,1,a,b\n"
+        self.assertEqual(critical_effects(raw), {("I03", "isolated")})
+        with self.assertRaises(ValueError):
+            owned_runs("mac", {}, raw)
+
+    def test_separate_review_rejects_incidents_and_changed_history(self):
+        raw = (Path(__file__).resolve().parents[3] / "parallel/mac/cases.csv").read_text()
+        header, *records = raw.splitlines()
+        record = next(row for row in records if row.startswith("I03,"))
+        isolated = header + "\n" + record + "\n"
+        extra = record.replace("jan1-fourth-review", "unreviewed-run")
+        for altered in (
+            isolated.replace(",0,,,,,,,PASS isolated review", ",1,,,,,,,PASS isolated review"),
+            isolated.replace("PASS isolated review", "FAIL isolated review"),
+            header + "\n" + extra + "\n" + record + "\n",
+            isolated + extra + "\n",
+            isolated + record + "\n",
+        ):
+            self.assertNotEqual(altered, isolated)
+            with self.subTest(altered=altered[-90:]), self.assertRaises(ValueError):
+                owned_runs("mac", {}, altered)
+
     def test_atomic(self):
         with TemporaryDirectory() as d:
             p = Path(d) / "status"
@@ -313,3 +354,44 @@ class Network(unittest.TestCase):
         d, error = self.sync(paths="parallel/gpu/handoffs/never-execute.sh")
         self.assertFalse(error)
         self.assertEqual(d["sha"], "new")
+
+
+class IntegratedOwnership(unittest.TestCase):
+    def test_only_exact_bilateral_integration_changes_the_ownership_base(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def run(*args):
+                return subprocess.run(
+                    ["git", *args], cwd=root, check=True, capture_output=True, text=True
+                ).stdout.strip()
+
+            run("init", "-q")
+            run("config", "user.name", "Synthetic test")
+            run("config", "user.email", "test@example.invalid")
+            (root / "baseline").write_text("synthetic\n")
+            run("add", ".")
+            run("commit", "-qm", "baseline")
+            baseline = run("rev-parse", "HEAD")
+            (root / "src").mkdir()
+            (root / "src/app.py").write_text("approved integration\n")
+            run("add", ".")
+            run("commit", "-qm", "approved integration")
+            integrated = run("rev-parse", "HEAD")
+            with patch.object(peer_status, "INTEGRATED_BASELINE", integrated):
+                self.assertEqual(
+                    peer_status.ownership_base(integrated, integrated, baseline, run), integrated
+                )
+                self.assertEqual(
+                    peer_status.ownership_base(baseline, integrated, baseline, run), baseline
+                )
+                self.assertEqual(
+                    peer_status.ownership_base(integrated, baseline, baseline, run), baseline
+                )
+                (root / "src/app.py").write_text("later unreviewed change\n")
+                run("add", ".")
+                run("commit", "-qm", "later peer edit")
+                changed = run("rev-parse", "HEAD")
+                selected = peer_status.ownership_base(changed, changed, baseline, run)
+                self.assertEqual(selected, integrated)
+                self.assertEqual(run("diff", "--name-only", selected, changed), "src/app.py")

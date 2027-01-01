@@ -9,6 +9,15 @@ ROOT = Path(__file__).resolve().parents[2]
 REF = "refs/remotes/peer/dev/gpu"
 BRANCH = "refs/heads/dev/gpu"
 GPU = ("parallel/gpu/", "docs/windows/", "deploy/windows/", "tests/windows/")
+INTEGRATED_BASELINE = "aef1526b8e945612ecde47749e832f494ede97f0"
+
+# Reviewed extension evidence is retained but never enters the 60-task denominator.
+SEPARATE_REVIEWS = {
+    ("mac", "I03"): (
+        "jan1-fourth-review",
+        "bd639ca9548d2a063feffafad209dd4dd8c656901247c5679b1fc88c732c7a05",
+    ),
+}
 
 
 # These exact independent reviews confer no ownership or task credit.
@@ -57,6 +66,10 @@ def owned_runs(host, rows, raw):
     runs = cases(raw)
     pins = case_pins(raw)
     for task in list(runs):
+        separate = SEPARATE_REVIEWS.get((host, task))
+        if task not in rows and separate == (runs[task][0], pins[task]) and runs[task][1]:
+            del runs[task]
+            continue
         if task in rows and host in rows[task]["owners"]:
             continue
         review = INDEPENDENT_REVIEWS.get((host, task))
@@ -65,6 +78,16 @@ def owned_runs(host, rows, raw):
             continue
         raise ValueError("unexpected case owner")
     return runs
+
+
+def ownership_base(local, peer, original, run=git):
+    """Only the exact owner-approved bilateral integration supersedes the old base."""
+    try:
+        for ref in (local, peer):
+            run("merge-base", "--is-ancestor", INTEGRATED_BASELINE, ref)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return original
+    return INTEGRATED_BASELINE
 
 
 def snapshot(ref, host, rows):
@@ -110,7 +133,8 @@ def synchronize(previous, review, rows, run=git, inspect=snapshot):
         step = "ancestry or ownership"
         run("merge-base", "--is-ancestor", previous.get("sha", review["peer"]), ref)
         run("merge-base", "--is-ancestor", review["peer"], ref)
-        paths = run("diff", "--name-only", "--no-renames", review["base"], ref).splitlines()
+        base = ownership_base(run("rev-parse", "refs/heads/dev/mac"), ref, review["base"], run)
+        paths = run("diff", "--name-only", "--no-renames", base, ref).splitlines()
         if any(not p.startswith(GPU) for p in paths):
             raise ValueError("scope deviation")
         step = "evidence"
