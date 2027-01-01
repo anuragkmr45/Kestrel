@@ -17,7 +17,7 @@
   },
   "K04": {
     "state": "verified",
-    "note": "K01 and D08. eval/sales/v1 frozen with T1–T7, fresh, regional and edit pairs. checks/journey.py and 15 mutation cases passed. Application and live evidence remain separate."
+    "note": "K01 and D08. eval/sales/v1 frozen with T1\u2013T7, fresh, regional and edit pairs. checks/journey.py and 15 mutation cases passed. Application and live evidence remain separate."
   },
   "K05": {
     "state": "verified",
@@ -117,7 +117,7 @@
   },
   "R08": {
     "state": "verified",
-    "note": "MAC-R08-018 and GPU-R08-025. Joint receipts matched after one authenticated exchange. Five transports, four distinct settled dispatches, same correlation. Negative cases passed. Both sides retired access and confirmed removal."
+    "note": "MAC-R08-018 and GPU-R08-025. Joint receipts matched after one authenticated exchange. Five transports, four distinct settled dispatches, same correlation. Negative cases passed. Both sides retired access and confirmed removal. January 1 GPU-046/047 acknowledgement at 6c4627f reviewed. Qualification evidence retained. Separate fresh interactive QA requires commissioning and attachment under MAC-042."
   },
   "R11": {
     "state": "verified",
@@ -125,7 +125,7 @@
   },
   "K23": {
     "state": "verified",
-    "note": "MAC-K23-011 and GPU-K23-011 at a6712b3. 900/900 saved fields, 981/981 live proposal fields, 109 positions, six controls. Retain the original hold and R11."
+    "note": "MAC-K23-011 and GPU-K23-011 at a6712b3. 900/900 saved fields, 981/981 live proposal fields, 109 positions, six controls. Retain the original hold and R11. January 1 GPU-046/047 acknowledgement at 6c4627f reviewed. Qualification evidence retained. Separate fresh interactive QA requires commissioning and attachment under MAC-042."
   },
   "R09": {
     "state": "verified",
@@ -161,7 +161,7 @@
   },
   "K32": {
     "state": "verified",
-    "note": "MAC-K32-015 accepted GPU-K32-015 at 3ec0540. T1–T7, 15/15, separate real 4B correction 350/180, private closure, both retirements and all five R13 deployments."
+    "note": "MAC-K32-015 accepted GPU-K32-015 at 3ec0540. T1\u2013T7, 15/15, separate real 4B correction 350/180, private closure, both retirements and all five R13 deployments. January 1 GPU-046/047 acknowledgement at 6c4627f reviewed. Qualification evidence retained. Separate fresh interactive QA requires commissioning and attachment under MAC-042."
   },
   "K33": {
     "state": "verified",
