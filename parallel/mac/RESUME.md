@@ -1,3 +1,9 @@
+# Latest operational checkpoint
+
+The one replacement approval is recorded at adbf1a4. Fifth preparation remains unarmed. Windows latest reviewed 67f7be7 has not yet acknowledged the replacement; no concrete new UAC is reported. Read MAC-056/057 before activation.
+
+Existing progress monitor restored at cb3f9d9 after a reproduced extension-ledger failure. Thirty-eight tests and repository verification passed with independent review. The installed existing job completed exit0 with a current restricted fetch,60 original tasks and 47/52 pilot verified. IS-064 is resolved; no application, task-credit or publication policy change. Existing publisher still holds both development branches for merge review while synchronizing the Git relay.
+
 # Approved fifth replacement, prepared and unarmed · January 1
 
 Read MAC-RELIABILITY-054/055 and the latest Windows handoff. Owner explicitly approved one replacement six-hour QA deployment after the retired fourth attempt. Do not ask for that same authorization again. Fifth source, proposed one-use authorization and sole-evaluator preparation are separate from all fourth records. No fifth credential, timer, installed authorization, guard, listener or assessment exists.
