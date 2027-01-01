@@ -11,11 +11,11 @@ from tests.contract.test_obligations import candidate, prepare
 
 class MemberProjection(TestCase):
     def test_fuzzy_name_with_two_plausible_members_requires_clarification(self):
-        members = [
+        same_field = [
             {"name": "Marlo", "value": "M1", "aliases": []},
             {"name": "Mallow", "value": "M2", "aliases": []},
         ]
-        ctx, fragment = prepare("Count claims for Mallo", member=members)
+        ctx, fragment = prepare("Count claims for Mallo", member=same_field)
         self.assertTrue(fragment.ambiguous)
         self.assertFalse(ctx.values)
 
@@ -25,11 +25,43 @@ class MemberProjection(TestCase):
             validated_plan(raw, ctx, fragment)
 
         # Exact, unique names remain supported.
-        ctx, fragment = prepare("Count claims for Mallow", member=members)
+        ctx, fragment = prepare("Count claims for Mallow", member=same_field)
         self.assertFalse(fragment.ambiguous)
         self.assertEqual([value.label for value in ctx.values], ["Mallow"])
         raw = candidate(ctx, measure=("t1", "count"), filters=[("c7", "eq", "Mallow")])
         compile_query(*validated_plan(raw, ctx, fragment))
+
+        # Different fields can be disambiguated by an explicit whole-field
+        # qualifier, while an unqualified request and a wrong-field proposal
+        # still clarify under independent Mac validation.
+        cross_field = {
+            "c7": [{"name": "Marlo", "value": "M1", "aliases": []}],
+            "c3": [{"name": "Mallow", "value": "M2", "aliases": []}],
+        }
+        ctx, fragment = prepare("Count claims for Mallo", members_by_column=cross_field)
+        self.assertFalse(fragment.ambiguous)
+        self.assertEqual({value.label for value in ctx.values}, {"Marlo", "Mallow"})
+        raw = candidate(ctx, measure=("t1", "count"), filters=[("c7", "eq", "Marlo")])
+        with self.assertRaises(Clarify):
+            validated_plan(raw, ctx, fragment)
+        raw = candidate(
+            ctx,
+            measure=("t1", "count"),
+            filters=[("c7", "eq", "Marlo"), ("c3", "eq", "Mallow")],
+        )
+        with self.assertRaises(Clarify):
+            validated_plan(raw, ctx, fragment)
+
+        ctx, fragment = prepare("Count claims where agency is Mallo", members_by_column=cross_field)
+        raw = candidate(ctx, measure=("t1", "count"), filters=[("c7", "eq", "Marlo")])
+        compile_query(*validated_plan(raw, ctx, fragment))
+        ctx, fragment = prepare("Count claims where division is Mallo", members_by_column=cross_field)
+        raw = candidate(ctx, measure=("t1", "count"), filters=[("c3", "eq", "Mallow")])
+        compile_query(*validated_plan(raw, ctx, fragment))
+        ctx, fragment = prepare("Count claims where agency is Mallo", members_by_column=cross_field)
+        raw = candidate(ctx, measure=("t1", "count"), filters=[("c3", "eq", "Mallow")])
+        with self.assertRaises(Clarify):
+            validated_plan(raw, ctx, fragment)
 
     def test_hints_are_normalized_and_bounded_without_inflecting_names(self):
         candidates = member_hints("Count tickets for D’Álva-South and Hill Grove_6 in 2035")

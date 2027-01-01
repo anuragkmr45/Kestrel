@@ -12,7 +12,7 @@ from apps.interactive.wire import Column, Context, Table
 from tests.contract.test_interactive import context, plan
 
 
-def prepare(text, *, member=None, prior=None):
+def prepare(text, *, member=None, members_by_column=None, prior=None):
     columns = []
     details = {}
     for index, (name, dtype, aliases, values) in enumerate(
@@ -32,7 +32,9 @@ def prepare(text, *, member=None, prior=None):
         key = f"c{index}"
         numeric = dtype in ("number", "integer")
         extra = {"currency": "tender"} if index == 1 else {}
-        if index == 7:
+        if members_by_column and key in members_by_column:
+            extra["members"] = members_by_column[key]
+        elif index == 7:
             extra["members"] = (
                 member
                 if member is not None
