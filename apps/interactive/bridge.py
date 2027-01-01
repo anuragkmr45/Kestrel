@@ -9,6 +9,7 @@ from uuid import UUID
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from apps.interactive.alias_projection_v5 import bridge_payload as model_payload_v5
 from apps.interactive.catalogue import permit, source
 from apps.interactive.context import context
 from apps.interactive.install import operator_id, profile
@@ -46,6 +47,7 @@ class Bridge:
         self.count = 0
         self.actor = None
         self.pending = None
+        self.pending_snapshot = None
         self.cancel = Cancellation()
         with transaction(control) as c:
             self.owner = operator_id(c)
@@ -118,7 +120,7 @@ class Bridge:
             )
         try:
             self.pending = context(self.pool, self.warehouse, self.actor, row)
-            payload = self.pending[0].payload().decode()
+            payload = self.model_payload()
         except ValueError:
             return self.skip("failed")
         if not self.transition("preparing", "probing"):
@@ -128,6 +130,17 @@ class Bridge:
             "correlation": str(row["correlation_id"]),
             "payload": payload,
         }
+
+    def model_payload(self):
+        """Serialize only the bounded model view; retain original Mac request and Fragment."""
+        permit(self.pending and len(self.pending) == 2)
+        request, fragment = self.pending
+        envelope = model_payload_v5(request, fragment)
+        trusted = getattr(getattr(fragment.access, "release", None), "hex", None)
+        if type(trusted) is not str or envelope.expected_snapshot != request.snapshot or trusted != request.snapshot:
+            raise ValueError("alias_bridge_snapshot")
+        self.pending_snapshot = envelope.expected_snapshot
+        return envelope.body.decode("utf-8")
 
     def transition(self, old, new):
         source(self.warehouse, self.actor, self.claim)
@@ -154,7 +167,8 @@ class Bridge:
         return {"event": "active" if active and active[0] else "cancel"}
 
     def dispatch(self):
-        permit(self.claim and self.pending)
+        permit(self.claim and self.pending and self.pending_snapshot == self.pending[0].snapshot
+               and self.pending_snapshot == self.pending[1].access.release.hex)
         if not self.transition("probing", "generating"):
             return self.stop("cancelled")
         self.count += 1
@@ -194,7 +208,9 @@ class Bridge:
         if not ok:
             return self.stop("cancelled")
         # A context change invalidates even an otherwise valid model reply.
-        permit(context(self.pool, self.warehouse, self.actor, self.claim) == self.pending)
+        current = context(self.pool, self.warehouse, self.actor, self.claim)
+        permit(current == self.pending and self.pending_snapshot == request.snapshot
+               and self.pending_snapshot == current[1].access.release.hex)
         result = answer(
             proposal,
             request,
@@ -232,6 +248,7 @@ class Bridge:
 
     def clear(self):
         self.pending = None
+        self.pending_snapshot = None
         self.actor = None
         self.claim = None
 
