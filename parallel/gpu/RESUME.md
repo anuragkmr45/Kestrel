@@ -26,7 +26,7 @@ Keep the previous CPU controls separate from K25 and future live K36. A ten-posi
 
 K25 verified 2ac1408 with Mac 6d778db. Joint K32 verified 3ec0540 with Mac 10c129e. Joint K34 verified 4f61943 with Mac 1df3bf0. GPU-K26-004 verified the 9B no-go and 4B return on 6b5a4ff. Never replay P02, restart the challenger or repeat the rollback. Preserve both snapshots. No competing GPU work during the human workspace.
 
-I03/I05/I06 · RELIABILITY-THIRD retired before commitment. GPU-044 and MAC-038 matched one settled clarification at 16:07:18 UTC and zero assessment turns. No authorized restart. GPU-045 proposes a narrow source fix for review on the inactive candidate. Verify against MAC-039 and 1614aad. Preserve prior results, closed authorities, original proof and panel. K35 deferred. No K36 or R14 without separate coordinated readiness.
+I03/I05/I06 - Resumed 2027-01-01, GPU-046 acknowledges OWNER-RESUME-20270101 and QA-RESUME at 3223bcd. Qualified-source candidate 3c79f82 / policy 9b530393d95d passed verifier and 159 focused Docker checks. MAC-040 independently accepted it; app 1315b8e proposed. Recovered the completed ten-position local GPU check, 9/10 correct, one query failure, both follow-ups correct, retired. Do not rerun it or the 70 panel. Docker running, model and private listener absent. Mac status freshness and current deployment gates pending. No active grant or UAC. Keep K35 deferred and all prior grants closed. Next inspect Mac acknowledgement, refresh reviewed evidence through the existing coordination check when eligible, then prepare only the separately approved operation.
 
 ## Resume in PowerShell at the repository root
 

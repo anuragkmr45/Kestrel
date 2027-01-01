@@ -57,7 +57,7 @@
   },
   "K36": {
     "state": "working",
-    "note": "GPU-K36-012 full and prefix CPU checks passed. MAC-K36-009. Both live grants require a new Mac idle notice after human testing, separate effective UAC and activation. Retain the earlier breach."
+    "note": "GPU-046 resumed Jan 1. Fixed baseline and 159 focused checks passed; no active model or private listener. MAC-040 and QA-RESUME accept qualified-source compatibility. Preserve GPU-K36-012. Live K36 remains pending current Mac evidence, exclusive resources, separate effective permission and activation. K35 deferred."
   },
   "K30": {
     "state": "verified",
