@@ -1,5 +1,11 @@
 # Windows development log
 
+## I06 - GPU-RELIABILITY-058 and 059 - 2027-01-01
+
+Acknowledged 0e23e9b, 1346df4 and current ea5c61c immediately in 083864e. MAC-054 through 057 and the direct owner instruction approve one corrected fifth six-hour QA deployment. Cleared the outdated wait without asking for the same approval. Reviewed issuer-exclusive directory creation, duplicate rejection and strict stable-source reads. Original panel, references and sole evaluator remain outside Windows product code.
+
+Reproduced unsupported fifth scope, then extended the fixed allowlist, predecessor and alternate-store retirement checks with matching tests and PowerShell selector. Offline Docker Python 3.12 verifier and 67 targeted tests completed, 66 passed and one skipped. Private source compilation caught a size-bound excess before any enrollment or authority. Compacted the added fourth-retirement block without changing the cap; all eight files and ACLs then passed. Fourth records and source remain unchanged. Current boot, prior retirement, empty fresh store, provisioning identity and closed-route checks passed. No new key, token, permission, model or countdown. Continue with fresh request and supervisor, then exact current source/readiness before the new UAC. No rollback of history or retired access.
+
 ## I06 - GPU-RELIABILITY-052 through 057 - 2027-01-01
 
 After the owner's orderly Restart, verified completed historical qualification, a later orderly boot and zero current-boot unexpected events. Started existing Docker Desktop and preserved the fourth request. Readiness, source locks, identity continuity and exact read-only worker/model mounts passed. The current-boot runtime check and one 4B cold start passed, with 158642 ms startup and 155493 ms load. Source and sampler pins remained unchanged.
