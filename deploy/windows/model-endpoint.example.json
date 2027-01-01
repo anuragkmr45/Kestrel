@@ -1,0 +1,8 @@
+{
+  "enabled": false,
+  "protocol": "MAC-K21-002",
+  "address": null,
+  "source": null,
+  "port": null,
+  "worker": "model-worker.test"
+}

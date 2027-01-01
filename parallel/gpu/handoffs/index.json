@@ -1,0 +1,205 @@
+{
+  "K03.md": {
+    "blob": "737b4068ae88553336e16ec5a7fc4644bf8b3e47",
+    "reviewed_commit": "07912b2b817af096a788848bcf43b1c6257a5141",
+    "task": "K03",
+    "response": "K03.md",
+    "status": "COMPLETED"
+  },
+  "K12.md": {
+    "blob": "2dbf8cb47dc426cf574d775221322996010a77d8",
+    "reviewed_commit": "e4f8a1b0854c8292c7b0291c19f4d84fed31dd59",
+    "task": "K12",
+    "response": "K12.md",
+    "status": "COMPLETED"
+  },
+  "K19.md": {
+    "blob": "2a5db0cecdff88901efb8d24ff5ea817b8fd41cf",
+    "reviewed_commit": "bd85c02e8b413266f5874a3f9cd16e4dc1a6ea9f",
+    "task": "K19",
+    "response": "K19.md",
+    "status": "COMPLETED"
+  },
+  "K21.md": {
+    "blob": "f6318dc72040079e34b8f6c19d97c64452540222",
+    "reviewed_commit": "cfbbcc4d1faab4636b00b52118ba74fe0eabbc92",
+    "task": "K21",
+    "response": "K21.md",
+    "status": "COMPLETED"
+  },
+  "K22.md": {
+    "blob": "508c6f0dcf10a98a9dff1d7d6153a10ca593a899",
+    "reviewed_commit": "d6a80f765cb00c7bc321ad52bdf6abff94d72262",
+    "task": "K22",
+    "response": "K22.md",
+    "status": "COMPLETED"
+  },
+  "K23.md": {
+    "blob": "e5d747e9259789762aea63e4ed73e167ef4ebd1e",
+    "reviewed_commit": "bb754d99c519da5bca4eddf6081ce201af6e5909",
+    "task": "K23",
+    "response": "K23.md",
+    "status": "COMPLETED"
+  },
+  "K24.md": {
+    "blob": "c00ac33b2f3e7fe8cf513e83d75df965b8629d9a",
+    "reviewed_commit": "2f6da5e9ad7202fc249232586ca021e58484237f",
+    "task": "K24",
+    "response": "K24.md",
+    "status": "COMPLETED"
+  },
+  "K25.md": {
+    "blob": "6577ad376f0be4a80a29a9cbaa592ff3b4157cae",
+    "reviewed_commit": "6d778db6671e0c142c8012948ea36534fa77de00",
+    "task": "K25",
+    "response": "K25.md",
+    "status": "COMPLETED"
+  },
+  "K27.md": {
+    "blob": "428f4eb07725cf7bc3560ac37c26178654d4905e",
+    "reviewed_commit": "d925eaf50d33f317bc7daf547909144cf8920a27",
+    "task": "K27",
+    "response": "K27.md",
+    "status": "COMPLETED"
+  },
+  "K28.md": {
+    "blob": "a05302cb267179fe7767791638c17682617e0b40",
+    "reviewed_commit": "5c81d5c7aceb2e7a8a8bf4dff59fd518373d2117",
+    "task": "K28",
+    "response": "K28.md",
+    "status": "COMPLETED"
+  },
+  "K29.md": {
+    "blob": "2cbc60daf23a4f6e01271f0c2b20ec7a2b8b699f",
+    "reviewed_commit": "0bb33117956eea62a8453b3435b7cbbf4b5c8fd8",
+    "task": "K29",
+    "response": "K29.md",
+    "status": "COMPLETED"
+  },
+  "K30.md": {
+    "blob": "82329f77187bcb8aca0348d544b132e9a590ee58",
+    "reviewed_commit": "29e731ba15aa0c50042bf145ef1942e511d1281a",
+    "task": "K30",
+    "response": "K30.md",
+    "status": "COMPLETED"
+  },
+  "K31.md": {
+    "blob": "eee8d6aef5667cb36ea4aeb54c29843dbcbe6795",
+    "reviewed_commit": "29e731ba15aa0c50042bf145ef1942e511d1281a",
+    "task": "K31",
+    "response": "K31.md",
+    "status": "COMPLETED"
+  },
+  "K32.md": {
+    "blob": "772906c6da2b013815711b083bc9042d32568d76",
+    "reviewed_commit": "10c129e6238fd4035817716f20efebd593209684",
+    "task": "K32",
+    "response": "K32.md",
+    "status": "COMPLETED"
+  },
+  "K33.md": {
+    "blob": "52da4a779ebeb069137d27173beaa0c68f3dbcea",
+    "reviewed_commit": "fe196f1cc3140b98f8484b2fc459ba8432a08326",
+    "task": "K33",
+    "response": "K33.md",
+    "status": "COMPLETED"
+  },
+  "K34.md": {
+    "blob": "6bf4757d523090f1743509cd6a7142d7a71f0d12",
+    "reviewed_commit": "16e0c3b81a6ec7105f8ee9dd85e0c7768f63d84d",
+    "task": "K34",
+    "response": "K34.md",
+    "status": "COMPLETED"
+  },
+  "K35.md": {
+    "blob": "ec47f976445c2465315e4c46bdc590176de8973f",
+    "reviewed_commit": "d67d4a917a8e5f7b58c43553f85db50cdf6ab186",
+    "task": "K35",
+    "response": "K35.md",
+    "status": "BLOCKED"
+  },
+  "K36.md": {
+    "blob": "c0eae020d1f4a16fbc0f1b1eecc81cbef120d9ea",
+    "reviewed_commit": "ffd026a4b2ffefd890c1128741d7cbdb5b9303cb",
+    "task": "K36",
+    "response": "K36.md",
+    "status": "IN_PROGRESS"
+  },
+  "R03.md": {
+    "blob": "b3e29fe53ed3d19956b2f8ba8f875abf155b5c35",
+    "reviewed_commit": "4505a0ef48fa18250ffc420927c9ffc480bb42a6",
+    "task": "R03",
+    "response": "R03.md",
+    "status": "COMPLETED"
+  },
+  "R05.md": {
+    "blob": "e661f5ee25831d10bcf4d285d84e451f6fd3f072",
+    "reviewed_commit": "b1e276c994ac8813aca66d1eefcc4d069c2e7591",
+    "task": "R05",
+    "response": "R05.md",
+    "status": "COMPLETED"
+  },
+  "R09.md": {
+    "blob": "679a3cc1e0c2899bafb9177a1712c0d8309314f7",
+    "reviewed_commit": "0f416dfd8f75ef9de0bba1ca9d6234e4a5e06d41",
+    "task": "R09",
+    "response": "R09.md",
+    "status": "COMPLETED"
+  },
+  "R11.md": {
+    "blob": "629c251935607344b6253114b80644137c0c7eb2",
+    "reviewed_commit": "cfbbcc4d1faab4636b00b52118ba74fe0eabbc92",
+    "task": "R11",
+    "response": "R11.md",
+    "status": "COMPLETED"
+  },
+  "R12.md": {
+    "blob": "b153ac496719d9fcda05ccb78a29039e7297a06a",
+    "reviewed_commit": "5e2e41734507c983f85ad3dba5c6ec0bd69bacd9",
+    "task": "R12",
+    "response": "R12.md",
+    "status": "COMPLETED"
+  },
+  "R13.md": {
+    "blob": "42e07e0f17778dab76030378d90c90e9d24e1be9",
+    "reviewed_commit": "c0afa790ba4eef042f6279b0cd98063283bc685c",
+    "task": "R13",
+    "response": "R13.md",
+    "status": "COMPLETED"
+  },
+  "R15.md": {
+    "blob": "a36f1d0f0e91dd98d294f51b6b5cab2eb5b0d841",
+    "reviewed_commit": "279fa64f661b9929326e017569f42976a7660b6d",
+    "task": "R15",
+    "response": "R15.md",
+    "status": "ACKNOWLEDGED"
+  },
+  "bi-archive.md": {
+    "blob": "7ed27e1dd49fa87c90970637fdfb84e07706f477",
+    "reviewed_commit": "467dc81e8dd7ff31000b330810f39cd0c95f4376",
+    "task": "R05",
+    "response": "bi-archive.md",
+    "status": "COMPLETED"
+  },
+  "docker.md": {
+    "blob": "b8148d8dbe5b59213c7ebd166434fb6de36a5b04",
+    "reviewed_commit": "705b7a5cf2cbb22846207cfdbc6e564420c926e2",
+    "task": "K12",
+    "response": "docker.md",
+    "status": "ACKNOWLEDGED"
+  },
+  "inference-contract.md": {
+    "blob": "a02b676d0d15fb99d2f26c802a92d54f496bf8d2",
+    "reviewed_commit": "ef000fc8eff45d7ac7e6ae7724b75b6c2fc88aab",
+    "task": "R08",
+    "response": "inference-contract.md",
+    "status": "COMPLETED"
+  },
+  "review.md": {
+    "blob": "dcb6f8f42ce821914238d19d1719add704b66050",
+    "reviewed_commit": "8ffd77ca3b2559c03c764a3f2d97588fbcdf72a1",
+    "task": "K06",
+    "response": "review.md",
+    "status": "COMPLETED"
+  }
+}

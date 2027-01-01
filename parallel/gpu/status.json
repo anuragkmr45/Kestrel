@@ -1,1 +1,98 @@
-{}
+{
+  "K03": {
+    "state": "verified",
+    "note": "Windows inventory 19d9c04 and Mac 33090b1 jointly accepted at ad2b18a. GPU compatibility and restart remain K19."
+  },
+  "R03": {
+    "state": "verified",
+    "note": "Paired synthetic trace accepted by Mac 4505a0e. Mac 1c93999 and GPU 2f1f206 matched on UUID and four fields. Windows repeated the comparison with a fresh stub. Live R08, K21 and K33 gates remain."
+  },
+  "K12": {
+    "state": "verified",
+    "note": "Mac 69f7b23 accepted win-kit-01 and mac-kit-01 jointly. Windows starter rebuilt with 32 wheels, two verified archives and no external container networking. GPU, BI and clean daemon import excluded."
+  },
+  "R05": {
+    "state": "verified",
+    "note": "Joint starter at Mac b1e276c. Windows CPU, 4B, vLLM and Mac BI receipts retained. Three installed chains matched. win-portable-07 verified 220 sources at 0b61642 with the same 55 media files. Five Compose profiles validated. K35, live R05 refresh and distribution remain open."
+  },
+  "K19": {
+    "state": "verified",
+    "note": "GPU-K19-REPEAT-008. win-cuda-after-01 matched the original BF16 result after orderly owner restart. 621.47, WSL2, CUDA 13000, vLLM 0.33.0, native kernel and NCCL passed. Zero open pairs."
+  },
+  "K21": {
+    "state": "verified",
+    "note": "GPU-K21-021. e0e64ce with Mac 44c7d33. BF16 400 to 64 tokens, 6144 plus 2048 boundary, 17031 MiB peak. One paired generation, wrong identity denied, exclusion preserved, 350 to 180, both retired."
+  },
+  "R08": {
+    "state": "verified",
+    "note": "MAC-R08-017 c468629 and GPU-R08-025 caeb833 matched and retired. GPU-R08-026 checked both final dispositions, 26 changed records, 105 tests and eight isolated faults. No open access."
+  },
+  "K22": {
+    "state": "verified",
+    "note": "Joint K22 accepted at Mac 322caad. Windows 29a93ed matched all ten paths. Dense skipped under D05. Mac b36d830 accepted CPU token counts from GPU 1de883d including the 6144 boundary. K21 still owns engine parity. GPU-K22-002 accepted the v2 evidence supplement at f799abb."
+  },
+  "R11": {
+    "state": "verified",
+    "note": "GPU-R11-004. Windows 6a91573 and Mac cfbbcc4 match on two clean 4B starts, six retrieval paths, four abstentions, rollback and two native FP8 controls. No optional weights."
+  },
+  "K23": {
+    "state": "verified",
+    "note": "GPU-K23-011 on 79d9f23 with MAC-K23-006/007/008/010 through 97fbe1a. Live 4B 109/109 including all four checkpoints. Three pre-queue denials and three unchanged instruction controls. No losses. Worker retired. Original invalid end retained."
+  },
+  "R09": {
+    "state": "verified",
+    "note": "Joint GPU-R09-005 at 51fda73 and MAC-R09-005 at 5ec38ff. Five real delayed proposals, two current deliveries, three stale held and no protected changes. K24 prerequisites pass."
+  },
+  "K27": {
+    "state": "verified",
+    "note": "Windows BI and OPS accept Mac 467dc81 mac-bi-oci-02 after win-bi-reader-02. Two private logins, 200/404/200, restart and grant denials. ARM64 connector and final R05 receipt reviewed. Mac CPU only. Joint MAC-K27-004 at be05f8b. No writes."
+  },
+  "K28": {
+    "state": "verified",
+    "note": "Joint 661e032 accepting win-tiles-02 and Mac 50e2320. Reviewed MAC-K28-004 at 5c81d5c including two empty denials on ARM64 Docker and parent withdrawal. Repeated Windows 20 values, 350/180 and separate 270. R12 and persistence excluded."
+  },
+  "R12": {
+    "state": "verified",
+    "note": "Windows win-draft-loss-02 accepts Mac d20e48e mac-draft-loss-01 and matches 49f23b2. One disposable effect, no blind retry, empty 404 and 403, owner and drift checks. Unknown retained. Joint MAC-R12-002 at 5e2e417. K29 gates persistence."
+  },
+  "K36": {
+    "state": "working",
+    "note": "GPU-049 Jan 1. Fourth preparation approved, inactive candidate ba4d19f. Repository and 1005 full offline tests completed, 976 passed and 29 skipped. Third retirement, empty store, identity continuity and closed route verified. MAC-043 awaits original panel artifacts. No UAC, new service identity or live K36. Preserve original controls; K35 deferred."
+  },
+  "K30": {
+    "state": "verified",
+    "note": "Joint at Mac 00f6536 and Windows 2975c72. win-copy-02 and win-copy-digest-01 reproduced the ordered digest of four preview receipts per project. 503/409 conflict cuts preserved both copies."
+  },
+  "K33": {
+    "state": "verified",
+    "note": "win-incident-live-01 reconciled MAC-K33-005/006 with GPU-K24-017. One cancelled dispatch, no answer or replacement generation. Warnings held until independent retirement and settlement."
+  },
+  "K25": {
+    "state": "verified",
+    "note": "win-positive-live-01 and MAC-K25-010 at fe196f1 matched 20 ordered observations. Both branches 10/10 answers, 90/90 fields, 70/70 facts. 652 generated tokens. Both retired. No retries."
+  },
+  "K26": {
+    "state": "verified",
+    "note": "GPU-K26-004 on 6b5a4ff. No-go 9B. P01 correct, P02 unresolved, eight omitted. Verified 4B rollback including 6144 plus 2048. Both retired. Retain deterministic fallback."
+  },
+  "R13": {
+    "state": "verified",
+    "note": "Joint MAC-R13-002 at c0afa79, Windows 863f145. 72 observations in mac-view-isolation-01 and win-view-target-01, two sessions, ordered 350/180 and disabled cache. Repeat after any change and for K32."
+  },
+  "K32": {
+    "state": "verified",
+    "note": "win-browser-live-01 matches MAC-K32-015 at 10c129e. Both receipts, one correct 400 to 64 follow-up, T1-T7, 15 operations and five R13 projects passed. Both retired."
+  },
+  "K34": {
+    "state": "verified",
+    "note": "win-guard-live-01 and MAC-K34-002 at f025b10. K23 and K32 verified. 12 controls, six pre-dispatch refusals, six actual 4B generations, one held reply and five correct. Mac found no prohibited effects."
+  },
+  "K35": {
+    "state": "blocked",
+    "note": "Owner deferred independent clean-host work. Preserve Windows 1cb3003 and MAC-K35-009 through 011. GPU-K35-014 on the bounded egress window. No repeat install or recovery."
+  },
+  "R14": {
+    "state": "blocked",
+    "note": "win-cpu-bound-02 accepts MAC-K36-004. 224 reported Mac intervals, 15 measured Windows intervals in win-series-02. Need K36 and paired live full-chat evidence."
+  }
+}

@@ -1,0 +1,139 @@
+# Windows-only project. Use the supervisor to stage allowlisted sources in an external directory.
+# These are local OCI platform IDs, so offline imports do not need registry tags.
+name: kestrel-windows
+
+x-base: &base
+  platform: linux/amd64
+  pull_policy: never
+  network_mode: none
+  user: "65534:65534"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: "no"
+  logging:
+    driver: none
+  stop_grace_period: 30s
+  working_dir: /work
+  volumes:
+    - &source
+      type: bind
+      source: ${KESTREL_STAGE:?Stage the Windows inputs with deploy.windows.compose}
+      target: /work
+      read_only: true
+      bind:
+        create_host_path: false
+
+x-cpu: &cpu
+  <<: *base
+  image: "sha256:b1429278767902c987071e25c4b44b9cb3ba8fe0e61ef40170928614cbece6d6"
+  cpus: 2
+  mem_limit: 768m
+  memswap_limit: 768m
+  pids_limit: 64
+  tmpfs: ["/tmp:rw,nosuid,nodev,noexec,size=192m,mode=1777"]
+  environment:
+    HOME: /tmp
+    PYTHONDONTWRITEBYTECODE: "1"
+    PYTHONUTF8: "1"
+  entrypoint: ["python", "-B"]
+
+x-device: &device
+  <<: *base
+  image: "sha256:91ee972ab751fb7180bc71c175865e36b091686600dca783d52b2511399810b3"
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            device_ids: ["0"]
+            capabilities: [gpu]
+  environment: &offline
+    HOME: /tmp
+    NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    HF_HUB_OFFLINE: "1"
+    HF_HUB_DISABLE_TELEMETRY: "1"
+    TRANSFORMERS_OFFLINE: "1"
+    VLLM_NO_USAGE_STATS: "1"
+    DO_NOT_TRACK: "1"
+
+services:
+  tests:
+    <<: *cpu
+    profiles: [test]
+    command: ["-m", "deploy.windows.container_checks"]
+  transport:
+    <<: *cpu
+    profiles: [mock]
+    command: ["-m", "deploy.windows.container_checks", "transport"]
+  benchmark:
+    <<: *cpu
+    profiles: [monitoring]
+    command: ["-m", "deploy.windows.benchmark", "--stub", "--samples", "100"]
+  outage:
+    <<: *cpu
+    profiles: [monitoring]
+    command: ["-m", "deploy.windows.outage"]
+  device:
+    <<: *device
+    profiles: [device]
+    cpus: 2
+    mem_limit: 4g
+    memswap_limit: 4g
+    pids_limit: 96
+    tmpfs: ["/tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777"]
+    environment:
+      <<: *offline
+      CUDA_CACHE_DISABLE: "1"
+    entrypoint: ["python3", "-I", "-B"]
+    command: ["/work/deploy/windows/cuda_smoke.py"]
+  resident:
+    <<: *device
+    profiles: [gpu]
+    container_name: kestrel-qwen-dev
+    cpus: 6
+    mem_limit: 12g
+    memswap_limit: 12g
+    pids_limit: 384
+    shm_size: 1g
+    stdin_open: true
+    tty: false
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=1g,mode=1777
+      - /run/kestrel-cache:rw,exec,nosuid,nodev,size=128m,uid=65534,gid=65534,mode=0700
+      - /run/kestrel-data:rw,nosuid,nodev,noexec,size=384m,uid=65534,gid=65534,mode=0700
+      - /run/kestrel-health:rw,nosuid,nodev,noexec,size=1m,uid=65534,gid=65534,mode=0700
+    volumes:
+      - *source
+      - type: bind
+        source: ${KESTREL_SNAPSHOT:-./not-provisioned}
+        target: /models/selected
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      <<: *offline
+      HF_HOME: /run/kestrel-data/hf
+      XDG_CACHE_HOME: /run/kestrel-data
+      VLLM_CACHE_ROOT: /run/kestrel-data/vllm
+      TRITON_CACHE_DIR: /run/kestrel-cache/triton
+      TORCHINDUCTOR_CACHE_DIR: /run/kestrel-cache/torch
+      CUDA_CACHE_PATH: /run/kestrel-data/cuda
+      VLLM_HOST_IP: 127.0.0.1
+      VLLM_WORKER_MULTIPROC_METHOD: spawn
+      VLLM_LOGGING_LEVEL: ERROR
+      OMP_NUM_THREADS: "2"
+      TOKENIZERS_PARALLELISM: "false"
+      OTEL_SDK_DISABLED: "true"
+      OTEL_TRACES_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_METRICS_EXPORTER: none
+      KESTREL_HEALTH: "1"
+    entrypoint: ["python3", "-B", "-m", "deploy.windows.runtime_worker"]
+    command: []
+    healthcheck:
+      test: ["CMD", "python3", "-I", "-B", "/work/deploy/windows/worker_health.py"]
+      interval: 10s
+      timeout: 3s
+      retries: 2
+      start_period: 600s

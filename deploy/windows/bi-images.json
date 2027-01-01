@@ -1,0 +1,26 @@
+{
+  "format": 2,
+  "platform": "linux/amd64",
+  "images": [
+    {
+      "origin": "docker.io/apache/superset@sha256:e2a10798e1a71e67bace07e6bc01971948dcc41db4dca597399374979b29a7f8",
+      "version": "6.1.0-py312",
+      "license": "Apache-2.0",
+      "index": "sha256:477b16cf3c28bf573e6686605564bf1c680b5febac50c036d49566f5e59c4ca9",
+      "config": "sha256:b82310b68f4742c2bb4a2451d7206d4dc7aaa0d13e171e173ed8dc3ccacd654b",
+      "layer_references": 29,
+      "unique_layers": 27,
+      "compressed_bytes": 322646826,
+      "python": "3.12.14",
+      "release_revision": "c83fb2bb1dcfac41ac51bcebd82471f4a7180d18"
+    }
+  ],
+  "connector": {
+    "origin": "https://pypi.org/project/psycopg2-binary/2.9.9/",
+    "version": "2.9.9",
+    "license": "LGPL with exceptions",
+    "filename": "psycopg2_binary-2.9.9-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+    "bytes": 3020700,
+    "sha256": "6e6f98446430fdf41bd36d4faa6cb409f5140c1c2cf58ce0bbdaf16af7d3f119"
+  }
+}
