@@ -315,6 +315,11 @@ def value_candidates(question, saved, columns, public, cap):
             if alias not in displayed and near(token, alias) and not operator_term(alias)
             for entry in entries
         }
+        if len(matches) > 1:
+            # One misspelled phrase cannot select several distinct approved
+            # entities. Keep all candidates out of the prompt and fail closed.
+            result.ambiguous = True
+            continue
         if matches:
             occupied.extend(hit.span() for hit in hits)
             for key, label, param in sorted(matches):

@@ -10,6 +10,27 @@ from tests.contract.test_obligations import candidate, prepare
 
 
 class MemberProjection(TestCase):
+    def test_fuzzy_name_with_two_plausible_members_requires_clarification(self):
+        members = [
+            {"name": "Marlo", "value": "M1", "aliases": []},
+            {"name": "Mallow", "value": "M2", "aliases": []},
+        ]
+        ctx, fragment = prepare("Count claims for Mallo", member=members)
+        self.assertTrue(fragment.ambiguous)
+        self.assertFalse(ctx.values)
+
+        # Ambiguous input cannot turn into an unfiltered aggregate.
+        raw = candidate(ctx, measure=("t1", "count"))
+        with self.assertRaises(Clarify):
+            validated_plan(raw, ctx, fragment)
+
+        # Exact, unique names remain supported.
+        ctx, fragment = prepare("Count claims for Mallow", member=members)
+        self.assertFalse(fragment.ambiguous)
+        self.assertEqual([value.label for value in ctx.values], ["Mallow"])
+        raw = candidate(ctx, measure=("t1", "count"), filters=[("c7", "eq", "Mallow")])
+        compile_query(*validated_plan(raw, ctx, fragment))
+
     def test_hints_are_normalized_and_bounded_without_inflecting_names(self):
         candidates = member_hints("Count tickets for D’Álva-South and Hill Grove_6 in 2035")
         for name in ("d’álva-south", "hill grove 6"):
