@@ -14,7 +14,7 @@ from apps.interactive.wire import Column, Metric, Table
 
 _TERMS = {
     "sum": "sum|summed|total|totals|combined",
-    "avg": "average|avg|mean",
+    "avg": "average|averaged|avg|mean",
     "min": "min|minimum",
     "max": "max|maximum",
     "stddev": "stddev|standard deviation",
@@ -82,9 +82,12 @@ def evidence(text, start, end, keys, refs, accounted):
         at = hit.start()
     if not operations and (post := _POST.match(text[end:])):
         hit = _ACTION.match(text, end + post.end())
+        after = text[hit.end() :] if hit else ""
+        if hit and hit.group() == "summed" and (particle := re.match(r"\s+up\b", after)):
+            after = after[particle.end() :]
         if hit and re.match(
             r"\s*(?:$|[,.?!;)।॥]|\b(?:and|by|per|from|for|in|each|over|chahiye|dikhao|batao)\b|दिखाओ|बताओ)",
-            text[hit.end() :],
+            after,
         ):
             op = hit.lastgroup
             if op == "count" and re.search(r"\b(?:unique|different|distinct)\s+$", prefix):

@@ -18,7 +18,7 @@ from apps.interactive.ranking import verify_ranking
 from apps.interactive.wire import Metric
 
 _AGGREGATION = {
-    "avg": {"mean", "avg", "average"},
+    "avg": {"mean", "avg", "average", "averaged"},
     "sum": {"sum", "summed", "totals", "total", "combined"},
     "min": {"minimum", "min"},
     "max": {"maximum", "max"},

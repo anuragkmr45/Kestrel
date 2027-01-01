@@ -12,6 +12,84 @@ SCORE = ("c9", "sum")
 
 
 class AggregateSubjects(TestCase):
+    def test_renamed_measure_accepts_clear_past_participles_without_weakening_subjects(self):
+        names = {"c1": "drawn_kwh", "c3": "station_zone"}
+        for wording, operation in (
+            ("Drawn kwh averaged by station zone in AUD", "avg"),
+            ("Drawn kwh summed up by station zone in AUD", "sum"),
+        ):
+            ctx, fragment = prepare(wording)
+            ctx = ctx.model_copy(
+                update={
+                    "tables": [ctx.tables[0].model_copy(update={"name": "telemetry.meter_cycles"})],
+                    "columns": [c.model_copy(update={"name": names.get(c.id, c.name)}) for c in ctx.columns],
+                }
+            )
+            fragment.tables["t1"].update(schema="telemetry", name="meter_cycles")
+            fragment.columns.update({
+                key: {**detail, "name": names.get(key, detail["name"])}
+                for key, detail in fragment.columns.items()
+            })
+            raw = candidate(
+                ctx,
+                groups=["c3"],
+                filters=[("c2", "eq", "AUD")],
+                measure=("c1", operation),
+            )
+            with self.subTest(wording=wording):
+                statement = compile_query(*validated_plan(raw, ctx, fragment)).query
+                self.assertTrue({"AUD"} <= set(statement.args.values()))
+                self.assertIn("AVG(" if operation == "avg" else "SUM(", statement.sql)
+                wrong = "sum" if operation == "avg" else "avg"
+                with self.assertRaises(Clarify):
+                    validated_plan(
+                        candidate(
+                            ctx,
+                            groups=["c3"],
+                            filters=[("c2", "eq", "AUD")],
+                            measure=("c1", wrong),
+                        ),
+                        ctx,
+                        fragment,
+                    )
+                with self.assertRaises(Clarify):
+                    validated_plan(
+                        candidate(
+                            ctx,
+                            groups=["c3"],
+                            filters=[("c2", "eq", "AUD")],
+                            measure=("c9", operation),
+                        ),
+                        ctx,
+                        fragment,
+                    )
+
+        ctx, fragment = prepare(
+            "Drawn kwh averaged by station zone in AUD and calculate operating profit"
+        )
+        ctx = ctx.model_copy(
+            update={
+                "tables": [ctx.tables[0].model_copy(update={"name": "telemetry.meter_cycles"})],
+                "columns": [c.model_copy(update={"name": names.get(c.id, c.name)}) for c in ctx.columns],
+            }
+        )
+        fragment.tables["t1"].update(schema="telemetry", name="meter_cycles")
+        fragment.columns.update({
+            key: {**detail, "name": names.get(key, detail["name"])}
+            for key, detail in fragment.columns.items()
+        })
+        with self.assertRaises(Clarify):
+            validated_plan(
+                candidate(
+                    ctx,
+                    groups=["c3"],
+                    filters=[("c2", "eq", "AUD")],
+                    measure=("c1", "avg"),
+                ),
+                ctx,
+                fragment,
+            )
+
     def test_unknown_qualifiers_and_unrelated_columns_cannot_supply_a_subject(self):
         for text in (
             "Calculate total overtime hours",
