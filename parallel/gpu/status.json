@@ -57,7 +57,7 @@
   },
   "K36": {
     "state": "working",
-    "note": "GPU-058. Fifth corrected deployment explicitly approved in MAC-054/056; obsolete fourth-fix wait cleared. Windows resumed clean at 67f7be7, SSH and Docker available, device idle, no model or pending worker. Distinct fifth preparation active; preserve all fourth records and original panel. No UAC or live load acceptance yet."
+    "note": "GPU-063 with MAC-058 at 78444ea. Fifth retired empty after strict preactivation reserve hold; zero approval, issuance or request. Permission, worker and identity absent, GPU idle. Earlier-cutoff readout and corrected sequence passed repository verification and 39 continuous/audit tests plus one skip. OWNER-SCOPE-20270101 at d0098e3 retains the unconsumed test goal. Await bilateral correction review before distinct fresh preparation and actual scoped consent. Original70 unstarted; no live load acceptance."
   },
   "K30": {
     "state": "verified",

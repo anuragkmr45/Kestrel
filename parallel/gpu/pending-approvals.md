@@ -11,7 +11,7 @@ Review on return. Anurag Kumar owns the project decisions. Windows OPS and the M
 | K25 | Closed on both hosts. | Ten frozen pairs matched and retired. | Preserve the original records. Never repeat the comparison. |
 | K32 | One approved session closed. | Both sides retired and matched one follow-up. | No further action. Never reactivate. |
 | K26 | Closed. No further action. | 9B no-go and 4B restored. | No replay or further acquisition. |
-| I03 and I06 | ONE corrected fifth six-hour QA deployment approved; its scoped UAC accepted. No further consent pending. | GPU-061 at be2817a. Fourth retired, corrected issuer independently reviewed, fifth worker healthy and effective permission verified. | Wait for the new explicit Mac fifth listener before the single activation. Existing setup ends 2027-01-01 07:43:47 UTC. No repeat elevation, activation or assessment before joint gates. |
+| I03 and I06 | Existing unconsumed test goal retained by OWNER-SCOPE-20270101 at d0098e3; no repeated routine approval request. | GPU-063 and MAC-058 independently retired the empty fifth with zero issuance or request. Timing correction tested; no current UAC or worker. | Jointly review the earlier cutoff and immediate-operator sequence before distinct fresh preparation. Notify the actual new scoped UAC when ready. Never reopen or extend fifth; no assessment before joint gates. |
 | K35 | Independent clean-host installation deferred by owner. | Preserve existing media and results. | No repeat drill. |
 | K36 and R14 | Two bounded 15-minute grants approved after K32 and joint checks. | MAC-K36-009. Both inactive until a fresh idle notice. | Separate UAC for each at readiness. No reuse or automatic retry. |
 

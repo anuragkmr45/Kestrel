@@ -1,6 +1,7 @@
 """I06 continuous-run. Control metadata only, carried inside the pinned operator stream."""
 from datetime import UTC, datetime
 from hashlib import sha256
+from math import isfinite
 from time import monotonic, time
 
 from . import dynamic_plan, fixture, private_record, trace
@@ -10,6 +11,9 @@ SECONDS = 6 * 60 * 60
 PREPARE = 20 * 60
 HEARTBEAT = 60
 MAX_LINE = 32768
+# Existing protected operator thresholds. This readout grants no authority.
+ACTIVATION_RESERVE = 705
+SUPERVISOR_MARGIN = 35
 CSR_LABEL = b"CERTIFICATE REQUEST"
 PROOF = ("browser", "sql", "follow_up", "reopened")
 FIELDS = {"issue": {"bundle", "utc"}, "ping": set(), "revoke": set(),
@@ -25,6 +29,18 @@ def timestamp(value):
     stamp = datetime.fromisoformat(value)
     require(stamp.tzinfo == UTC and stamp.isoformat() == value, "utc")
     return stamp.timestamp()
+
+
+def setup_budget(requested_utc, *, wall=time):
+    """Report the earlier strict arm cutoff without altering a lease or rule."""
+    requested = timestamp(requested_utc)
+    now = wall()
+    require(type(now) in (int, float) and isfinite(now) and now >= requested, "setup_clock")
+    end = requested + PREPARE
+    arm_before = end - ACTIVATION_RESERVE - SUPERVISOR_MARGIN
+    return dict(setup_end=utc(end), activate_before=utc(arm_before),
+                remaining_seconds=end - now, activation_remaining_seconds=arm_before - now,
+                ready=now < arm_before)
 
 
 def frame(raw):

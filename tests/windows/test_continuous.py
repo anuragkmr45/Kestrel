@@ -33,6 +33,36 @@ def commit(lease, **changes):
     return request("commit", lease.epoch, **(proof | changes))
 
 
+class SetupBudget(TestCase):
+    def test_strict_activation_reserve_and_expired_setup(self):
+        origin = 1800000000
+        for remaining, ready in ((1200, True), (741, True), (740, False),
+                                 (739, False), (0, False), (-1, False)):
+            with self.subTest(remaining=remaining):
+                report = control.setup_budget(control.utc(origin),
+                                              wall=lambda: origin + 1200 - remaining)
+                self.assertIs(report['ready'], ready)
+                self.assertEqual(report['remaining_seconds'], remaining)
+                self.assertEqual(control.timestamp(report['activate_before']), origin + 460)
+                self.assertEqual(control.timestamp(report['setup_end']), origin + 1200)
+                self.assertEqual(report['activation_remaining_seconds'], remaining - 740)
+
+    def test_fractional_boundary_does_not_round_into_authority(self):
+        origin = 1800000000
+        for elapsed, ready in ((459.999, True), (460.0, False), (460.001, False)):
+            with self.subTest(elapsed=elapsed):
+                self.assertIs(control.setup_budget(control.utc(origin),
+                              wall=lambda: origin + elapsed)['ready'], ready)
+
+    def test_invalid_clock_and_noncanonical_request_hold(self):
+        origin = 1800000000
+        for now in (True, '1800000000', float('nan'), float('inf'), origin - 1):
+            with self.subTest(now=now), self.assertRaises(ValueError):
+                control.setup_budget(control.utc(origin), wall=lambda: now)
+        with self.assertRaises(ValueError):
+            control.setup_budget('2027-01-01T07:00:00Z', wall=lambda: origin)
+
+
 class Cutoffs(TestCase):
     def setUp(self):
         self.now = 1800000000.75
