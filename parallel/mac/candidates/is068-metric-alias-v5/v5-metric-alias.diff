@@ -1,0 +1,749 @@
+diff --git a/apps/interactive/alias_projection_v5.py b/apps/interactive/alias_projection_v5.py
+new file mode 100644
+index 0000000..c11200c
+--- /dev/null
++++ b/apps/interactive/alias_projection_v5.py
+@@ -0,0 +1,131 @@
++"""Isolated v5 wrapper adding only relevance-filtered certified metric aliases."""
++from __future__ import annotations
++
++import re
++
++from apps.interactive.alias_projection_v4 import (
++    _RESERVED,
++    MAX_ENVELOPE_BYTES,
++    BoundEnvelope,
++    _label,
++)
++from apps.interactive.alias_projection_v4 import bridge_payload as bridge_payload_v4
++from apps.interactive.alias_projection_v4 import build_from_fragment as build_from_fragment_v4
++from apps.interactive.catalogue import annotation
++from apps.interactive.context import Fragment, metric_description
++from apps.interactive.language import folded, literal, noun_forms
++from apps.interactive.wire import Context
++from src.kestrel.http.contract import decode, encode
++
++MAX_METRICS = 8
++MAX_ALIASES_PER_METRIC = 6
++MAX_METRIC_ALIASES = 48
++OUTER_MAX_BYTES = 32_768
++
++
++def _metric_bindings(context: Context, fragment: Fragment) -> list[dict]:
++    """Project only approved aliases for visible, same-fragment canonical metrics."""
++    if type(context) is not Context or type(fragment) is not Fragment:
++        raise ValueError("metric_alias_fragment_shape")
++    release = getattr(fragment.access, "release", None)
++    trusted_snapshot = getattr(release, "hex", None)
++    if type(trusted_snapshot) is not str or context.snapshot != trusted_snapshot:
++        raise ValueError("metric_alias_snapshot_binding")
++    if len(context.metrics) > MAX_METRICS:
++        raise ValueError("metric_alias_budget")
++
++    question = folded(context.question)
++    rows, seen = [], set()
++    per_metric = {}
++    projected = {item.id: item for item in context.metrics}
++    for key, metric in projected.items():
++        raw = fragment.metrics.get(key)
++        identity = fragment.keys.get(key)
++        table_identity = fragment.keys.get(metric.table)
++        required = {"operation", "description", "field", "grain", "requires", "calendar", "unit",
++                    "timezone", "dimensions", "version"}
++        if (type(raw) is not dict or type(identity) is not list or len(identity) != 4
++                or identity[0] != "m" or type(identity[1]) is not int
++                or type(identity[2]) is not str or not identity[2]
++                or type(identity[3]) is not int or identity[3] != raw.get("version")
++                or type(table_identity) is not list or len(table_identity) != 2
++                or identity[1] != table_identity[1] or raw.get("unit") != metric.unit
++                or not required <= set(raw) or type(raw["version"]) is not int or raw["version"] < 1
++                or type(raw["operation"]) is not str or type(raw["description"]) is not str
++                or type(raw["field"]) is not str or type(raw["grain"]) is not str
++                or type(raw["requires"]) not in (list, tuple)
++                or any(type(value) is not str for value in raw["requires"])
++                or type(raw["calendar"]) is not str or type(raw["timezone"]) is not str
++                or ("where" in raw and type(raw["where"]) is not dict)
++                or ("aliases" in raw and type(raw["aliases"]) not in (list, tuple))
++                or any(type(value) is not str for value in raw.get("aliases", ()))
++                or ("date" in raw and type(raw["date"]) is not str)
++                or type(raw["dimensions"]) not in (list, tuple)
++                or any(type(value) is not str for value in raw["dimensions"])):
++            raise ValueError("metric_alias_projection_binding")
++        aliases = raw.get("aliases", ())
++
++        # Verify all context fields that are deterministically projected from the
++        # same Fragment. Conditions remain private in Fragment and are not copied.
++        expected_definition = metric_description(raw, annotation(raw.get("description"), 150))
++        date_ids = [column.id for column in context.columns
++                    if column.table == metric.table and column.name == raw.get("date")]
++        expected_date = date_ids[0] if raw.get("date") and len(date_ids) == 1 else ""
++        dimensions = []
++        for column in context.columns:
++            table = fragment.tables.get(column.table, {})
++            qualified = f"{table.get('schema', '')}.{table.get('name', '')}.{column.name}"
++            if ((column.table == metric.table and column.name in raw.get("dimensions", ()))
++                    or qualified in raw.get("dimensions", ())):
++                dimensions.append(column.id)
++        if (metric.definition != expected_definition or metric.date != expected_date
++                or metric.dimensions != dimensions):
++            raise ValueError("metric_alias_projection_binding")
++
++        canonical = folded(metric.name)
++        for raw_alias in aliases:
++            if type(raw_alias) is not str:
++                raise ValueError("metric_alias_source_shape")
++            normalized = folded(raw_alias)
++            forms = {folded(form) for form in noun_forms(normalized)}
++            if not any(re.search(literal(form), question) for form in forms):
++                continue
++            label = _label(raw_alias)
++            if label in _RESERVED or label == canonical:
++                continue
++            pair = (key, label)
++            if pair in seen:
++                continue
++            seen.add(pair)
++            per_metric[key] = per_metric.get(key, 0) + 1
++            if per_metric[key] > MAX_ALIASES_PER_METRIC:
++                raise ValueError("metric_alias_budget")
++            rows.append({"metric": key, "label": label, "provenance": "approved_metric_alias"})
++    if len(rows) > MAX_METRIC_ALIASES:
++        raise ValueError("metric_alias_budget")
++    return rows
++
++
++def build_from_fragment(context: Context, fragment: Fragment) -> BoundEnvelope:
++    """Wrap frozen v4 content and add an exact v5 metric alias sidecar."""
++    base = build_from_fragment_v4(context, fragment)
++    metric_aliases = _metric_bindings(context, fragment)
++    # Keep canonical-only requests byte-for-byte on the v4 path; the v5 wrapper
++    # is needed only when at least one relevant approved metric alias is used.
++    if not metric_aliases:
++        return base
++    base_v4 = decode(base.body, MAX_ENVELOPE_BYTES)
++    envelope = {"version": 5, "base_v4": base_v4, "metric_aliases": metric_aliases}
++    return BoundEnvelope(encode(envelope, MAX_ENVELOPE_BYTES), base.expected_snapshot)
++
++
++def bridge_payload(context: Context, fragment: Fragment) -> BoundEnvelope:
++    """Replace only the serialized model input; retain v4 Bridge and caller bindings."""
++    v4_outer = bridge_payload_v4(context, fragment)
++    outer = decode(v4_outer.body, OUTER_MAX_BYTES)
++    inner = decode(build_from_fragment(context, fragment).body, MAX_ENVELOPE_BYTES)
++    if (type(outer) is not dict or set(outer) != {"model", "messages", "temperature", "stream", "max_tokens"}
++            or type(outer["messages"]) is not list or len(outer["messages"]) != 1):
++        raise ValueError("metric_alias_bridge_payload")
++    outer["messages"][0]["content"] = encode(inner, MAX_ENVELOPE_BYTES).decode("utf-8")
++    return BoundEnvelope(encode(outer, OUTER_MAX_BYTES), v4_outer.expected_snapshot)
+diff --git a/deploy/windows/alias_context_v5.py b/deploy/windows/alias_context_v5.py
+new file mode 100644
+index 0000000..77f8a52
+--- /dev/null
++++ b/deploy/windows/alias_context_v5.py
+@@ -0,0 +1,48 @@
++"""Separate v5 envelope parser; the frozen v4 parser remains unchanged."""
++from __future__ import annotations
++
++import unicodedata
++
++from . import alias_context_v4
++from .proposal import require
++
++MAX_ALIASES_PER_METRIC = 6
++MAX_METRIC_ALIASES = 48
++
++
++def parse(payload, *, expected_snapshot):
++    require(type(payload) is dict and set(payload) == {"version", "base_v4", "metric_aliases"}
++            and type(payload["version"]) is int and payload["version"] == 5
++            and type(payload["base_v4"]) is dict,
++            "invalid_metric_alias_context")
++    base = payload["base_v4"]
++    # The v4 parser also accepts legacy v3 payloads. The v5 wrapper must carry
++    # the exact typed v4 envelope and must not inherit that compatibility path.
++    require(set(base) == {"version", "context", "column_aliases"}
++            and type(base.get("version")) is int and base["version"] == 4
++            and type(base.get("context")) is dict
++            and type(base.get("column_aliases")) is list,
++            "invalid_metric_alias_context")
++    context, column_aliases = alias_context_v4.parse_payload(base, expected_snapshot=expected_snapshot)
++    rows = payload["metric_aliases"]
++    require(type(rows) is list and len(rows) <= MAX_METRIC_ALIASES, "invalid_metric_alias_context")
++    metrics = {row["id"]: row for row in context["metrics"]}
++    aliases, per_metric = {}, {}
++    for row in rows:
++        require(type(row) is dict and set(row) == {"metric", "label", "provenance"}
++                and row["provenance"] == "approved_metric_alias", "invalid_metric_alias_context")
++        key = row["metric"]
++        require(type(key) is str and key in metrics, "invalid_metric_alias_scope")
++        label = alias_context_v4.norm(row["label"])
++        require(label not in alias_context_v4._RESERVED, "invalid_metric_alias_reserved")
++        canonical = " ".join(unicodedata.normalize("NFKC", metrics[key]["name"]).casefold().replace("_", " ").split())
++        require(label != canonical, "invalid_metric_alias_duplicate")
++        per_metric[key] = per_metric.get(key, 0) + 1
++        require(per_metric[key] <= MAX_ALIASES_PER_METRIC, "invalid_metric_alias_budget")
++        ids = aliases.setdefault(label, [])
++        require(key not in ids, "invalid_metric_alias_duplicate")
++        ids.append(key)
++    return context, column_aliases, aliases
++
++
++parse_payload = parse
+diff --git a/deploy/windows/catalogue_scope.py b/deploy/windows/catalogue_scope.py
+index c304810..324a74a 100644
+--- a/deploy/windows/catalogue_scope.py
++++ b/deploy/windows/catalogue_scope.py
+@@ -70,10 +70,12 @@ def counts(budget):
+ 
+ class Scope:
+     """Fail closed on broken references even for fields the question did not use."""
+-    def __init__(self, context, *, field_aliases=None):
++    def __init__(self, context, *, field_aliases=None, metric_aliases=None):
+         require(type(context) is dict and set(context) == FIELDS)
+         approved_aliases = {} if field_aliases is None else field_aliases
+         require(type(approved_aliases) is dict)
++        approved_metric_aliases = {} if metric_aliases is None else metric_aliases
++        require(type(approved_metric_aliases) is dict)
+         self.context = context
+         self.grants = proposal.subset(context["capabilities"], CAPABILITIES, len(CAPABILITIES))
+         self.budget = context["budget"]
+@@ -92,6 +94,12 @@ class Scope:
+             require(type(keys) is list and bool(keys) and len(keys) <= len(self.columns)
+                     and all(type(key) is str and key in self.columns for key in keys), "invalid_alias_scope")
+             self.field_aliases[label] = list(dict.fromkeys(keys))
++        self.metric_aliases = {}
++        for label, keys in approved_metric_aliases.items():
++            text(label, 1, 64)
++            require(type(keys) is list and bool(keys) and len(keys) <= len(self.metrics)
++                    and all(type(key) is str and key in self.metrics for key in keys), "invalid_metric_alias_scope")
++            self.metric_aliases[label] = list(dict.fromkeys(keys))
+         for row in self.tables.values():
+             text(row["name"], 1, 128)
+             text(row["description"], 0, 200)
+diff --git a/deploy/windows/dynamic_plan.py b/deploy/windows/dynamic_plan.py
+index 994b80f..a57695d 100644
+--- a/deploy/windows/dynamic_plan.py
++++ b/deploy/windows/dynamic_plan.py
+@@ -7,6 +7,7 @@ from pathlib import Path
+ 
+ from . import (
+     alias_context_v4,
++    alias_context_v5,
+     fixture,
+     plan_constraints,
+     plan_labels,
+@@ -44,8 +45,8 @@ OPS = ("eq", "ne", "gt", "ge", "lt", "le")
+ def policy_digest():
+     """Independent of questions, schema contents and file line endings. Pin both sides of the pipe."""
+     parts = (Path(name).read_bytes().replace(b"\r\n", b"\n")
+-             for name in (catalogue.__file__, alias_context_v4.__file__, plan_labels.__file__, plan_periods.__file__,
+-                          plan_constraints.__file__, __file__))
++             for name in (catalogue.__file__, alias_context_v4.__file__, alias_context_v5.__file__, proposal.__file__,
++                          plan_labels.__file__, plan_periods.__file__, plan_constraints.__file__, __file__))
+     return sha256(b"\x00".join(parts)).hexdigest()
+ 
+ 
+@@ -373,8 +374,8 @@ def planner_diagnostics(scope):
+     return {**result, "query_branch_count": count, "query_branch_cap_hit": capped}
+ 
+ 
+-def grammar(context, *, field_aliases=None):
+-    scope = Scope(context, field_aliases=field_aliases)
++def grammar(context, *, field_aliases=None, metric_aliases=None):
++    scope = Scope(context, field_aliases=field_aliases, metric_aliases=metric_aliases)
+     fields = {k: options(v) for k, v in choices(scope).items()}
+     has_state = context["state"] is not None
+     fields["follow_up"] = {"type": "boolean"} if has_state else options([False])
+@@ -515,10 +516,11 @@ def validate(plan, scope, *, previous=False):
+     return plan
+ 
+ 
+-def parse_bound(payload):
+-    # v4 is a bounded JSON envelope inside the existing authenticated vLLM
+-    # request. Existing v3 messages keep the original parse path unchanged.
++def _parse_bound(payload):
++    # v4/v5 are bounded JSON envelopes inside the existing authenticated vLLM
++    # request. Legacy callers keep their original two-value parse_bound API.
+     aliases = {}
++    metric_aliases = {}
+     if type(payload) is dict and type(payload.get("messages")) is list and len(payload["messages"]) == 1:
+         message = payload["messages"][0]
+         if type(message) is dict and type(message.get("content")) is str:
+@@ -526,7 +528,16 @@ def parse_bound(payload):
+                 inner = fixture.decode(message["content"].encode(), 24000)
+             except (UnicodeError, Rejected):
+                 inner = None
+-            if type(inner) is dict and inner.get("version") == 4:
++            if type(inner) is dict and inner.get("version") == 5:
++                base = inner.get("base_v4")
++                snapshot = base.get("context", {}).get("snapshot") if type(base) is dict else None
++                context, aliases, metric_aliases = alias_context_v5.parse_payload(
++                    inner, expected_snapshot=snapshot
++                )
++                forwarded = deepcopy(payload)
++                forwarded["messages"] = [dict(message, content=encode(context).decode())]
++                scope = catalogue.parse(forwarded)
++            elif type(inner) is dict and inner.get("version") == 4:
+                 context, aliases = alias_context_v4.parse_payload(
+                     inner, expected_snapshot=inner.get("context", {}).get("snapshot")
+                 )
+@@ -541,7 +552,12 @@ def parse_bound(payload):
+         scope = catalogue.parse(payload)
+     if scope.context["state"] is not None:
+         validate(scope.context["state"], scope, previous=True)
+-    return scope.context, aliases
++    return scope.context, aliases, metric_aliases
++
++
++def parse_bound(payload):
++    context, aliases, _ = _parse_bound(payload)
++    return context, aliases
+ 
+ 
+ def parse(payload):
+@@ -589,8 +605,8 @@ def calendar(today):
+ 
+ 
+ def prepare(tokenizer, payload):
+-    context, aliases = parse_bound(payload)
+-    scope = Scope(context, field_aliases=aliases)
++    context, aliases, metric_aliases = _parse_bound(payload)
++    scope = Scope(context, field_aliases=aliases, metric_aliases=metric_aliases)
+     policy = {"instructions": RULES, "fields": DECODE_ORDER, "options": choices(scope),
+               "calendar": calendar(context["today"]),
+               **{key: context[key] for key in ("today", "locale", "timezone", "budget", "state")}}
+@@ -600,6 +616,11 @@ def prepare(tokenizer, payload):
+             {"column": key, "labels": [label for label, ids in scope.field_aliases.items() if key in ids]}
+             for key in scope.columns if any(key in ids for ids in scope.field_aliases.values())
+         ]
++    if scope.metric_aliases:
++        metadata["metric_aliases"] = [
++            {"metric": key, "labels": [label for label, ids in scope.metric_aliases.items() if key in ids]}
++            for key in scope.metrics if any(key in ids for ids in scope.metric_aliases.values())
++        ]
+     bindings = plan_constraints.inspect(scope).describe()
+     if bindings:
+         policy["bindings"] = bindings
+@@ -615,7 +636,8 @@ def prepare(tokenizer, payload):
+     ids = token_budget.rendered(tokenizer, system, encode(user).decode(), scope.budget["output"])
+     require(len(ids) <= scope.budget["input"], "input_budget")
+     return proposal.Job(context, scope.budget["output"], ids,
+-                        grammar(context, field_aliases=aliases), sizes, aliases)
++                        grammar(context, field_aliases=aliases, metric_aliases=metric_aliases),
++                        sizes, aliases, metric_aliases)
+ 
+ 
+ def validate_output(job, tokenizer, content, generated, finish):
+@@ -626,7 +648,8 @@ def validate_output(job, tokenizer, content, generated, finish):
+     value = fixture.decode(content.encode(), 8192)
+     require(Draft202012Validator(sampler(job)).is_valid(value), "invalid_plan_shape")
+     try:
+-        validate(value, Scope(job.context, field_aliases=job.field_aliases))
++        validate(value, Scope(job.context, field_aliases=job.field_aliases,
++                              metric_aliases=job.metric_aliases))
+     except Rejected as error:
+         if error.code == "invalid_fields":
+             raise Rejected("invalid_plan_scope") from None
+@@ -644,7 +667,7 @@ def completion(key, value, stats):
+ 
+ def verify(payload, reply, stats=None):
+     """Bind exact private engine counts before admitting a reply to the public HTTP envelope."""
+-    context, aliases = parse_bound(payload)
++    context, aliases, metric_aliases = _parse_bound(payload)
+     require(type(reply) is dict and type(reply.get("id")) is str
+             and re.fullmatch("chatcmpl-[a-f0-9]{32}", reply["id"]))
+     try:
+@@ -655,7 +678,8 @@ def verify(payload, reply, stats=None):
+                 and all(type(v) is int for v in usage.values()))
+         if stats is None:
+             stats = {"input_tokens": usage["prompt_tokens"], "output_tokens": usage["completion_tokens"]}
+-        value = validate(fixture.decode(content.encode(), 8192), Scope(context, field_aliases=aliases))
++        value = validate(fixture.decode(content.encode(), 8192),
++                         Scope(context, field_aliases=aliases, metric_aliases=metric_aliases))
+         require(0 < stats["input_tokens"] <= context["budget"]["input"] and
+                 0 < stats["output_tokens"] <= context["budget"]["output"])
+         require(reply == completion(reply["id"].removeprefix("chatcmpl-"), value, stats))
+diff --git a/deploy/windows/plan_constraints.py b/deploy/windows/plan_constraints.py
+index b2ecaf7..5c9c0d3 100644
+--- a/deploy/windows/plan_constraints.py
++++ b/deploy/windows/plan_constraints.py
+@@ -30,6 +30,7 @@ from .plan_labels import (
+     has,
+     measure_delta,
+     measure_hits,
++    metric_mentions,
+     mentions,
+     operator_hits,
+     phrase,
+@@ -409,7 +410,7 @@ def single_change(scope, text, hits, names):
+         return None, "hold" if marked else None
+     if (not state or len(aliases) != 1 or label in EDIT_WORDS
+             or any(i < b and a < j for i, j, _, _ in hits)
+-            or list(mentions(label, scope.metrics)) or list(mentions(label, scope.tables))):
++            or list(metric_mentions(label, scope)) or list(mentions(label, scope.tables))):
+         return None, "hold"
+     alias, = aliases
+     column = scope.values[alias]["column"]
+@@ -853,7 +854,7 @@ def compound_change(scope):
+         return None  # Certified formulas do not acquire a descriptive aggregation.
+     text = folded(scope.context['question'])
+     spans = (*fields(text, scope), *mentions(text, scope.values, 'label'),
+-             *mentions(text, scope.metrics), *mentions(text, scope.tables))
++             *metric_mentions(text, scope), *mentions(text, scope.tables))
+     cuts = [m for m in re.finditer(r'\s+(?:and|aur|और)\s+|;\s*', text)
+             if not any(a <= m.start() < b for a, b, *_ in spans)]
+     if len(cuts) != 1:
+@@ -876,7 +877,7 @@ def compound_change(scope):
+             continue
+         hits = fields(operation, scope)
+         if (any(short or ids != [reference] for _, _, ids, short in hits)
+-                or list(mentions(operation, scope.metrics))
++                or list(metric_mentions(operation, scope))
+                 or list(mentions(operation, scope.values, 'label'))):
+             continue
+         masked = operation
+@@ -916,7 +917,7 @@ def inspect(scope):
+     retain, invalid_cohort = cohort(text, state)
+     ranking, exclude_first, invalid_rank = requested_ranking(text, state, retain)
+     change, conflicted = ranked_change(text) if ranking else (None, False)
+-    metrics = list(mentions(text, scope.metrics))
++    metrics = list(metric_mentions(text, scope))
+     ambiguous |= invalid_source or invalid_threshold or invalid_frame
+     ambiguous |= unresolved_target(scope, text, names, hits, metrics)
+     delta = bool(state and not metrics and not calculate and not has(RESET, text))
+diff --git a/deploy/windows/plan_labels.py b/deploy/windows/plan_labels.py
+index fe4d923..d516ee0 100644
+--- a/deploy/windows/plan_labels.py
++++ b/deploy/windows/plan_labels.py
+@@ -54,6 +54,15 @@ def mentions(text, metadata, field="name"):
+     yield from named_hits(text, names)
+ 
+ 
++def metric_mentions(text, scope):
++    """Merge canonical metric names and separately authorized v5 aliases by span."""
++    found = {}
++    for start, end, keys in (*mentions(text, scope.metrics), *named_hits(text, scope.metric_aliases)):
++        found.setdefault((start, end), []).extend(keys)
++    return [(start, end, list(dict.fromkeys(keys)))
++            for (start, end), keys in sorted(found.items())]
++
++
+ def named_hits(text, names):
+     if names:
+         literal = "|".join(map(re.escape, sorted(names, key=len, reverse=True)))
+diff --git a/deploy/windows/proposal.py b/deploy/windows/proposal.py
+index 0573233..99b750d 100644
+--- a/deploy/windows/proposal.py
++++ b/deploy/windows/proposal.py
+@@ -207,6 +207,7 @@ class Job:
+     schema: dict
+     sections: dict
+     field_aliases: dict | None = None
++    metric_aliases: dict | None = None
+ 
+ 
+ def sections(context, schema):
+diff --git a/tests/contract/test_metric_alias_context_v5_candidate.py b/tests/contract/test_metric_alias_context_v5_candidate.py
+new file mode 100644
+index 0000000..b2a9639
+--- /dev/null
++++ b/tests/contract/test_metric_alias_context_v5_candidate.py
+@@ -0,0 +1,298 @@
++"""Isolated v5 certified-metric alias projection, parser and SQL controls."""
++from copy import deepcopy
++from dataclasses import replace
++from datetime import UTC, datetime, timedelta
++from types import SimpleNamespace
++from unittest import TestCase
++from unittest.mock import patch
++from uuid import uuid4
++
++from apps.interactive.alias_projection_v5 import bridge_payload, build_from_fragment
++from apps.interactive.catalogue import Access, annotation
++from apps.interactive.context import metric_description
++from apps.interactive.context import project as project_context
++from apps.interactive.planning import validated_plan
++from apps.interactive.query import Clarify, compile_query
++from apps.interactive.wire import Metric
++from deploy.windows.alias_context_v4 import parse_payload as parse_v4
++from deploy.windows.alias_context_v5 import parse as parse_v5
++from deploy.windows.catalogue_scope import Scope
++from deploy.windows.dynamic_plan import _parse_bound, query_shapes
++from deploy.windows.dynamic_plan import prepare as prepare_windows
++from deploy.windows.fixture import Rejected
++from deploy.windows.plan_constraints import inspect
++from deploy.windows.plan_labels import metric_mentions
++from src.kestrel.http.contract import decode, encode
++from tests.contract.test_obligations import candidate, prepare
++
++
++def metric_case(question="Sum of covered time", *, aliases=("covered time",), where=None,
++                description="Sum of duration on eligible claims"):
++    context, fragment = prepare(question)
++    raw = {
++        "operation": "sum", "description": description,
++        "field": "duration", "grain": "claim", "requires": ["duration", "opened", "division"],
++        "calendar": "gregorian", "unit": "hours", "timezone": "UTC", "aliases": list(aliases),
++        "where": {"division": "East"} if where is None else where, "date": "opened",
++        "dimensions": ["division"], "version": 2,
++    }
++    metric = Metric(id="m1", table="t1", name="covered_hours",
++                    definition=metric_description(raw, annotation(raw["description"], 150)),
++                    dimensions=["c3"], date="c6", unit="hours")
++    data = context.model_dump()
++    data["columns"][4]["unit"] = "hours"
++    data["metrics"] = [metric]
++    context = type(context).model_validate(data)
++    fragment.keys["m1"] = ["m", 1, "covered_hours", 2]
++    fragment.metrics["m1"] = raw
++    fragment = replace(fragment, access=SimpleNamespace(release=SimpleNamespace(hex=context.snapshot)))
++    return context, fragment
++
++
++class MetricAliasContextV5Candidate(TestCase):
++    def test_real_projector_shape_from_existing_inventory_metric_fixture(self):
++        release = uuid4()
++        access = Access(uuid4(), datetime.now(UTC) + timedelta(minutes=5), "en-GB", "UTC", True, release)
++        table = {"id": 731, "schema": "logistics", "name": "movements", "kind": "table",
++                 "description": "Inventory movements received by industrial warehouses."}
++        depots = {"id": 732, "schema": "logistics", "name": "depots", "kind": "table",
++                  "description": "Inventory warehouses and their region."}
++        # Exact approved definition shape from apps/interactive/fixtures/domains.sql.
++        metric = {
++            "operation": "sum", "description": "Sum of units only for shipments accepted at the warehouse.",
++            "field": "units", "grain": "movement", "requires": ["units", "condition", "posted"],
++            "calendar": "gregorian", "unit": "items", "timezone": "UTC",
++            "aliases": ["accepted receipts"], "where": {"condition": "Accepted"},
++            "date": "posted", "dimensions": ["sku", "posted", "logistics.depots.hub",
++                                                 "logistics.depots.region"], "version": 1,
++        }
++        fields = [
++            ("1", "movement_id", {"type": "integer", "description": "", "rules": {"roles": [], "aggregates": ["count"]}}),
++            ("3", "posted", {"type": "date", "description": "Warehouse receipt date.", "rules": {"roles": ["date", "group", "filter"], "aggregates": ["count", "min", "max"]}}),
++            ("4", "sku", {"type": "text", "description": "", "rules": {"roles": ["group", "filter"], "aggregates": ["count"]}}),
++            ("5", "units", {"type": "integer", "description": "Number of items received in a shipment.", "rules": {"roles": ["filter"], "unit": "items", "aggregates": ["count", "sum", "avg", "min", "max"]}}),
++            ("7", "condition", {"type": "text", "description": "", "rules": {"roles": ["filter"], "values": ["Accepted", "Rejected"]}}),
++        ]
++        depot_fields = [
++            ("1", "depot_id", {"type": "integer", "description": "", "rules": {"roles": [], "aggregates": ["count"]}}),
++            ("2", "hub", {"type": "text", "description": "", "rules": {"roles": ["group", "filter"], "aggregates": ["count"]}}),
++            ("3", "region", {"type": "text", "description": "", "rules": {"roles": ["group", "filter"], "aggregates": ["count"]}}),
++        ]
++        question = "Sum accepted receipts"
++
++        with (
++            patch("apps.interactive.context.snapshot", return_value=access),
++            patch("apps.interactive.context.select_tables", return_value=([table, depots], (), {}, False)),
++            patch("apps.interactive.context.entries", side_effect=lambda _db, relation, category, **kwargs:
++                  ([("accepted_units", "accepted_units", metric)] if category == "metric" and relation == 731
++                   else fields if category == "column" and relation == 731
++                   else depot_fields if category == "column" and relation == 732 else [])),
++            patch("apps.interactive.context.relationships", return_value=[(731, 2, 732, 1, "many_one", True)]),
++        ):
++            context, fragment = project_context(object(), access, question=question, today="2032-06-01")
++
++        self.assertEqual(context.tables[0].name, "logistics.movements")
++        self.assertEqual(context.metrics[0].name, "accepted_units")
++        self.assertEqual(fragment.metrics["m1"], metric)
++        self.assertIn("hub", [context.refs()[item].name for item in context.metrics[0].dimensions])
++        envelope = decode(build_from_fragment(context, fragment).body, 24_000)
++        self.assertEqual(envelope["version"], 5)
++        self.assertEqual(envelope["metric_aliases"], [
++            {"metric": "m1", "label": "accepted receipts", "provenance": "approved_metric_alias"}
++        ])
++
++    def test_relevant_alias_maps_to_canonical_metric_and_compiled_condition_survives(self):
++        context, fragment = metric_case()
++        bound = build_from_fragment(context, fragment)
++        inner, columns, metrics = parse_v5(decode(bound.body, 24_000), expected_snapshot=context.snapshot)
++        self.assertEqual(inner, context.model_dump())
++        self.assertEqual(columns, {})
++        self.assertEqual(metrics, {"covered time": ["m1"]})
++        scope = Scope(inner, field_aliases=columns, metric_aliases=metrics)
++        self.assertEqual([ids for _, _, ids in metric_mentions("sum of covered time", scope)], [["m1"]])
++        self.assertTrue(any({"ref": "m1", "aggregate": "metric"} in branch["measures"]["const"]
++                            for branch in query_shapes(scope)))
++
++        proposal = candidate(context, measure=("m1", "metric"))
++        query = compile_query(*validated_plan(proposal, context, fragment)).query
++        self.assertIn("East", query.args.values())
++        self.assertIn('"division"', query.sql)
++        self.assertEqual((context.metrics[0].date, context.metrics[0].unit,
++                          context.metrics[0].dimensions), ("c6", "hours", ["c3"]))
++
++    def test_bridge_preserves_the_original_request_and_v4_payload(self):
++        context, fragment = metric_case()
++        bound = bridge_payload(context, fragment)
++        outer = decode(bound.body, 32_768)
++        inner = decode(outer["messages"][0]["content"].encode(), 24_000)
++        self.assertEqual(bound.expected_snapshot, context.snapshot)
++        self.assertEqual(inner["version"], 5)
++        self.assertEqual(inner["base_v4"]["version"], 4)
++        self.assertEqual(inner["base_v4"]["context"]["question"], context.question)
++        self.assertEqual(inner["metric_aliases"], [
++            {"metric": "m1", "label": "covered time", "provenance": "approved_metric_alias"}
++        ])
++        parsed, columns, metrics = _parse_bound(outer)
++        self.assertEqual(parsed["question"], context.question)
++        self.assertEqual(columns, {})
++        self.assertEqual(metrics, {"covered time": ["m1"]})
++
++        class BudgetTokenizer:
++            all_special_tokens = ()
++
++            def encode(self, text, **kwargs):
++                return [1] * max(1, len(text) // 4)
++
++            def apply_chat_template(self, messages, **kwargs):
++                return [1] * 128
++
++        captured = {}
++        from deploy.windows import token_budget
++        section_size = token_budget.section_size
++
++        def capture(tokenizer, section, data):
++            if section == "schema":
++                captured.update(data)
++            return section_size(tokenizer, section, data)
++
++        with patch("deploy.windows.token_budget.section_size", side_effect=capture):
++            job = prepare_windows(BudgetTokenizer(), outer)
++        self.assertTrue(job.ids)
++        self.assertEqual(captured["metric_aliases"], [{"metric": "m1", "labels": ["covered time"]}])
++
++    def test_wrong_mean_does_not_reinterpret_certified_sum(self):
++        context, fragment = metric_case("Mean covered time")
++        with self.assertRaises(Clarify):
++            validated_plan(candidate(context, measure=("m1", "metric")), context, fragment)
++
++    def test_unknown_alias_and_description_text_do_not_authorize_metric_binding(self):
++        context, fragment = metric_case(aliases=(), description="Also called covered time")
++        bound = build_from_fragment(context, fragment)
++        inner = decode(bound.body, 24_000)
++        self.assertEqual(inner["version"], 4)
++        projected, columns = parse_v4(inner, expected_snapshot=context.snapshot)
++        aliases = {}
++        scope = Scope(projected, field_aliases=columns, metric_aliases=aliases)
++        self.assertEqual(aliases, {})
++        self.assertEqual(metric_mentions("covered time", scope), [])
++        with self.assertRaises(Clarify):
++            validated_plan(candidate(context, measure=("m1", "metric")), context, fragment)
++
++    def test_invalid_metric_id_stale_context_and_old_shape_injection_reject(self):
++        context, fragment = metric_case()
++        bound = build_from_fragment(context, fragment)
++        envelope = decode(bound.body, 24_000)
++        forged = {**envelope, "metric_aliases": [
++            {"metric": "m99", "label": "covered time", "provenance": "approved_metric_alias"}
++        ]}
++        with self.assertRaises(Rejected):
++            parse_v5(forged, expected_snapshot=context.snapshot)
++        reserved = {**envelope, "metric_aliases": [
++            {"metric": "m1", "label": "averaged", "provenance": "approved_metric_alias"}
++        ]}
++        with self.assertRaises(Rejected):
++            parse_v5(reserved, expected_snapshot=context.snapshot)
++        stale_envelope = deepcopy(envelope)
++        stale_envelope["base_v4"]["context"]["snapshot"] = "r2"
++        with self.assertRaises(Rejected):
++            parse_v5(stale_envelope, expected_snapshot=context.snapshot)
++        stale = replace(fragment, access=SimpleNamespace(release=SimpleNamespace(hex="r2")))
++        with self.assertRaises(ValueError):
++            build_from_fragment(context, stale)
++        mismatched = type(context).model_validate({
++            **context.model_dump(),
++            "metrics": [context.metrics[0].model_copy(update={"unit": "dollars"})],
++        })
++        with self.assertRaises(ValueError):
++            build_from_fragment(mismatched, fragment)
++
++        payload = decode(context.payload(), 32_768)
++        payload["messages"][0]["content"] = encode(
++            {"version": 4, "context": context.model_dump(), "column_aliases": [],
++             "metric_aliases": [{"metric": "m1", "label": "covered time"}]}
++        ).decode()
++        with self.assertRaises(Rejected):
++            _parse_bound(payload)
++        legacy_payload = decode(context.payload(), 32_768)
++        legacy_payload["messages"][0]["content"] = encode({
++            **context.model_dump(), "_approved_metric_aliases": {"covered time": ["m1"]}
++        }).decode()
++        with self.assertRaises(Rejected):
++            _parse_bound(legacy_payload)
++
++        for base_v4 in (
++            context.model_dump(),
++            {"version": 4, "context": context.model_dump(), "column_aliases": [], "extra": True},
++            {"version": 4.0, "context": context.model_dump(), "column_aliases": []},
++        ):
++            nested = {"version": 5, "base_v4": base_v4, "metric_aliases": []}
++            with self.assertRaises(Rejected):
++                parse_v5(nested, expected_snapshot=context.snapshot)
++            if type(base_v4.get("version")) is int:
++                wire = decode(context.payload(), 32_768)
++                wire["messages"][0]["content"] = encode(nested).decode()
++                with self.assertRaises(Rejected):
++                    _parse_bound(wire)
++
++    def test_optional_catalogue_fields_do_not_block_canonical_metric_context(self):
++        context, fragment = metric_case("Covered hours", aliases=())
++        raw = dict(fragment.metrics["m1"])
++        raw.pop("aliases")
++        raw.pop("where")
++        raw.pop("date")
++        fragment.metrics["m1"] = raw
++        context = type(context).model_validate({
++            **context.model_dump(),
++            "metrics": [context.metrics[0].model_copy(update={"date": ""})],
++        })
++        envelope = decode(build_from_fragment(context, fragment).body, 24_000)
++        self.assertEqual(envelope["version"], 4)
++
++    def test_physical_metric_key_can_have_a_distinct_projected_display_name(self):
++        context, fragment = metric_case()
++        renamed = context.metrics[0].model_copy(update={"name": "Certified coverage duration"})
++        context = type(context).model_validate({**context.model_dump(), "metrics": [renamed]})
++        envelope = decode(build_from_fragment(context, fragment).body, 24_000)
++        self.assertEqual(envelope["version"], 5)
++
++    def test_unused_over_budget_source_aliases_do_not_block_canonical_question(self):
++        aliases = tuple(f"unmentioned approved term {i}" for i in range(12))
++        context, fragment = metric_case("Covered hours", aliases=aliases)
++        inner = decode(build_from_fragment(context, fragment).body, 24_000)
++        self.assertEqual(inner["version"], 4)
++
++    def test_selected_alias_cap_applies_after_relevance(self):
++        aliases = tuple(f"approved term {index}" for index in range(7))
++        question = "Show " + " and ".join(aliases)
++        context, fragment = metric_case(question, aliases=aliases)
++        with self.assertRaisesRegex(ValueError, "metric_alias_budget"):
++            build_from_fragment(context, fragment)
++
++    def test_metric_and_column_alias_collisions_are_not_order_resolved(self):
++        context, fragment = metric_case("Sum of premium", aliases=("premium",))
++        bound = build_from_fragment(context, fragment)
++        inner, columns, metrics = parse_v5(decode(bound.body, 24_000), expected_snapshot=context.snapshot)
++        scope = Scope(inner, field_aliases=columns, metric_aliases=metrics)
++        self.assertEqual(metric_mentions("sum of premium", scope), [(7, 14, ["m1"])])
++        self.assertTrue(inspect(scope).blocked)
++
++    def test_same_metric_alias_collision_preserves_all_candidates_and_clarifies(self):
++        context, fragment = metric_case()
++        raw = deepcopy(fragment.metrics["m1"])
++        raw.update(operation="avg", description="Average score per eligible claim", field="score", version=3)
++        second = Metric(
++            id="m2", table="t1", name="other_covered_measure",
++            definition=metric_description(raw, annotation(raw["description"], 150)),
++            dimensions=["c3"], date="c6", unit="hours",
++        )
++        context = type(context).model_validate({**context.model_dump(), "metrics": [*context.metrics, second]})
++        fragment.keys["m2"] = ["m", 1, "other_covered_measure", 3]
++        fragment.metrics["m2"] = raw
++        fragment = replace(fragment, access=SimpleNamespace(release=SimpleNamespace(hex=context.snapshot)))
++        inner, columns, metrics = parse_v5(
++            decode(build_from_fragment(context, fragment).body, 24_000), expected_snapshot=context.snapshot
++        )
++        self.assertEqual(metrics, {"covered time": ["m1", "m2"]})
++        scope = Scope(inner, field_aliases=columns, metric_aliases=metrics)
++        self.assertEqual(metric_mentions("sum of covered time", scope), [(7, 19, ["m1", "m2"])])
++        self.assertTrue(inspect(scope).blocked)

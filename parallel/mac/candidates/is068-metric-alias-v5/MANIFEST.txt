@@ -1,0 +1,9 @@
+IS-068 certified metric alias v5 isolated candidate
+Status: offline review only; not deployable
+Base Mac HEAD: fd32249e1dc9ca26a4c2f32a86972f733cf4e888
+Patch: v5-metric-alias.diff
+Patch SHA-256: 4421457cff094ac61062ebf03c3e64f25b6d98837e86e1e9b0eccddeb23efe49
+Reconstruction and prerequisite hashes: REVIEW.md
+Changed paths: 8; exact pre/post hashes: EXPECTED-SOURCE-SHA256.txt
+Validation: 12 candidate; 194 focused Windows; 502 full contract; 1011 Windows (10 skipped); Ruff passed.
+Actual tokenizer/GPU/live integration not tested.
