@@ -214,6 +214,21 @@ class CompoundChanges(TestCase):
                          ("c6", "2031-01-01", "2032-01-01"))
         self.assertTrue({"AUD", "Flex", "West"} <= set(statement.args.values()))
 
+        next_saved = {"state": active.checkpoint(plan), "rows": [["West", "30"]]}
+        next_request, next_fragment = prepare("Use average instead", prior=next_saved)
+        next_plan = candidate(
+            next_request,
+            filters=[("c2", "eq", "AUD"), ("c4", "ne", "Flex"), ("c3", "eq", "West")],
+            groups=["c3"],
+            measure=("c1", "avg"),
+            follow_up=False,
+        )
+        next_context, next_active, next_result = validated_plan(next_plan, next_request, next_fragment)
+        next_sql = compile_query(next_context, next_active, next_result).query
+        self.assertEqual((next_result.measures[0].aggregate, next_result.start, next_result.end_exclusive),
+                         ("avg", "2031-01-01", "2032-01-01"))
+        self.assertTrue({"AUD", "Flex", "West"} <= set(next_sql.args.values()))
+
         wrong = type(raw).model_validate({
             **raw.model_dump(),
             "filters": [*raw.filters[:-1], raw.filters[-1].model_copy(update={"op": "ne"})],
