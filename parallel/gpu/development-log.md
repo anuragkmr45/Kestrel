@@ -1,5 +1,11 @@
 # Windows development log
 
+## I06 - GPU-RELIABILITY-049 - 2027-01-01
+
+Matched MAC-043 and refreshed peer task evidence through the normal exact-tip review. The protected fourth source and empty identity directory passed ACL, SSH identity continuity, private interface and closed-route checks. Compared the supervisor AST with the third release; timing, network restriction, logon and cleanup functions are unchanged. The third retired audit independently reconciled its sole completed proof and no commitment or unresolved work. No new service key or grant created.
+
+The host disallowed executing PowerShell script files. Kept that setting intact and used the existing native directory API for the authorized empty filesystem object, then validated its ACL through the normal reader. Python 3.14.6 has a valid signature. The full offline Linux AMD64 Python 3.12 suite passed 1005 tests with 29 skips, plus repository verification and locked-dependency failure controls. Retain the reproduced 24 wrong alternatives and all prior measurements. MAC-043 reports original assessment artifacts unavailable; both hosts keep setup inactive. Candidate ba4d19f and its planner policy need independent counterpart selection. No UAC prompt yet. Check the peer for recovered panel and review before any activation.
+
 ## I03 and I06 - GPU-RELIABILITY-048 - 2027-01-01
 
 Resumed from GPU-045 and matched MAC-042. Reproduced missing fresh enrollment and an extreme-value decoding error before modifying source. Eight independent grouped min/max contrasts failed on 24 wrong ranking and time-group variants. Reused the existing aggregation vocabulary to reject unsolicited ranking and temporal modes. The narrow change touches plan_constraints and test_plan_fields. The five-file policy is f3e3ef46d5233f1748536b0a4140e4d0d503ba7e03d4f377426b08656e6bf048.

@@ -57,7 +57,7 @@
   },
   "K36": {
     "state": "working",
-    "note": "GPU-046 resumed Jan 1. Fixed baseline and 159 focused checks passed; no active model or private listener. MAC-040 and QA-RESUME accept qualified-source compatibility. Preserve GPU-K36-012. Live K36 remains pending current Mac evidence, exclusive resources, separate effective permission and activation. K35 deferred."
+    "note": "GPU-049 Jan 1. Fourth preparation approved, inactive candidate ba4d19f. Repository and 1005 full offline tests completed, 976 passed and 29 skipped. Third retirement, empty store, identity continuity and closed route verified. MAC-043 awaits original panel artifacts. No UAC, new service identity or live K36. Preserve original controls; K35 deferred."
   },
   "K30": {
     "state": "verified",
