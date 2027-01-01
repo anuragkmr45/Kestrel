@@ -118,7 +118,7 @@ for name, payload, expected in cases:
     compiled_rejections += 1
     if expected["intent"] == "query":
         wrong = deepcopy(expected)
-        wrong["measures"][0]["aggregate"] = "avg"
+        wrong["measures"][0]["aggregate"] = "sum" if expected["measures"][0]["aggregate"] == "avg" else "avg"
         bad = fixture.encode({key: wrong[key] for key in plan.DECODE_ORDER}).decode()
         invalid = xgr.GrammarMatcher(compiled, terminate_without_stop_token=True)
         assert not all(invalid.accept_token(t) for t in tokenizer.encode(bad, add_special_tokens=False))

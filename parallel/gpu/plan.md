@@ -191,3 +191,7 @@ Use the same offline Compose isolation and the same model SDK clock as the ten K
 ## I03, I05 and I06 · Dynamic development
 
 Use the Mac interactive register for the expansion. Keep the original 60 tasks and frozen controls unchanged. For live proofs, distinguish local 4B transport and token counts from independently authorized SQL, browser results and follow-up semantics. Require a fresh identity and private route for each approved interval. Preserve unknown outcomes even when withdrawal succeeds. Defer competing GPU work and preserve the separate personal workspace.
+
+### GPU-078 native review milestone
+
+Supplemental review completed22 actual-tokenizer/grammar positives and41 compiled adverse checks, with two unchanged component-budget holds. Keep candidate2094dd5c isolated pending Mac's independent correction/Bridge/SQL review and exact seventh operator scope. A protected source-only supervisor draft is ready; no identity, timer, rule or model exists. Finish bilateral source pins before selective promotion and credential creation. Announce actual UAC only after all non-admin readiness; retain one sole Mac original70 run after full commissioning.

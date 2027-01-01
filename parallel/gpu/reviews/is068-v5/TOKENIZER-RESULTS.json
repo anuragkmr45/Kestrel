@@ -122,6 +122,46 @@
       "output_tokens": 85
     },
     {
+      "case": "averaged-alias",
+      "inner_bytes": 1334,
+      "outer_bytes": 1711,
+      "configured_input": 6144,
+      "configured_output": 2048,
+      "input_tokens": 1009,
+      "result": "passed",
+      "output_tokens": 85
+    },
+    {
+      "case": "summed-up-alias",
+      "inner_bytes": 1335,
+      "outer_bytes": 1712,
+      "configured_input": 6144,
+      "configured_output": 2048,
+      "input_tokens": 1010,
+      "result": "passed",
+      "output_tokens": 85
+    },
+    {
+      "case": "null-row-count-alias",
+      "inner_bytes": 1309,
+      "outer_bytes": 1684,
+      "configured_input": 6144,
+      "configured_output": 2048,
+      "input_tokens": 1010,
+      "result": "passed",
+      "output_tokens": 96
+    },
+    {
+      "case": "nonnull-column-count-alias",
+      "inner_bytes": 1317,
+      "outer_bytes": 1694,
+      "configured_input": 6144,
+      "configured_output": 2048,
+      "input_tokens": 1009,
+      "result": "passed",
+      "output_tokens": 85
+    },
+    {
       "case": "domain0-unicode-metric",
       "inner_bytes": 1338,
       "outer_bytes": 1719,
@@ -230,7 +270,7 @@
       "admitted": false
     }
   ],
-  "compiled_rejections": 33,
+  "compiled_rejections": 41,
   "weights_loaded": false,
   "gpu_requests": 0,
   "source": "Windows Docker Linux AMD64"

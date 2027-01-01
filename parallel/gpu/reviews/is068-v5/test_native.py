@@ -37,7 +37,11 @@ class NativeReview(TestCase):
                 self.assertEqual(plan.validate(deepcopy(expected), scope), expected)
                 self.assertTrue(Draft202012Validator(job.schema).is_valid(expected))
                 for ref in expected["measures"]:
-                    self.assertIn(ref["ref"], {"c2", "m1"})
+                    authorized = {item["id"] for kind in ("tables", "columns", "metrics")
+                                  for item in context[kind]}
+                    self.assertIn(ref["ref"], authorized)
+                    if ref["ref"] in {item["id"] for item in context["tables"]}:
+                        self.assertEqual(ref["aggregate"], "count")
 
     def test_column_and_metric_collisions_remain_ambiguous(self):
         payload = collision()

@@ -49,6 +49,22 @@ def positive_cases():
         rows.append((f"domain{domain}-metric-v5", wrap(context, metrics=[metric()]), answer()))
         context["question"] = "Minimum gauge level by " + context["columns"][2]["name"]
         rows.append((f"domain{domain}-column-v4", wrap(context, [column()], version=4), answer("c2", "min")))
+    for label, operation, question in (
+            ("averaged-alias", "avg", "Give the averaged standard amplitude by department"),
+            ("summed-up-alias", "sum", "Give the summed up standard amplitude by department")):
+        context = base()
+        context["columns"][1]["aggregates"].append("sum")
+        context["question"] = question
+        rows.append((label, wrap(context, [column("standard amplitude")], version=4), answer("c2", operation)))
+    context = base()
+    context["question"] = "Count records with missing gauge level"
+    expected = dict(plan.DEFAULTS, source="t1", measures=[{"ref": "t1", "aggregate": "count"}],
+                    edit="add", filters=[{"column": "c2", "op": "is_null", "value": ""}])
+    rows.append(("null-row-count-alias", wrap(context, [column()], version=4), expected))
+    context = base()
+    context["columns"][1]["aggregates"].append("count")
+    context["question"] = "Count gauge level values by department"
+    rows.append(("nonnull-column-count-alias", wrap(context, [column()], version=4), answer("c2", "count")))
     return rows
 
 
