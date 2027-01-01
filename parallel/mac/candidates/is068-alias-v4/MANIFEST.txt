@@ -1,0 +1,30 @@
+Kestrel IS-068 typed alias projection candidate
+Status: review only; not deployable
+
+Patch base:
+  Mac source commit 080d988a9080b41fd11e29fb9c0a68b65f2ce36
+  Windows reviewed compound dependency source commit b8d93ed1cd1dae90c7c3b05dd09dd237857f8141
+  Windows dependency path: isolated review export at the pinned peer commit (patch hash below)
+  Windows dependency SHA-256 befb8f152daf77102392caf8d2c2064885b2488bd9634f849e00a0cd70638347
+  Windows policy fingerprint 7742eba601cb884dc58568c5d043d6f361f82bcab28eee2eed49ce3b45f03338
+
+Candidate source changes and independent development regression tests are in alias-v4.diff and are based on the exact Mac commit above, with the reviewed Windows compound dependency applied first. The dependency patch itself is referenced, not copied into this package.
+The dependency overlay and zero-context alias patch were checked/applied with `git apply --unidiff-zero`. Rebuilding both layers in a clean temporary tree reproduced every packaged source file byte-for-byte.
+
+Validation:
+  14 isolated alias and compound-follow-up contract cases passed
+  138 existing Windows planner/budget/proposal cases passed
+  152 combined focused cases passed against exact reconstruction
+  455 tests/contract cases passed on the Mac host before the final raw-label cap guard
+  14 isolated candidate cases and Ruff I,F,E4,E7,E9 selected checks passed after that guard
+  Exact-base reconstruction including tests passed byte-for-byte
+
+Pending before promotion:
+  Windows independent review and actual vLLM tokenizer budget validation
+  Trusted authorization-bound expected snapshot wiring
+  Joint Mac/Windows review of the exact patch and protocol
+  Live inference and browser-to-database verification
+  Windows tokenizer-exact context-budget and runtime evidence
+
+No evaluation panel questions, credentials, private runtime files, model data, or archives are included.
+SHA256SUMS.txt records the packaged diff and review documents. EXPECTED-SOURCE-SHA256.txt records each reconstructed changed source/test file digest without shipping duplicate source trees.

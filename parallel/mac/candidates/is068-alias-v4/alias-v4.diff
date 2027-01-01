@@ -1,0 +1,769 @@
+diff --git a/apps/interactive/alias_projection_v4.py b/apps/interactive/alias_projection_v4.py
+new file mode 100644
+index 0000000..17c7c23
+--- /dev/null
++++ b/apps/interactive/alias_projection_v4.py
+@@ -0,0 +1,66 @@
++"""Private IS-068 prototype: bounded, typed catalogue aliases for v4."""
++from __future__ import annotations
++
++import re
++import unicodedata
++
++MAX_COLUMNS = 32
++MAX_ALIASES = 96
++MAX_PER_COLUMN = 6
++MAX_LABEL = 64
++_BAD = re.compile(r"[\x00-\x1f\x7f{}\[\]]")
++_SHAPE = re.compile(r"[\w\u0900-\u097f]+(?:[-'’][\w\u0900-\u097f]+)*(?: [\w\u0900-\u097f]+(?:[-'’][\w\u0900-\u097f]+)*)*")
++_RESERVED = frozenset(["sum", "summed", "total", "count", "average", "avg", "mean", "minimum", "maximum", "min", "max", "year", "years", "month", "months", "quarter", "quarters", "week", "weeks", "day", "days", "date", "dates", "group", "groups", "grouped", "per", "each", "every", "by", "top", "bottom", "rank", "ranking", "highest", "lowest", "include", "excluding", "exclude", "without", "not", "only", "where", "filter", "compare", "versus", "change", "null", "missing", "empty", "in", "from", "of", "and", "or", "with", "for"])
++
++
++def _label(value: object) -> str:
++    if type(value) is not str or not 1 <= len(value) <= MAX_LABEL:
++        raise ValueError("alias_shape")
++    normalized = " ".join(unicodedata.normalize("NFKC", value).casefold().replace("_", " ").split())
++    if (not normalized or len(normalized) > MAX_LABEL or _BAD.search(normalized)
++            or not _SHAPE.fullmatch(normalized)):
++        raise ValueError("alias_label")
++    return normalized
++
++
++def build(context: dict, approved_rules: dict[str, dict]) -> dict:
++    """Wrap an unchanged v3 context; alias targets must be currently projected c IDs.
++
++    `approved_rules` is passed by the Mac catalogue projector from its already
++    authorized column fragment. Descriptions and user text are never read here.
++    """
++    if type(context) is not dict or context.get("version") != 3:
++        raise ValueError("alias_context_version")
++    columns = context.get("columns")
++    if type(columns) is not list or len(columns) > MAX_COLUMNS:
++        raise ValueError("alias_context_columns")
++    visible = {row.get("id") for row in columns if type(row) is dict}
++    if len(visible) != len(columns) or any(type(k) is not str or not re.fullmatch(r"c[1-9][0-9]*", k)
++                                            for k in visible):
++        raise ValueError("alias_context_columns")
++    if type(approved_rules) is not dict or set(approved_rules) - visible:
++        raise ValueError("alias_source_scope")
++    bindings = []
++    canonical_labels = {
++        column["id"]: _label(column["name"])
++        for column in columns
++    }
++    for column in columns:
++        key = column["id"]
++        rules = approved_rules.get(key, {})
++        if type(rules) is not dict:
++            raise ValueError("alias_rules")
++        aliases = rules.get("aliases", ())
++        if type(aliases) not in (tuple, list) or len(aliases) > MAX_PER_COLUMN:
++            raise ValueError("alias_count")
++        seen = set()
++        for raw in aliases:
++            label = _label(raw)
++            if label in _RESERVED or label == canonical_labels[key]:
++                continue
++            if label not in seen:
++                seen.add(label)
++                bindings.append({"column": key, "label": label, "provenance": "approved_catalogue_alias"})
++    if len(bindings) > MAX_ALIASES:
++        raise ValueError("alias_budget")
++    return {"version": 4, "context": context, "column_aliases": bindings}
+diff --git a/deploy/windows/alias_context_v4.py b/deploy/windows/alias_context_v4.py
+new file mode 100644
+index 0000000..208ad05
+--- /dev/null
++++ b/deploy/windows/alias_context_v4.py
+@@ -0,0 +1,62 @@
++"""Private IS-068 v4 envelope validator; produces canonical-ID-only field labels."""
++from __future__ import annotations
++
++import re
++import unicodedata
++
++from . import catalogue_scope
++from .proposal import require
++
++MAX_ALIASES = 96
++MAX_PER_COLUMN = 6
++MAX_LABEL = 64
++_RESERVED = frozenset(["sum", "summed", "total", "count", "average", "avg", "mean", "minimum", "maximum", "min", "max", "year", "years", "month", "months", "quarter", "quarters", "week", "weeks", "day", "days", "date", "dates", "group", "groups", "grouped", "per", "each", "every", "by", "top", "bottom", "rank", "ranking", "highest", "lowest", "include", "excluding", "exclude", "without", "not", "only", "where", "filter", "compare", "versus", "change", "null", "missing", "empty", "in", "from", "of", "and", "or", "with", "for"])
++_SHAPE = re.compile(r"[\w\u0900-\u097f]+(?:[-'’][\w\u0900-\u097f]+)*(?: [\w\u0900-\u097f]+(?:[-'’][\w\u0900-\u097f]+)*)*")
++
++
++def norm(label):
++    require(type(label) is str and 1 <= len(label) <= MAX_LABEL, "invalid_alias")
++    value = " ".join(unicodedata.normalize("NFKC", label).casefold().replace("_", " ").split())
++    require(bool(value) and len(value) <= MAX_LABEL and _SHAPE.fullmatch(value), "invalid_alias")
++    return value
++
++
++def parse(payload, *, expected_snapshot):
++    require(type(payload) is dict and set(payload) == {"version", "context", "column_aliases"}
++            and payload["version"] == 4 and type(payload["context"]) is dict,
++            "invalid_alias_context")
++    require(type(expected_snapshot) is str and payload["context"].get("snapshot") == expected_snapshot,
++            "stale_alias_context")
++    scope = catalogue_scope.Scope(payload["context"])
++    rows = payload["column_aliases"]
++    require(type(rows) is list and len(rows) <= MAX_ALIASES, "invalid_alias_context")
++    valid_ids = set(scope.columns)
++    aliases = {}
++    per_column = {}
++    for row in rows:
++        require(type(row) is dict and set(row) == {"column", "label", "provenance"}
++                and row["provenance"] == "approved_catalogue_alias", "invalid_alias_context")
++        key = row["column"]
++        require(type(key) is str and key in valid_ids, "invalid_alias_scope")
++        label = norm(row["label"])
++        require(label not in _RESERVED, "invalid_alias_reserved")
++        per_column[key] = per_column.get(key, 0) + 1
++        require(per_column[key] <= MAX_PER_COLUMN, "invalid_alias_budget")
++        # Same alias on distinct columns is retained as an ambiguous candidate.
++        # Duplicate bindings for a single column are rejected, never order-resolved.
++        require(key not in aliases.get(label, ()), "invalid_alias_duplicate")
++        aliases.setdefault(label, []).append(key)
++    scope.field_aliases = aliases
++    return scope
++
++
++def parse_payload(payload, *, expected_snapshot):
++    """Validate v4 and retain its alias map only inside the bound planner context."""
++    if type(payload) is dict and payload.get("version") == 4 and set(payload) == {
++        "version", "context", "column_aliases"
++    }:
++        scope = parse(payload, expected_snapshot=expected_snapshot)
++        return scope.context, scope.field_aliases
++    scope = catalogue_scope.Scope(payload)
++    require(scope.context["snapshot"] == expected_snapshot, "stale_alias_context")
++    return scope.context, {}
+diff --git a/deploy/windows/catalogue_scope.py b/deploy/windows/catalogue_scope.py
+index 556c8a4..c304810 100644
+--- a/deploy/windows/catalogue_scope.py
++++ b/deploy/windows/catalogue_scope.py
+@@ -6 +5,0 @@ certification, version binding, aliases, filter values and SQL. Never map these
+-from datetime import date
+@@ -8,0 +8 @@ import unicodedata
++from datetime import date
+@@ -73 +73 @@ class Scope:
+-    def __init__(self, context):
++    def __init__(self, context, *, field_aliases=None):
+@@ -74,0 +75,2 @@ class Scope:
++        approved_aliases = {} if field_aliases is None else field_aliases
++        require(type(approved_aliases) is dict)
+@@ -86,0 +89,6 @@ class Scope:
++        self.field_aliases = {}
++        for label, keys in approved_aliases.items():
++            text(label, 1, 64)
++            require(type(keys) is list and bool(keys) and len(keys) <= len(self.columns)
++                    and all(type(key) is str and key in self.columns for key in keys), "invalid_alias_scope")
++            self.field_aliases[label] = list(dict.fromkeys(keys))
+diff --git a/deploy/windows/dynamic_plan.py b/deploy/windows/dynamic_plan.py
+index 27cc606..994b80f 100644
+--- a/deploy/windows/dynamic_plan.py
++++ b/deploy/windows/dynamic_plan.py
+@@ -1,0 +2 @@
++import re
+@@ -6 +6,0 @@ from pathlib import Path
+-import re
+@@ -8 +8,10 @@ import re
+-from . import catalogue_scope as catalogue, fixture, plan_constraints, plan_labels, plan_periods, proposal, token_budget
++from . import (
++    alias_context_v4,
++    fixture,
++    plan_constraints,
++    plan_labels,
++    plan_periods,
++    proposal,
++    token_budget,
++)
++from . import catalogue_scope as catalogue
+@@ -38 +47 @@ def policy_digest():
+-             for name in (catalogue.__file__, plan_labels.__file__, plan_periods.__file__,
++             for name in (catalogue.__file__, alias_context_v4.__file__, plan_labels.__file__, plan_periods.__file__,
+@@ -350,2 +359,19 @@ def query_shapes(scope):
+-def grammar(context):
+-    scope = Scope(context)
++MAX_DIAGNOSTIC_QUERY_BRANCHES = 128
++
++
++def planner_diagnostics(scope):
++    """Private finite cause and branch-count report; never used by grammar or HTTP."""
++    result = plan_constraints.diagnose(scope)
++    count = 0
++    capped = False
++    for _ in query_shapes(scope):
++        count += 1
++        if count > MAX_DIAGNOSTIC_QUERY_BRANCHES:
++            count = MAX_DIAGNOSTIC_QUERY_BRANCHES
++            capped = True
++            break
++    return {**result, "query_branch_count": count, "query_branch_cap_hit": capped}
++
++
++def grammar(context, *, field_aliases=None):
++    scope = Scope(context, field_aliases=field_aliases)
+@@ -388 +414 @@ def sampler(job):
+-    require(encode(job.schema) == encode(grammar(job.context)))
++    require(encode(job.schema) == encode(grammar(job.context, field_aliases=job.field_aliases)))
+@@ -492,2 +518,24 @@ def validate(plan, scope, *, previous=False):
+-def parse(payload):
+-    scope = catalogue.parse(payload)
++def parse_bound(payload):
++    # v4 is a bounded JSON envelope inside the existing authenticated vLLM
++    # request. Existing v3 messages keep the original parse path unchanged.
++    aliases = {}
++    if type(payload) is dict and type(payload.get("messages")) is list and len(payload["messages"]) == 1:
++        message = payload["messages"][0]
++        if type(message) is dict and type(message.get("content")) is str:
++            try:
++                inner = fixture.decode(message["content"].encode(), 24000)
++            except (UnicodeError, Rejected):
++                inner = None
++            if type(inner) is dict and inner.get("version") == 4:
++                context, aliases = alias_context_v4.parse_payload(
++                    inner, expected_snapshot=inner.get("context", {}).get("snapshot")
++                )
++                forwarded = deepcopy(payload)
++                forwarded["messages"] = [dict(message, content=encode(context).decode())]
++                scope = catalogue.parse(forwarded)
++            else:
++                scope = catalogue.parse(payload)
++        else:
++            scope = catalogue.parse(payload)
++    else:
++        scope = catalogue.parse(payload)
+@@ -496 +544,5 @@ def parse(payload):
+-    return scope.context
++    return scope.context, aliases
++
++
++def parse(payload):
++    return parse_bound(payload)[0]
+@@ -540,2 +592,2 @@ def prepare(tokenizer, payload):
+-    context = parse(payload)
+-    scope = Scope(context)
++    context, aliases = parse_bound(payload)
++    scope = Scope(context, field_aliases=aliases)
+@@ -545,0 +598,5 @@ def prepare(tokenizer, payload):
++    if scope.field_aliases:
++        metadata["column_aliases"] = [
++            {"column": key, "labels": [label for label, ids in scope.field_aliases.items() if key in ids]}
++            for key in scope.columns if any(key in ids for ids in scope.field_aliases.values())
++        ]
+@@ -560 +617,2 @@ def prepare(tokenizer, payload):
+-    return proposal.Job(context, scope.budget["output"], ids, grammar(context), sizes)
++    return proposal.Job(context, scope.budget["output"], ids,
++                        grammar(context, field_aliases=aliases), sizes, aliases)
+@@ -571 +629 @@ def validate_output(job, tokenizer, content, generated, finish):
+-        validate(value, Scope(job.context))
++        validate(value, Scope(job.context, field_aliases=job.field_aliases))
+@@ -589 +647 @@ def verify(payload, reply, stats=None):
+-    context = parse(payload)
++    context, aliases = parse_bound(payload)
+@@ -600 +658 @@ def verify(payload, reply, stats=None):
+-        value = validate(fixture.decode(content.encode(), 8192), Scope(context))
++        value = validate(fixture.decode(content.encode(), 8192), Scope(context, field_aliases=aliases))
+diff --git a/deploy/windows/plan_constraints.py b/deploy/windows/plan_constraints.py
+index 3b45319..b2ecaf7 100644
+--- a/deploy/windows/plan_constraints.py
++++ b/deploy/windows/plan_constraints.py
+@@ -6 +5,0 @@ resolve new entities, grant an operation, execute SQL or write accepted state.
+-from dataclasses import dataclass, replace
+@@ -7,0 +7 @@ import re
++from dataclasses import dataclass, replace
+@@ -9,5 +9,34 @@ import re
+-from .plan_labels import (AGGREGATION, BOUNDARY, COUNT, DECIMAL, DISTINCT, GROUP, INCLUDE, INTERVAL, LIST, NEGATIVE,
+-                          OPERATOR, SUFFIX_INCLUDE, SUFFIX_NEGATIVE,
+-                          after, before, cohort, comparison, fields, folded, group_fields, has, mentions,
+-                          measure_delta, measure_hits, operator_hits, phrase,
+-                          ranked_change, ranking as requested_ranking, selection, source_clause, suffix_bound, table_terms)
++from .plan_labels import (
++    AGGREGATION,
++    BOUNDARY,
++    COUNT,
++    DECIMAL,
++    DISTINCT,
++    GROUP,
++    INCLUDE,
++    INTERVAL,
++    LIST,
++    NEGATIVE,
++    OPERATOR,
++    SUFFIX_INCLUDE,
++    SUFFIX_NEGATIVE,
++    after,
++    before,
++    cohort,
++    comparison,
++    fields,
++    folded,
++    group_fields,
++    has,
++    measure_delta,
++    measure_hits,
++    mentions,
++    operator_hits,
++    phrase,
++    ranked_change,
++    selection,
++    source_clause,
++    suffix_bound,
++    table_terms,
++)
++from .plan_labels import ranking as requested_ranking
+@@ -440,0 +470 @@ class Evidence:
++    diagnostics: tuple[str, ...] = ()
+@@ -836 +866 @@ def compound_change(scope):
+-        cue = inspect(type(scope)(scope.context | {'question': member}))
++        cue = inspect(type(scope)(scope.context | {'question': member}, field_aliases=scope.field_aliases))
+@@ -1007,0 +1038 @@ def inspect(scope):
++    multiple_operations = False
+@@ -1015,0 +1047 @@ def inspect(scope):
++            multiple_operations = True
+@@ -1016,0 +1049,44 @@ def inspect(scope):
++    causes = set()
++    if invalid_source:
++        causes.add("source_scope")
++    if ambiguous:
++        causes.add("ambiguous_binding")
++    if invalid_threshold:
++        causes.add("incomplete_threshold")
++    if invalid_frame:
++        causes.add("incomplete_filter_frame")
++    if invalid_rank:
++        causes.add("ranking_interpretation")
++    if len(values) > 6 or len(set(grouped)) > 4 or len(effective) > 6:
++        causes.add("resource_bound")
++    if replacing and not follow or action == "hold" or inconsistent(effective):
++        causes.add("predicate_state_conflict")
++    if ranking and "rank" not in scope.grants or period and ("date" not in scope.grants
++                                                                  or period[3] != "none" and "compare" not in scope.grants):
++        causes.add("permission_or_capability")
++    if ranking and ranking[1] > scope.budget["rows"]:
++        causes.add("resource_bound")
++    if uncertain_group:
++        causes.add("ambiguous_group")
++    if grouped and "group" not in scope.grants or values and "filter" not in scope.grants:
++        causes.add("permission_or_capability")
++    if group_edit and (values or names) and not (required_edit and exact):
++        causes.add("incomplete_compound_edit")
++    if unclear or unknown_count:
++        causes.add("count_or_null_semantics")
++    if invalid_time or grain and "date" not in scope.grants:
++        causes.add("date_interpretation_or_permission")
++    if invalid_cohort or retain and ("rank" not in scope.grants or foreign or has(RESET, text)):
++        causes.add("retained_state_conflict")
++    if drill and "drill" not in scope.grants:
++        causes.add("permission_or_capability")
++    if exclude_first and (foreign or not delta or values or period or grain or grouped
++                          or "filter" not in scope.grants):
++        causes.add("exclude_first_state_conflict")
++    if change and (conflicted or change not in scope.grants or "compare" not in scope.grants
++                   or period and period[3] == "none"):
++        causes.add("comparison_state_or_capability")
++    if amended is not None and not amended:
++        causes.add("measure_binding")
++    if multiple_operations:
++        causes.add("multiple_operations")
+@@ -1020 +1096,7 @@ def inspect(scope):
+-                    bool(operand), bool(amended), aggregate, source)
++                    bool(operand), bool(amended), aggregate, source, tuple(sorted(causes)))
++
++
++def diagnose(scope):
++    """Return finite private cause codes; never relax or change the planning decision."""
++    evidence = inspect(scope)
++    return {"blocked": evidence.blocked, "causes": evidence.diagnostics}
+diff --git a/deploy/windows/plan_labels.py b/deploy/windows/plan_labels.py
+index 5497f0f..9a7f173 100644
+--- a/deploy/windows/plan_labels.py
++++ b/deploy/windows/plan_labels.py
+@@ -145,0 +146,6 @@ def fields(text, scope):
++    # v4 aliases are already validated, approved metadata bound to canonical
++    # visible IDs. They add candidate labels only; they never alter SQL IDs.
++    for label, keys in getattr(scope, "field_aliases", {}).items():
++        names.setdefault(label, []).extend(keys)
++        for word in label_forms(label):
++            names.setdefault(word, []).extend(keys)
+@@ -147,0 +154 @@ def fields(text, scope):
++    names = {term: list(dict.fromkeys(keys)) for term, keys in names.items()}
+@@ -232 +239 @@ def operator_hits(prefix):
+-        distinct = re.match(rf"\s*(?:\(\s*)?(?:of )?(?:the )?" + phrase(DISTINCT), prefix[m.end():])
++        distinct = re.match(r"\s*(?:\(\s*)?(?:of )?(?:the )?" + phrase(DISTINCT), prefix[m.end():])
+@@ -324,5 +331 @@ def selection(scope, text, hits, metrics, grouped):
+-MEASURE_EDIT = frozenset((
+-    "now then the a an of from to as it this that instead only please show make use change switch aggregation "
+-    "replace what how about give me same apply set and add also too"
+-    " अब दिखाओ बदलो करो ab dikhao badlo karo"
+-).split())
++MEASURE_EDIT = frozenset(["now", "then", "the", "a", "an", "of", "from", "to", "as", "it", "this", "that", "instead", "only", "please", "show", "make", "use", "change", "switch", "aggregation", "replace", "what", "how", "about", "give", "me", "same", "apply", "set", "and", "add", "also", "too", "अब", "दिखाओ", "बदलो", "करो", "ab", "dikhao", "badlo", "karo"])
+diff --git a/deploy/windows/proposal.py b/deploy/windows/proposal.py
+index d0790fe..0573233 100644
+--- a/deploy/windows/proposal.py
++++ b/deploy/windows/proposal.py
+@@ -2,2 +1,0 @@
+-from copy import deepcopy
+-from dataclasses import dataclass
+@@ -6,0 +5,2 @@ import unicodedata
++from copy import deepcopy
++from dataclasses import dataclass
+@@ -208,0 +209 @@ class Job:
++    field_aliases: dict | None = None
+diff --git a/tests/contract/test_alias_context_v4_candidate.py b/tests/contract/test_alias_context_v4_candidate.py
+new file mode 100644
+index 0000000..88585ec
+--- /dev/null
++++ b/tests/contract/test_alias_context_v4_candidate.py
+@@ -0,0 +1,350 @@
++"""Isolated v4 alias contract candidate. Does not alter the deployed v3 wire."""
++import copy
++import unittest
++
++from apps.interactive.alias_projection_v4 import build
++from apps.interactive.planning import validated_plan
++from apps.interactive.query import compile_query
++from deploy.windows.alias_context_v4 import parse
++from deploy.windows.catalogue_scope import Scope
++from deploy.windows.dynamic_plan import (
++    DEFAULTS,
++    grammar,
++    parse_bound,
++    planner_diagnostics,
++    query_shapes,
++    validate,
++)
++from deploy.windows.plan_constraints import diagnose, inspect
++from deploy.windows.plan_labels import fields
++from deploy.windows.proposal import request as model_request
++from tests.contract.test_interactive import context
++from tests.contract.test_obligations import candidate as app_candidate
++from tests.contract.test_obligations import prepare as app_prepare
++
++
++def envelope(aliases):
++    return build(context().model_dump(), aliases)
++
++
++def followup_scope(question):
++    data = context().model_dump()
++    data["question"] = question
++    data["tables"] = [
++        {"id": "t1", "name": "repair.fact", "description": "", "kind": "table"},
++        {"id": "t2", "name": "repair.dim", "description": "", "kind": "table"},
++    ]
++    data["columns"] = [
++        {"id": "c1", "table": "t1", "name": "minutes", "type": "integer", "description": "",
++         "unit": "min", "roles": ["filter"], "aggregates": ["count", "sum", "avg"]},
++        {"id": "c2", "table": "t1", "name": "currency", "type": "text", "description": "",
++         "unit": "", "roles": ["filter"], "aggregates": ["count"]},
++        {"id": "c3", "table": "t2", "name": "division", "type": "text", "description": "",
++         "unit": "", "roles": ["filter", "group"], "aggregates": ["count"]},
++        {"id": "c4", "table": "t2", "name": "agency", "type": "text", "description": "",
++         "unit": "", "roles": ["filter", "group"], "aggregates": ["count"]},
++    ]
++    data["links"] = [{"id": "j1", "left": "c2", "right": "c3", "kind": "many_one"}]
++    data["metrics"] = []
++    data["values"] = [
++        {"id": "v1", "column": "c2", "label": "AUD"},
++        {"id": "v2", "column": "c3", "label": "East"},
++        {"id": "v3", "column": "c3", "label": "West"},
++    ]
++    state = {
++        **DEFAULTS,
++        "source": "t1",
++        "measures": [{"ref": "c1", "aggregate": "sum"}],
++        "dimensions": ["c4"],
++        "links": ["j1"],
++        "filters": [
++            {"column": "c2", "op": "eq", "value": "v1"},
++            {"column": "c3", "op": "eq", "value": "v2"},
++        ],
++        "edit": "add",
++        "chart": "bar",
++    }
++    data["state"] = state
++    encoded = build(data, {"c1": {"aliases": ["hours"]}, "c3": {"aliases": ["department"]}})
++    parsed, aliases = parse_bound(model_request(encoded, limit=data["budget"]["output"]))
++    return state, Scope(parsed, field_aliases=aliases)
++
++
++class AliasContextV4Candidate(unittest.TestCase):
++    def test_approved_alias_resolves_to_canonical_group_column(self):
++        request = envelope({"c4": {"aliases": ["department"]}})
++        scope = parse(request, expected_snapshot="r1")
++        hits = fields("show total duration by department", scope)
++        self.assertEqual([key for a, b, ids, _ in hits if "department" == "show total duration by department"[a:b]
++                          for key in ids], ["c4"])
++        self.assertEqual(request["context"]["columns"][3]["name"], "shop")
++        self.assertEqual(scope.columns["c4"]["name"], "shop")
++        internal, alias_map = parse_bound(model_request(request, limit=request["context"]["budget"]["output"]))
++        self.assertEqual(internal, request["context"])
++        self.assertEqual(alias_map, {"department": ["c4"]})
++
++    def test_independently_named_duration_alias_uses_canonical_id(self):
++        request = envelope({"c1": {"aliases": ["duration"]}})
++        scope = parse(request, expected_snapshot="r1")
++        hits = fields("average duration by shop", scope)
++        self.assertEqual([key for _, _, ids, _ in hits for key in ids], ["c1", "c4"])
++        self.assertEqual(scope.measures()["c1"], ["sum", "avg"])
++
++    def test_alias_drives_bounded_plan_and_validation_keeps_only_canonical_ids(self):
++        context_data = context().model_dump()
++        context_data["question"] = "Sum minutes for each location"
++        request = build(context_data, {"c4": {"aliases": ["location"]}})
++        internal, alias_map = parse_bound(model_request(request, limit=request["context"]["budget"]["output"]))
++        scope = Scope(internal, field_aliases=alias_map)
++        branches = list(query_shapes(scope))
++        grouped = [branch for branch in branches if branch["dimensions"] == {"const": ["c4"]}]
++        self.assertTrue(grouped)
++        proposal = {
++            **DEFAULTS,
++            "source": "t1",
++            "measures": [{"ref": "c1", "aggregate": "sum"}],
++            "dimensions": ["c4"],
++            "links": ["j1"],
++            "chart": "bar",
++        }
++        self.assertEqual(validate(proposal, scope)["dimensions"], ["c4"])
++        no_alias = Scope(context_data)
++        self.assertFalse(any(branch["dimensions"] == {"const": ["c4"]}
++                             for branch in query_shapes(no_alias)))
++
++    def test_same_alias_on_two_fields_stays_ambiguous(self):
++        request = envelope({"c1": {"aliases": ["workload"]}, "c4": {"aliases": ["workload"]}})
++        scope = parse(request, expected_snapshot="r1")
++        hits = fields("group by workload", scope)
++        self.assertEqual([key for _, _, ids, _ in hits for key in ids], ["c1", "c4"])
++
++    def test_alias_equal_to_canonical_label_does_not_duplicate_a_candidate(self):
++        request = envelope({"c4": {"aliases": ["shop"]}})
++        scope = parse(request, expected_snapshot="r1")
++        hits = fields("group by shop", scope)
++        self.assertEqual([key for _, _, ids, _ in hits for key in ids], ["c4"])
++
++    def test_rejects_nonprojected_and_wrong_provenance_bindings(self):
++        request = envelope({})
++        invalid = copy.deepcopy(request)
++        invalid["column_aliases"] = [{"column": "c99", "label": "department",
++                                      "provenance": "approved_catalogue_alias"}]
++        with self.assertRaises(ValueError):
++            parse(invalid, expected_snapshot="r1")
++        invalid["column_aliases"][0]["column"] = "c4"
++        invalid["column_aliases"][0]["provenance"] = "description_text"
++        with self.assertRaises(ValueError):
++            parse(invalid, expected_snapshot="r1")
++
++    def test_public_v3_parser_rejects_internal_alias_lookalike(self):
++        context_data = context().model_dump()
++        context_data["_approved_column_aliases"] = {"count": ["c4"]}
++        payload = model_request(context_data, limit=context_data["budget"]["output"])
++        with self.assertRaises(ValueError):
++            parse_bound(payload)
++        malformed = {"version": 4, "context": None, "column_aliases": []}
++        with self.assertRaises(ValueError):
++            parse(malformed, expected_snapshot="r1")
++
++    def test_private_diagnostics_are_finite_and_do_not_change_the_decision(self):
++        context_data = context().model_dump()
++        context_data["question"] = "Sum minutes by unprojected habitat"
++        blocked = Scope(context_data)
++        before = inspect(blocked)
++        result = diagnose(blocked)
++        self.assertTrue(before.blocked)
++        self.assertTrue(result["blocked"])
++        self.assertIn("ambiguous_binding", result["causes"])
++        self.assertEqual(set(result), {"blocked", "causes"})
++        self.assertNotIn("diagnostics", before.describe())
++
++        accepted_context = context().model_dump()
++        accepted_context["question"] = "Sum minutes for each shop"
++        accepted = Scope(accepted_context)
++        evidence = inspect(accepted)
++        self.assertEqual(diagnose(accepted), {"blocked": evidence.blocked, "causes": evidence.diagnostics})
++        self.assertFalse(evidence.blocked)
++        self.assertEqual(evidence.diagnostics, ())
++        before = grammar(accepted_context)
++        report = planner_diagnostics(accepted)
++        self.assertEqual(report["query_branch_count"], len(list(query_shapes(accepted))))
++        self.assertFalse(report["query_branch_cap_hit"])
++        self.assertEqual(grammar(accepted_context), before)
++        self.assertEqual(accepted.context["question"], accepted_context["question"])
++        self.assertEqual(accepted.context["state"], accepted_context["state"])
++
++    def test_compound_alias_edits_survive_both_clause_orders_and_keep_prior_state(self):
++        for question in (
++            "Change department to West and use average hours",
++            "Use average hours and change department to West",
++        ):
++            with self.subTest(question=question):
++                state, scope = followup_scope(question)
++                saved = copy.deepcopy(state)
++                validate(state, scope, previous=True)
++                evidence = inspect(scope)
++                self.assertFalse(evidence.blocked)
++                self.assertEqual(evidence.required, (("c3", "eq", "v3"),))
++                self.assertEqual(evidence.measures, (("c1", "avg"),))
++                self.assertTrue(evidence.follow)
++                branch, = query_shapes(scope)
++                self.assertEqual(branch["filters"], {"const": [{"column": "c3", "op": "eq", "value": "v3"}]})
++                self.assertEqual(branch["measures"], {"const": [{"ref": "c1", "aggregate": "avg"}]})
++                accepted = validate({
++                    **DEFAULTS,
++                    "source": "t1",
++                    "measures": [{"ref": "c1", "aggregate": "avg"}],
++                    "edit": "replace",
++                    "filters": [{"column": "c3", "op": "eq", "value": "v3"}],
++                    "follow_up": True,
++                }, scope)
++                self.assertEqual(accepted["measures"], [{"ref": "c1", "aggregate": "avg"}])
++                self.assertEqual(accepted["filters"], [{"column": "c3", "op": "eq", "value": "v3"}])
++                self.assertEqual(scope.context["state"], saved)
++                self.assertEqual(scope.context["state"]["filters"][0], {
++                    "column": "c2", "op": "eq", "value": "v1"
++                })
++
++    def test_invalid_compound_member_or_measure_keeps_accepted_state(self):
++        for question in (
++            "Change department to West and use median hours",
++            "Change department to West and use average hours while excluding AUD",
++            "Change department to West and use average unknown",
++        ):
++            with self.subTest(question=question):
++                state, scope = followup_scope(question)
++                saved = copy.deepcopy(state)
++                evidence = inspect(scope)
++                self.assertTrue(evidence.blocked)
++                self.assertEqual(list(query_shapes(scope)), [])
++                self.assertEqual(scope.context["state"], saved)
++
++    def test_emitter_and_receiver_agree_on_legitimate_punctuation(self):
++        request = envelope({"c4": {"aliases": ["working-hours", "D’Álva"]}})
++        scope = parse(request, expected_snapshot="r1")
++        self.assertIn("working-hours", scope.field_aliases)
++        self.assertIn("d’álva", scope.field_aliases)
++        with self.assertRaises(ValueError):
++            envelope({"c4": {"aliases": ["working-hours!"]}})
++        with self.assertRaises(ValueError):
++            envelope({"c4": {"aliases": ["ß" * 64]}})
++        malformed = envelope({"c4": {"aliases": ["b" * 64]}})
++        malformed["column_aliases"][0]["label"] = "ß" * 64
++        with self.assertRaises(ValueError):
++            parse(malformed, expected_snapshot="r1")
++        with self.assertRaises(ValueError):
++            envelope({"c4": {"aliases": [" " * 64 + "x"]}})
++        malformed["column_aliases"][0]["label"] = " " * 64 + "x"
++        with self.assertRaises(ValueError):
++            parse(malformed, expected_snapshot="r1")
++
++    def test_two_renamed_domains_keep_sql_and_grammar_canonical(self):
++        cases = (
++            {
++                "question": "Sum duration by partner",
++                "table": "fleet.service_events",
++                "windows_columns": {"c1": "elapsed_minutes", "c4": "contractor_label"},
++                "windows_aliases": {"c1": ["duration"], "c4": ["partner"]},
++                "app_columns": {"c5": ("elapsed_minutes", ["duration"]),
++                                "c7": ("contractor_label", ["partner"])},
++                "app_group": "c7", "app_measure": ("c5", "sum"),
++                "app_sql_columns": ('"elapsed_minutes"', '"contractor_label"'),
++                "app_sql_table": '"fleet"."service_events"',
++                "windows_measure": ("c1", "sum"),
++            },
++            {
++                "question": "Average cost by product family",
++                "table": "supply.unit_movements",
++                "windows_columns": {"c1": "unit_cost", "c4": "product_family"},
++                "windows_aliases": {"c1": ["cost"], "c4": ["product family"]},
++                "app_columns": {"c9": ("unit_cost", ["cost"]),
++                                "c8": ("item_family", ["product family"])},
++                "app_group": "c8", "app_measure": ("c9", "avg"),
++                "app_sql_columns": ('"unit_cost"', '"item_family"'),
++                "app_sql_table": '"supply"."unit_movements"',
++                "windows_measure": ("c1", "avg"),
++            },
++        )
++        for case in cases:
++            with self.subTest(table=case["table"]):
++                window_context = context().model_dump()
++                window_context["question"] = case["question"]
++                schema, table = case["table"].split(".")
++                window_context["tables"] = [
++                    row | {"name": case["table"]} if row["id"] == "t1" else row
++                    for row in window_context["tables"]
++                ]
++                window_context["columns"] = [
++                    row | {"name": case["windows_columns"][row["id"]]}
++                    if row["id"] in case["windows_columns"] else row
++                    for row in window_context["columns"]
++                ]
++                request = build(window_context, {key: {"aliases": value}
++                                                 for key, value in case["windows_aliases"].items()})
++                scope = parse(request, expected_snapshot="r1")
++                decoder = grammar(request["context"], field_aliases=scope.field_aliases)
++                branches_from_decoder = decoder["anyOf"]
++                self.assertTrue(any(
++                    branch["properties"]["dimensions"] == {"const": ["c4"]}
++                    and branch["properties"]["measures"] == {
++                        "const": [{"ref": case["windows_measure"][0],
++                                   "aggregate": case["windows_measure"][1]}]
++                    }
++                    for branch in branches_from_decoder
++                ))
++                branches = list(query_shapes(scope))
++                bound = next(branch for branch in branches
++                             if branch["dimensions"] == {"const": ["c4"]}
++                             and branch["measures"] == {"const": [{"ref": case["windows_measure"][0],
++                                                                    "aggregate": case["windows_measure"][1]}]})
++                plan = {**DEFAULTS, "source": "t1",
++                        "measures": [{"ref": case["windows_measure"][0],
++                                      "aggregate": case["windows_measure"][1]}],
++                        "dimensions": ["c4"], "links": ["j1"], "chart": "bar"}
++                self.assertEqual(validate(plan, scope)["dimensions"], ["c4"])
++                self.assertEqual(bound["dimensions"]["const"], ["c4"])
++
++                app_context, fragment = app_prepare(case["question"])
++                changed = []
++                for column in app_context.columns:
++                    if column.id in case["app_columns"]:
++                        name, aliases = case["app_columns"][column.id]
++                        column = column.model_copy(update={"name": name})
++                        fragment.columns[column.id]["name"] = name
++                        fragment.columns[column.id]["rules"]["aliases"] = aliases
++                    changed.append(column)
++                app_context = app_context.model_copy(update={
++                    "columns": changed,
++                    "tables": [row.model_copy(update={"name": case["table"]})
++                               if row.id == "t1" else row for row in app_context.tables],
++                })
++                fragment.tables["t1"] = {"id": 1, "schema": schema, "name": table}
++                proposed = app_candidate(app_context, groups=[case["app_group"]],
++                                         measure=case["app_measure"])
++                compiled = compile_query(*validated_plan(proposed, app_context, fragment)).query.sql
++                for identifier in case["app_sql_columns"]:
++                    self.assertIn(identifier, compiled)
++                self.assertIn(case["app_sql_table"], compiled)
++                self.assertNotIn("duration", compiled)
++                self.assertNotIn("product family", compiled)
++
++    def test_reserved_operation_and_stale_snapshot_rejected(self):
++        request = envelope({"c4": {"aliases": ["count"]}})
++        scope = parse(request, expected_snapshot="r1")
++        self.assertEqual(scope.field_aliases, {})
++        request = envelope({"c4": {"aliases": ["department"]}})
++        with self.assertRaises(ValueError):
++            parse(request, expected_snapshot="r2")
++
++    def test_duplicate_binding_rejected_and_description_is_not_authority(self):
++        request = envelope({"c4": {"aliases": ["department", "department"]}})
++        scope = parse(request, expected_snapshot="r1")
++        self.assertEqual(scope.field_aliases["department"], ["c4"])
++        request = envelope({})
++        request["context"]["columns"][3]["description"] = "department"
++        scope = parse(request, expected_snapshot="r1")
++        self.assertEqual(fields("group by department", scope), [])
++
++
++if __name__ == "__main__":
++    unittest.main()
