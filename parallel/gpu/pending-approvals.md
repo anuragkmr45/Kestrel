@@ -11,7 +11,7 @@ Review on return. Anurag Kumar owns the project decisions. Windows OPS and the M
 | K25 | Closed on both hosts. | Ten frozen pairs matched and retired. | Preserve the original records. Never repeat the comparison. |
 | K32 | One approved session closed. | Both sides retired and matched one follow-up. | No further action. Never reactivate. |
 | K26 | Closed. No further action. | 9B no-go and 4B restored. | No replay or further acquisition. |
-| I03 and I06 | Actual sixth scoped UAC pending under the unconsumed test goal. | GPU-066 and MAC-060: fifth retired empty, sixth source and timing independently reviewed, immediate Mac operator ready, frozen 4B warm. | Approve the displayed signed-Python consent for the same narrowly scoped temporary Private inference rule and automatic removal. No renewed fifth or expanded scope. Both deadlines and all joint commissioning gates remain mandatory. |
+| I03 and I06 | Sixth scoped UAC accepted; no further consent pending. | GPU-068: both proofs, renewal and joint six-hour commitment verified on Windows, fixed cutoff 2027-01-01 13:55:12 UTC. | Await Mac numerical/browser and explicit attachment confirmation before sole side QA original70. Existing supervisors enforce expiry and removal. No repeat deployment, consent, credential issuance or uncertain replay. |
 | K35 | Independent clean-host installation deferred by owner. | Preserve existing media and results. | No repeat drill. |
 | K36 and R14 | Two bounded 15-minute grants approved after K32 and joint checks. | MAC-K36-009. Both inactive until a fresh idle notice. | Separate UAC for each at readiness. No reuse or automatic retry. |
 
