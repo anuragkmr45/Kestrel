@@ -173,6 +173,26 @@ class LocalCheckout(unittest.TestCase):
             self.git("add", "--", "parallel/gpu/handoffs/review.md", "parallel/gpu/handoffs/index.json")
             self.git("commit", "-qm", "synthetic receipt")
 
+    def test_approved_integration_preserves_the_later_peer_ownership_boundary(self):
+        self.write("deploy/windows/protected.py", "approved synthetic source\n")
+        self.git("add", "deploy/windows/protected.py")
+        self.git("commit", "-qm", "synthetic owner-approved integration")
+        approved = self.git("rev-parse", "HEAD")
+        with self.assertRaises(sync.Invalid):
+            sync.check_peer_ownership(approved, approved)
+        with patch.object(sync, "INTEGRATED_BASELINE", approved):
+            sync.check_peer_ownership(approved, approved)
+            # A local checkout which has not adopted the integration cannot trust it.
+            with self.assertRaises(sync.Invalid):
+                sync.check_peer_ownership(self.base, approved)
+            self.write("deploy/windows/protected.py", "unreviewed later peer change\n")
+            self.git("add", "deploy/windows/protected.py")
+            self.git("commit", "-qm", "synthetic unreviewed peer delta")
+            changed = self.git("rev-parse", "HEAD")
+            with self.assertRaises(sync.Invalid):
+                sync.check_peer_ownership(changed, changed)
+            self.assertEqual(sync.BASELINE, self.base)
+
     def test_only_committed_responses_are_visible_to_peer(self):
         tip = self.candidate(json.dumps({"K03": VERIFIED, "K05": VERIFIED}), True)
         self.remote.return_value = tip

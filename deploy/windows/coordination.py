@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PEER = "refs/remotes/peer/dev/mac"
 SOURCE = "refs/heads/dev/mac"
 BASELINE = "83981155c028a9f3fcc76fe28e5fb700542ba915"
+INTEGRATED_BASELINE = "aef1526b8e945612ecde47749e832f494ede97f0"
 INBOX = "parallel/mac/handoffs/"
 OUTBOX = Path("parallel/gpu/handoffs")
 CACHE = Path(".private/gpu-coordination.json")
@@ -229,6 +230,24 @@ def require_reviewed(sha, anchor):
         git("merge-base", "--is-ancestor", old, new)
 
 
+def check_peer_ownership(local, peer):
+    """Use the owner-approved integration only when both histories contain it.
+
+    The original baseline remains the ancestry and historical evidence anchor.
+    Later peer edits to Windows-owned paths still fail the unchanged diff check.
+    """
+    anchor = BASELINE
+    try:
+        git("merge-base", "--is-ancestor", INTEGRATED_BASELINE, local)
+        git("merge-base", "--is-ancestor", INTEGRATED_BASELINE, peer)
+    except Invalid:
+        pass  # Older histories retain the original, stricter ownership comparison.
+    else:
+        anchor = INTEGRATED_BASELINE
+    git("diff", "--no-ext-diff", "--quiet", anchor, peer, "--", "planning/Backlog.csv",
+        "checks/queue.py", "parallel/gpu", "deploy/windows", "tests/windows", "docs/windows")
+
+
 def remember(sha):
     path = ROOT / CACHE
     git("check-ignore", "--quiet", "--", CACHE.as_posix())
@@ -294,8 +313,7 @@ def check(approve=None, offline=False):
         if previous and not old:
             git("merge-base", "--is-ancestor", previous, tip)
         mac, summary, stamp, inbox = snapshot(tip, tasks)
-        git("diff", "--no-ext-diff", "--quiet", BASELINE, tip, "--", "planning/Backlog.csv",
-            "checks/queue.py", "parallel/gpu", "deploy/windows", "tests/windows", "docs/windows")
+        check_peer_ownership(head, tip)
         if tip != old:
             git("update-ref", PEER, tip, old or "0" * 40)
     except Invalid as error:
