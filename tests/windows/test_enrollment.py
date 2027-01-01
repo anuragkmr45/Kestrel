@@ -130,6 +130,9 @@ class Enrollment(unittest.TestCase):
                                ("RELIABILITY-THIRD", "RELIABILITY-SECOND"),
                                ("RELIABILITY-SECOND", "RELIABILITY-THIRD"),
                                ("RELIABILITY-THIRD", "K36"), ("K36", "RELIABILITY-THIRD"),
+                               ("RELIABILITY-FOURTH", "RELIABILITY-THIRD"),
+                               ("RELIABILITY-THIRD", "RELIABILITY-FOURTH"),
+                               ("RELIABILITY-FOURTH", "K36"), ("K36", "RELIABILITY-FOURTH"),
                                ("GUARDED", "RELIABILITY"), ("RELIABILITY", "GUARDED"),
                                ("K36", "RELIABILITY"), ("RELIABILITY", "K36"),
                                ("K36-fault", "RELIABILITY"), ("RELIABILITY", "K36-fault"),
@@ -172,7 +175,7 @@ class Enrollment(unittest.TestCase):
     def test_trial_scope_has_no_fallback_or_early_enrollment(self):
         names = [store.scope(False, None), store.scope(True, None),
                  *(store.scope(True, trial) for trial in store.TRIALS)]
-        self.assertEqual(len(names), 18)
+        self.assertEqual(len(names), 19)
         self.assertEqual(store.PREVIOUS["CONTINUOUS"], store.PREVIOUS["PERSONAL"] + ("PERSONAL",))
         self.assertEqual(store.PREVIOUS["RENEWED"], store.PREVIOUS["CONTINUOUS"] + ("CONTINUOUS",))
         self.assertEqual(store.PREVIOUS["GUARDED"], store.PREVIOUS["RENEWED"] + ("RENEWED",))
@@ -182,9 +185,11 @@ class Enrollment(unittest.TestCase):
                          store.PREVIOUS["RELIABILITY-ATTENDED"] + ("RELIABILITY-ATTENDED",))
         self.assertEqual(store.PREVIOUS["RELIABILITY-THIRD"],
                          store.PREVIOUS["RELIABILITY-SECOND"] + ("RELIABILITY-SECOND",))
+        self.assertEqual(store.PREVIOUS["RELIABILITY-FOURTH"],
+                         store.PREVIOUS["RELIABILITY-THIRD"] + ("RELIABILITY-THIRD",))
         self.assertEqual(store.RESIDENT_STORES, ("CONTINUOUS", "RENEWED", "GUARDED",
                                                 "RELIABILITY", "RELIABILITY-ATTENDED",
-                                                "RELIABILITY-SECOND", "RELIABILITY-THIRD"))
+                                                "RELIABILITY-SECOND", "RELIABILITY-THIRD", "RELIABILITY-FOURTH"))
         for scope in store.RESIDENT_STORES:
             self.assertNotIn(scope, store.INTERACTIVE)
             with (patch.object(en.pilot_gates, "human", side_effect=ValueError("held")) as human,

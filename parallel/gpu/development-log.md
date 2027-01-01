@@ -1,5 +1,11 @@
 # Windows development log
 
+## I03 and I06 - GPU-RELIABILITY-048 - 2027-01-01
+
+Resumed from GPU-045 and matched MAC-042. Reproduced missing fresh enrollment and an extreme-value decoding error before modifying source. Eight independent grouped min/max contrasts failed on 24 wrong ranking and time-group variants. Reused the existing aggregation vocabulary to reject unsolicited ranking and temporal modes. The narrow change touches plan_constraints and test_plan_fields. The five-file policy is f3e3ef46d5233f1748536b0a4140e4d0d503ba7e03d4f377426b08656e6bf048.
+
+Added RELIABILITY-FOURTH with required third retirement, distinct store and existing no-fallback checks. Updated the fixed PowerShell selector. Isolated offline Docker Python 3.12 verification and 227 targeted tests completed, 226 passed and one skipped. PowerShell parsed. Real offline tokenizer and XGrammar passed five original positive controls and five rejections. The protected third audit reconciled the one settled proof, no commitment or unresolved operation, and verified absent permission and worker. No model load or new access occurred. Original panel, histories and qualifications remain intact. See GPU-048 for official references, independent review request and rollback. Await exact joint selection before requesting UAC.
+
 Use [case records](cases.csv) for verification and [decisions](decisions.md) for scope. All measurements are synthetic or host observations. Private evidence stays outside Git. Unmeasured times are empty.
 
 ## K03 · Verify both development hosts

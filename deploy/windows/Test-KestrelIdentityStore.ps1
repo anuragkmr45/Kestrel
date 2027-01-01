@@ -3,7 +3,7 @@
    Never edit existing ACLs or bind an interface. #>
 [CmdletBinding()]
 param([switch]$Create, [switch]$Endpoint, [switch]$Model,
-      [ValidateSet('K24','K25','K32','K36','K36-fault','HUMAN','DYNAMIC','REVIEW','PERSONAL','CONTINUOUS','RENEWED','GUARDED','RELIABILITY','RELIABILITY-ATTENDED','RELIABILITY-SECOND','RELIABILITY-THIRD',IgnoreCase=$false)][string]$Trial)
+      [ValidateSet('K24','K25','K32','K36','K36-fault','HUMAN','DYNAMIC','REVIEW','PERSONAL','CONTINUOUS','RENEWED','GUARDED','RELIABILITY','RELIABILITY-ATTENDED','RELIABILITY-SECOND','RELIABILITY-THIRD','RELIABILITY-FOURTH',IgnoreCase=$false)][string]$Trial)
 
 $ErrorActionPreference = 'Stop'
 $store = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Kestrel\development'
@@ -32,6 +32,7 @@ if ($Trial) {
         'RELIABILITY-ATTENDED' { 'reliability-attended-4b' }
         'RELIABILITY-SECOND' { 'reliability-second-4b' }
         'RELIABILITY-THIRD' { 'reliability-third-4b' }
+        'RELIABILITY-FOURTH' { 'reliability-fourth-4b' }
         default { throw 'Unexpected trial.' }
     }
     $folder = Join-Path $store $leaf

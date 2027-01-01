@@ -821,8 +821,8 @@ def inspect(scope):
     replacing = bool(changes)
     follow = None
     foreign = False
-    calculate = has(COUNT, text) or has(r"total|mean|average|maximum|minimum|sum|min|max|avg|median|"
-                                       r"औसत|न्यूनतम|अधिकतम|योग|ausat|sabse kam|sabse zyada", text)
+    verbs = operator_hits(text)
+    calculate = bool(verbs) or has(r"sabse kam|sabse zyada", text)
     retain, invalid_cohort = cohort(text, state)
     ranking, exclude_first, invalid_rank = requested_ranking(text, state, retain)
     change, conflicted = ranked_change(text) if ranking else (None, False)
@@ -835,8 +835,13 @@ def inspect(scope):
     ambiguous |= incomplete_members(text, hits, names, metrics, qualified, period=period)
     if state and not period and (has(PERIOD_CHANGE, text) or has(rf"(?:change|switch) to (?:{MONTH})", text)):
         invalid_time = True
+    # An explicit aggregation phrase such as "highest value" describes a
+    # measure. Its adjective alone cannot also request ranking or time groups.
+    rank_words = list(text)
+    for start, end, _ in verbs:
+        rank_words[start:end] = " " * (end - start)
     ranked = ranking or has(r"rank|ranking|ranked|leading|top|bottom|highest|lowest|greatest|fewest|first|last place|"
-                 r"sheersh|शीर्ष|निचले|neeche|सबसे कम वाले", text)
+                 r"sheersh|शीर्ष|निचले|neeche|सबसे कम वाले", "".join(rank_words))
     if state:
         foreign = bool(source and source != state["source"]) or any(
             state["source"] not in ids for _, _, ids in mentions(text, scope.tables))

@@ -603,6 +603,21 @@ class Contrasts(TestCase):
         self.verify(ctx, query(measure("m1", "metric"), dimensions=["c4"]), dict(dimensions=[]),
                     dict(measures=[measure("c2", "avg")]))
 
+    def test_explicit_extreme_value_is_not_a_ranking_or_a_time_group(self):
+        for alternate, column, op, wording in (
+                (False, "transit hours", "max", "highest value of"),
+                (False, "transit hours", "min", "lowest value of"),
+                (True, "dispensed volume", "max", "highest value of"),
+                (True, "dispensed volume", "min", "lowest value of")):
+            for source in ("", " from lab.sprays" if alternate else " in lab.trips"):
+                with self.subTest(alternate=alternate, op=op, qualified=bool(source)):
+                    ctx = fragment(f"Please report the {wording} {column} by area{source}", alternate=alternate)
+                    right = query(measure("c2", op), dimensions=["c4"])
+                    self.verify(ctx, right, dict(rank="top", limit=1, order="desc"),
+                                dict(rank="bottom", limit=1, order="asc"),
+                                dict(date="c1", grain="month"),
+                                dict(measures=[measure("c2", "sum")]))
+
     def test_projection_descriptions_cannot_select_a_measure(self):
         base = fragment("Average transit hours by area")
         untrusted = deepcopy(base)
