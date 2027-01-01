@@ -128,10 +128,11 @@ paths:
   /threads/{thread_id}/turns:
     get:
       operationId: listTurns
-      summary: Read turns directly on one branch in acceptance order
+      summary: Read a bounded page of turns on one branch, oldest first by default
       parameters:
         - $ref: '#/components/parameters/ThreadId'
         - $ref: '#/components/parameters/BranchQuery'
+        - $ref: '#/components/parameters/TurnOrder'
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:
@@ -593,6 +594,11 @@ components:
       in: query
       required: true
       schema: {$ref: '#/components/schemas/Id'}
+    TurnOrder:
+      name: order
+      in: query
+      description: First page fixes a committed admission ceiling. Repeat the same order on continuation. Each read rechecks visibility.
+      schema: {type: string, enum: [oldest, newest], default: oldest}
     IdempotencyKey:
       name: Idempotency-Key
       in: header

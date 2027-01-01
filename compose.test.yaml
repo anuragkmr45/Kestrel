@@ -1,0 +1,45 @@
+# Only for a fresh, separate QA project. The ordinary API never shares its issuer socket.
+services:
+  mock:
+    environment:
+      KESTREL_QA_PROJECT: ${COMPOSE_PROJECT_NAME}
+      KESTREL_MOCK_FAULT: ${KESTREL_MOCK_FAULT:-none}
+  api:
+    environment:
+      KESTREL_QA_PROJECT: ${COMPOSE_PROJECT_NAME}
+    volumes:
+      - qa-operator:/run/kestrel/qa
+  tests:
+    profiles: [test]
+    image: kestrel-local/tests:0.3.0
+    build:
+      context: .
+      dockerfile: deploy/docker/api/Dockerfile
+      target: tests
+    pull_policy: never
+    depends_on:
+      api: {condition: service_healthy}
+      worker: {condition: service_healthy}
+    environment:
+      KESTREL_QA_PROJECT: ${COMPOSE_PROJECT_NAME}
+      KESTREL_RUNTIME: compose_synthetic
+      KESTREL_ENVIRONMENT: development
+      KESTREL_DATA_CLASS: synthetic_only
+    network_mode: none
+    user: "11001:11001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 48
+    cpus: 1
+    mem_limit: 384m
+    volumes:
+      - qa-operator:/run/kestrel/qa:ro
+      - api-socket:/run/kestrel/http:ro
+    logging:
+      driver: local
+      options:
+        max-size: "1m"
+        max-file: "2"
+volumes:
+  qa-operator:

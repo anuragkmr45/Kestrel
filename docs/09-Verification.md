@@ -129,3 +129,7 @@ When the entire inference host is down, test that an authorized user can still i
 ## Development checks
 
 R14 reports queue, service and end-to-end latency, including failed and timed-out requests. R15 defines the test for Q7. K40 supplies the evidence. R16 requires a staged rollback, named operators and stop criteria before K41. A hold keeps deployment blocked.
+
+## Dynamic evaluation
+
+Use the [interactive measurement guide](operations/interactive-evaluation.md) for unseen and multi-turn evidence. Reconcile transport, interpretation, SQL and displayed values independently. Test missing filters, tied rankings, hidden columns, mixed units, drift and permission withdrawal on isolated synthetic sources. Retain original failures, omissions and earlier unknowns. Keep the [issue register](operations/interactive-issues.csv) current. Live proofs, individual feedback and reserved QA have separate denominators.

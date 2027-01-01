@@ -95,3 +95,9 @@ Above the result show the applied filters, population rule, metric revision, cal
 ## Development checks
 
 R09 rejects delayed summary writes after branch or permission changes. R10 proves receipt lookup on PostgreSQL before K24 replays a real worker interruption. Carry the original operation key across retries. Record only correlation IDs under R03.
+
+## Interactive checkpoints
+
+The [interactive bridge](../apps/interactive/bridge.py) resolves an admitted command from PostgreSQL and binds the current scope before constructing context. [Memory](../apps/interactive/context.py) combines bounded recent questions, an older summary, the last accepted analytical state and fresh schema bindings. Treat a follow-up as a constrained edit. Preserve every unrelated predicate, interval and ranked entity. A clarification cannot replace the prior analysis.
+
+A durable [terminal rejection](../apps/interactive/terminal.sql) accounts for an authenticated invalid proposal. An unknown delivery freezes the thread. Inspect its history and independent boundary evidence. The [retirement review](../apps/interactive/isolation.py) can isolate an independently confirmed old dispatch for unrelated work. It cannot replay the question or grant access to a result.

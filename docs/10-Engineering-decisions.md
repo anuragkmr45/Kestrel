@@ -49,3 +49,7 @@ These are local execution timings for a warm synthetic workload. The indexed cas
 ## Development checks
 
 R17 records a PostgreSQL-only decision or requires Oracle parity on authorization, plans, cancellation, recovery and T1–T7. A second domain in K42 does not establish database compatibility. K43 must reflect the signed scope.
+
+## Interactive decisions
+
+The [enterprise Text-to-SQL decision record](interactive-research.md) links the research to the engineering register. Review the measured search baseline, additional embedding requirements, evaluation separation and private corrections policy before changing a dependency or a business rule.

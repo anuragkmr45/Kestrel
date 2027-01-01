@@ -13,7 +13,7 @@ The browser owns the current branch selection, the visible event cursor and the 
 |GET /threads/{thread_id}|getThread|200 with root_branch_id, title and creation time.|
 |GET /threads/{thread_id}/branches|listBranches|200 with versions and optional active turn IDs. Follow cursors until the selected branch is found.|
 |POST /threads/{thread_id}/branches|createBranch|201 creates a new topic with `{}`, or forks an accepted interpretation with `from_turn_id`.|
-|GET /threads/{thread_id}/turns?branch_id=…|listTurns|200 with local turns oldest first. Use the fork's source turn to inspect older ancestry.|
+|GET /threads/{thread_id}/turns?branch_id=…|listTurns|200 with local turns oldest first by default. Optional `order=newest` starts at the latest visible admission. Use the fork's source turn to inspect older ancestry.|
 |POST /threads/{thread_id}/turns|createTurn|202 with a durable ticket for a new message. Supports an explicit previous result or a dashboard context.|
 |GET /turns/{turn_id}|getTurn|200 authoritative snapshot. Includes the pending question, authorized output or terminal reason when applicable.|
 |GET /turns/{turn_id}/events|getTurnEvents|200 server-sent events. Reconnect using Last-Event-ID. A fully acknowledged terminal turn returns 204.|
@@ -32,6 +32,7 @@ All POSTs require `Idempotency-Key: <uuid>` and a bearer token. Read operations 
 - Reject unknown request fields, including caller-selected tenant IDs, model names and SQL. Bind only declared parameters. The wire schema uses UUIDs for application handles and stable slugs for registry keys such as `net_revenue`. Sequence numbers are integers within the exact JavaScript range. Require UTC timestamps with an explicit offset. A calendar interval is [start, end_exclusive) in the approved business timezone.
 - Serialize authorized representations only. For normal users return 404 for missing or hidden objects and 403 for unavailable action classes. Recheck permissions on every replay, history read, row page, stream open, and before publishing a verified link. Suppress an inaccessible turn in lists, including its prose. Avoid exposing the existence or row counts of other users’ results in error text.
 - Send `Cache-Control: private, no-store`. Bind result and list cursors to the viewer, effective scope, route, sort tuple and immutable snapshot or listing high-water mark. Use keyset pagination. The default limit is 25, maximum 100. Omit `next_cursor` at end. For branch and turn creation order, use creation time and UUID as the tie-breaker. Order thread IDs descending on equal creation times. Start a fresh list after every committed mutation.
+- For turns, omission and `order=oldest` are interchangeable. Keep `order=newest` on each reverse request. Both sort keys descend together in this mode. The first page fixes an admission ceiling at the latest committed visible turn. An admission still pending at that read appears only after a fresh listing. Status and access are evaluated on each page, so callers must tolerate later cancellation, expiry or withdrawal. On `400 invalid_cursor`, discard the page and start again with current authorization. On rollback, only a first read returning `400 unknown_parameter` for the new option permits a legacy read with no order or cursor.
 - Enforce a 1 MiB compact UTF-8 JSON page budget, returning fewer rows with a cursor when necessary. Bound each result cell to 8,000 characters, at most 100 columns, and check that every row has exactly one entry per declared column. Reject an unpageable row as `422 row_too_wide` with guidance to project fewer fields. Avoid silent cell truncation.
 
 Use [result_page](../warehouse/adapter.py) with a bounded iterator and snapshot-bound cursor encoder. Reserve cursor space, stop at the byte or row limit, and encode the key of the last emitted row. A subsequent request must re-seek from that key. The helper consumes at most one lookahead row. Serialize with the same compact UTF-8 encoding and revalidate access before delivery.
@@ -48,6 +49,8 @@ The stable key is (tenant, principal, operationId, Idempotency-Key). Include the
 6. Keep accepted command receipts through all nonterminal states and seven days after completion, or seven days from synchronous creation. Return only a compact response and stable object identifiers. Clients never intentionally recycle keys. If a response is lost beyond retention, reconcile history before initiating another action.
 
 On a network timeout, retry the identical request and key. On a state conflict, fetch the current branch, decide whether to fork, and use a new key for changed content. Deduplication protects admission. A separate operation ledger protects each warehouse or Superset effect if a worker restarts.
+
+The synthetic browser allows one explicit replay of a conversation command after transport loss or a documented temporary refusal. It keeps the command and original key only in that view. The browser allows 20 seconds to receive each command response and reserves this time inside a 45-second replay window, matching the local request and upstream timeouts. A 429 or 503 must have the matching problem code and an integer Retry-After that leaves enough time. Refreshing reads the branch without resubmitting. An invalid ticket, a read failure after the ticket, expiry or a second loss requires a branch refresh before further commands. Opening an older result does not settle the write. These limits apply to admission, independently of the worker deadline and event stream.
 
 ## 4. Turn lifecycle and event replay
 
@@ -131,3 +134,7 @@ The [cohort exchanges](../examples/api/cohort.json) start with the root branch a
 ## Development checks
 
 R02 maps all 15 operations to handlers, client methods, owners and tests. K07 handles feedback and cancellation. K09 tests client replay and K16 bounds result pages. K18 verifies non-BI routes and K32 completes live coverage. Use R04 on every route.
+
+## Interactive development contract
+
+The [interactive action contract](deployment/interactive-contract.md) documents the dedicated JSON route, authorization, typed proposal and negative receipt. It shares core identity and thread functions. The separate endpoint is excluded from the fixed qualification OpenAPI surface. Read history before deciding how to handle a lost response. An unavailable model cannot trigger a simulated response. See [private feedback](deployment/private-feedback.md) for correction and duplicate behavior.

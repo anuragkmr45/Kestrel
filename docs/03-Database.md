@@ -203,3 +203,9 @@ PostgreSQL references for implementation and review — [row security](https://w
 ## Development checks
 
 R04 binds the active owner and tenant per transaction before K07. Exercise pooled sessions, disabled accounts and replay after revocation. R06 checks fixed membership and R10 verifies recovery after source changes.
+
+## Separate interactive stores
+
+The [installation sequence](../apps/interactive/install.py) applies additive migrations in the approved interactive workspace. Preserve both original volumes. The control store holds owner-scoped sessions, service intervals, admitted requests, results and card revisions. Separate [feedback](../apps/interactive/feedback.sql) and [retirement](../apps/interactive/isolation.sql) records retain the original response. Never copy control credentials to the model host.
+
+The warehouse [catalogue](../apps/interactive/catalogue.sql) separates approved domains, fields, relationships and metrics from the current publication. [Synchronization](../apps/interactive/sync.sql) projects permitted metadata from PostgreSQL. A changed grant or DDL can invalidate visibility until the affected documents and links are republished. [Search postings](../apps/interactive/search.sql) and [topic membership](../apps/interactive/discovery.sql) derive from authorized records. A scope or release mismatch withholds stale analytical state and charts. See [lineage and withdrawal](deployment/analytical-guidance.md) before publishing a correction.

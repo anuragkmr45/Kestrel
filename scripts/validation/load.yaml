@@ -1,0 +1,13 @@
+# Disposable K36 measurements only. load_fixture locks images before startup.
+x-load: &load
+  KESTREL_QA_PROJECT: ${COMPOSE_PROJECT_NAME}
+  KESTREL_QA_USERS: ${KESTREL_QA_USERS:?explicit synthetic stage required}
+  KESTREL_OBSERVE: local
+  INFERENCE_MODE: mock
+services:
+  migrate:
+    environment: *load
+  api:
+    environment: *load
+  worker:
+    environment: *load

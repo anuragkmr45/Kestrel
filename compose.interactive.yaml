@@ -1,0 +1,34 @@
+# Only the separately named interactive core configured by scripts.bootstrap.interactive.
+x-source: &source
+  type: bind
+  source: ${KESTREL_INTERACTIVE_APP:?isolated application required}
+  target: /opt/kestrel/apps/interactive
+  read_only: true
+  bind:
+    create_host_path: false
+
+x-live: &live
+  INFERENCE_MODE: interactive
+  KESTREL_INTERACTIVE: ${KESTREL_INTERACTIVE:?dedicated project required}
+
+services:
+  migrate:
+    command: ["apps.interactive.install"]
+    environment: *live
+    volumes: [*source]
+  api:
+    command: ["apps.interactive.api"]
+    environment: *live
+    volumes: [*source]
+  worker:
+    command: ["apps.interactive.worker"]
+    environment: *live
+    volumes: [*source]
+  web:
+    volumes:
+      - type: bind
+        source: ${KESTREL_INTERACTIVE_WEB:?isolated frontend required}
+        target: /app/out
+        read_only: true
+        bind:
+          create_host_path: false

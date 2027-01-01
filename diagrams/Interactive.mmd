@@ -1,0 +1,36 @@
+flowchart TB
+  subgraph ENTRY["01   ·   Private workspace"]
+    U["Signed-in analyst<br/>Free-text question or follow-up"] --> A["API<br/>Authenticate · authorize · bind thread"]
+    A --> S["State resolver<br/>History · summary · accepted plan · schema"]
+    S --> R{"Requested action"}
+  end
+  R -->|Explore| E["Catalogue and definitions<br/>Authorized keyset pages"]
+  R -->|Analyze| C["Domain selection<br/>Relevant tables · fields · metrics · lineage"]
+  R -->|Change view| D["Dashboard service<br/>Owner · version · access check"]
+  C --> B["Bind named values and relationships<br/>Check ambiguity and grain"]
+  B --> H["Bounded projection<br/>Approved aliases · explicit budgets"]
+  subgraph MODEL["02   ·   Windows GPU"]
+    G["Resident Qwen3.5-4B BF16<br/>One active request · short mTLS credentials"]
+    G --> P["Structured proposal<br/>Intent · dimensions · predicates · period"]
+  end
+  H --> G
+  subgraph MAC["03   ·   Mac analytical authority"]
+    V["Validate intent and state changes<br/>Check scope · filters · units · fan-out"]
+    V --> Q["Compile parameters and SQL<br/>SQLGlot · cost · permissions"]
+    Q --> X["Read-only PostgreSQL<br/>Aggregate · cap rows · check output"]
+    X --> W["Store accepted checkpoint<br/>Audit receipts · preserve earlier answers"]
+  end
+  P --> V
+  V --> K["Ask for clarification<br/>Prior state unchanged"]
+  G -.-> T["Hold unsettled work<br/>No automatic replay"]
+  W --> O["Private result<br/>Explanation · table · chart · authorized SQL"]
+  O --> F["Scoped feedback<br/>Human review before a correction"]
+  O -.->|Explicit save| D
+  classDef application fill:#eaf3fa,stroke:#316383,color:#102c42
+  classDef model fill:#e2f5f0,stroke:#15735f,color:#06382e
+  classDef stop fill:#fff2e0,stroke:#b66324,color:#60311a
+  classDef verified fill:#17334f,stroke:#17334f,color:#ffffff
+  class U,A,S,R,E,D,C,B,H,V,Q,X,F application
+  class G,P model
+  class T,K stop
+  class W,O verified

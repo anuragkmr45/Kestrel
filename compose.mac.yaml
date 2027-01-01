@@ -1,0 +1,18 @@
+# Optional Mac development overlay. Only the UI source tree is bind mounted.
+services:
+  web:
+    build:
+      target: development
+    image: kestrel-local/web-dev:0.3.0
+    cpus: 2
+    mem_limit: 1536m
+    pids_limit: 160
+    tmpfs:
+      - /app/.next:rw,nosuid,nodev,size=512m,uid=1000,gid=1000,mode=0700
+    volumes:
+      - type: bind
+        source: ./apps/web/app
+        target: /app/app
+        read_only: true
+        bind:
+          create_host_path: false

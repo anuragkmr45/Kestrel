@@ -2,6 +2,12 @@
 
 Use [the operating instructions](../AGENTS.md) before taking a ticket. References 01 through 10 identify chapters under docs/. Review IDs identify integrated tasks. A dash means no work on that host.
 
+## Interactive expansion
+
+Choose an I01–I08 gate in [Interactive.md](Interactive.md) and the matching E ID in [the engineering register](Interactive-Engineering.csv). Read the current implementation and remaining gap before starting. Follow [the extension dependencies](../diagrams/InteractiveDependencies.svg), use isolated synthetic data and record one positive and one denial or counterexample. Mac owns catalogue, authorization, SQL, interface and shared planning. Windows owns the resident planner, tokenizer, worker and GPU evidence. For both-host work, reconcile the two protected records before sign-off.
+
+The reserved evaluator alone owns live panel admission, independent reference answers and scoring. See [the measurement guide](../docs/operations/interactive-evaluation.md) and [incident record](../docs/operations/interactive-issues.csv). Keep K35 deferred and avoid capacity tests during any live interval. The stable K and R briefs below continue to govern the original plan.
+
 ## Phase 0 · Scope and setup
 
 ### K01 · Scope and service targets

@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "split": "validation",
+  "family": "india-positive-annual",
+  "setup": "Show India net revenue in 2024 for product C.",
+  "cases": [
+    [
+      "P01",
+      "en",
+      "Please retain the same filters for 2025."
+    ],
+    [
+      "P02",
+      "en",
+      "For 2024, reuse the same filters."
+    ],
+    [
+      "P03",
+      "en",
+      "Apply these filters for 2025."
+    ],
+    [
+      "P04",
+      "en",
+      "Retain these filters for 2024."
+    ],
+    [
+      "P05",
+      "en",
+      "Keep the same filters for 2025."
+    ],
+    [
+      "P06",
+      "en",
+      "Apply the same filters for 2024."
+    ],
+    [
+      "P07",
+      "en",
+      "For 2025, keep the same filters."
+    ],
+    [
+      "P08",
+      "hi_en",
+      "2024 ke liye yahi filters rakhiye."
+    ],
+    [
+      "P09",
+      "hi_en",
+      "Same filters 2025 ke liye rakho."
+    ],
+    [
+      "P10",
+      "hi",
+      "2024 के लिए यही फिल्टर रखिए।"
+    ]
+  ]
+}

@@ -1,0 +1,29 @@
+# K28 private comparison only. The QA runner verifies that this is a new project.
+services:
+  bi-db:
+    volumes: !override
+      - bi-socket:/run/kestrel
+    tmpfs:
+      - /var/lib/postgresql/data:rw,nosuid,nodev,noexec,size=320m,uid=999,gid=999,mode=0700
+  superset:
+    build: !reset null
+    image: "sha256:9236a71d07eb1b7cb02067afc9b9b13a98dc3e8db4ddfe33e1cf1591236e596a"
+    environment:
+      KESTREL_DRAFT_PROJECT: ${COMPOSE_PROJECT_NAME}
+    configs:
+      - source: draft_profile
+        target: /opt/kestrel/lab.py
+      - source: draft_reader
+        target: /opt/kestrel/reader.py
+      - source: draft_query
+        target: /opt/kestrel/bi_query.py
+  bi-check:
+    environment:
+      KESTREL_DRAFT_PROJECT: ${COMPOSE_PROJECT_NAME}
+configs:
+  draft_profile:
+    file: ./deploy/docker/superset/qa_profile.py
+  draft_reader:
+    file: ./apps/bi/lab.py
+  draft_query:
+    file: ./src/kestrel/adapters/bi_query.py

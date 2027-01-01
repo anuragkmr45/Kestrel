@@ -1,0 +1,19 @@
+# Development decision register
+
+On 2026-12-29 Anurag Kumar, Project Owner and Acting PM, approved these defaults for synthetic development and pilot work in the consolidated authorization. This is a transcription of that decision. [The register](../../../planning/Decisions.csv) retains the original evidence requirements. Check the latest [Mac status](../status.json), reviewed GPU handoffs and [case reports](../cases.csv) for implementation evidence. A direction can be approved while verification remains pending.
+
+| ID | Approved scope | Evidence and limits |
+|---|---|---|
+| D01 | [Synthetic sales](D01.md) using English 70%, Hinglish 20%, Hindi 10% and 1/5/10/20 users | K01 verifies assumptions. Peak, traffic and language distribution are provisional. |
+| D02 | [Net revenue v5](D02.md) and the R01 synthetic-only restriction | K02 covers the discovery map. R01 compares one period independently. Real data needs separate certification. |
+| D03 | WSL2, Docker Linux, NVIDIA runtime, local vLLM image and artifact directory chosen by the Windows agent | GPU lane pins versions, image origin and digest, checks compatibility, reports installation and rollback. K03 inventory and K19 passthrough required. No administrator action is inferred. |
+| D04 | OIDC-compatible isolated synthetic identity, JWT validation, current tenant, role, owner, action and object checks with RLS | R04 tests pooled sessions, changed rights, peers and disabled users. No production identity or implicit access by role. |
+| D05 | One local text-only Qwen/Qwen3.5-4B BF16 generation. 8,192 total, 6,144 input, 2,048 output. Optional RedHatAI/Qwen3.5-9B-FP8-dynamic after drain. | K21 requires actual licensing, token counts, structured decoding and VRAM evidence. K26 measures the challenger or documents incompatibility. No large download approval. |
+| D06 | PostgreSQL history, summaries, protected typed state, catalogue, ordered cohorts, scoped receipts, leased graph checkpoints and reconciliation | K15, R09, R10 and K24 need expiry, revocation, concurrency and interruption tests. Preserve retained order. Never substitute a summary for state. |
+| D07 | Superset with disposable private copies, approved read-only datasets, viewer checks and revision reconciliation | K27 and R12 gate integration and K29 gates persistent writes. R13 and K32 require actual independent viewer tests. No automatic publication. |
+| D08 | Synthetic evaluation of the existing T1–T7 critical journey. Separate development, validation and frozen holdout families. | K04 freezes the rubric. K25 needs measured results. Targets are at least 95% correctness and complete retrieval, 98% state retention, 100% critical pass and zero unauthorized access or duplicate publication. |
+| D09 | Provisional recovery time 30 minutes and recovery point five minutes, bounded leases and retry, durable effects and restore | K35 requires measured recovery and reconciliation. Never retry an uncertain operation without resolving it. |
+| D10 | Use the existing two hosts. Measure CPU, memory, disk, GPU, VRAM, database, queue, model and end-to-end load in stages. | R14 reports p95 against 5 s simple and 15 s standard targets. Separate complex queries. Production capacity and resilience remain open. |
+| D11 | PostgreSQL 17 control and separate PostgreSQL warehouse. Use PostgreSQL indexes, optional measured extensions and a dialect boundary. | K06 verifies the installation. R17 remains a future decision. No Oracle support claim. |
+
+Production approval remains pending for every row. No public push, automatic merge, hardware purchase, paid infrastructure, security change, customer data, large model or dataset download, privileged installation or acceptance of license terms follows from these choices. The agents may carry out reversible development work, choose compatible dependencies and exchange reviewed Git handoffs without further approval.

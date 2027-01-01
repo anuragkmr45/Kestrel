@@ -1,1 +1,198 @@
-{}
+{
+  "K01": {
+    "state": "verified",
+    "note": "Anurag Kumar approved D01 on 2026-12-29 for synthetic development and pilot only. decisions/D01.md, scope.synthetic.json v2, checks/scope.py and 5 scope tests passed. Workload provisional."
+  },
+  "K03": {
+    "state": "verified",
+    "note": "Joint K03 reviewed. Mac 33090b1 and Windows 19d9c04 with 7b5b2d4 confirm both inventories, D03 staging choice, two-way restricted fetch and offline CPU checks. K19 driver and image constraints remain."
+  },
+  "K02": {
+    "state": "verified",
+    "note": "D01 and D02 approved for synthetic use only. checks/discovery.py on PG17 verified two scoped projections, late refund, expiry, duplicate and raw table denial. See analytics/sales/README.md."
+  },
+  "R01": {
+    "state": "verified",
+    "note": "Anurag Kumar approved D02 and the R01 synthetic-only restriction. Independent 2025 ledger and scope both INR 400. CLI rejects real and production targets. K10 and K37 must preserve the restriction."
+  },
+  "K04": {
+    "state": "verified",
+    "note": "K01 and D08. eval/sales/v1 frozen with T1\u2013T7, fresh, regional and edit pairs. checks/journey.py and 15 mutation cases passed. Application and live evidence remain separate."
+  },
+  "K05": {
+    "state": "verified",
+    "note": "Locked Python 3.12 and Node 24. Offline indexed checkout passed generated clients for 15 operations, 22 Python tests, 4 web tests, Next build and PG17. Loopback inference and malformed turn denial passed. See CONTRIBUTING.md."
+  },
+  "R02": {
+    "state": "verified",
+    "note": "K05. All 15 FastAPI bindings, generated clients, owners and named tests match OpenAPI. checks/api_map.py and 40 tests passed. Resource services, K18 and K32 remain separate."
+  },
+  "R03": {
+    "state": "verified",
+    "note": "Joint R03 reviewed. Mac 1c93999, GPU 2f1f206. checks.paired_trace matched both saved and fresh Mac spans to the Windows stub. See handoffs/R03.md. R08, K21 and K33 remain live gates."
+  },
+  "K06": {
+    "state": "verified",
+    "note": "Mac 8598714 and mac-pg-compose-01. Separate socket-only PG17 stores, 19 migrations, concurrent and repeated installation, forced recreation, drift refusal and result-reader isolation verified."
+  },
+  "R04": {
+    "state": "verified",
+    "note": "fe3c8e8 plus mac-revoke-03. Five new PG17 cases. Policy withdrawal atomically fences active work, releases settled capacity and preserves unsettled receipts for review."
+  },
+  "K09": {
+    "state": "verified",
+    "note": "K05 R02. Authenticated stream, branch isolation, feedback, cancellation, results and replay. mac-history-01 verifies 100 turns in both directions, admission cutoff and API rollback. K32 remains live-gated."
+  },
+  "K10": {
+    "state": "verified",
+    "note": "R01 K02 K06. Synthetic scoped daily view and five PG17 tests including withdrawal, month gaps, refunds, ties and member-first plans. See analytics/sales/README.md."
+  },
+  "K07": {
+    "state": "verified",
+    "note": "K05 K06 R02 R03 R04. Seven real PG17 admission tests including concurrent retries, lost response after commit, conflicts, scoped cursors, cancel, feedback and a 20-slot bound. See tests/db/test_admission.py."
+  },
+  "K08": {
+    "state": "verified",
+    "note": "Mac 6a9984c and 754ffcf. Seven lease and stream tests. Recheck active rights before each event, including a slow reader after disablement. See K08 slow-reader log."
+  },
+  "K11": {
+    "state": "verified",
+    "note": "K08 K09 K10 R03. Native plus mac-compose-core-01. Chrome to loopback web, FastAPI, leased worker and PG17. INR 400 after cold restart, state and role isolation, comparison 350/180 and independent 270. Hot reload and isolated test profile verified."
+  },
+  "K12": {
+    "state": "verified",
+    "note": "Joint starter accepted at 69f7b23. mac-oci-01 verified five ARM64 base images. Separate BI, GPU and portable release receipts still required."
+  },
+  "K13": {
+    "state": "verified",
+    "note": "Archive independently checked on empty and existing heads. Five PG17 branch tests passed, including both after-admission archive cases. Retain K16 and K18 gates."
+  },
+  "K15": {
+    "state": "verified",
+    "note": "Ordered receipt-backed membership verified. PG17 replay and denial tests passed. Use warehouse.cohorts.resolve inside an authorized transaction."
+  },
+  "R05": {
+    "state": "verified",
+    "note": "Joint starter accepted. Mac 2ba9176 mac-receiver-01 and Windows 7c37673 win-receiver-01 matched separate trusted pins and rejected pre-install faults. Refresh model and BI inventories separately before K35."
+  },
+  "K14": {
+    "state": "verified",
+    "note": "K13 cce56f5. Four PG17 tests cover duplicate and competing replies, branch isolation, expiry, cancellation, two-question limit and resumed budget. See tests/db/test_clarifications.py."
+  },
+  "K17": {
+    "state": "verified",
+    "note": "K09 K13 accepted. State, budget, expiry, reset and provenance checks. mac-rows-01 validates page identity, unit, snapshot, cohort, exact types, visible nulls and page filters. See f9d0cd0 and browser integration."
+  },
+  "K16": {
+    "state": "verified",
+    "note": "Selective sequential scans now require the physical heap bound at both checks. Regression and pre-dispatch denial passed. See mac-scan-02."
+  },
+  "K27": {
+    "state": "verified",
+    "note": "MAC-K27-004. Mac 467dc81 executed private CPU Superset 6.1.0, two identities and R05 ARM64 recovery. Windows 181e65a accepted via win-bi-reader-02. No writes enabled."
+  },
+  "R06": {
+    "state": "verified",
+    "note": "K04 K15 K16. PG17 generated API and real worker verified 400, monthly zero and missing, tied 350, fixed 180 and fresh 270. Parent withdrawal and unsupported scopes denied. Six tests/db/test_operations.py cases."
+  },
+  "R07": {
+    "state": "verified",
+    "note": "One million rows streamed in batches of 256. Independent metadata stub projected six fields from 500000. No model, BI or production capacity claim."
+  },
+  "R10": {
+    "state": "verified",
+    "note": "K08 K15 K16. Six database fault tests. Fixed INR 180 survived source change, one answer and one effect. New read guard hides cancelled and unsettled results. Repeat at K24 with graph."
+  },
+  "K18": {
+    "state": "verified",
+    "note": "K14 K15 K16 K17 R06 R02. Real PostgreSQL, FastAPI and Chrome. 87/87 fields, all 13 non-BI success/denial routes, edit and two scopes. In-memory BI fixture only. See eval/sales/observed.k18.json."
+  },
+  "K20": {
+    "state": "verified",
+    "note": "e93ae9b and f799abb. GPU-K22-002 at f9dbc63 accepted scope, retirement and withdrawal evidence. Eleven PG17 authority cases now include direct release withdrawal and independent new ranking."
+  },
+  "K22": {
+    "state": "verified",
+    "note": "Joint MAC-K22-001. Mac 221b5b0 mac-evidence-01 and Windows 29a93ed win-retrieval-01 agree on ten paths and 145 byte units maximum. Dense skipped under D05. R11 still requires K21."
+  },
+  "R08": {
+    "state": "verified",
+    "note": "MAC-R08-018 and GPU-R08-025. Joint receipts matched after one authenticated exchange. Five transports, four distinct settled dispatches, same correlation. Negative cases passed. Both sides retired access and confirmed removal. January 1 GPU-046/047 acknowledgement at 6c4627f reviewed. Qualification evidence retained. Separate fresh interactive QA requires commissioning and attachment under MAC-042."
+  },
+  "R11": {
+    "state": "verified",
+    "note": "MAC-R11-003 and GPU-R11-003. Six paths, four abstentions, both 4B starts and rollback, authenticated measurement, two native FP8 controls without weights. No optional model."
+  },
+  "K23": {
+    "state": "verified",
+    "note": "MAC-K23-011 and GPU-K23-011 at a6712b3. 900/900 saved fields, 981/981 live proposal fields, 109 positions, six controls. Retain the original hold and R11. January 1 GPU-046/047 acknowledgement at 6c4627f reviewed. Qualification evidence retained. Separate fresh interactive QA requires commissioning and attachment under MAC-042."
+  },
+  "R09": {
+    "state": "verified",
+    "note": "MAC-R09-005 and GPU-R09-005 at 51fda73. Five real delayed proposals, two current, three held, two child denials, two invalid before queue. PG17 before and after matched."
+  },
+  "K24": {
+    "state": "verified",
+    "note": "MAC-K24-018 matched GPU-K24-017 at 880b137. Original-key recovery, scope checks, one interrupt, health-only replacement, settlement and independent retirements passed."
+  },
+  "K28": {
+    "state": "verified",
+    "note": "K27 K15 accepted. Joint 661e032, native 50e2320, Windows 3617cd5. MAC-K28-004 Linux ARM64 Docker repeated 350/180, viewer 403, Chrome and withdrawal. No persistent draft or publication."
+  },
+  "R12": {
+    "state": "verified",
+    "note": "K27 K28 accepted. MAC-R12-002. Mac d20e48e and Windows 60165b3 matched. One private chart, no duplicate, zero-byte denials, unknown held. K29 gates persistent drafts."
+  },
+  "K29": {
+    "state": "verified",
+    "note": "K08 K28 R12 and GPU-K29-001 review at 48c7762. MAC-K29-002, private Docker receiver. Chart and layout reply loss, SIGKILL on both sides of draft dispatch, 350/180, one recovery or hold and no duplicate. Synthetic only."
+  },
+  "K30": {
+    "state": "verified",
+    "note": "Joint MAC-K30-002, 6f08ed2 and Windows 2975c72. Both native edit cuts, disjoint copies and reviewed ordered 350/180 values. Viewer revocation in R13."
+  },
+  "K31": {
+    "state": "verified",
+    "note": "K17 K28 K29 verified. MAC-K31-002. Chrome via production web export and private Superset. One turn, new copy, 409 and reload, current and direct links, denied login, original and ordered 350/180."
+  },
+  "R13": {
+    "state": "verified",
+    "note": "MAC-R13-002. Mac c64c798 and Windows 863f145 matched 72 observations across two sessions and both revisions, delayed reads, withdrawal, expiry and disabled cache. K32 to repeat after K25."
+  },
+  "K32": {
+    "state": "verified",
+    "note": "MAC-K32-015 accepted GPU-K32-015 at 3ec0540. T1\u2013T7, 15/15, separate real 4B correction 350/180, private closure, both retirements and all five R13 deployments. January 1 GPU-046/047 acknowledgement at 6c4627f reviewed. Qualification evidence retained. Separate fresh interactive QA requires commissioning and attachment under MAC-042."
+  },
+  "K33": {
+    "state": "verified",
+    "note": "MAC-K33-007 matched GPU-K33-006 at ebde763. Successful trace, denial, pressure, BI, redaction and interrupted service with warnings through independent settlement verified."
+  },
+  "K25": {
+    "state": "verified",
+    "note": "MAC-K25-011 matched GPU-K25-014 at 2ac1408. Both 10/10 answers, 90/90 state, 70/70 facts. Ten paired generations, 652 tokens, no replay or omissions. Both retired."
+  },
+  "K34": {
+    "state": "verified",
+    "note": "mac-guard-joint-01 and win-guard-live-01. MAC-K34-003 accepts GPU-K34-006 at 4f61943. Six blocked, six real 4B, one required hold, five correct. Zero prohibited effects."
+  },
+  "K35": {
+    "state": "blocked",
+    "note": "Owner deferred independent clean-host installation for Mac resource limits. Preserve MAC-K35-009 through 011, release and recovery media. No guest or repeat recovery."
+  },
+  "K36": {
+    "state": "working",
+    "note": "MAC-K36-009. Both operators passed isolated checks. Defer live windows during human testing. Require idle Mac and effective permission for each trial. No reuse for human inference."
+  },
+  "R14": {
+    "state": "blocked",
+    "note": "MAC-K36-004 peer 1cb3003 matched. Both 501-in-500 ms gaps fixed. Original 216/216 CPU positions rechecked, 2 exact boundaries, no overruns. 20-user p95 4810/6534 ms. Preserve 5051 ms breach. Await live K36."
+  },
+  "R15": {
+    "state": "blocked",
+    "note": "MAC-R15-002. Windows 7f940e1 reviewed. Joint counterexample now reports zero serving pairs. R14, K35, operational approval and actual site evidence pending. Q7 open."
+  },
+  "K37": {
+    "state": "blocked",
+    "note": "K26 reviewed at b793238. Keep 4B. Preserve R01, 5051 ms breach and Q7. Await K35 K36 R14 R15 and owner disposition."
+  }
+}

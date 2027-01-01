@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Kestrel · Analytics</title>
+<link rel="stylesheet" href="/_next/static/workspace.css">
+<script type="module" src="/_next/static/workspace.js"></script>
+</head>
+<body>
+<svg hidden aria-hidden="true"><symbol id="bird" viewBox="0 0 40 40">
+<path fill="currentColor" d="M2 6l16 4 8 8 8-2 5 4-9 2-7 10-10 5 4-12-9-6 11 1z"/>
+<path fill="#eaa463" d="M16 2l10 6 3 7-4 1z"/></symbol></svg>
+<section id="signin" class="login">
+<div class="entry">
+<div class="brand"><svg aria-hidden="true"><use href="#bird"/></svg>Kestrel</div>
+<div><div class="eyebrow">Private workspace</div><h1>Welcome back</h1>
+<p>Use your temporary analyst session to explore the synthetic warehouse.</p></div>
+<form id="login">
+<label for="key">Test session token</label>
+<input id="key" type="password" autocomplete="off" spellcheck="false" maxlength="4096" required>
+<button class="primary" type="submit">Open workspace <span aria-hidden="true">→</span></button>
+</form>
+<div id="login-error" class="notice" role="alert" hidden></div>
+<p class="small">Open with the private Mac launcher for automatic sign-in. Sign-in stays in this window. The launcher renews access during an approved live service. Otherwise, sign-in expires after 15 minutes.</p>
+</div>
+<div class="art" aria-hidden="true">
+<svg viewBox="0 0 500 500">
+<g fill="none" stroke="currentColor" stroke-width="1">
+<circle cx="250" cy="250" r="225"/><circle cx="250" cy="250" r="183"/><circle cx="250" cy="250" r="141"/>
+<path d="M0 250h500M250 0v500M75 75l350 350M425 75L75 425"/></g>
+<circle fill="#eaa463" cx="410" cy="92" r="10"/>
+<use href="#bird" x="126" y="133" width="240" height="240" color="#f6f5ee"/>
+</svg>
+</div>
+</section>
+<div id="workspace" hidden>
+<aside id="rail">
+<div class="brand"><svg aria-hidden="true"><use href="#bird"/></svg>Kestrel</div>
+<button class="new primary" id="new">＋ New conversation</button>
+<nav aria-label="Workspace">
+<button data-screen="chat">Conversation</button>
+<button data-screen="catalogue">Explore data</button>
+<button data-screen="boards">Dashboards</button>
+</nav>
+<div class="eyebrow">Recent conversations</div>
+<div id="threads"></div>
+<div class="account"><strong>Analyst</strong><button id="logout">Sign out</button><div id="expiry"></div></div>
+</aside>
+<main>
+<header>
+<button aria-label="Toggle navigation" id="menu">☰</button>
+<div class="heading"><strong id="title">New conversation</strong><span id="database"></span></div>
+<div class="availability"><span id="mode"></span><span id="model"></span><span id="service-time" hidden></span></div>
+</header>
+<div id="connection" role="status" hidden><span id="reason"></span><button id="recheck">Check connection</button></div>
+<div id="notice" role="alert" class="notice" hidden></div>
+<section id="chat">
+<div id="log" role="log" aria-label="Analysis history" tabindex="0"></div>
+<div class="composer">
+<div class="controls"><label for="focus">Data source</label><select id="focus"><option value="0">Automatic selection</option></select>
+<button id="inspect">Explore data</button></div>
+<form id="ask">
+<textarea id="question" aria-label="Analytical question" placeholder="Ask a question about the available data…" rows="2" maxlength="500" required></textarea>
+<button class="primary" id="send" type="submit">Ask <span aria-hidden="true">↑</span></button>
+</form>
+<div class="controls"><span id="progress" role="status"></span><button id="cancel" hidden>Cancel request</button></div>
+</div>
+</section>
+<section id="catalogue" class="scroll" hidden>
+<h1>Explore data</h1>
+<p>Search authorized fields, tables, views and certified measures. Choose a source to focus your conversation.</p>
+<form id="search"><input type="search" id="query" aria-label="Search catalogue" placeholder="Find a table, metric or column" maxlength="100">
+<select id="catalogue-kind" aria-label="Explore"><option value="table">Tables and views</option><option value="metric">Certified metrics</option></select>
+<select id="domain" aria-label="Domain"><option value="">All domains</option></select><button class="primary">Search</button></form>
+<div id="objects"></div>
+</section>
+<section id="boards" class="scroll" hidden>
+<h1>Private dashboards</h1>
+<p>Saved results retain their original calculations. Reopen a card to change its chart, filters or grouping.</p>
+<div id="cards"></div>
+</section>
+</main>
+</div>
+<dialog id="pin">
+<form id="save">
+<h2 id="pin-title">Save to dashboard</h2>
+<label for="board">Private dashboard</label><input id="board" required maxlength="64" list="names" autocomplete="off">
+<datalist id="names"></datalist>
+<label for="chart">Visualization</label><select id="chart"></select>
+<p class="small" id="plotted" hidden></p>
+<div class="actions"><button type="button" id="dismiss">Cancel</button><button class="primary">Save card</button></div>
+</form>
+</dialog>
+<dialog id="report" aria-labelledby="report-title">
+<form id="feedback-form" autocomplete="off">
+  <h2 id="report-title">Report an issue</h2>
+  <p class="small">This private report stays with this response. It won’t change the answer or teach the model.</p>
+  <fieldset id="issues"><legend>What went wrong?</legend></fieldset>
+  <label for="expectation">What did you expect? <span class="small">(optional)</span></label>
+  <textarea id="expectation" rows="3" maxlength="300" spellcheck="false" placeholder="Use synthetic details only. Leave out names, credentials and SQL."></textarea>
+  <div class="small" role="alert" id="report-error"></div>
+  <div class="actions"><button type="button" id="close-report">Cancel</button>
+    <button class="primary" id="send-report" type="submit">Submit report</button>
+  </div>
+</form>
+</dialog>
+<noscript>Enable JavaScript for the private workspace.</noscript>
+</body>
+</html>

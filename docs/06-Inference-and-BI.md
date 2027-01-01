@@ -15,6 +15,8 @@ The two-machine pilot serves one generation model on the Windows GPU. Start with
 
 ### Request contract and validation
 
+The transport receipt records what reached the worker. Release of the proposal requires current authority. If withdrawal overlaps the final transport observation, preserve the unsettled attempt for reconciliation. If the database has already recorded a completed answer, keep that receipt and discard the proposal when final authorization fails. Neither case permits a fresh generation or a warehouse effect. A paired test also needs matching confirmation from both ends. A complete local body cannot establish remote confirmation.
+
 1. Compute the permitted action class before retrieving evidence. Resolve an alias table from visible items such as `e1 = net_revenue@5`. The model receives only the allowed aliases and the typed task. The server keeps the physical names and execution identity.
 2. Select a single action-specific definition from `contracts/agent.schema.json` and reduce candidate aliases to enumerated values in the served schema. For a free-text action, route among the permitted alternatives. Validate responses against the complete authoritative schema with date checks enabled. Verify support for each generated keyword on the pinned vLLM backend.
 3. Use the internal chat-completions endpoint with an approved model alias, constrained JSON, narrow temperature policy, request deadline and task-specific output cap. Count only the final parsed response as the proposal. Drop incomplete outputs and hidden reasoning. The endpoint cannot execute tools.
@@ -78,3 +80,9 @@ The first chart compares the 2025 India top five against their own 2024 values. 
 ## Development checks
 
 R08 authenticates the private endpoint before K21. R11 preserves lexical retrieval and the 4B fallback. K26 tests the optional challenger. K28 uses disposable drafts only. R12 verifies that restriction. K29 must reconcile lost writes before K31. R13 checks native links, caches and prior revisions before K32.
+
+## Live interactive planner and result cards
+
+The [interactive planner contract](deployment/interactive-contract.md) uses a scoped v3 projection with dynamic field, dimension, metric, relationship and value references. A single approved 4B worker returns a measured proposal over the private channel. The Mac independently decides whether a plan can run. The [service sequence](../diagrams/Service.svg) shows the two fresh browser proofs, rotation, observed rejection, uncertainty and retirement.
+
+The [interactive interface](../apps/web/interactive/_next/static/workspace.js) offers eligible views of the authorized result. Validate the shape, units, supported aggregation and truncation before selecting an axis or stacking series. Save cards explicitly. Check ownership, exact result, current access, command identity and revision when editing or reopening. A private analytical card does not publish a BI object.

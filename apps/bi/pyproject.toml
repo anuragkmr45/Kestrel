@@ -1,0 +1,16 @@
+[project]
+name = "kestrel-synthetic-bi"
+version = "0.3.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "apache-superset[postgres]==6.1.0",
+    # Upstream 6.1.0 cache pair. The 2.5 factory passes an unsupported backend argument.
+    "flask-caching==2.3.1",
+    "cachelib==0.13.0",
+    # Imported by the database adapter even with external identity features disabled.
+    "cachetools==6.2.1",
+]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'darwin' and platform_machine == 'arm64'"]

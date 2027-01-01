@@ -48,3 +48,7 @@ The rollout starts with a named test group, one domain and a writable private dr
 3. Add diagnostic reason codes with a bounded label set. Keep user text, prompts and result data outside routine traces.
 4. Rebuild from the internal mirror and confirm old readers still handle the data or document the migration order.
 5. Obtain a review independent of the author and attach a tested rollback or reconciliation procedure.
+
+## Linked interactive expansion
+
+Keep [the original backlog](../planning/Backlog.csv) and K/R phase inventory fixed. The separate [engineering register](../planning/Interactive-Engineering.csv) links E01–E18 to [I01–I08](../planning/Interactive.md). The [extension graph](../diagrams/InteractiveDependencies.svg) shows capability inputs. The Mac working tracker mirrors both registers. Return peer results by stable ID. I08 requires human acceptance. K35 remains deferred by owner decision.

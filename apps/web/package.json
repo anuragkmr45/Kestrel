@@ -1,0 +1,30 @@
+{
+  "name": "kestrel-web",
+  "version": "0.3.0",
+  "private": true,
+  "engines": {
+    "node": ">=24 <25",
+    "npm": "11.x"
+  },
+  "scripts": {
+    "dev": "node scripts/validators.cjs && next dev --hostname 127.0.0.1",
+    "build": "node scripts/validators.cjs && next build --webpack",
+    "start": "next start --hostname 127.0.0.1",
+    "typecheck": "node scripts/validators.cjs && tsc --noEmit",
+    "test": "node scripts/validators.cjs && playwright test"
+  },
+  "dependencies": {
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3",
+    "ajv": "8.21.0",
+    "ajv-formats": "3.0.1"
+  }
+}
