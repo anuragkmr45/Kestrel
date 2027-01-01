@@ -57,7 +57,7 @@
   },
   "K36": {
     "state": "working",
-    "note": "GPU-057 Jan 1. Clean later boot and single 4B startup passed. Restricted SSH restored with one accepted UAC. Fourth activation closed before epoch one; zero model requests, no commitment, fully retired. MAC-053 reproduced issuer-directory collision. Preserve original load controls and unattempted assessment. No live K36 or capacity completion; await reviewed correction and replacement decision."
+    "note": "GPU-058. Fifth corrected deployment explicitly approved in MAC-054/056; obsolete fourth-fix wait cleared. Windows resumed clean at 67f7be7, SSH and Docker available, device idle, no model or pending worker. Distinct fifth preparation active; preserve all fourth records and original panel. No UAC or live load acceptance yet."
   },
   "K30": {
     "state": "verified",
