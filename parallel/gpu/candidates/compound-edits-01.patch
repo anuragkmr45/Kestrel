@@ -18,7 +18,7 @@
 +                and any(scope.values[key]['column'] == keys[0] for key in aliases)
 +                for i, _, aliases in names):
 +            return True
-@@ -803,0 +815,37 @@
+@@ -803,0 +815,46 @@
 +def compound_change(scope):
 +    """Compose two independently bounded edits without widening either operand."""
 +    state = scope.context['state']
@@ -41,22 +41,31 @@
 +        if not member or not operation:
 +            continue
 +        cue = inspect(type(scope)(scope.context | {'question': member}))
-+        if (cue.blocked or not cue.value_edit or len(cue.required) != 1
-+                or cue.filter_edit not in ('add', 'replace')):
++        if (cue.blocked or cue.follow is not True or not cue.exact_filters or len(cue.required) != 1
++                or cue.filter_edit not in ('add', 'replace')
++                or any((cue.measures, cue.count, cue.period, cue.grain, cue.grouped, cue.ranking,
++                        cue.retain, cue.rank_edit, cue.exclude_first, cue.group_edit, cue.change,
++                        cue.drill, cue.aggregate))):
++            continue
++        column, operator, value = cue.required[0]
++        if (operator not in ('eq', 'ne') or value not in scope.values
++                or scope.values[value]['column'] != column or scope.columns[column]['type'] != 'text'):
 +            continue
 +        hits = fields(operation, scope)
-+        if any(short or ids != [reference] for _, _, ids, short in hits):
++        if (any(short or ids != [reference] for _, _, ids, short in hits)
++                or list(mentions(operation, scope.metrics))
++                or list(mentions(operation, scope.values, 'label'))):
 +            continue
 +        masked = operation
 +        for a, b, *_ in reversed(hits):
 +            masked = masked[:a] + ' ' + masked[b:]
 +        amended = measure_delta(scope, masked, (), ())
 +        if amended:
-+            return replace(cue, measures=amended, keep_measure=False, measure_edit=True)
++            return replace(cue, measures=amended, keep_measure=False, value_edit=True, measure_edit=True)
 +    return None
 +
 +
-@@ -804,0 +853,3 @@
+@@ -804,0 +862,3 @@
 +    compound = compound_change(scope)
 +    if compound is not None:
 +        return compound
@@ -65,9 +74,14 @@
 @@ -227 +227 @@
 -        else:
 +        if cue.measure_edit:
+--- a/deploy/windows/plan_labels.py
++++ b/deploy/windows/plan_labels.py
+@@ -325 +325 @@
+-    "now then the a an of from to as it this that instead only please show make use change switch "
++    "now then the a an of from to as it this that instead only please show make use change switch aggregation "
 --- /dev/null
 +++ b/tests/windows/test_compound_candidate.py
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,116 @@
 +"""Independent synthetic composition witnesses, separate from every assessment."""
 +from copy import deepcopy
 +from unittest import TestCase
@@ -123,8 +137,10 @@
 +            ctx, names, labels = context('', other)
 +            for member in (f'Change {names[3]} to {labels[-1]}',
 +                           f'Switch {names[3]} to {labels[-1]}',
-+                           f'Use {names[3]} {labels[-1]} instead'):
-+                for operation in (f'use average {names[-1]}', 'use average'):
++                           f'Use {names[3]} {labels[-1]} instead',
++                           f'Replace {names[3]} {labels[1]} with {labels[-1]}'):
++                for operation in (f'use average {names[-1]}', 'use average',
++                                  'change the aggregation to average'):
 +                    for question in (member + ' and ' + operation,
 +                                     operation + '; ' + member):
 +                        with self.subTest(other=other, question=question):
@@ -134,6 +150,24 @@
 +        scope = p.Scope(ctx)
 +        self.assertFalse(list(p.query_shapes(scope)))
 +        p.validate(p.DEFAULTS | dict(intent='clarify', reason='ambiguous'), scope)
++
++    def test_exclusion_is_additive_while_the_aggregation_changes(self):
++        for other in (False, True):
++            ctx, names, labels = context('', other)
++            ctx['question'] = f'Exclude {names[3]} {labels[-1]} and use average {names[-1]}'
++            before = deepcopy(ctx)
++            right = delta(measures=[measure('c8', 'avg')], edit='add',
++                          filters=[predicate('c4', 'ne', 'v5')])
++            scope = p.Scope(ctx)
++            grammar = Draft202012Validator(p.grammar(ctx))
++            self.assertEqual(p.validate(deepcopy(right), scope), right)
++            self.assertTrue(grammar.is_valid(right))
++            for mutation in (dict(edit='replace'), dict(edit='clear'), dict(filters=[]),
++                             dict(filters=[predicate('c4', 'eq', 'v5')]), dict(measures=[])):
++                with self.subTest(other=other, mutation=mutation), self.assertRaises(p.Rejected):
++                    p.validate(deepcopy(right | mutation), scope)
++                self.assertFalse(grammar.is_valid(right | mutation))
++            self.assertEqual(ctx, before)
 +
 +    def test_unknown_operands_and_extra_instructions_cannot_disappear(self):
 +        ctx, _, _ = context('Change zone to UnlistedPlace and use average sample_count')
@@ -156,3 +190,11 @@
 +        ambiguous['values'].append(dict(id='v6', column='c4', label='Annex'))
 +        self.hold(ambiguous)
 +        self.hold(ctx | {'capabilities': [g for g in ctx['capabilities'] if g != 'filter']})
++
++    def test_metric_or_public_member_named_as_an_operator_is_not_reinterpreted(self):
++        ctx, _, _ = context('Change zone to Annex and use average')
++        for collection in ('metrics', 'values'):
++            changed = deepcopy(ctx)
++            changed[collection][0]['name' if collection == 'metrics' else 'label'] = 'average'
++            with self.subTest(collection=collection):
++                self.hold(changed)

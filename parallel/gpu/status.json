@@ -57,7 +57,7 @@
   },
   "K36": {
     "state": "working",
-    "note": "GPU-071 and QA-032 at 7c8c14f match sole original70: 39 numerical correct, 30 unnecessary clarifications, one correct refusal; all original coverage gates fail. Seventy assessment generations plus two proofs settled, no missing/unsettled transport. Sixth same-source service active until 2027-01-01 13:55:12 UTC; renewal through epoch4. Isolated compound-edit candidate passed 159 planner and five review/budget tests, repository check and CPU tokenizer controls; independent Mac review pending. No live tuning, new UAC, full-duration or K36 acceptance claim."
+    "note": "GPU-072 and QA-032 at 7c8c14f: 39 numerical correct, 30 unnecessary clarifications, one correct refusal; all original coverage gates fail. Seventy assessment generations plus two proofs settled. Sixth same-source service active until 2027-01-01 13:55:12 UTC; renewals continue, no further requests. Isolated revision2 candidate7742eba601cb884 passed 166 focused methods, repository check and CPU tokenizer8 positives/48 negatives. Independent Mac state/SQL review pending. Active source unchanged; no live tuning, new UAC, full-duration or K36 acceptance claim."
   },
   "K30": {
     "state": "verified",
