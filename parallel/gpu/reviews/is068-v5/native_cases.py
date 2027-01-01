@@ -59,6 +59,13 @@ def collision():
     return wrap(context, metrics=[metric("settled reading"), metric("settled reading", "m2")])
 
 
+def column_collision():
+    context = base()
+    context["question"] = "Minimum gauge level"
+    context["columns"].append(context["columns"][1] | {"id": "c4", "name": "secondary_extent"})
+    return wrap(context, [column(), column(key="c4")], version=4)
+
+
 def maximum(label_style="ordinary"):
     context = base()
     for i in range(4, 19):

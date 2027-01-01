@@ -8,7 +8,7 @@ from vllm.v1.structured_output.backend_xgrammar import validate_xgrammar_grammar
 
 from deploy.windows import (catalogue_tokens, dynamic_plan as plan, fixture, runtime_worker,
                             token_budget)
-from native_cases import (answer, base, collision, inner, maximum, metric, positive_cases,
+from native_cases import (answer, base, collision, column_collision, inner, maximum, metric, positive_cases,
                           replaced, wrap)
 
 assert {p.name for p in Path("/sys/class/net").iterdir()} == {"lo"}
@@ -74,6 +74,7 @@ for domain in range(3):
     cases.append((f"domain{domain}-unicode-metric", wrap(context, metrics=[metric("माप")]), answer()))
 clarify = plan.DEFAULTS | dict(intent="clarify", reason="ambiguous")
 cases += [("metric-collision", collision(), clarify),
+          ("column-collision", column_collision(), clarify),
           ("maximum-compact-relevant-aliases", maximum("compact"), clarify),
           ("maximum-relevant-aliases", maximum(), clarify),
           ("maximum-relevant-rare-labels", maximum("rare"), clarify)]
@@ -115,6 +116,13 @@ for name, payload, expected in cases:
     invalid = xgr.GrammarMatcher(compiled, terminate_without_stop_token=True)
     assert not all(invalid.accept_token(t) for t in tokenizer.encode(bad, add_special_tokens=False))
     compiled_rejections += 1
+    if expected["intent"] == "query":
+        wrong = deepcopy(expected)
+        wrong["measures"][0]["aggregate"] = "avg"
+        bad = fixture.encode({key: wrong[key] for key in plan.DECODE_ORDER}).decode()
+        invalid = xgr.GrammarMatcher(compiled, terminate_without_stop_token=True)
+        assert not all(invalid.accept_token(t) for t in tokenizer.encode(bad, add_special_tokens=False))
+        compiled_rejections += 1
     rows.append(row)
 
 # Actual token accounting must reject even a valid, byte-bounded small request
@@ -132,6 +140,18 @@ except fixture.Rejected as exc:
                           outer_bytes=len(fixture.encode(small))))
 else:
     raise AssertionError("Actual token cap was not enforced")
+
+# A separate helper boundary proves the configured default total cap with the
+# actual chat template. This is not a valid application request or a generation.
+codec.last_count = None
+try:
+    token_budget.rendered(codec, "Return typed data only.", "माप " * 4000, 2048)
+except fixture.Rejected as exc:
+    assert exc.code == "input_budget" and codec.last_count > 6144
+    negatives.append(dict(case="default-total-token-cap-helper", measured_input_tokens=codec.last_count,
+                          configured_input=6144, category=exc.code, admitted=False))
+else:
+    raise AssertionError("Default 6144-token cap was not enforced")
 
 print(json.dumps(dict(policy=plan.MASK, cases=rows, token_negatives=negatives,
                      compiled_rejections=compiled_rejections, weights_loaded=False,

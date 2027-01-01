@@ -5,11 +5,12 @@
   "native_source_tests": 72,
   "source_test_skips": 0,
   "repository_verify": "passed",
-  "tokenizer_cases": 19,
-  "tokenizer_passed": 17,
+  "tokenizer_cases": 20,
+  "tokenizer_passed": 18,
   "controlled_component_holds": 2,
-  "compiled_rejections": 17,
+  "compiled_rejections": 33,
   "new_gpu_generations": 0,
   "mac_commit": "7cbc412defb5c983d3ac653443eaad67ab29a10c",
-  "windows_retirement": "closed_reconciled_control_lost"
+  "windows_retirement": "closed_reconciled_control_lost",
+  "token_cap_negatives": 2
 }
