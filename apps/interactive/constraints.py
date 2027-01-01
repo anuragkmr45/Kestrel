@@ -782,7 +782,15 @@ def verify_selection_targets(ctx, fragment, plan, text, fields, literals, scope)
     refs = ctx.refs()
     spans = set(literals)
     spans.update((a, b) for a, b, _ in fields)
-    spans.update(m.span() for m in calendar_mentions(text))
+    for mention in calendar_mentions(text):
+        spans.add(mention.span())
+        if mention["whole"] and (
+            qualifier := re.search(r"\b(?:calendar\s+)?year\s+$", text[: mention.start()])
+        ):
+            # This is an adjacent qualifier of the already recognized year,
+            # not permission to skip an arbitrary operand before a later date.
+            # Independent period checks still require the exact query window.
+            spans.add((qualifier.start(), mention.end()))
     labels = {refs[k].name for k in scope}
     labels.update(refs[k].name.rsplit(".", 1)[-1] for k in scope)
     for m in plan.measures:
