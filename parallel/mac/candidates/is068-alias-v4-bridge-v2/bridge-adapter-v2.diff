@@ -1,0 +1,352 @@
+diff --git a/apps/interactive/alias_projection_v4.py b/apps/interactive/alias_projection_v4.py
+index 17c7c23..8d4259f 100644
+--- a/apps/interactive/alias_projection_v4.py
++++ b/apps/interactive/alias_projection_v4.py
+@@ -5,0 +6,6 @@ import unicodedata
++from dataclasses import dataclass
++
++from apps.interactive.context import Fragment
++from apps.interactive.language import folded, literal, noun_forms
++from apps.interactive.wire import Context
++from src.kestrel.http.contract import decode, encode
+@@ -10,0 +17 @@ MAX_LABEL = 64
++MAX_ENVELOPE_BYTES = 24_000
+@@ -15,0 +23,110 @@ _RESERVED = frozenset(["sum", "summed", "total", "count", "average", "avg", "mea
++@dataclass(frozen=True, slots=True)
++class BoundEnvelope:
++    """Serialized request plus Mac-trusted snapshot retained outside the payload."""
++
++    body: bytes
++    expected_snapshot: str
++
++
++def build_from_fragment(context: Context, fragment: Fragment, *, max_bytes: int = MAX_ENVELOPE_BYTES):
++    """Derive snapshot and aliases from the current validated Mac authorization fragment."""
++    if type(context) is not Context or type(fragment) is not Fragment:
++        raise ValueError("alias_fragment_shape")
++    release = getattr(fragment.access, "release", None)
++    trusted_snapshot = getattr(release, "hex", None)
++    if type(trusted_snapshot) is not str or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", trusted_snapshot):
++        raise ValueError("alias_fragment_scope")
++    if context.snapshot != trusted_snapshot:
++        raise ValueError("alias_snapshot_binding")
++    if set(fragment.tables) != {table.id for table in context.tables}:
++        raise ValueError("alias_projection_binding")
++    for table in context.tables:
++        physical = fragment.tables.get(table.id)
++        binding = fragment.keys.get(table.id)
++        if (type(physical) is not dict or binding != ["t", physical.get("id")]
++                or type(physical.get("schema")) is not str or type(physical.get("name")) is not str
++                or table.name != f"{physical['schema']}.{physical['name']}"):
++            raise ValueError("alias_projection_binding")
++    approved_rules = {}
++    if set(fragment.columns) != {column.id for column in context.columns}:
++        raise ValueError("alias_projection_binding")
++    question = folded(context.question)
++    mentioned = set()
++    for column in context.columns:
++        physical = fragment.columns.get(column.id)
++        binding = fragment.keys.get(column.id)
++        if (type(physical) is not dict or binding != ["c", physical.get("id"), physical.get("att")]
++                or physical.get("table") != column.table or physical.get("name") != column.name
++                or physical.get("type") != column.type):
++            raise ValueError("alias_projection_binding")
++        rules = physical.get("rules")
++        if type(rules) is not dict:
++            raise ValueError("alias_projection_binding")
++        raw_aliases = rules.get("aliases", ())
++        if type(raw_aliases) not in (tuple, list):
++            raise ValueError("alias_projection_binding")
++        selected = []
++        for raw in raw_aliases:
++            if type(raw) is not str:
++                raise ValueError("alias_projection_binding")
++            # Relevance matching can inspect a long approved catalogue label;
++            # strict wire shape and size checks apply only if it is selected.
++            normalized = folded(raw)
++            forms = {folded(form) for form in noun_forms(normalized)}
++            if any(re.search(literal(form), question) for form in forms):
++                label = _label(raw)
++                mentioned.add(label)
++                selected.append(label)
++        approved_rules[column.id] = {"aliases": selected}
++    # Filter at the label level so every authorized collision binding survives.
++    approved_rules = {
++        column: {"aliases": [label for label in rules["aliases"] if label in mentioned]}
++        for column, rules in approved_rules.items()
++    }
++    return build_bound(context.model_dump(), approved_rules, trusted_snapshot=trusted_snapshot,
++                       max_bytes=max_bytes)
++
++
++def bridge_payload(context: Context, fragment: Fragment) -> BoundEnvelope:
++    """Create a v4 model payload while leaving Bridge's pending v3 objects intact.
++
++    The caller must retain `(context, fragment)` for Completion.read, context
++    equality and answer(); this helper only replaces the serialized model input.
++    """
++    bound = build_from_fragment(context, fragment)
++    outer = decode(context.payload(), 32_768)
++    if (type(outer) is not dict or set(outer) != {"model", "messages", "temperature", "stream", "max_tokens"}
++            or type(outer["messages"]) is not list or len(outer["messages"]) != 1
++            or type(outer["messages"][0]) is not dict
++            or outer["messages"][0].get("role") != "user"
++            or outer["messages"][0].get("content") != encode(context.model_dump(), 24_000).decode()
++            or outer["max_tokens"] != context.budget.output):
++        raise ValueError("alias_bridge_payload")
++    outer["messages"][0]["content"] = bound.body.decode("utf-8")
++    return BoundEnvelope(encode(outer, 32_768), bound.expected_snapshot)
++
++
++def build_bound(context: dict, approved_rules: dict[str, dict], *, trusted_snapshot: str,
++                max_bytes: int = MAX_ENVELOPE_BYTES) -> BoundEnvelope:
++    """Bind projection to caller-attested authorization state and cap exact wire bytes.
++
++    `trusted_snapshot` must come from the current Mac authorization/catalogue check,
++    not from a payload or model response. It remains out-of-band for response checks.
++    """
++    if type(context) is not dict:
++        raise ValueError("alias_context_shape")
++    if type(trusted_snapshot) is not str or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", trusted_snapshot):
++        raise ValueError("alias_snapshot_binding")
++    if context.get("snapshot") != trusted_snapshot:
++        raise ValueError("alias_snapshot_binding")
++    if type(max_bytes) is not int or not 1 <= max_bytes <= MAX_ENVELOPE_BYTES:
++        raise ValueError("alias_envelope_budget")
++    try:
++        body = encode(build(context, approved_rules), max_bytes)
++    except ValueError as error:
++        if str(error) == "payload_too_large":
++            raise ValueError("alias_envelope_budget") from None
++        raise
++    return BoundEnvelope(body, trusted_snapshot)
++
++
+diff --git a/tests/contract/test_alias_context_v4_candidate.py b/tests/contract/test_alias_context_v4_candidate.py
+index 88585ec..7951a84 100644
+--- a/tests/contract/test_alias_context_v4_candidate.py
++++ b/tests/contract/test_alias_context_v4_candidate.py
+@@ -3,0 +4,3 @@ import unittest
++from dataclasses import replace
++from types import SimpleNamespace
++from uuid import uuid4
+@@ -5 +8 @@ import unittest
+-from apps.interactive.alias_projection_v4 import build
++from apps.interactive.alias_projection_v4 import bridge_payload, build, build_bound, build_from_fragment
+@@ -7,0 +11 @@ from apps.interactive.query import compile_query
++from apps.interactive.wire import Completion, Proposal
+@@ -20,0 +25 @@ from deploy.windows.proposal import request as model_request
++from src.kestrel.http.contract import decode, encode
+@@ -347,0 +353,212 @@ class AliasContextV4Candidate(unittest.TestCase):
++    def test_bound_envelope_keeps_trusted_snapshot_out_of_wire(self):
++        data = context().model_dump()
++        bound = build_bound(data, {"c4": {"aliases": ["department"]}},
++                            trusted_snapshot=data["snapshot"])
++        payload = decode(bound.body)
++        self.assertEqual(bound.expected_snapshot, data["snapshot"])
++        self.assertEqual(payload["context"]["snapshot"], data["snapshot"])
++        self.assertNotIn("expected_snapshot", payload)
++        parsed = parse(payload, expected_snapshot=bound.expected_snapshot)
++        self.assertEqual(parsed.field_aliases, {"department": ["c4"]})
++
++    def test_bound_envelope_rejects_payload_snapshot_changed_after_authorization(self):
++        data = context().model_dump()
++        trusted = data["snapshot"]
++        data["snapshot"] = "stale-catalogue"
++        with self.assertRaisesRegex(ValueError, "alias_snapshot_binding"):
++            build_bound(data, {"c4": {"aliases": ["department"]}}, trusted_snapshot=trusted)
++
++    def test_bound_envelope_enforces_exact_serialized_byte_cap(self):
++        data = context().model_dump()
++        with self.assertRaisesRegex(ValueError, "alias_envelope_budget"):
++            build_bound(data, {"c4": {"aliases": ["department"]}},
++                        trusted_snapshot=data["snapshot"], max_bytes=64)
++
++    def test_bound_envelope_rejects_non_mapping_contexts(self):
++        for invalid in (None, [], False):
++            with self.subTest(context_type=type(invalid).__name__):
++                with self.assertRaisesRegex(ValueError, "alias_context_shape"):
++                    build_bound(invalid, {}, trusted_snapshot="r1")
++
++    def test_fragment_adapter_derives_snapshot_and_aliases_from_one_authorized_projection(self):
++        request, fragment = app_prepare("Show premium by department")
++        release = uuid4()
++        request = request.model_copy(update={"snapshot": release.hex})
++        fragment = replace(fragment, access=SimpleNamespace(release=release))
++        bound = build_from_fragment(request, fragment)
++        payload = decode(bound.body)
++        self.assertEqual(bound.expected_snapshot, request.snapshot)
++        self.assertEqual(payload["context"]["question"], request.question)
++        self.assertIn({
++            "column": "c3", "label": "department", "provenance": "approved_catalogue_alias"
++        }, payload["column_aliases"])
++
++    def test_fragment_adapter_rejects_context_projection_identity_mismatch(self):
++        request, fragment = app_prepare("Show premium by department")
++        release = uuid4()
++        request = request.model_copy(update={"snapshot": release.hex})
++        fragment = replace(fragment, access=SimpleNamespace(release=release))
++        columns = list(request.columns)
++        columns[0] = columns[0].model_copy(update={"name": "different physical field"})
++        changed = request.model_copy(update={"columns": columns})
++        with self.assertRaisesRegex(ValueError, "alias_projection_binding"):
++            build_from_fragment(changed, fragment)
++
++    def test_fragment_adapter_rejects_missing_authorized_scope(self):
++        request, fragment = app_prepare("Show premium by department")
++        with self.assertRaisesRegex(ValueError, "alias_fragment_scope"):
++            build_from_fragment(request, fragment)
++
++    def test_fragment_adapter_rejects_changed_logical_table_name(self):
++        request, fragment = app_prepare("Show premium by department")
++        release = uuid4()
++        request = request.model_copy(update={"snapshot": release.hex})
++        fragment = replace(fragment, access=SimpleNamespace(release=release))
++        tables = [row.model_copy(update={"name": "other.claims"}) for row in request.tables]
++        changed = request.model_copy(update={"tables": tables})
++        with self.assertRaisesRegex(ValueError, "alias_projection_binding"):
++            build_from_fragment(changed, fragment)
++
++    def test_fragment_adapter_rejects_physical_table_id_mismatch(self):
++        request, fragment = app_prepare("Show premium by department")
++        release = uuid4()
++        request = request.model_copy(update={"snapshot": release.hex})
++        fragment = replace(fragment, access=SimpleNamespace(release=release))
++        tables = {key: dict(value) for key, value in fragment.tables.items()}
++        tables["t1"]["id"] = 99
++        changed_fragment = replace(fragment, tables=tables)
++        with self.assertRaisesRegex(ValueError, "alias_projection_binding"):
++            build_from_fragment(request, changed_fragment)
++
++    def test_fragment_adapter_rejects_column_from_another_logical_table(self):
++        request, fragment = app_prepare("Show premium by department")
++        release = uuid4()
++        request = request.model_copy(update={"snapshot": release.hex})
++        fragment = replace(fragment, access=SimpleNamespace(release=release))
++        columns = list(request.columns)
++        columns[0] = columns[0].model_copy(update={"table": "t2"})
++        changed = request.model_copy(update={"columns": columns})
++        with self.assertRaisesRegex(ValueError, "alias_projection_binding"):
++            build_from_fragment(changed, fragment)
++
++    def test_bridge_adapter_changes_only_model_payload_and_preserves_pending_objects(self):
++        request, fragment = app_prepare("Sum premium by department")
++        release = uuid4()
++        request = request.model_copy(update={"snapshot": release.hex})
++        fragment = replace(fragment, access=SimpleNamespace(release=release))
++        original_payload = request.payload()
++        outgoing = bridge_payload(request, fragment)
++        outer = decode(outgoing.body, 32_768)
++        inner = decode(outer["messages"][0]["content"].encode(), 24_000)
++        self.assertEqual(request.payload(), original_payload)
++        self.assertEqual(inner["context"], request.model_dump())
++        self.assertEqual(inner["context"]["question"], "Sum premium by department")
++        self.assertEqual(outgoing.expected_snapshot, release.hex)
++
++    def test_bridge_reply_still_validates_against_original_pending_context(self):
++        request, fragment = app_prepare("Sum premium by department")
++        release = uuid4()
++        request = request.model_copy(update={"snapshot": release.hex})
++        fragment = replace(fragment, access=SimpleNamespace(release=release))
++        bridge_payload(request, fragment)
++        plan = Proposal.model_validate({
++            "intent": "query", "source": "t1", "measures": [{"ref": "c1", "aggregate": "sum"}],
++            "dimensions": ["c3"], "links": [], "date": "", "grain": "none", "start": "",
++            "end_exclusive": "", "edit": "inherit", "filters": [], "rank": "none", "limit": 0,
++            "order": "auto", "comparison": "none", "calculation": "none", "chart": "bar",
++            "follow_up": False, "reason": "none",
++        })
++        response = {
++            "id": "chatcmpl-" + "a" * 32, "object": "chat.completion", "model": "kestrel-4b",
++            "choices": [{"index": 0, "finish_reason": "stop", "message": {
++                "role": "assistant", "content": encode(plan.model_dump()).decode()
++            }}],
++            "usage": {"prompt_tokens": 32, "completion_tokens": 8, "total_tokens": 40},
++        }
++        accepted, usage = Completion.read(encode(response), request)
++        self.assertEqual(accepted, plan)
++        self.assertEqual(usage.total_tokens, 40)
++        response["choices"][0]["message"]["content"] = encode({"intent": "query"}).decode()
++        with self.assertRaises(ValueError):
++            Completion.read(encode(response), request)
++
++    def test_fragment_adapter_omits_unmentioned_aliases_and_uses_fewer_bytes(self):
++        request, fragment = app_prepare("Show premium by division")
++        release = uuid4()
++        request = request.model_copy(update={"snapshot": release.hex})
++        fragment = replace(fragment, access=SimpleNamespace(release=release))
++        selective = build_from_fragment(request, fragment)
++        all_rules = {key: {"aliases": value["rules"].get("aliases", ())}
++                     for key, value in fragment.columns.items()}
++        unfiltered = build_bound(request.model_dump(), all_rules, trusted_snapshot=release.hex)
++        payload = decode(selective.body)
++        self.assertEqual(payload["column_aliases"], [])
++        self.assertLess(len(selective.body), len(unfiltered.body))
++
++    def test_fragment_adapter_selects_whole_noun_forms_and_hindi_aliases(self):
++        request, fragment = app_prepare("Sum premium by departments")
++        release = uuid4()
++        request = request.model_copy(update={"snapshot": release.hex})
++        fragment = replace(fragment, access=SimpleNamespace(release=release))
++        payload = decode(build_from_fragment(request, fragment).body)
++        self.assertIn({"column": "c3", "label": "department",
++                       "provenance": "approved_catalogue_alias"}, payload["column_aliases"])
++        request = request.model_copy(update={"question": "विभाग के हिसाब से"})
++        payload = decode(build_from_fragment(request, fragment).body)
++        self.assertIn({"column": "c3", "label": "विभाग",
++                       "provenance": "approved_catalogue_alias"}, payload["column_aliases"])
++
++    def test_fragment_adapter_preserves_all_bindings_for_a_selected_collision(self):
++        request, fragment = app_prepare("Group by shared division")
++        release = uuid4()
++        request = request.model_copy(update={"snapshot": release.hex,
++                                             "question": "Group by shared label"})
++        fragment = replace(fragment, access=SimpleNamespace(release=release))
++        fragment.columns["c3"]["rules"]["aliases"] = ["shared label"]
++        fragment.columns["c7"]["rules"]["aliases"] = ["shared label"]
++        payload = decode(build_from_fragment(request, fragment).body)
++        self.assertEqual([row["column"] for row in payload["column_aliases"]
++                          if row["label"] == "shared label"], ["c3", "c7"])
++
++    def test_fragment_adapter_does_not_select_alias_substrings_or_reserved_operator_aliases(self):
++        request, fragment = app_prepare("Show premium by department")
++        release = uuid4()
++        request = request.model_copy(update={"snapshot": release.hex,
++                                             "question": "Show premium by departmental"})
++        fragment = replace(fragment, access=SimpleNamespace(release=release))
++        fragment.columns["c3"]["rules"]["aliases"] = ["department", "count"]
++        payload = decode(build_from_fragment(request, fragment).body)
++        self.assertNotIn({"column": "c3", "label": "department",
++                          "provenance": "approved_catalogue_alias"}, payload["column_aliases"])
++        self.assertFalse(any(row["label"] == "count" for row in payload["column_aliases"]))
++
++    def test_unused_overlong_alias_does_not_block_canonical_question(self):
++        request, fragment = app_prepare("Sum premium by division")
++        release = uuid4()
++        request = request.model_copy(update={"snapshot": release.hex})
++        fragment = replace(fragment, access=SimpleNamespace(release=release))
++        fragment.columns["c5"]["rules"]["aliases"] = [
++            "authorized duration reporting alternative label for historical service performance"
++        ]
++        payload = decode(build_from_fragment(request, fragment).body)
++        self.assertEqual(payload["column_aliases"], [])
++
++    def test_mentioned_overlong_alias_is_rejected_not_truncated(self):
++        long_alias = "authorized duration reporting alternative label for historical service performance"
++        request, fragment = app_prepare(long_alias)
++        release = uuid4()
++        request = request.model_copy(update={"snapshot": release.hex})
++        fragment = replace(fragment, access=SimpleNamespace(release=release))
++        fragment.columns["c5"]["rules"]["aliases"] = [long_alias]
++        with self.assertRaisesRegex(ValueError, "alias_shape"):
++            build_from_fragment(request, fragment)
++
++    def test_non_string_registry_alias_fails_with_bounded_error(self):
++        request, fragment = app_prepare("Sum premium by division")
++        release = uuid4()
++        request = request.model_copy(update={"snapshot": release.hex})
++        fragment = replace(fragment, access=SimpleNamespace(release=release))
++        fragment.columns["c5"]["rules"]["aliases"] = [17]
++        with self.assertRaisesRegex(ValueError, "alias_projection_binding"):
++            build_from_fragment(request, fragment)
++

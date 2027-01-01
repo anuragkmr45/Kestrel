@@ -1,0 +1,25 @@
+Kestrel IS-068 typed alias projection and Bridge payload v2
+Status: offline review candidate; not deployable
+
+Source layers:
+  Mac source base: 080d988a9080b41fd11e29fb9c0a68b65f2ce36
+  Windows reviewed compound dependency: b8d93ed1cd1dae90c7c3b05dd09dd237857f8141
+  Windows dependency SHA-256: befb8f152daf77102392caf8d2c2064885b2488bd9634f849e00a0cd70638347
+  Windows policy fingerprint: 7742eba601cb884dc58568c5d043d6f361f82bcab28eee2eed49ce3b45f03338
+  Frozen Mac v1: parallel/mac/candidates/is068-alias-v4/alias-v4.diff
+
+Reconstruction order: apply the Windows dependency, frozen v1, then this zero-context delta, using git apply --unidiff-zero. The v2 delta changes only the Mac alias projection adapter and its independent contract tests. The adapter derives aliases and physical table/column bindings from one current authorization fragment. It keeps the original Context and Fragment for the existing completion validation, context equality, and answer path while replacing only serialized model input. The expected Mac snapshot remains out of band; this is not proof of Windows-side snapshot freshness.
+
+Alias selection uses the existing language folded, noun_forms, and literal helpers against the final original question. Unmentioned approved aliases are omitted; every binding for a selected colliding alias is retained. Canonical names and the question are unchanged. Selected labels must pass strict wire shape and length limits. Unused overlong aliases do not block an otherwise valid canonical request; selected overlong aliases fail without truncation. Malformed non-string catalogue aliases fail closed.
+
+Bounds: inner v4 envelope 24,000 bytes; outer model request 32,768 bytes. In the synthetic care.claims fixture, a canonical-only question encoded to 2,016 inner bytes with zero aliases; a matching approved alias question encoded to 2,094 bytes with one alias; the otherwise equivalent unfiltered alias envelope was 2,948 bytes. These are exact UTF-8 byte counts, not tokenizer measurements.
+
+Validation evidence:
+  33 isolated adapter/alias candidate tests passed
+  485 combined contract tests passed on the integrated Mac candidate (root independent run)
+  Current tracked Mac contract suite: 452 passed
+  checks/verify.py passed
+  Targeted Ruff I,F,E4,E7,E9 passed
+  Exact base + dependency + frozen v1 + v2 reconstruction matched both expected source hashes
+
+Pending: independent Windows grammar and actual tokenizer/vLLM budget validation; production caller integration and fresh authorization readback on both sides; coupled review; live inference and browser-to-database acceptance. No service, model, permission, runtime journal, active Bridge, v3 wire, or evaluator was changed. No credentials, reserved evaluation questions, model artifacts, or private runtime evidence are included.
