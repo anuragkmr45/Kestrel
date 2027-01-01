@@ -1,0 +1,148 @@
+--- a/deploy/windows/plan_labels.py
++++ b/deploy/windows/plan_labels.py
+@@ -201,2 +201,4 @@
+-    "avg": r"avg|average|mean|ausat|औसत",
+-    "sum": r"sum|summed|total|योग|कुल|kul",
++    "avg": r"avg|average|averaged|mean|ausat|औसत",
++    # Keep the optional particle attached to its exact preceding operation.
++    # A free-standing "up" remains an unrecognized instruction.
++    "sum": r"sum|summed(?: up)?|total|योग|कुल|kul",
+@@ -250,0 +253,6 @@
++        # The only supported "up" is the particle already consumed by the
++        # exact phrase "summed up". Do not let a preceding instruction word
++        # turn unrelated text into an operation match.
++        operation_clause = re.split(r"\s*(?:\band\b|&|,)\s*", prefix[:start])[-1]
++        if re.search(r"(?<!\w)up(?!\w)", operation_clause):
++            return ()
+--- a/apps/interactive/alias_projection_v4.py
++++ b/apps/interactive/alias_projection_v4.py
+@@ -20 +20 @@
+-_RESERVED = frozenset(["sum", "summed", "total", "count", "average", "avg", "mean", "minimum", "maximum", "min", "max", "year", "years", "month", "months", "quarter", "quarters", "week", "weeks", "day", "days", "date", "dates", "group", "groups", "grouped", "per", "each", "every", "by", "top", "bottom", "rank", "ranking", "highest", "lowest", "include", "excluding", "exclude", "without", "not", "only", "where", "filter", "compare", "versus", "change", "null", "missing", "empty", "in", "from", "of", "and", "or", "with", "for"])
++_RESERVED = frozenset(["sum", "summed", "total", "count", "average", "averaged", "avg", "mean", "minimum", "maximum", "min", "max", "year", "years", "month", "months", "quarter", "quarters", "week", "weeks", "day", "days", "date", "dates", "group", "groups", "grouped", "per", "each", "every", "by", "top", "bottom", "rank", "ranking", "highest", "lowest", "include", "excluding", "exclude", "without", "not", "only", "where", "filter", "compare", "versus", "change", "null", "missing", "empty", "in", "from", "of", "and", "or", "with", "for"])
+--- a/deploy/windows/alias_context_v4.py
++++ b/deploy/windows/alias_context_v4.py
+@@ -13 +13 @@
+-_RESERVED = frozenset(["sum", "summed", "total", "count", "average", "avg", "mean", "minimum", "maximum", "min", "max", "year", "years", "month", "months", "quarter", "quarters", "week", "weeks", "day", "days", "date", "dates", "group", "groups", "grouped", "per", "each", "every", "by", "top", "bottom", "rank", "ranking", "highest", "lowest", "include", "excluding", "exclude", "without", "not", "only", "where", "filter", "compare", "versus", "change", "null", "missing", "empty", "in", "from", "of", "and", "or", "with", "for"])
++_RESERVED = frozenset(["sum", "summed", "total", "count", "average", "averaged", "avg", "mean", "minimum", "maximum", "min", "max", "year", "years", "month", "months", "quarter", "quarters", "week", "weeks", "day", "days", "date", "dates", "group", "groups", "grouped", "per", "each", "every", "by", "top", "bottom", "rank", "ranking", "highest", "lowest", "include", "excluding", "exclude", "without", "not", "only", "where", "filter", "compare", "versus", "change", "null", "missing", "empty", "in", "from", "of", "and", "or", "with", "for"])
+--- a/tests/contract/test_alias_context_v4_candidate.py
++++ b/tests/contract/test_alias_context_v4_candidate.py
+@@ -337 +337 @@
+-        request = envelope({"c4": {"aliases": ["count"]}})
++        request = envelope({"c4": {"aliases": ["count", "averaged"]}})
+@@ -339,0 +340,5 @@
++        request = envelope({})
++        request["column_aliases"] = [{"column": "c4", "label": "averaged",
++                                      "provenance": "approved_catalogue_alias"}]
++        with self.assertRaises(ValueError):
++            parse(request, expected_snapshot="r1")
+--- a/tests/contract/test_aggregate_morphology_candidate.py
++++ b/tests/contract/test_aggregate_morphology_candidate.py
+@@ -0,0 +1,108 @@
++"""Independent Windows planner coverage for approved aggregate morphology."""
++import unittest
++
++from deploy.windows.catalogue_scope import Scope
++from deploy.windows.dynamic_plan import DEFAULTS
++from deploy.windows.plan_labels import (
++    fields,
++    folded,
++    measure_delta,
++    operations,
++    operator_hits,
++    selection,
++)
++from tests.contract.test_interactive import context
++
++
++def renamed_scope(aggregates=("sum", "avg")):
++    data = context().model_dump()
++    data["tables"][0]["name"] = "telemetry.meter_cycles"
++    data["tables"][1]["name"] = "telemetry.stations"
++    data["columns"][0].update(name="drawn_kwh", aggregates=list(aggregates))
++    data["columns"][3].update(name="station_zone", roles=["filter", "group"])
++    return Scope(data)
++
++
++def followup_scope():
++    data = context().model_dump()
++    data["tables"][0]["name"] = "telemetry.meter_cycles"
++    data["tables"][1]["name"] = "telemetry.stations"
++    data["columns"][0].update(name="drawn_kwh", aggregates=["sum", "avg"])
++    data["columns"][3].update(name="station_zone", roles=["filter", "group"])
++    data["state"] = {
++        **DEFAULTS, "source": "t1", "measures": [{"ref": "c1", "aggregate": "sum"}],
++        "dimensions": ["c4"], "links": ["j1"],
++    }
++    return Scope(data)
++
++
++def selected(scope, question):
++    text = folded(question)
++    hits = fields(text, scope)
++    return selection(scope, text, hits, [], [])
++
++
++def multi_measure_scope():
++    data = context().model_dump()
++    data["tables"][0]["name"] = "telemetry.meter_cycles"
++    data["tables"][1]["name"] = "telemetry.stations"
++    data["columns"][0].update(name="drawn_kwh", aggregates=["sum", "avg"])
++    data["columns"].extend([
++        {"id": "c5", "table": "t1", "name": "agency", "type": "text", "description": "",
++         "unit": "", "roles": ["filter", "group"], "aggregates": ["count"]},
++        {"id": "c6", "table": "t1", "name": "score", "type": "integer", "description": "",
++         "unit": "", "roles": [], "aggregates": ["sum", "avg"]},
++    ])
++    data["values"].append({"id": "v2", "column": "c5", "label": "Up"})
++    return Scope(data)
++
++
++class AggregateMorphologyCandidate(unittest.TestCase):
++    def test_renamed_schema_binds_past_participles_in_both_clause_orders(self):
++        scope = renamed_scope()
++        cases = (
++            ("Drawn kwh averaged by station zone", "avg"),
++            ("Averaged drawn kwh by station zone", "avg"),
++            ("Drawn kwh summed up by station zone", "sum"),
++            ("Summed up drawn kwh by station zone", "sum"),
++        )
++        for question, expected in cases:
++            with self.subTest(question=question):
++                self.assertEqual(selected(scope, question), ((("c1", expected),), False))
++
++    def test_wrong_subject_or_unauthorized_operation_does_not_bind(self):
++        scope = renamed_scope(("sum",))
++        self.assertEqual(selected(scope, "Drawn kwh averaged by station zone"), ((), True))
++        self.assertEqual(selected(scope, "Unlisted energy averaged by station zone"), ((), False))
++
++    def test_summed_up_is_one_adjacent_operation_and_does_not_whitelist_up(self):
++        accepted = operator_hits("summed up")
++        self.assertEqual([(op, "summed up"[start:end]) for start, end, op in accepted],
++                         [("sum", "summed up")])
++        for wording in ("up summed", "summed and up", "up use summed", "summed up up"):
++            with self.subTest(wording=wording):
++                self.assertEqual(operations(wording, ""), ())
++        # A word containing the letters "and" is not a clause delimiter.
++        self.assertEqual(operations("up standard averaged ", ""), ())
++        self.assertEqual(operations("standard averaged ", ""), ("avg",))
++
++    def test_extra_aggregate_instruction_is_not_accepted_as_one_edit(self):
++        scope = followup_scope()
++        self.assertEqual(measure_delta(scope, "averaged", (), ()), (("c1", "avg"),))
++        self.assertEqual(measure_delta(scope, "summed up", (), ()), (("c1", "sum"),))
++        self.assertEqual(measure_delta(scope, "averaged and summed", (), ()), ())
++        self.assertIsNone(measure_delta(scope, "up averaged", (), ()))
++
++    def test_valid_summed_up_does_not_hide_later_measure_or_approved_up_value(self):
++        scope = multi_measure_scope()
++        for question in (
++            "Summed up drawn kwh and average score",
++            "Drawn kwh summed up and score averaged",
++            "Sum drawn kwh for agency Up and average score",
++        ):
++            with self.subTest(question=question):
++                self.assertEqual(selected(scope, question), ((('c1', 'sum'), ('c6', 'avg')), False))
++
++
++if __name__ == "__main__":
++    unittest.main()

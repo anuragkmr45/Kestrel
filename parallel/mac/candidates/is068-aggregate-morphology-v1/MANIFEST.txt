@@ -1,0 +1,14 @@
+Package: Windows aggregate morphology offline review candidate
+State: private isolated source candidate; not deployed
+Mac tracked HEAD: 1f04a2d7d464e53d88758b7a20e1c907f41f8e35
+Reviewed v4 dependency base: 080d988 plus previously reviewed compound and v4 alias layers
+File SHA256 pre -> post:
+deploy/windows/plan_labels.py: d17da593efcbc1b28fb7d3d7d241c5a93c92d71e9efde660d70402c0964e6f34 -> 1620f43aab7579ff7bcef1fd1c68326535cc96d1c3dbb42587baf27ec3e1d00f
+apps/interactive/alias_projection_v4.py: c522e344578a7e105e95301bc4099e2f73d80bd70d948782d7043db5641000d6 -> eba9890919c50bc73b96581579b0ffb938f7ed132273516c80f49e27fb476196
+deploy/windows/alias_context_v4.py: d5f2d6e739f9cfcb8d1f807126c7e018bdfbd934013151a1d6d9fd6cc7666cd7 -> b47cb3a574842ef4dfdd8d1c278ae13aac0623b7335c60516e7d21b67477578f
+tests/contract/test_alias_context_v4_candidate.py: aaf8f4d1c82d90348e750e5e2ebd054a4f26ea0aea9058e69af423c4496dc90b -> f06dc54e3f24a0c141503c64aef64c432f2d9450354f8c0a8bc445f93fb3d106
+tests/contract/test_aggregate_morphology_candidate.py: absent -> 5a64685d1ca7084c5a7b5b1db6c2792f0a415fa749c8a140847de061e651c517
+Changed source: deploy/windows/plan_labels.py; apps/interactive/alias_projection_v4.py; deploy/windows/alias_context_v4.py
+Changed tests: tests/contract/test_alias_context_v4_candidate.py; tests/contract/test_aggregate_morphology_candidate.py
+Validation: 5 new candidate tests; 33 v4 alias tests; 7 count-target tests; 12 presence tests; targeted Ruff (ISC004 and SIM117 ignored as documented)
+Runtime, service, model, tokenizer, GPU, live session, and panel: unchanged / not exercised
