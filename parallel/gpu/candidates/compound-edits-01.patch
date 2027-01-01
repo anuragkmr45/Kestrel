@@ -1,0 +1,158 @@
+--- a/deploy/windows/plan_constraints.py
++++ b/deploy/windows/plan_constraints.py
+@@ -6 +6 @@
+-from dataclasses import dataclass
++from dataclasses import dataclass, replace
+@@ -491 +491,2 @@
+-            require((not plan["measures"] if self.value_edit else plan["edit"] == "inherit" and not plan["filters"])
++            require((self.measure_edit or not plan["measures"])
++                    and (self.value_edit or plan["edit"] == "inherit" and not plan["filters"])
+@@ -579,0 +581,10 @@
++    for a, b, keys, short in hits:
++        if (short or len(keys) != 1 or scope.columns[keys[0]]['type'] != 'text'
++                or not before(r'(?:change|switch)(?: the)?', text[:a])):
++            continue
++        replacement = re.match(r'\s+to\s+', text[b:])
++        if replacement and not any(
++                i == b + replacement.end()
++                and any(scope.values[key]['column'] == keys[0] for key in aliases)
++                for i, _, aliases in names):
++            return True
+@@ -803,0 +815,37 @@
++def compound_change(scope):
++    """Compose two independently bounded edits without widening either operand."""
++    state = scope.context['state']
++    if (not state or len(state['measures']) != 1 or state['rank'] != 'none'
++            or state['calculation'] != 'none'):
++        return None
++    reference = state['measures'][0]['ref']
++    if reference not in scope.columns:
++        return None  # Certified formulas do not acquire a descriptive aggregation.
++    text = folded(scope.context['question'])
++    spans = (*fields(text, scope), *mentions(text, scope.values, 'label'),
++             *mentions(text, scope.metrics), *mentions(text, scope.tables))
++    cuts = [m for m in re.finditer(r'\s+(?:and|aur|और)\s+|;\s*', text)
++            if not any(a <= m.start() < b for a, b, *_ in spans)]
++    if len(cuts) != 1:
++        return None
++    cut, = cuts
++    parts = text[:cut.start()].strip(), text[cut.end():].strip()
++    for member, operation in (parts, parts[::-1]):
++        if not member or not operation:
++            continue
++        cue = inspect(type(scope)(scope.context | {'question': member}))
++        if (cue.blocked or not cue.value_edit or len(cue.required) != 1
++                or cue.filter_edit not in ('add', 'replace')):
++            continue
++        hits = fields(operation, scope)
++        if any(short or ids != [reference] for _, _, ids, short in hits):
++            continue
++        masked = operation
++        for a, b, *_ in reversed(hits):
++            masked = masked[:a] + ' ' + masked[b:]
++        amended = measure_delta(scope, masked, (), ())
++        if amended:
++            return replace(cue, measures=amended, keep_measure=False, measure_edit=True)
++    return None
++
++
+@@ -804,0 +853,3 @@
++    compound = compound_change(scope)
++    if compound is not None:
++        return compound
+--- a/deploy/windows/dynamic_plan.py
++++ b/deploy/windows/dynamic_plan.py
+@@ -227 +227 @@
+-        else:
++        if cue.measure_edit:
+--- /dev/null
++++ b/tests/windows/test_compound_candidate.py
+@@ -0,0 +1,88 @@
++"""Independent synthetic composition witnesses, separate from every assessment."""
++from copy import deepcopy
++from unittest import TestCase
++from jsonschema import Draft202012Validator
++from deploy.windows import dynamic_plan as p
++from tests.windows.test_plan_fields import fragment, measure, predicate
++from tests.windows.test_plan_edits import previous, delta
++
++
++def context(question, other=False):
++    ctx = fragment(question, prior=previous())
++    if other:
++        tables = ('ops.flight_legs', 'ref.runway_bays')
++        names = ['departed_on', 'distance_nm', 'airframe', 'sector',
++                 'bay_key', 'bay_key', 'bay_label', 'seat_capacity']
++        labels = ['Cobalt', 'EastRamp', 'Jade', '13', 'Apron']
++    else:
++        tables = ('lab.meter_readings', 'assets.asset_registry')
++        names = ['recorded_on', 'drawn_amp_hours', 'circuit', 'zone',
++                 'asset_key', 'asset_key', 'asset_label', 'sample_count']
++        labels = ['Oriole', 'Ridge', 'Harrier', '13', 'Annex']
++    for table, name in zip(ctx['tables'], tables):
++        table['name'] = name
++    for column, name in zip(ctx['columns'], names):
++        column['name'] = name
++    for value, label in zip(ctx['values'], labels):
++        value['label'] = label
++    ctx['values'].append(dict(id='v5', column='c4', label=labels[-1]))
++    return ctx, names, labels
++
++
++class CompoundCandidate(TestCase):
++    def verify(self, ctx):
++        before = deepcopy(ctx)
++        scope = p.Scope(ctx)
++        right = delta(measures=[measure('c8', 'avg')], edit='replace',
++                      filters=[predicate('c4', 'eq', 'v5')])
++        self.assertEqual(p.validate(deepcopy(right), scope), right)
++        grammar = Draft202012Validator(p.grammar(ctx))
++        self.assertTrue(grammar.is_valid(right))
++        for mutation in (dict(measures=[]), dict(measures=[measure('c2', 'avg')]),
++                         dict(measures=[measure('c8', 'sum')]), dict(filters=[]),
++                         dict(filters=[predicate('c4', 'eq', 'v2')]),
++                         dict(edit='add'), dict(dimensions=['c3']), dict(follow_up=False),
++                         dict(date='c1', start='2030-01-01', end_exclusive='2031-01-01')):
++            with self.subTest(mutation=mutation), self.assertRaises(p.Rejected):
++                p.validate(deepcopy(right | mutation), scope)
++            self.assertFalse(grammar.is_valid(right | mutation))
++        self.assertEqual(ctx, before)
++
++    def test_two_independent_slots_compose_in_both_clause_orders_and_domains(self):
++        for other in (False, True):
++            ctx, names, labels = context('', other)
++            for member in (f'Change {names[3]} to {labels[-1]}',
++                           f'Switch {names[3]} to {labels[-1]}',
++                           f'Use {names[3]} {labels[-1]} instead'):
++                for operation in (f'use average {names[-1]}', 'use average'):
++                    for question in (member + ' and ' + operation,
++                                     operation + '; ' + member):
++                        with self.subTest(other=other, question=question):
++                            self.verify(ctx | {'question': question})
++
++    def hold(self, ctx):
++        scope = p.Scope(ctx)
++        self.assertFalse(list(p.query_shapes(scope)))
++        p.validate(p.DEFAULTS | dict(intent='clarify', reason='ambiguous'), scope)
++
++    def test_unknown_operands_and_extra_instructions_cannot_disappear(self):
++        ctx, _, _ = context('Change zone to UnlistedPlace and use average sample_count')
++        self.hold(ctx)
++        for suffix in ('and maximum', 'invoice profit', 'and remove all filters',
++                       'rather than average', 'and drop the date constraint'):
++            with self.subTest(suffix=suffix):
++                self.hold(ctx | {'question': 'Change zone to Annex and use average ' + suffix})
++
++    def test_multiple_certified_or_ranked_measures_require_clarification(self):
++        ctx, _, _ = context('Change zone to Annex and use average sample_count')
++        for change in (dict(measures=[measure('c8', 'sum'), measure('c2', 'min')]),
++                       dict(measures=[measure('m1', 'metric')]), dict(rank='top', limit=4)):
++            with self.subTest(change=change):
++                self.hold(ctx | {'state': ctx['state'] | change})
++
++    def test_ambiguous_member_or_lost_filter_grant_holds(self):
++        ctx, _, _ = context('Change zone to Annex and use average sample_count')
++        ambiguous = deepcopy(ctx)
++        ambiguous['values'].append(dict(id='v6', column='c4', label='Annex'))
++        self.hold(ambiguous)
++        self.hold(ctx | {'capabilities': [g for g in ctx['capabilities'] if g != 'filter']})
