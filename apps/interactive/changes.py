@@ -5,6 +5,7 @@ only carry forward verified slots, or ask for clarification when a slot disagree
 """
 
 import re
+from itertools import pairwise
 
 from apps.interactive.constraints import (
     SELECTION,
@@ -21,7 +22,7 @@ from apps.interactive.language import cues, literal, word_tokens
 from apps.interactive.period_check import calendar_mentions, period_offset
 from apps.interactive.query import check
 from apps.interactive.ranking import direction, requested_limit
-from apps.interactive.wire import Proposal
+from apps.interactive.wire import Column, Filter, Proposal
 
 
 def _terms(words):
@@ -73,6 +74,49 @@ def direct_aggregate(text):
     if len(requested) == 1 and words <= _GLUE | set(_AGGREGATIONS):
         return next(iter(requested))
     return None
+
+
+def bound_aggregate(text, ctx, fragment, prior, added=()):
+    """Recognize an operation in a compound edit after masking only bound operands.
+
+    A member predicate and an operation can be stated in separate clauses. The
+    operation parser remains strict: authorized member labels and the one prior
+    measure may be removed, while any other field or business word still makes
+    the operation ambiguous.
+    """
+    if not prior or len(prior.measures) != 1:
+        return None
+    refs = ctx.refs()
+    measure = refs[prior.measures[0].ref]
+    if not isinstance(measure, Column):
+        return None
+    text = cues(text)
+    spans = []
+    for item in added:
+        if not item.value:
+            return None
+        value = refs[item.value]
+        matches = list(projected_matches(text, value.label, ctx, fragment, item.column))
+        for alias in fragment.mentions.get(item.value, ()):
+            matches.extend(projected_matches(text, alias, ctx, fragment, item.column))
+        unique = {(m.start(), m.end()) for m in matches}
+        if len(unique) != 1:
+            return None
+        spans.extend(unique)
+    names = names_for(ctx, fragment, {t.id for t in ctx.tables})
+    fields = find_fields(text, names)
+    for start, end, keys in fields:
+        if keys != {measure.id}:
+            return None
+        spans.append((start, end))
+    # Reject overlapping labels rather than risk making a business term vanish.
+    spans = sorted(set(spans))
+    if any(left[1] > right[0] for left, right in pairwise(spans)):
+        return None
+    masked = list(text)
+    for start, end in spans:
+        masked[start:end] = " " * (end - start)
+    return direct_aggregate("".join(masked))
 
 
 def group_slots(text, ctx, fragment):
@@ -131,27 +175,46 @@ def operand_slot(ctx, fragment):
     rest = list(text)
     rest[left:right] = " " * (right - left)
     labels = find_fields("".join(rest), names_for(ctx, fragment, active))
+    measure_field = prior.measures[0].ref if len(prior.measures) == 1 else None
+    measure_mentioned = False
     for a, b, keys in labels:
         if not any(refs[v].column in keys for v in matches):
-            return None
+            if keys != {measure_field}:
+                return None
+            measure_mentioned = True
         rest[a:b] = " " * (b - a)
     wording = "".join(rest)
     words = selection_words(wording, ctx, fragment)
-    if words - SELECTION - SELECTION_GLUE or re.search(
+    allowed_compound = (
+        set(_AGGREGATIONS) | {"apply", "aggregation", "operation", "set", "to"}
+        if measure_mentioned
+        else set()
+    )
+    if words - SELECTION - SELECTION_GLUE - allowed_compound or re.search(
         r"""[^\w\u0900-\u097f\s"'“”‘’,.?!।=<>≠]""", wording
     ):
         return None
-    if labels:
-        matches = {v for v in matches if all(refs[v].column in ids for _, _, ids in labels)}
+    value_labels = [ids for _, _, ids in labels if ids != {measure_field}]
+    if value_labels:
+        matches = {v for v in matches if all(refs[v].column in ids for ids in value_labels)}
     check(len(matches) == 1 and not fragment.ambiguous, "ambiguous")
     key = next(iter(matches))
     col = refs[key].column
     # A leading conjunction continues the conversation. A conjunction
     # following the operand can announce a second, missing value.
     how = operator(text[:left], text[right:])
+    compound_aggregate = bound_aggregate(
+        text,
+        ctx,
+        fragment,
+        prior,
+        (Filter(column=col, op=how, value=key),),
+    )
+    if measure_mentioned and not compound_aggregate:
+        return None
     check(
         "or" not in words
-        and not re.search(r"\band\b", text[right:])
+        and (not re.search(r"\band\b", text[right:]) or compound_aggregate)
         and not re.search(r"\bnot\s+(?:only|just|exclude|remove|omit|except|without)\b", wording)
         and not (how == "ne" and words & {"only", "just", "keep", "include"}),
         "operand_conflict",
@@ -209,10 +272,18 @@ def checkpoint_change(p, ctx, fragment):
     compare = bool(words & _COMPARISON)
     extend = "add" in words and bool(words & {"keep", "retain", "preserve"})
     grouping = bool(targets and (words & _GROUP or extend))
-    if added and not (grouping or period or compare):
+    slot = operand_slot(ctx, fragment) if added else None
+    bound_member_edit = slot and len(added) == 1 and any(
+        (f.column, f.op, f.value) == slot for f in added
+    )
+    op = (
+        bound_aggregate(text, ctx, fragment, prior, added)
+        if bound_member_edit
+        else direct_aggregate(text)
+    )
+    if added and not (grouping or period or compare or op):
         return p
     ranking = any(direction(text))
-    op = direct_aggregate(text)
     if not (period or grouping or compare or ranking or op):
         return p
     allowed = _GLUE | _GROUP | _PERIOD | _COMPARISON | {"years", "periods", "time"}

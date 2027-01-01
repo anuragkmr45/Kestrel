@@ -798,6 +798,48 @@ def verify_selection_targets(ctx, fragment, plan, text, fields, literals, scope)
             spans.update(m.span() for m in re.finditer(literal(alias), text))
     starts = {a for a, _ in spans}
 
+    aggregate_names = {
+        "sum": "sum", "total": "sum", "avg": "avg", "average": "avg", "mean": "avg",
+        "min": "min", "minimum": "min", "max": "max", "maximum": "max",
+        "count": "count", "median": "median",
+    }
+
+    def compound_measure_operation(tail):
+        prior = ctx.state
+        if not prior or len(prior.measures) != 1 or len(plan.measures) != 1:
+            return False
+        old, new = prior.measures[0], plan.measures[0]
+        if old.ref != new.ref or old.aggregate == new.aggregate:
+            return False
+        match = re.match(
+            r"(?:and\s+)?(?:(?:use|apply)\s+|change\s+(?:the\s+)?aggregation\s+to\s+)"
+            r"(?:the\s+)?([a-z]+)\b",
+            tail,
+        )
+        if not match or aggregate_names.get(match[1]) != new.aggregate:
+            return False
+        start = len(text) - len(tail)
+        remainder = tail[match.end() :].strip()
+        measure_names = {refs[new.ref].name}
+        if new.ref in fragment.columns:
+            measure_names.update(fragment.columns[new.ref]["rules"].get("aliases", ()))
+        if new.ref in fragment.metrics:
+            measure_names.update(fragment.metrics[new.ref].get("aliases", ()))
+        if remainder.startswith("of "):
+            remainder = remainder[3:].strip()
+        if remainder:
+            found = [
+                (a - start, b - start, keys)
+                for a, b, keys in fields
+                if a >= start and b <= len(text)
+            ]
+            if len(found) != 1 or found[0][2] != {new.ref}:
+                return False
+            _, b, _ = found[0]
+            if remainder != text[start + match.end() : start + b].strip():
+                return False
+        return True
+
     def operand_at(start):
         at = start
         while at not in starts:
@@ -822,7 +864,8 @@ def verify_selection_targets(ctx, fragment, plan, text, fields, literals, scope)
             or re.match(
                 r"(?:change|shift|move) (?:the )?(?:period|year|month|quarter|week|day|window)\b", tail
             )
-            or re.match(r"(?:the )?(?:first|second|third|fourth) quarter\b", tail),
+            or re.match(r"(?:the )?(?:first|second|third|fourth) quarter\b", tail)
+            or compound_measure_operation(tail),
             "operand_missing",
         )
 

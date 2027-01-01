@@ -6,7 +6,7 @@ a measure. A matching verb somewhere else in the question is insufficient.
 
 import re
 
-from apps.interactive.changes import direct_aggregate
+from apps.interactive.changes import bound_aggregate, direct_aggregate
 from apps.interactive.constraints import find_fields, names_for
 from apps.interactive.language import cues
 from apps.interactive.query import check
@@ -134,7 +134,7 @@ def check_list(text, end, fields):
     )
 
 
-def check_operations(text, fields, accounted, actual, previous, p):
+def check_operations(text, fields, accounted, actual, previous, p, *, bound_edit=None):
     """Every explicit aggregate must bind to its own subject or a validated edit."""
     for verb in _ACTION.finditer(text):
         if verb.start() in accounted or any(a <= verb.start() < b for a, b, _ in fields):
@@ -145,7 +145,8 @@ def check_operations(text, fields, accounted, actual, previous, p):
             previous
             and len(previous.measures) == 1
             and previous.measures[0].ref == p.measures[0].ref
-            and direct_aggregate(text) == verb.lastgroup == p.measures[0].aggregate
+            and len(p.measures) == 1
+            and (bound_edit or direct_aggregate(text)) == verb.lastgroup == p.measures[0].aggregate
         ):
             continue
         # "Those totals" can refer back to a saved list of sums. An arbitrary
@@ -275,7 +276,12 @@ def verify_measures(ctx, fragment, p, raw, text):
                     choices.add((key, action))
             check(len(choices) == 1, "metric_operator")
             required.update(choices)
-    check_operations(text, fields, accounted, actual, previous, p)
+    bound_edit = (
+        bound_aggregate(text, ctx, fragment, previous, set(p.filters) - set(previous.filters))
+        if previous
+        else None
+    )
+    check_operations(text, fields, accounted, actual, previous, p, bound_edit=bound_edit)
     for m in p.measures:
         if (
             m.ref not in fragment.metrics
@@ -325,7 +331,7 @@ def verify_measures(ctx, fragment, p, raw, text):
             previous
             and len(previous.measures) == 1
             and previous.measures[0].ref == p.measures[0].ref
-            and direct_aggregate(text) == p.measures[0].aggregate
+            and (bound_edit or direct_aggregate(text)) == p.measures[0].aggregate
         )
         check(inherited or edit or p.calculation in {"nulls", "duplicates"}, "metric_operator")
     return bool(required)

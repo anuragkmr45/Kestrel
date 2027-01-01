@@ -5,7 +5,12 @@ from dataclasses import dataclass, replace
 from decimal import Decimal, localcontext
 
 from apps.interactive.catalogue import browse, permit, references, snapshot
-from apps.interactive.changes import all_periods, checkpoint_change, direct_aggregate, operand_slot
+from apps.interactive.changes import (
+    all_periods,
+    bound_aggregate,
+    checkpoint_change,
+    operand_slot,
+)
 from apps.interactive.constraints import clear_scope, predicate_text, verify_currency_request
 from apps.interactive.entities import projected_matches, vocabulary
 from apps.interactive.inspection import verify_inspection
@@ -274,7 +279,15 @@ def inherit_fields(p, request, fragment):
     prior = request.state
     check(prior and fragment.saved and not fragment.ambiguous, "ambiguous")
     check(not p.source or p.source == prior.source, "scope")
-    check(not p.measures or p.measures == prior.measures, "edit_measure")
+    if p.measures and p.measures != prior.measures:
+        added = set(p.filters) - set(prior.filters)
+        check(
+            len(p.measures) == len(prior.measures) == 1
+            and p.measures[0].ref == prior.measures[0].ref
+            and bound_aggregate(request.question, request, fragment, prior, added)
+            == p.measures[0].aggregate,
+            "edit_measure",
+        )
     check(not p.dimensions or p.dimensions == prior.dimensions, "grouping")
     check(not p.links or p.links == prior.links, "scope")
     reporting = p.edit == "clear" and any(calendar_mentions(cues(request.question)))
@@ -480,7 +493,14 @@ def semantic_check(ctx, fragment, plan, raw):
             if (
                 len(ctx.state.measures) == 1
                 and ctx.state.measures[0].ref == item.ref
-                and direct_aggregate(cues(ctx.question)) == item.aggregate
+                and bound_aggregate(
+                    ctx.question,
+                    ctx,
+                    fragment,
+                    ctx.state,
+                    set(plan.filters) - set(ctx.state.filters),
+                )
+                == item.aggregate
             ):
                 continue
         info = fragment.metrics[ref.id] if isinstance(ref, Metric) else fragment.columns[ref.id]["rules"]
