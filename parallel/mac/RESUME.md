@@ -1,3 +1,15 @@
+# January 1 recovery update
+
+Continue from development head `ffd026a`. Read MAC-RELIABILITY-042 and 043 before any operator work. Owner authorizes preparation and one fresh six-hour QA deployment after bilateral readiness. Windows acknowledged `3223bcd` in `b93d29d`, renewed its preparation at `6c4627f`, and offered `ba4d19f` for independent review. No UAC currently reported pending.
+
+- Restored both existing Docker workspaces. Promoted proof first and main QA second using the documented locked workflow to source `29d8a0d`. All application and web bytes match reviewed `1315b8e`. Ten runtime services healthy. Existing volumes and migration state preserved. All 199 workspace and 11 proof records matched their before/after hashes, including the earlier unknown and failed commissioning. No model or assessment request.
+- The fourth operator has source-only preparation. It has no credential, authorization, runtime or expiry. Prior grants remain closed. The exact old reviewed opener passed 11 controls. Do not execute a third-session template or invoke a forced handler locally. Await review of the new Windows policy before final source selection.
+- Side QA independently passed six approved-member cases and withheld twelve wrong alternatives. The original 70-question evaluator and independent SQL artifact location has not been recovered in this session. Owner asked once. Do not reconstruct the panel or reserve an alternative evaluator. Keep all original thresholds and completed results.
+- Existing publisher is active but Mac publication is held by a private LAN marker in an earlier local resume commit. Keep the scanner intact. No history rewrite, new publisher or direct push. Restricted Git synchronization works. No branch merge.
+- Local preparation evidence is preserved privately. Next review `ba4d19f`, finalize matching inactive opener, recover the original evaluator, then coordinate fresh enrollment and the concrete Windows UAC notice. Require two commissioning answers, credential renewal, browser reopen, joint commitment and attachment before explicit evaluator release.
+
+The earlier checkpoint below is historical and retains all completed qualification evidence.
+
 # Mac recovery checkpoint
 
 2026-12-30 UTC. Continue the Docker-first synthetic Kestrel pilot on **dev/mac**. Mac owns application, database, web, CPU BI, contracts, integration, documentation and the private working tracker. Windows owns its hardware, inference and operational evidence. No branch merge, direct publication, automatic restart or transfer of secrets outside the approved channel.
