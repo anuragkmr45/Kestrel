@@ -1,0 +1,11 @@
+IS-068 v5 Mac production-caller offline candidate
+Status: text-only offline review, not deployable
+Mac source base: 421c8aa25efafda5a1769bf768dd4dcc3c022a2b (dev/mac)
+Windows source readback: b8d93ed1cd1dae90c7c3b05dd09dd237857f8141 (dev/gpu; no new acknowledgment)
+Patch: bridge-caller.diff
+Patch SHA-256: 50b5e7b0de8f90ab8b52ddeb527bd1a8779e4af32a2206fb2b66ec015a3fc939
+Required order: reviewed compound dependency; Mac alias v1; Mac Bridge v2; aggregate morphology; v5 metric-alias patch; this caller patch
+v5 dependency SHA-256: 4421457cff094ac61062ebf03c3e64f25b6d98837e86e1e9b0eccddeb23efe49
+Changed paths: 2; exact pre/post digests: EXPECTED-SOURCE-SHA256.txt
+Validation: 33 focused Mac tests, checks/verify.py and Ruff passed; independent review passed
+Not tested: actual Windows tokenizer, Windows native source execution, GPU/live inference, browser-to-PostgreSQL, original70

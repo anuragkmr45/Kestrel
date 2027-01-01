@@ -1,0 +1,168 @@
+diff --git a/apps/interactive/bridge.py b/apps/interactive/bridge.py
+index d6f9795..20412df 100644
+--- a/apps/interactive/bridge.py
++++ b/apps/interactive/bridge.py
+@@ -11,0 +12 @@ from psycopg.types.json import Jsonb
++from apps.interactive.alias_projection_v5 import bridge_payload as model_payload_v5
+@@ -48,0 +50 @@ class Bridge:
++        self.pending_snapshot = None
+@@ -121 +123 @@ class Bridge:
+-            payload = self.pending[0].payload().decode()
++            payload = self.model_payload()
+@@ -131,0 +134,11 @@ class Bridge:
++    def model_payload(self):
++        """Serialize only the bounded model view; retain original Mac request and Fragment."""
++        permit(self.pending and len(self.pending) == 2)
++        request, fragment = self.pending
++        envelope = model_payload_v5(request, fragment)
++        trusted = getattr(getattr(fragment.access, "release", None), "hex", None)
++        if type(trusted) is not str or envelope.expected_snapshot != request.snapshot or trusted != request.snapshot:
++            raise ValueError("alias_bridge_snapshot")
++        self.pending_snapshot = envelope.expected_snapshot
++        return envelope.body.decode("utf-8")
++
+@@ -157 +170,2 @@ class Bridge:
+-        permit(self.claim and self.pending)
++        permit(self.claim and self.pending and self.pending_snapshot == self.pending[0].snapshot
++               and self.pending_snapshot == self.pending[1].access.release.hex)
+@@ -197 +211,3 @@ class Bridge:
+-        permit(context(self.pool, self.warehouse, self.actor, self.claim) == self.pending)
++        current = context(self.pool, self.warehouse, self.actor, self.claim)
++        permit(current == self.pending and self.pending_snapshot == request.snapshot
++               and self.pending_snapshot == current[1].access.release.hex)
+@@ -234,0 +251 @@ class Bridge:
++        self.pending_snapshot = None
+diff --git a/tests/contract/test_metric_alias_context_v5_candidate.py b/tests/contract/test_metric_alias_context_v5_candidate.py
+index b2a9639..ec97569 100644
+--- a/tests/contract/test_metric_alias_context_v5_candidate.py
++++ b/tests/contract/test_metric_alias_context_v5_candidate.py
+@@ -10,0 +11 @@ from apps.interactive.alias_projection_v5 import bridge_payload, build_from_frag
++from apps.interactive.bridge import Bridge
+@@ -52,0 +54,127 @@ class MetricAliasContextV5Candidate(TestCase):
++    def prepared_bridge(self, context, fragment):
++        from unittest.mock import MagicMock
++
++        bridge = Bridge.__new__(Bridge)
++        bridge.pool = object()
++        bridge.warehouse = object()
++        bridge.actor = object()
++        bridge.claim = {"command_id": "synthetic-command", "scope_version": 1}
++        bridge.pending = (context, fragment)
++        bridge.pending_snapshot = context.snapshot
++        bridge.cancel = object()
++        bridge.runtime = "runtime"
++        bridge.mode = "interactive"
++        bridge.release = "release"
++        bridge.owner = ("tenant", "owner")
++        bridge.until = datetime.now(UTC) + timedelta(minutes=2)
++        bridge.count = 0
++        bridge.maximum = 4
++        manager = MagicMock()
++        connection = manager.__enter__.return_value
++        connection.execute.return_value = connection
++        connection.rowcount = 1
++        connection.fetchone.return_value = (False,)
++        bridge_test_patches = (
++            patch("apps.interactive.bridge.transaction", return_value=manager),
++            patch("apps.interactive.bridge.scoped", return_value=manager),
++            patch("apps.interactive.bridge.bind"),
++            patch("apps.interactive.bridge.source"),
++        )
++        return bridge, bridge_test_patches
++
++    def test_bridge_completion_rebinds_original_context_before_answer(self):
++        context, fragment = metric_case()
++        bridge, patches = self.prepared_bridge(context, fragment)
++        proposal, usage = object(), SimpleNamespace(prompt_tokens=11, completion_tokens=3)
++        result = SimpleNamespace(phase="answered", message="ok", result=None, hold_code=None)
++        with patches[0], patches[1], patches[2], patches[3], \
++             patch("apps.interactive.bridge.context", return_value=(context, fragment)), \
++             patch("apps.interactive.bridge.Completion.read", return_value=(proposal, usage)), \
++             patch("apps.interactive.bridge.answer", return_value=result) as answer:
++            outcome = bridge.commit({"action": "completion", "correlation": "c", "elapsed_ms": 9, "reply": {}})
++        self.assertEqual(outcome["phase"], "answered")
++        self.assertIs(answer.call_args.args[1], context)
++        self.assertIs(answer.call_args.args[2], fragment)
++        self.assertIsNone(bridge.pending)
++        self.assertIsNone(bridge.pending_snapshot)
++
++    def test_bridge_completion_rejects_changed_context_or_snapshot_before_answer(self):
++        context, fragment = metric_case()
++        other = context.model_copy(update={"question": "Changed to another question"})
++        for current, snapshot in (((other, fragment), context.snapshot),
++                                  ((context, replace(fragment, access=SimpleNamespace(
++                                      release=SimpleNamespace(hex="new-release")))), context.snapshot),
++                                  ((context, fragment), "tampered-release")):
++            bridge, patches = self.prepared_bridge(context, fragment)
++            bridge.pending_snapshot = snapshot
++            with patches[0], patches[1], patches[2], patches[3], \
++                 patch("apps.interactive.bridge.context", return_value=current), \
++                 patch("apps.interactive.bridge.Completion.read", return_value=(object(),
++                       SimpleNamespace(prompt_tokens=11, completion_tokens=3))), \
++                 patch("apps.interactive.bridge.answer") as answer, \
++                 self.assertRaises(PermissionError):
++                bridge.commit({"action": "completion", "correlation": "c", "elapsed_ms": 9,
++                               "reply": {}})
++            answer.assert_not_called()
++
++    def test_bridge_completion_rejects_malformed_reply_before_execution(self):
++        context, fragment = metric_case()
++        bridge, patches = self.prepared_bridge(context, fragment)
++        with patches[0], patches[1], patches[2], patches[3], \
++             patch("apps.interactive.bridge.Completion.read", side_effect=ValueError("invalid")), \
++             patch("apps.interactive.bridge.answer") as answer, \
++             self.assertRaisesRegex(ValueError, "invalid"):
++            bridge.commit({"action": "completion", "correlation": "c", "elapsed_ms": 9, "reply": {}})
++        answer.assert_not_called()
++
++    def test_bridge_caller_sends_bounded_alias_view_but_retains_original_state(self):
++        context, fragment = metric_case()
++        bridge = Bridge.__new__(Bridge)
++        bridge.pending = (context, fragment)
++        bridge.pending_snapshot = None
++        outbound = bridge.model_payload()
++        outer = decode(outbound.encode(), 32_768)
++        inner = decode(outer["messages"][0]["content"].encode(), 24_000)
++        self.assertEqual(inner["version"], 5)
++        self.assertEqual(inner["base_v4"]["context"]["question"], context.question)
++        self.assertEqual(bridge.pending, (context, fragment))
++        self.assertIs(bridge.pending[0], context)
++        self.assertIs(bridge.pending[1], fragment)
++        self.assertEqual(bridge.pending_snapshot, context.snapshot)
++
++        from unittest.mock import Mock
++
++        bridge.claim = {"command_id": "synthetic-command"}
++        bridge.count = 0
++        bridge.transition = Mock(return_value=True)
++        self.assertEqual(bridge.dispatch(), {"event": "reserved", "attempt": "synthetic-command"})
++        bridge.pending_snapshot = "stale-release"
++        bridge.transition.reset_mock()
++        with self.assertRaises(PermissionError):
++            bridge.dispatch()
++        bridge.transition.assert_not_called()
++        bridge.clear()
++        self.assertIsNone(bridge.pending_snapshot)
++
++    def test_bridge_caller_keeps_canonical_only_requests_on_v4(self):
++        context, fragment = metric_case("Covered hours", aliases=())
++        bridge = Bridge.__new__(Bridge)
++        bridge.pending = (context, fragment)
++        bridge.pending_snapshot = None
++        outer = decode(bridge.model_payload().encode(), 32_768)
++        inner = decode(outer["messages"][0]["content"].encode(), 24_000)
++        self.assertEqual(inner["version"], 4)
++        self.assertEqual(bridge.pending[0], context)
++        self.assertEqual(bridge.pending_snapshot, context.snapshot)
++
++    def test_bridge_caller_holds_stale_fragment_before_dispatch(self):
++        context, fragment = metric_case()
++        stale = replace(fragment, access=SimpleNamespace(release=SimpleNamespace(hex="retired-release")))
++        bridge = Bridge.__new__(Bridge)
++        bridge.pending = (context, stale)
++        bridge.pending_snapshot = None
++        with self.assertRaisesRegex(ValueError, "alias_snapshot_binding"):
++            bridge.model_payload()
++        self.assertIsNone(bridge.pending_snapshot)
++        self.assertIs(bridge.pending[0], context)
++

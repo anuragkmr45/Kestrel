@@ -6,7 +6,7 @@ Status: review procedure only. This document does not authorize a runtime replac
 
 | Layer | Pin |
 |---|---|
-| Mac source base | `dev/mac` commit `fd32249e1dc9ca26a4c2f32a86972f733cf4e888` |
+| Mac source base | `dev/mac` commit `421c8aa25efafda5a1769bf768dd4dcc3c022a2b` |
 | Windows peer source | `dev/gpu` readback `b8d93ed1cd1dae90c7c3b05dd09dd237857f8141` (not a new acknowledgment) |
 | Compound dependency | SHA-256 `befb8f152daf77102392caf8d2c2064885b2488bd9634f849e00a0cd70638347` |
 | Mac alias v1 | SHA-256 `3ddb271b162f980a076ac2f934ffda5bcbe13f235a219093d092075700aac7ab` |
@@ -14,15 +14,15 @@ Status: review procedure only. This document does not authorize a runtime replac
 | Aggregate morphology | SHA-256 `436cc3fe8d59636a19a76fb13a6c497d6892e47bfe50d3d5f0f0c6607d68362f` |
 | v5 metric alias patch | SHA-256 `4421457cff094ac61062ebf03c3e64f25b6d98837e86e1e9b0eccddeb23efe49` |
 
-The exact v5 package is [is068-metric-alias-v5](../../parallel/mac/candidates/is068-metric-alias-v5/). Its `EXPECTED-SOURCE-SHA256.txt` is the source boundary. Do not force-apply the patch if any expected preimage differs.
+The exact v5 package is [is068-metric-alias-v5](../../parallel/mac/candidates/is068-metric-alias-v5/). Apply the caller follow-on [is068-metric-alias-v5-bridge-caller](../../parallel/mac/candidates/is068-metric-alias-v5-bridge-caller/) only after v5. Its `EXPECTED-SOURCE-SHA256.txt` is the source boundary. Do not force-apply any patch if an expected preimage differs.
 
 ## Offline reconstruction
 
 Use a separate temporary checkout outside the application and development roots. Keep the normal developer checkout and its Docker volumes untouched.
 
 1. Archive the exact Mac base commit into an external temporary directory.
-2. Apply the reviewed Windows compound dependency, then Mac alias v1, Bridge v2, aggregate morphology, and finally the v5 patch, in that order.
-3. Verify every package checksum and all eight expected pre/post file digests.
+2. Apply the reviewed Windows compound dependency, then Mac alias v1, Bridge v2, aggregate morphology, v5 metric aliases, and finally the v5 Bridge caller follow-on, in that order.
+3. Verify every package checksum, the eight v5 expected pre/post file digests, and the caller package’s two additional pre/post file digests.
 4. Run the published candidate tests and targeted suites. Use a canonical physical temporary directory (`TMPDIR=/private/tmp` on this Mac) for the Windows source suite because the offline-store tests require a non-symlink path outside the project root.
 5. Record the source tree hash, exact commands, output totals, skip count, and any failure before requesting peer review.
 
@@ -49,6 +49,6 @@ After the same-scope commissioning is genuinely active, require one authenticate
 
 ## Current observed state and rollback
 
-The v5 candidate remains offline and not deployable. At its last recorded handoff, the existing service had an expiration of `2027-01-01 19:25:12 IST`; do not renew or reuse it. The Windows branch had no acknowledgment newer than `b8d93ed`. No actual Windows tokenizer, GPU, credential, runtime or evaluator work is evidenced by the Mac-host test results.
+The v5 metric alias and Bridge caller candidates remain offline and not deployable. At its last recorded handoff, the existing service had an expiration of `2027-01-01 19:25:12 IST`; do not renew or reuse it. The Windows branch had no acknowledgment newer than `b8d93ed`. No actual Windows tokenizer, GPU, credential, runtime or evaluator work is evidenced by the Mac-host test results.
 
 Rollback before promotion is to omit the candidate package and retain the previous source pins. No active service rollback is needed because runtime files were not changed.
