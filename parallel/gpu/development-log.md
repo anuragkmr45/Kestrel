@@ -1,5 +1,13 @@
 # Windows development log
 
+## I06 - GPU-RELIABILITY-052 through 057 - 2027-01-01
+
+After the owner's orderly Restart, verified completed historical qualification, a later orderly boot and zero current-boot unexpected events. Started existing Docker Desktop and preserved the fourth request. Readiness, source locks, identity continuity and exact read-only worker/model mounts passed. The current-boot runtime check and one 4B cold start passed, with 158642 ms startup and 155493 ms load. Source and sampler pins remained unchanged.
+
+OpenSSH Server was Automatic but stopped, with no port-22 listener. Ordinary service start required elevation. Prepared the original scoped supervisor to validate and start that existing restricted service before the temporary QA rule. An initial launcher hash-property error stopped before any UAC; corrected and verified it, preserving the existing deadline. Exactly one actual UAC then succeeded. The existing SSH listener and restrictions were restored without key or configuration changes. Effective inference readback showed exactly one intended temporary allow with default block and no conflict.
+
+Matched MAC-052 and armed the existing fourth once. Peer control ended before epoch one. Both supervisors exited zero. Windows retirement at 06:05:03 UTC reconciled zero health calls, requests, completions, missing events or commitment. No fault or pressure over 684 resource samples. Mac independently traced FileExistsError to activation-driver directory creation before the issuer's exclusive mkdir, before any bundle or model request. Preserved this failure and all earlier evidence. Restricted Git remains running. The original panel is untouched. Await Mac's narrow correction, independent review and any concrete replacement decision; no replay or rearm.
+
 ## I06 - GPU-RELIABILITY-051 - 2027-01-01
 
 Read OWNER-MAIN-20270101. Verified ec66fe9 ancestry, exact origin main aef1526 and unchanged Windows runtime content, then fast-forwarded dev/gpu without discarding work or changing main. Reproduced the historical ownership comparison failure on integrated peer history, corrected only the explicit approved shared anchor, and passed all 31 native Git-backed tests. Mac independently passed the same 31 tests and accepted edd188d. Repository verifier and Docker coordination controls passed, with the expected platform skips.

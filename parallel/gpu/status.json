@@ -57,7 +57,7 @@
   },
   "K36": {
     "state": "working",
-    "note": "GPU-051. Approved main adopted and ownership guard independently reviewed. Fourth local request prepared. Cold-start preflight held before launch on current boot unexpected events. Manual orderly restart needed; no model, permission, issuance, countdown or assessment. Original K19 pair and unused fourth authorization preserved. K35 deferred."
+    "note": "GPU-057 Jan 1. Clean later boot and single 4B startup passed. Restricted SSH restored with one accepted UAC. Fourth activation closed before epoch one; zero model requests, no commitment, fully retired. MAC-053 reproduced issuer-directory collision. Preserve original load controls and unattempted assessment. No live K36 or capacity completion; await reviewed correction and replacement decision."
   },
   "K30": {
     "state": "verified",
