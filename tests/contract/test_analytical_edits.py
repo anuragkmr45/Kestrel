@@ -5,6 +5,7 @@ from copy import deepcopy
 
 from apps.interactive.planning import validated_plan
 from apps.interactive.query import Clarify, compile_query
+from tests.contract.test_interactive import plan
 from tests.contract.test_obligations import candidate, prepare, validate
 
 
@@ -124,7 +125,21 @@ class EntityEvidence(unittest.TestCase):
             "Count claims from ‘North Cape’",
             member=[{"name": "North Cane", "value": "N1"}, {"name": "North Case", "value": "N2"}],
         )
+        self.assertTrue(frag.ambiguous)
+        self.assertEqual(ctx.values, [])
         with self.assertRaises(Clarify):
-            validated_plan(
-                candidate(ctx, measure=("t1", "count"), filters=[("c7", "eq", "North Cane")]), ctx, frag
-            )
+            validated_plan(candidate(ctx, measure=("t1", "count")), ctx, frag)
+        # The model cannot smuggle a guessed member using a value id omitted from
+        # the ambiguous projection, and the application must not widen to all rows.
+        forged = plan(
+            source="t1",
+            measures=[{"ref": "t1", "aggregate": "count"}],
+            dimensions=[],
+            links=[],
+            edit="add",
+            filters=[{"column": "c7", "op": "eq", "value": "v1"}],
+            follow_up=False,
+            chart="table",
+        )
+        with self.assertRaises(ValueError):
+            forged.scoped(ctx)
