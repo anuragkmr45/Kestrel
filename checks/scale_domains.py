@@ -111,11 +111,15 @@ def catalogue(c, count):
 
 
 BUSINESS_SQL = """SELECT s.region,o.currency,
-       sum(l.quantity*l.unit_cost_minor)::bigint AS amount_minor,
-       count(DISTINCT o.order_id)::bigint AS order_count
+       sum(per_order.amount_minor)::bigint AS amount_minor,
+       count(*)::bigint AS order_count
     FROM service_orders o
-    JOIN service_lines l ON l.order_id=o.order_id
     JOIN service_suppliers s ON s.supplier_id=o.supplier_id
+    CROSS JOIN LATERAL (
+        SELECT sum(l.quantity*l.unit_cost_minor) AS amount_minor
+        FROM service_lines l WHERE l.order_id=o.order_id
+        HAVING count(*) > 0
+    ) AS per_order
     WHERE o.placed_on >= %s AND o.placed_on < %s AND o.state=%s
     GROUP BY s.region,o.currency ORDER BY s.region,o.currency"""
 
@@ -135,16 +139,16 @@ def business_fixture(c, count):
     c.execute("CREATE INDEX service_lines_order ON service_lines(order_id)")
     c.execute("INSERT INTO service_suppliers SELECT i,'zone-'||((i-1)%4) FROM generate_series(1,100) i")
     c.execute("""INSERT INTO service_orders
-        SELECT i,((i-1)%100)+1,
-          CASE WHEN i%4=0 THEN DATE '2024-12-31'
-               ELSE DATE '2025-01-01'+((i*37)%365) END,
-          CASE WHEN i%7=0 THEN 'void' ELSE 'posted' END,
-          (ARRAY['USD','EUR','JPY'])[((i-1)%3)+1]
+        SELECT i,(mod(i-1,100))+1,
+          CASE WHEN mod(i,4)=0 THEN DATE '2024-12-31'
+               ELSE DATE '2025-01-01'+(mod(i*37,365)) END,
+          CASE WHEN mod(i,7)=0 THEN 'void' ELSE 'posted' END,
+          (ARRAY['USD','EUR','JPY'])[(mod(i-1,3))+1]
         FROM generate_series(1,%s::int) i""", (count,))
     c.execute("""INSERT INTO service_lines
-        SELECT i,1,(i%5)+1,1000+(i%13)*25 FROM generate_series(1,%s::int) i
+        SELECT i,1,(mod(i,5))+1,1000+(mod(i,13))*25 FROM generate_series(1,%s::int) i
         UNION ALL
-        SELECT i,2,(i%3)+1,2000+(i%11)*10 FROM generate_series(1,%s::int) i""", (count,count))
+        SELECT i,2,(mod(i,3))+1,2000+(mod(i,11))*10 FROM generate_series(1,%s::int) i""", (count,count))
     for table in ("service_suppliers", "service_orders", "service_lines"):
         c.execute(f"ANALYZE {table}")
 
@@ -214,7 +218,7 @@ def business(c, count):
     actual = c.execute(query, args).fetchall()
     expected = expected_business(count)
     verify(actual == expected, "business_reference_mismatch")
-    explained = c.execute("EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) " + query, args).fetchone()[0][0]
+    explained = c.execute("EXPLAIN (ANALYZE,BUFFERS,VERBOSE,FORMAT JSON) " + query, args).fetchone()[0][0]
     check_business_plan(explained["Plan"], count)
     return {
         "orders": count,
