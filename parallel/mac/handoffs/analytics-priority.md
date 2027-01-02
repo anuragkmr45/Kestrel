@@ -15,3 +15,7 @@ See the [owner priority record and pinned evaluation kit](../decisions/analytics
 ## Parallel development on GitHub
 
 Both public development branches are ready. Mac owns integration/llmpanel-mac at 1c077f0. Continue the A03 synthetic ambiguity and follow-up regressions and A06 independent scale checks there. Windows owns eval/llmpanel-windows at e984672 on GitHub. Fetch that public branch into a separate clean worktree for L01–L04 source and isolation review. The four evaluation files match 315a502 exactly. Keep older private GPU history on its preserved branch and do not merge it into the public evaluation branch. Return redacted results by test ID. Windows can work locally before accepting its GitHub write invitation. Keep main gated on owner approval.
+
+## Windows checkout and return receipt
+
+GitHub confirmed AseemDRT1 has write access. On receipt acknowledge 92715ee and report the local evaluation branch, actual HEAD and first L01–L04 result. Fetch origin refs/heads/eval/llmpanel-windows and create a separate worktree at e984672 if absent. The same commit is available through the existing Mac remote at refs/heads/publish/analytics-eval-safe. Verify the commit before starting. Preserve dirty work and existing worktrees. Start with the source verifier negative controls and inventory existing host isolation evidence. Return a redacted acknowledgment on dev/gpu and publish reviewed evaluation work on eval/llmpanel-windows. No new installation or elevation is needed for these steps.
