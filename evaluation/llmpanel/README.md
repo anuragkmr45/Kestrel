@@ -1,0 +1,20 @@
+# Analytics inference evaluation
+
+Branch eval/llmpanel-windows. The base is the Windows SSH commit d7c41a6. This kit was prepared on Mac. No Windows execution is implied. First read [the priority change](../../parallel/mac/handoffs/analytics-priority.md). Leave the existing host unchanged.
+
+Use a trusted local export of [the reviewed OSS revision](https://github.com/LLMPanel/llmpanel-oss/tree/f4ca7a630ae620c253c02b089549d338d5e79d3b). Verify the revision and artifact provenance independently. From this checkout run `python -I -B evaluation/llmpanel/verify_source.py PATH_TO_EXPORT`. The manifest checks twelve exact source files, including LF bytes. An altered or unavailable file is a hold. Matching files do not attest to the rest of the tree, containers or runtime. Never run the installer as part of the source check.
+
+| ID | Test | Owner | Current decision | Evidence required |
+|---|---|---|---|---|
+| L01 | Host and ownership | Windows + OPS | Hold | Record exact distro, kernel, Docker engine, GPU runtime, driver, disk and site approval for an isolated disposable Linux target. Keep other Docker daemons, home folders and production networks inaccessible. Confirm separately whether WSL2 can meet this. No installer on the working GPU host. |
+| L02 | Reproducible build | Windows + OPS | Hold | Verify the complete revision, license decision, SBOM, all image digests, registry snapshot and model artifacts offline. Disable floating tags and remote code. Restore from empty volumes with Internet and DNS denied. |
+| L03 | Exposure and identity | Windows + SEC | Hold | Restrict admin UI, disable public enrollment, isolate socket and raw model ports. Verify TLS identity, tenant scope, expiry, revoke and denied cross-deployment access. Reject unauthorized ingress and egress. |
+| L04 | Privacy | Both + SEC | Fail by source | Remove body writes before persistence. Send synthetic sentinels for success, rejection, error and streamed disconnect. Search DB, traces, container logs, exports, snapshots and backups. Require zero sensitive matches. |
+| L05 | Model and tokenizer | Windows | Hold | Match pinned 4B model revision, tokenizer and chat template. At 6144 input plus 2048 output and one sequence, compare token counts and peak VRAM with direct serving. Reject overflow before dispatch. |
+| L06 | Plan fidelity | Both | Hold | Prove equivalent dynamic ID constraints and v4/v5 aliases including collisions, scope withdrawal and units. Verify valid schema-constrained output, bad plans held, missing usage rejected and reference SQL parity on renamed fixtures. |
+| L07 | Streams and cancellation | Both | Hold | Exercise SSE and nonstream responses, malformed framing and midstream disconnect. Verify engine abort or terminal accounting. Never execute partial text or replay an unknown generation. A separate valid request must recover. |
+| L08 | Admission and recovery | Both | Hold | Test 401, 403, 429, 5xx, delayed first token, gateway/worker restart and offline reboot. Prove no duplicate dispatch, global quota across processes, receipt reconciliation, bounded queue and private failure metrics. |
+| L09 | Performance and rollback | Both + OPS | Hold | Compare equal inputs and the approved 1, 5, 10 and 20 user workload when authorized. Capture queue, p95, VRAM, spills, throughput and errors. Drain, restore direct pins and verify old threads and single committed effects. |
+| L10 | Release decision | Both + owner | Hold | Only after all preceding gates, compare a separately commissioned candidate through the sole Mac evaluator. Require unchanged quality and safety criteria, deployment approval, reproducible rollback and evidence signed by both hosts. |
+
+Record sanitized ID, commit, model and image hashes, environment, expected/observed, result, rollback, reviewer and blocker in the GPU handoff. Do not transfer raw logs, payloads or evaluation questions. No external inference, installation, automatic startup or UAC is authorized by this checklist. Review the Mac compatibility report on integration/llmpanel-mac before commissioning.
