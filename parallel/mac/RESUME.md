@@ -1,5 +1,7 @@
 # Latest operational checkpoint
 
+**Analytics priority** · Read [the current handoff](handoffs/analytics-priority.md) and [working plan](../../planning/analytics/README.md) first. The older activation instructions below are historical. Keep direct serving as the baseline. No general controller repair or new session follows from this document.
+
 The one replacement approval is recorded at adbf1a4. Fifth preparation remains unarmed. Windows latest reviewed 67f7be7 has not yet acknowledged the replacement; no concrete new UAC is reported. Read MAC-056/057 before activation.
 
 Existing progress monitor restored at cb3f9d9 after a reproduced extension-ledger failure. Thirty-eight tests and repository verification passed with independent review. The installed existing job completed exit0 with a current restricted fetch,60 original tasks and 47/52 pilot verified. IS-064 is resolved; no application, task-credit or publication policy change. Existing publisher still holds both development branches for merge review while synchronizing the Git relay.

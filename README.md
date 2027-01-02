@@ -1,5 +1,7 @@
 # Project Kestrel
 
+**Analytics edition** · Open the [offline analytics handbook](Analytics-Handbook.html), [working plan](planning/analytics/README.md), [architecture](docs/11-Analytics.md), [inference assessment](docs/12-LLMPanel.md) and [production gates](planning/analytics/Production.csv). These take precedence for new work. The prior edition below remains available as evidence.
+
 Engineering baseline 0.3 for an on-premises conversational analytics product. Kestrel is a working name. The product name remains open.
 
 **Start here.** Open [the handbook](Handbook.html) in a browser on a disconnected machine, or use the enclosed PDF. The visual diagrams are local files. Keep the folder intact. External references are optional reading on an approved connected workstation. No model weights, package mirrors, production data or credentials are included.

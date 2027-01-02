@@ -1,0 +1,340 @@
+flowchart LR
+  K01["K01 Scope and service targets"]
+  K02["K02 Warehouse discovery"]
+  K01 --> K02
+  R01["R01 Certify the sales scope"]
+  K02 --> R01
+  K03["K03 Verify both development hosts"]
+  K04["K04 Freeze paired evaluation cases"]
+  K01 --> K04
+  K05["K05 Contract and repository bootstrap"]
+  R02["R02 Assign all API operations"]
+  K05 --> R02
+  R03["R03 Establish safe tracing"]
+  K05 --> R03
+  K03 --> R03
+  K06["K06 Install two PostgreSQL 17 databases"]
+  K02 --> K06
+  K05 --> K06
+  R01 --> K06
+  R04["R04 Bind authenticated identity"]
+  K06 --> R04
+  K07["K07 Implement request admission"]
+  K05 --> K07
+  K06 --> K07
+  R02 --> K07
+  R03 --> K07
+  R04 --> K07
+  K08["K08 Implement leases and event replay"]
+  K07 --> K08
+  K09["K09 Build thread client and authenticated stream"]
+  K05 --> K09
+  R02 --> K09
+  K10["K10 Publish certified sales view"]
+  K02 --> K10
+  K06 --> K10
+  R01 --> K10
+  K11["K11 Connect deterministic chat slice"]
+  K08 --> K11
+  K09 --> K11
+  K10 --> K11
+  R03 --> K11
+  K12["K12 Assemble offline developer kit"]
+  K03 --> K12
+  K05 --> K12
+  R05["R05 Verify the offline manifest"]
+  K12 --> R05
+  K13["K13 Implement analytical reducer"]
+  K11 --> K13
+  K14["K14 Resume clarification and expiry"]
+  K13 --> K14
+  K15["K15 Materialize scoped cohort references"]
+  K10 --> K15
+  K11 --> K15
+  K16["K16 Compile and guard SQL operations"]
+  K10 --> K16
+  K13 --> K16
+  R06["R06 Validate supported sales operations"]
+  K15 --> R06
+  K16 --> R06
+  K04 --> R06
+  R07["R07 Build independent scale tests"]
+  K16 --> R07
+  K15 --> R07
+  K17["K17 Display state, cohort and provenance"]
+  K09 --> K17
+  K13 --> K17
+  K18["K18 Run paired T1-T7 scripted journey"]
+  K14 --> K18
+  K15 --> K18
+  K16 --> K18
+  K17 --> K18
+  R06 --> K18
+  R02 --> K18
+  K19["K19 Qualify Windows CUDA path"]
+  K03 --> K19
+  K12 --> K19
+  R05 --> K19
+  R08["R08 Secure the inference endpoint"]
+  K19 --> R08
+  R03 --> R08
+  R10["R10 Prove receipt recovery before graph integration"]
+  K08 --> R10
+  K15 --> R10
+  K16 --> R10
+  K20["K20 Publish searchable catalogue"]
+  K06 --> K20
+  K10 --> K20
+  R07 --> K20
+  K21["K21 Serve first local model and tokenizer"]
+  K19 --> K21
+  R08 --> K21
+  R05 --> K21
+  K22["K22 Evidence resolution and recovery"]
+  K20 --> K22
+  K04 --> K22
+  R07 --> K22
+  R11["R11 Qualify baseline fallbacks"]
+  K21 --> R11
+  K22 --> R11
+  K23["K23 Guard proposals and compress"]
+  K13 --> K23
+  K21 --> K23
+  K22 --> K23
+  R11 --> K23
+  R09["R09 Protect state during summarization"]
+  K23 --> R09
+  K24["K24 Integrate graph checkpoints"]
+  K14 --> K24
+  K16 --> K24
+  K23 --> K24
+  K15 --> K24
+  R09 --> K24
+  R10 --> K24
+  R08 --> K24
+  K25["K25 Real model versus deterministic baseline"]
+  K18 --> K25
+  K24 --> K25
+  K26["K26 Challenger measurement"]
+  K21 --> K26
+  K25 --> K26
+  R11 --> K26
+  K27["K27 Pin Superset version and identity mapping"]
+  K10 --> K27
+  K12 --> K27
+  R05 --> K27
+  K28["K28 Chart adapter and private draft builder"]
+  K15 --> K28
+  K27 --> K28
+  R12["R12 Restrict chart writes to test drafts"]
+  K27 --> R12
+  K28 --> R12
+  K29["K29 Operation reconciliation and revision ledger"]
+  K08 --> K29
+  K28 --> K29
+  R12 --> K29
+  K30["K30 Copy-on-write chart edits"]
+  K28 --> K30
+  K29 --> K30
+  K31["K31 Chat creation and edit handoff"]
+  K17 --> K31
+  K28 --> K31
+  K29 --> K31
+  R13["R13 Check every viewer access path"]
+  K30 --> R13
+  K31 --> R13
+  K32["K32 Browser replay and viewer isolation"]
+  K25 --> K32
+  K30 --> K32
+  K31 --> K32
+  R13 --> K32
+  R02 --> K32
+  K33["K33 Local metrics, tracing and incident actions"]
+  K12 --> K33
+  K24 --> K33
+  R03 --> K33
+  K34["K34 Model and tool guard regression"]
+  K23 --> K34
+  K32 --> K34
+  K35["K35 Offline release and restore drill"]
+  K32 --> K35
+  K33 --> K35
+  R05 --> K35
+  K36["K36 Failure and overload test"]
+  K29 --> K36
+  K32 --> K36
+  K33 --> K36
+  R07 --> K36
+  A04 --> K36
+  A06 --> K36
+  R14["R14 Measure full chat capacity"]
+  K36 --> R14
+  R15["R15 Define the failover acceptance test"]
+  R14 --> R15
+  K35 --> R15
+  K37["K37 Pilot decision and equipment request"]
+  K26 --> K37
+  K34 --> K37
+  K35 --> K37
+  K36 --> K37
+  R14 --> K37
+  R15 --> K37
+  A08 --> K37
+  K38["K38 Production capacity and placement study"]
+  K37 --> K38
+  R15 --> K38
+  K39["K39 Model routing comparison"]
+  K37 --> K39
+  K40["K40 Full production admission rehearsal"]
+  K38 --> K40
+  K39 --> K40
+  R15 --> K40
+  A08 --> K40
+  R16["R16 Rehearse a controlled rollout"]
+  K40 --> R16
+  K41["K41 Production decision"]
+  K40 --> K41
+  R16 --> K41
+  A08 --> K41
+  K42["K42 Second-domain contract"]
+  K41 --> K42
+  R17["R17 Decide Oracle adapter scope"]
+  K42 --> R17
+  K43["K43 Domain graduation"]
+  K42 --> K43
+  R17 --> K43
+  E01["E01 Select relevant business domains"]
+  K20 --> E01
+  E02["E02 Browse all authorized metric definitions"]
+  E01 --> E02
+  E03["E03 Resolve authorized entities"]
+  E01 --> E03
+  E04["E04 Verify every requested predicate independently"]
+  E01 --> E04
+  E03 --> E04
+  E05["E05 Interpret missing values and counts"]
+  E03 --> E05
+  E04 --> E05
+  E06["E06 Apply explicit conversational changes"]
+  E04 --> E06
+  E05 --> E06
+  E07["E07 Protect grain and joins"]
+  E01 --> E07
+  E02 --> E07
+  E08["E08 Plan against dynamic authorized identifiers"]
+  E01 --> E08
+  E03 --> E08
+  E04 --> E08
+  A01 --> E08
+  E09["E09 Reconcile every execution boundary"]
+  E08 --> E09
+  E10["E10 Keep a supervised personal workspace"]
+  E08 --> E10
+  E09 --> E10
+  E11["E11 Retrieve reviewed analytical knowledge"]
+  E01 --> E11
+  E02 --> E11
+  E12["E12 Explain business metadata and lineage"]
+  E01 --> E12
+  E13["E13 Evaluate across domains and new sources"]
+  E01 --> E13
+  E04 --> E13
+  E05 --> E13
+  E06 --> E13
+  E07 --> E13
+  E08 --> E13
+  E14["E14 Collect scoped feedback and reviewed corrections"]
+  E06 --> E14
+  E10 --> E14
+  E15["E15 Align English, Hindi and Hinglish interpretation"]
+  E03 --> E15
+  E04 --> E15
+  E05 --> E15
+  E06 --> E15
+  E08 --> E15
+  E16["E16 Measure the incremental value of semantic search"]
+  E01 --> E16
+  E17["E17 Independently verify analytical SQL"]
+  E04 --> E17
+  E05 --> E17
+  E07 --> E17
+  E18["E18 Build private dashboards from dynamic results"]
+  E06 --> E18
+  E07 --> E18
+  K29 --> E18
+  A01["A01 Provider contract and default parity"]
+  K05 --> A01
+  K21 --> A01
+  R08 --> A01
+  K23 --> A01
+  A02["A02 Certify target scope and access"]
+  K01 --> A02
+  R01 --> A02
+  R04 --> A02
+  K10 --> A02
+  A03["A03 Resolve unnecessary clarifications"]
+  K20 --> A03
+  K23 --> A03
+  K24 --> A03
+  E03 --> A03
+  E04 --> A03
+  E05 --> A03
+  E06 --> A03
+  E07 --> A03
+  E08 --> A03
+  E15 --> A03
+  E17 --> A03
+  A04["A04 Qualify the direct analytics transport"]
+  A01 --> A04
+  R03 --> A04
+  R08 --> A04
+  K21 --> A04
+  E09 --> A04
+  A05["A05 Run reserved 70-question evaluation"]
+  A03 --> A05
+  A04 --> A05
+  K25 --> A05
+  E13 --> A05
+  A06["A06 Prove bounded retrieval and query cost"]
+  K20 --> A06
+  R07 --> A06
+  E01 --> A06
+  E07 --> A06
+  E16 --> A06
+  A07["A07 Validate live dashboard and memory"]
+  K32 --> A07
+  R13 --> A07
+  E10 --> A07
+  E14 --> A07
+  E18 --> A07
+  A04 --> A07
+  A08["A08 Audit release and operational controls"]
+  A02 --> A08
+  A05 --> A08
+  A06 --> A08
+  A07 --> A08
+  K34 --> A08
+  K35 --> A08
+  K36 --> A08
+  R14 --> A08
+  R15 --> A08
+  P01["P01 Inspect pinned LLMPanel source"]
+  K05 --> P01
+  P02["P02 Verify isolated Linux target"]
+  P01 --> P02
+  P03["P03 Compare model behavior and recovery"]
+  P02 --> P03
+  A01 --> P03
+  A04 --> P03
+  P04["P04 Decide whether to switch"]
+  P03 --> P04
+  A05 --> P04
+  P05["P05 Qualify an organization-selected adapter"]
+  A01 --> P05
+  G01["G01 General GPU control and dispatcher"]
+  G02["G02 Model deployment dashboard"]
+  G03["G03 General model catalogue"]
+  G04["G04 Multi-purpose AI gateway"]
+  G05["G05 GPU fleet management"]
+  G06["G06 General API key administration"]
+  G07["G07 Public LLM hosting"]
