@@ -3,6 +3,7 @@ from copy import deepcopy
 
 from checks.scale_domains import (
     PROFILE,
+    amounts_by_currency,
     check_business_plan,
     expected_business,
     run,
@@ -35,6 +36,12 @@ class ScaleLimits(unittest.TestCase):
                 ("zone-2", "JPY", 9420, 2),
                 ("zone-2", "USD", 9910, 1),
             ],
+        )
+
+    def test_report_combines_regions_only_within_each_currency(self):
+        self.assertEqual(
+            amounts_by_currency(expected_business(20)),
+            {"EUR": 34515, "JPY": 28565, "USD": 29470},
         )
 
     def test_business_plan_requires_join_keys_and_bounded_grouping(self):

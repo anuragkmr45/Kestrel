@@ -200,6 +200,13 @@ def check_business_plan(plan, count):
     verify(count > 0, "business_size")
 
 
+def amounts_by_currency(rows):
+    totals = {}
+    for _, currency, amount_minor, _ in rows:
+        totals[currency] = totals.get(currency, 0) + amount_minor
+    return totals
+
+
 def business(c, count):
     business_fixture(c, count)
     query = BUSINESS_SQL
@@ -213,7 +220,7 @@ def business(c, count):
         "orders": count,
         "lines": count * 2,
         "groups": len(actual),
-        "amount_minor": sum(row[2] for row in actual),
+        "amount_minor_by_currency": amounts_by_currency(actual),
         "plan_relations": 3,
         "temp_blocks": spill(c, query, args),
     }
