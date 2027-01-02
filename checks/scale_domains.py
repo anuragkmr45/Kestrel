@@ -245,7 +245,11 @@ def run(kind, size):
 if __name__ == "__main__":
     if len(sys.argv) == 1:
         with disposable(ROOT / ".private/pg17/bin") as (_, invoke):
-            for kind, sizes in (("facts", (10000, 1000000)), ("catalogue", (100, 10000))):
+            for kind, sizes in (
+                ("facts", (10000, 1000000)),
+                ("catalogue", (100, 10000)),
+                ("business", (10000, 1000000)),
+            ):
                 for size in sizes:
                     invoke(sys.executable, "-B", "-m", "checks.scale_domains", kind, str(size))
     else:
