@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "approved": true,
+  "source_commit": "6b68ffcf1e2a5f8c86dad8034d476c74d827f866",
+  "settings_sha256": "c0b781f729a1e51cb65ef55655586fe7ae2051bc80807808a807fe239ee2b7f2",
+  "manifest_sha256": "e7d814c1516b4e46ff61e78d213889de9c56f334d267c55ca6149955d46f33ae",
+  "files": {
+    "__init__.py": "22f49316fd66742cbbe660df98685d72727f193c78818ae9a7d399aae0c011ba",
+    "bootstrap.py": "1dc7b3f6ede09d007566160c8275fa5adb081ecd4ae3f3a65f891ec7a42bbaba",
+    "entry.py": "15b98eab73a85a3a6538f6c6f5a805365e0039777a04e7743c6b494384a28ec5",
+    "Install-Control.ps1": "f4c29da6f3200e10a5605a1a89957ab7b6a400954b042d18447487178a288122",
+    "installer.py": "df52c4a717c85ba11a82cf1c65391b6c5c2f279c2472d148776e416beac17f50",
+    "Login-Control.ps1": "83de05523effee0a0de35ec3b6fdd8945ad991702c3998f95194acfdc64ce332",
+    "protocol.py": "8a6e2dfaa22766de9ece20d0ca7b1e7f974425c297120dfdf81fbfd31cc82138",
+    "resources.py": "41b7f9b04881dfee74b240ab758f6d06db9ce35d39e5621b9d216e402f7f4a11",
+    "result.schema.json": "9fde1cac7730e4c871c7bd2ccd5ccfed9c1a5fbbe8a29f93e6ebe3c1e86745ba",
+    "Rollback-Control.ps1": "baea6c6d8eb6166f08cf0d7150d21b758f6d39b9cb8e0aefe25fada60cfb36e0",
+    "runner.py": "69d4e9678a6c5ebd2f5549a0e396cd37cd9ce84eb05af017fbc92b82a25267d0",
+    "store.py": "1aea9fb5014af0ded621f501d8abd382ecf48a8c1a58020f7a6b9c1fb81495a9",
+    "winsec.py": "9e4213123a9c86f1de173662ae43991005317b979c26f7ade443049fc2d40beb"
+  },
+  "client_fingerprint": "SHA256:cNtVZD+smudtVUoFhvKlrSIzRQUyf+3UKyaMzeA6QUY",
+  "settings_projection": {
+    "git_host_fingerprint": "SHA256:ktE2MBjFM7peyKJARWMYBi9ADkl9JntZOEGkGJ4yqVs",
+    "git_remote_sha256": "2fb8229769c9f32fdaad3ae443a3875f4cb4c15026b40796a67e837076461736",
+    "git_peer_user_sha256": "28d5a93bbc1a46382b06b629bcd060ed3183c1f7e7f27810f4127f71c0b8bdc3",
+    "repository_origin": "https://github.com/anuragkmr45/Kestrel.git",
+    "repository_baseline": "83981155c028a9f3fcc76fe28e5fb700542ba915"
+  }
+}
