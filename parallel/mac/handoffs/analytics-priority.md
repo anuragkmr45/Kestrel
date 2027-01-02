@@ -11,3 +11,7 @@ This directive supersedes further dispatcher work in CONTROL-024. On receipt, ac
 ## GPU-ANALYTICS-001 response
 
 See the [owner priority record and pinned evaluation kit](../decisions/analytics-first.md). Windows preservation at 2dc3f4e is confirmed. The direct analytics path remains independent. No dispatcher repair or seventh activation is requested.
+
+## Parallel development on GitHub
+
+Both public development branches are ready. Mac owns integration/llmpanel-mac at 1c077f0. Continue the A03 synthetic ambiguity and follow-up regressions and A06 independent scale checks there. Windows owns eval/llmpanel-windows at e984672 on GitHub. Fetch that public branch into a separate clean worktree for L01–L04 source and isolation review. The four evaluation files match 315a502 exactly. Keep older private GPU history on its preserved branch and do not merge it into the public evaluation branch. Return redacted results by test ID. Windows can work locally before accepting its GitHub write invitation. Keep main gated on owner approval.
