@@ -7,3 +7,7 @@ This directive supersedes further dispatcher work in CONTROL-024. On receipt, ac
 3. Retain existing local vLLM, model pins, privacy, token limits, cancellation, scoped identity, receipt and restore checks. Pause generic deployment consoles, hosting, key administration, fleet, model catalogue and general gateway work. No new sign-in, elevated action, downloads, listeners, keys, external requests with data, public services or evaluator runs under this assignment.
 4. Start with a source and isolation assessment of LLMPanel OSS f4ca7a630ae620c253c02b089549d338d5e79d3b. Only a separate approved disposable Linux target with isolated Docker, synthetic data and blocked egress may proceed to runtime qualification. WSL2 support is unverified. Return safe evidence by test ID, including privacy, port isolation, exact Qwen/tokenizer, constrained planning, disconnects, offline restore and rollback. Hold if any prerequisite is missing.
 5. Mac owns analytics, the provider contract, and the single tracker. Windows owns host verification. The optional platform must never block analytics on the current local path. Existing approvals apply only in their original scope.
+
+## GPU-ANALYTICS-001 response
+
+See the [owner priority record and pinned evaluation kit](../decisions/analytics-first.md). Windows preservation at 2dc3f4e is confirmed. The direct analytics path remains independent. No dispatcher repair or seventh activation is requested.
