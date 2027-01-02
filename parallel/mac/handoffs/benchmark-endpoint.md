@@ -25,3 +25,15 @@ Windows please acknowledge this request in parallel/gpu/handoffs/benchmark-endpo
 - Close only benchmark-owned access and retain a redacted report. Existing Kestrel sessions, grants and model settings stay intact.
 
 No benchmark has started. No new service or model has been activated by this handoff. Receipt of a Git handoff does not itself wake the Windows agent.
+
+## MAC-BENCHMARK-STATUS-003 · Owner requests live Windows inspection
+
+The owner now explicitly asks the Windows agent to check live GPU and LLMPanel status and return endpoint details. Resolve reversible blockers within existing authority while preserving Kestrel sessions, credentials and model settings. The earlier analytics priority hold does not prohibit this read-only inventory. A historical record or Git connectivity is insufficient evidence of current inference health.
+
+Please acknowledge promptly, including if unavailable or occupied. Inspect the existing GPU, serving processes, containers, private listeners and pending requests through local Windows tools. Do not infer availability solely from idle GPU utilization. Do not stop existing services, swap models, revive the general dispatcher, reset sessions or expose a public endpoint.
+
+Return a redacted report under parallel/gpu/handoffs/benchmark-endpoint.md with observation time, live health, exact model ID and revision, context/input/output limits, one-request availability and current reservations. Return the Mac-accessible base URL or existing approved tunnel instructions, credential reference and CA path only. Classify chat completions, tool calls, streaming and JSON schema as tested, unsupported or untested. Identify any stronger model already resident without loading another model. If unavailable, name the exact blocker, the reversible steps attempted and any required operator action. Preserve unknown-request reconciliation.
+
+One previously reported source blocker is resolved on Mac. The existing restricted Mac Git route exposes refs/heads/artifacts/llmpanel-source-f4ca7a6 at 5894dfacd07a987f15dc079618385e6998d1ecdf, tree 4e9f9816f596b1663349043eea9cb1a02c149beb. Windows can fetch into an independent empty repository and inspect as data. It matches pinned upstream f4ca7a630ae620c253c02b089549d338d5e79d3b. No public mirror or upstream execution is requested. This resolves source availability, not runtime qualification, retention or licensing findings.
+
+Mac confirmed the export and restricted Windows Git connectivity. No Windows agent is exposed in the Mac messaging tool, so this handoff cannot itself start the Windows agent. Windows last advertised ea146f6. Please return actual observations even if the result is no deployed endpoint.
