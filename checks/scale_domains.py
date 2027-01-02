@@ -1,6 +1,7 @@
 """Independent R07 probes. Run python -B -m checks.scale_domains on the Mac."""
 
 import json
+import re
 import resource
 import sys
 from pathlib import Path
@@ -109,15 +110,127 @@ def catalogue(c, count):
     }
 
 
+BUSINESS_SQL = """SELECT s.region,o.currency,
+       sum(l.quantity*l.unit_cost_minor)::bigint AS amount_minor,
+       count(DISTINCT o.order_id)::bigint AS order_count
+    FROM service_orders o
+    JOIN service_lines l ON l.order_id=o.order_id
+    JOIN service_suppliers s ON s.supplier_id=o.supplier_id
+    WHERE o.placed_on >= %s AND o.placed_on < %s AND o.state=%s
+    GROUP BY s.region,o.currency ORDER BY s.region,o.currency"""
+
+
+def business_fixture(c, count):
+    """Synthetic procurement workload with two lines per order and three currencies."""
+    c.execute("""CREATE TABLE service_suppliers(
+        supplier_id integer PRIMARY KEY, region text NOT NULL)""")
+    c.execute("""CREATE TABLE service_orders(
+        order_id integer PRIMARY KEY, supplier_id integer NOT NULL REFERENCES service_suppliers,
+        placed_on date NOT NULL, state text NOT NULL, currency text NOT NULL)""")
+    c.execute("""CREATE TABLE service_lines(
+        order_id integer NOT NULL REFERENCES service_orders, line_no smallint NOT NULL,
+        quantity integer NOT NULL, unit_cost_minor integer NOT NULL,
+        PRIMARY KEY(order_id,line_no))""")
+    c.execute("CREATE INDEX service_orders_period_state ON service_orders(placed_on,state)")
+    c.execute("CREATE INDEX service_lines_order ON service_lines(order_id)")
+    c.execute("INSERT INTO service_suppliers SELECT i,'zone-'||((i-1)%4) FROM generate_series(1,100) i")
+    c.execute("""INSERT INTO service_orders
+        SELECT i,((i-1)%100)+1,
+          CASE WHEN i%4=0 THEN DATE '2024-12-31'
+               ELSE DATE '2025-01-01'+((i*37)%365) END,
+          CASE WHEN i%7=0 THEN 'void' ELSE 'posted' END,
+          (ARRAY['USD','EUR','JPY'])[((i-1)%3)+1]
+        FROM generate_series(1,%s::int) i""", (count,))
+    c.execute("""INSERT INTO service_lines
+        SELECT i,1,(i%5)+1,1000+(i%13)*25 FROM generate_series(1,%s::int) i
+        UNION ALL
+        SELECT i,2,(i%3)+1,2000+(i%11)*10 FROM generate_series(1,%s::int) i""", (count,count))
+    for table in ("service_suppliers", "service_orders", "service_lines"):
+        c.execute(f"ANALYZE {table}")
+
+
+def expected_business(count):
+    """Independent row-wise reference calculation; no query results or SQL reuse."""
+    expected = {}
+    currencies = ("USD", "EUR", "JPY")
+    for order_id in range(1, count + 1):
+        if order_id % 4 == 0 or order_id % 7 == 0:
+            continue
+        supplier_id = (order_id - 1) % 100 + 1
+        region = f"zone-{(supplier_id - 1) % 4}"
+        currency = currencies[(order_id - 1) % len(currencies)]
+        amount = ((order_id % 5) + 1) * (1000 + (order_id % 13) * 25)
+        amount += ((order_id % 3) + 1) * (2000 + (order_id % 11) * 10)
+        key = (region, currency)
+        sums, orders = expected.get(key, (0, 0))
+        expected[key] = (sums + amount, orders + 1)
+    return [(region, currency, amount, orders)
+            for (region, currency), (amount, orders) in sorted(expected.items())]
+
+
+def check_business_plan(plan, count):
+    """Assert bounded grouped execution and the expected three authorized relations."""
+    nodes = []
+
+    def visit(node):
+        verify(isinstance(node, dict), "invalid_business_plan")
+        nodes.append(node)
+        for child in node.get("Plans", []):
+            visit(child)
+
+    visit(plan)
+    relations = {node["Relation Name"] for node in nodes if "Relation Name" in node}
+    verify(relations == {"service_orders", "service_lines", "service_suppliers"}, "business_relations")
+    verify(any(node.get("Node Type") in {"Aggregate", "HashAggregate", "GroupAggregate"}
+               for node in nodes), "business_aggregate")
+    verify(all(node.get("Temp Written Blocks", 0) == 0 for node in nodes), "business_spill")
+    conditions = " ".join(str(node.get(key, "")) for node in nodes
+                          for key in ("Hash Cond", "Merge Cond", "Index Cond", "Join Filter"))
+    filters = " ".join(str(node.get(key, "")) for node in nodes
+                       for key in ("Filter", "Index Cond", "Recheck Cond"))
+    pairs = (
+        (r"(?:l|service_lines)\.order_id", r"(?:o|service_orders)\.order_id"),
+        (r"(?:o|service_orders)\.supplier_id", r"(?:s|service_suppliers)\.supplier_id"),
+    )
+    for left, right in pairs:
+        same = rf"(?:{left}\s*=\s*{right}|{right}\s*=\s*{left})"
+        verify(re.search(same, conditions) is not None, "business_join_keys")
+    verify("placed_on" in filters and "state" in filters, "business_filter_plan")
+    verify(0 < plan.get("Plan Rows", 0) <= 12, "business_group_bound")
+    verify(count > 0, "business_size")
+
+
+def business(c, count):
+    business_fixture(c, count)
+    query = BUSINESS_SQL
+    args = ("2025-01-01", "2026-01-01", "posted")
+    actual = c.execute(query, args).fetchall()
+    expected = expected_business(count)
+    verify(actual == expected, "business_reference_mismatch")
+    explained = c.execute("EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) " + query, args).fetchone()[0][0]
+    check_business_plan(explained["Plan"], count)
+    return {
+        "orders": count,
+        "lines": count * 2,
+        "groups": len(actual),
+        "amount_minor": sum(row[2] for row in actual),
+        "plan_relations": 3,
+        "temp_blocks": spill(c, query, args),
+    }
+
+
 def run(kind, size):
     verify(
-        (kind == "facts" and size in (10000, 1000000)) or (kind == "catalogue" and size in (100, 10000)),
+        (kind == "facts" and size in (10000, 1000000))
+        or (kind == "catalogue" and size in (100, 10000))
+        or (kind == "business" and size in (10000, 1000000)),
         "fixture_size",
     )
     start = perf_counter()
     with connect("postgres") as c, c.transaction(force_rollback=True):
         c.execute("SET LOCAL statement_timeout='60s'; SET LOCAL max_parallel_workers_per_gather=0")
-        result = {"kind": kind, **{"facts": facts, "catalogue": catalogue}[kind](c, size)}
+        result = {"kind": kind, **{"facts": facts, "catalogue": catalogue,
+                                   "business": business}[kind](c, size)}
     verify(result["temp_blocks"] == 0, "unexpected_spill")
     if kind == "facts" and size == 1000000:
         verify(result["sort_control_blocks"] > 0, "spill_control")

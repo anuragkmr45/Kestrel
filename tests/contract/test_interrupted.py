@@ -57,6 +57,31 @@ class InterruptedTests(unittest.TestCase):
         result, _ = self.recall(None, position=1, parent="accepted")
         self.assertEqual(result, ({"summary": "branch"}, "branch", [], False))
 
+    def test_focus_change_drops_old_checkpoint_and_history(self):
+        # The user has moved from one authorized source to another. Even though
+        # the old turn was answered under the same policy/catalogue versions,
+        # its filters and summary must not leak into the new source context.
+        old = {
+            "summary": "old source summary",
+            "state": {"bindings": {"t1": ["t", 41]}, "plan": {"source": "t1"}},
+        }
+        db = MagicMock()
+        db.execute.return_value.fetchone.return_value = (old, 4, 5, 6, True, "answered")
+        db.execute.return_value.fetchall.return_value = [("old source question", "answered")]
+        claim = {
+            "policy_revision": 4,
+            "scope_version": 5,
+            "catalogue_id": 6,
+            "thread_id": "example",
+            "position": 3,
+            "parent_id": None,
+            "focus": 52,
+        }
+        with patch("apps.interactive.context.scoped", return_value=nullcontext(db)):
+            result = memory(None, None, claim)
+        self.assertEqual(result, (None, "", [], False))
+        self.assertEqual(db.execute.call_count, 2)
+
     def test_verify_fresh_intent_after_a_gap(self):
         for text in (
             "Count those claims by division",
