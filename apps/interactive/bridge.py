@@ -9,12 +9,11 @@ from uuid import UUID
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from apps.interactive.alias_projection_v5 import bridge_payload as model_payload_v5
 from apps.interactive.catalogue import permit, source
 from apps.interactive.context import context
 from apps.interactive.install import operator_id, profile
 from apps.interactive.planning import answer
-from apps.interactive.wire import Completion
+from apps.interactive.providers import LOCAL, PlanningProvider
 from src.kestrel.deployment import require_runtime
 from src.kestrel.http.contract import decode, encode
 from src.kestrel.store import bind, scoped, service_pool, transaction
@@ -24,6 +23,7 @@ from warehouse.sales import Warehouse
 
 class Bridge:
     resident = False
+    provider: PlanningProvider = LOCAL
 
     def __init__(self, control, warehouse, frame):
         self.pool = control
@@ -135,7 +135,7 @@ class Bridge:
         """Serialize only the bounded model view; retain original Mac request and Fragment."""
         permit(self.pending and len(self.pending) == 2)
         request, fragment = self.pending
-        envelope = model_payload_v5(request, fragment)
+        envelope = self.provider.prepare(request, fragment)
         trusted = getattr(getattr(fragment.access, "release", None), "hex", None)
         if type(trusted) is not str or envelope.expected_snapshot != request.snapshot or trusted != request.snapshot:
             raise ValueError("alias_bridge_snapshot")
@@ -183,7 +183,7 @@ class Bridge:
             and 0 <= frame["elapsed_ms"] <= 120000
         )
         request, saved = self.pending
-        proposal, usage = Completion.read(encode(frame["reply"], 16384), request)
+        proposal, usage = self.provider.accept(encode(frame["reply"], 16384), request)
         key = self.claim["command_id"]
         with transaction(self.pool) as c:
             bind(c, *self.owner, self.until)
